@@ -261,6 +261,10 @@ export function linearKeys(
  */
 export const TRAVEL_TOLERANCE = 0.5;
 
+/** Whether two keys differ by no more than rounding: a thousandth of a degree. */
+const sameValue = (a: NumericKey, b: NumericKey): boolean =>
+    a.value.every((v, k) => Math.abs(v - b.value[k]!) < 0.001);
+
 /**
  * `keys` with each run of turns joined end to end written in as few as stay within `tolerance` of
  * it. Holds, instant changes and where each run starts and ends are kept exactly.
@@ -289,10 +293,13 @@ export function joinedKeys(
             const key = keys[j]!;
             if (
                 j > i &&
-                (key.easeTicks === 0 ||
-                    key.tick - key.easeTicks !== keys[j - 1]!.tick)
+                (key.easeTicks === 0
+                    ? !sameValue(key, keys[j - 1]!)
+                    : key.tick - key.easeTicks !== keys[j - 1]!.tick)
             )
                 break;
+            // A rounding's worth of a snap isn't one: the run goes on through it
+            if (key.easeTicks === 0) continue;
             const ticks = key.tick - t0;
             const slopes = key.value.map(
                 (v, k) => (v - before.value[k]!) / ticks,

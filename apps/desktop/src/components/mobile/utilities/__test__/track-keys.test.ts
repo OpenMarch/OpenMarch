@@ -244,6 +244,28 @@ describe("joinedKeys", () => {
         return before;
     };
 
+    it("runs on through a snap that is only rounding", () => {
+        const key = (tick: number, easeTicks: number, v: number) => ({
+            tick,
+            easeTicks,
+            value: [v],
+        });
+        const keys = [
+            key(0, 0, 0),
+            key(480, 480, 10),
+            key(480, 0, 10.00000001),
+            key(960, 480, 20),
+        ] as ReturnType<typeof linearKeys>;
+        expect(joinedKeys(keys, 0.5)).toEqual([
+            key(0, 0, 0),
+            key(960, 960, 20),
+        ]);
+        // A real one stays
+        const snap = [...keys];
+        snap[2] = key(480, 0, 12) as (typeof keys)[number];
+        expect(joinedKeys(snap, 0.5)).toHaveLength(4);
+    });
+
     it("writes a wavering turn in far fewer keys, within the tolerance, and keeps snaps and holds", () => {
         const value = (beat: number) =>
             beat < 2
