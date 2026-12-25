@@ -1827,4 +1827,109 @@ describeDbTests("place_shape", (it) => {
         ).toMatchObject({ ok: false, param: "keep_shape" });
         expect(await readAllShapeRecipes(db)).toHaveLength(0);
     });
+
+    it("places performers on any spots as one group the person can edit, the app picking who goes where", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const field = await registerField(db);
+        const before = spotsAt17(IDS);
+        // A "V", listed out of order
+        const points = [
+            { x_steps: 0, y_steps: 20 },
+            { x_steps: -6, y_steps: 32 },
+            { x_steps: 6, y_steps: 32 },
+            { x_steps: -2, y_steps: 24 },
+            { x_steps: 4, y_steps: 28 },
+            { x_steps: -4, y_steps: 28 },
+        ];
+        const args = {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: { kind: "points", points },
+        };
+        const sorted = (spots: { x_steps: number; y_steps: number }[]) =>
+            spots
+                .map((p) => [
+                    Math.round(p.x_steps * 1e6) / 1e6 + 0,
+                    Math.round(p.y_steps * 1e6) / 1e6 + 0,
+                ])
+                .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!);
+        const standing = () =>
+            sorted(spotsAt17(IDS).map(([x, y]) => stepsOf(field, { x, y })));
+
+        const group = await getCurrentUndoGroup(db);
+        expect(
+            (
+                await agent(
+                    db,
+                    { ...args, performers: IDS, when: { page: page2 } },
+                    true,
+                )
+            ).result,
+        ).toMatchObject({ ok: true, dryRun: true, changed: { marchers: IDS } });
+        expect(await getCurrentUndoGroup(db)).toBe(group);
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+
+        expect(await agentPlaces(args)).toMatchObject({
+            ok: true,
+            summary: "Placed 6 marchers in a shape.",
+            changed: { shapes: [expect.stringMatching(/^sh_\d+$/)] },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        // Kept as the group the person's Group makes of marchers standing there, but for the
+        // order: who goes where was worked out, so it keeps the option that did
+        const placed = await readAllShapeRecipes(db);
+        expect(placed).toHaveLength(1);
+        expect(placed[0]).toMatchObject({ kind: "group", orderMode: "fit" });
+        expect(placed[0]!.members).toHaveLength(6);
+
+        // Again: they stand in it already
+        expect(await agentPlaces(args)).toMatchObject({
+            ok: true,
+            changed: { marchers: [] },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt17(IDS)).toEqual(before);
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+        await performRedo(db);
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt17(IDS)).toEqual(before);
+
+        // Least travel is picked as on any shape; without the shape, only the spots are left
+        expect(
+            await agentPlaces({
+                ...args,
+                order: "least_travel",
+                keep_shape: false,
+            }),
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+        await performUndo(db);
+        await timelineResolverSettled();
+
+        // One spot each, and no order along spots that have none
+        expect(
+            await agentPlaces({
+                ...args,
+                shape: { kind: "points", points: points.slice(1) },
+            }),
+        ).toMatchObject({ ok: false, param: "shape.points" });
+        expect(
+            await agentPlaces({ ...args, order: "keep_order" }),
+        ).toMatchObject({ ok: false, param: "order" });
+        expect(spotsAt17(IDS)).toEqual(before);
+    });
 });

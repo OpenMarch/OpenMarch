@@ -2954,4 +2954,46 @@ describeDbTests("edit_shape who goes where", (it) => {
         ).toMatchObject({ ok: true, changed: { marchers: [] } });
         expect(await getCurrentUndoGroup(db)).toBe(steps);
     });
+
+    it("lists and turns a shape placed from points as the group it is", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page = `pg_${await page2Of(db)}`;
+        const placed = await callAgent("place_shape", {
+            performers: ["m_1", "m_2", "m_3"],
+            when: { page },
+            shape: {
+                kind: "points",
+                points: [
+                    { x_steps: 0, y_steps: 20 },
+                    { x_steps: 8, y_steps: 20 },
+                    { x_steps: 0, y_steps: 24 },
+                ],
+            },
+        });
+        const [id] = (placed.changed as { shapes: string[] }).shapes;
+        await timelineResolverSettled();
+        expect(
+            await callAgent("edit_shape", {
+                shape: id,
+                when: { page },
+                rotation_degrees: 90,
+            }),
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(await callAgent("list_shapes", { page }, false)).toMatchObject({
+            shapes: [
+                {
+                    id,
+                    kind: "group",
+                    params: {
+                        center: { x_steps: 4, y_steps: 22 },
+                        rotation_degrees: 90,
+                    },
+                },
+            ],
+        });
+    });
 });
