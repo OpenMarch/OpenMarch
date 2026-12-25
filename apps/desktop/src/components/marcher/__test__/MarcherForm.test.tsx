@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import MarcherForm from "../MarcherForm";
 import type { NewMarcherArgs } from "@/db-functions";
+import type Marcher from "@/global/classes/Marcher";
 
 const Providers = ({ children }: { children: React.ReactNode }) => {
     const queryClient = new QueryClient({
@@ -20,20 +21,46 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     );
 };
 
-const renderForm = (onMarchersCreate: (m: NewMarcherArgs[]) => void) =>
+const renderForm = (
+    onMarchersCreate: (m: NewMarcherArgs[]) => void,
+    existingMarchers: Marcher[] = [],
+) =>
     render(
         <MarcherForm
             hideInfoNote
             skipSidebarContent
             onMarchersCreate={onMarchersCreate}
-            existingMarchers={[]}
+            existingMarchers={existingMarchers}
             wizardMode
         />,
         { wrapper: Providers },
     );
 
+/**
+ * A marcher fixture with only the fields MarcherForm reads: drill_prefix and drill_order.
+ * Defaults to "OT", the Other section's prefix, since the form settles on that as the
+ * default section (and therefore default drill prefix) once mounted.
+ */
+const makeMarcher = (drill_order: number, drill_prefix = "OT"): Marcher => ({
+    id: drill_order,
+    name: null,
+    section: "Other",
+    year: null,
+    notes: null,
+    drill_prefix,
+    drill_order,
+    drill_number: `${drill_prefix}${drill_order}`,
+    created_at: "",
+    updated_at: "",
+    home_x: 0,
+    home_y: 0,
+    type: "marcher",
+});
+
 const quantityInput = () =>
     screen.getByLabelText(/quantity/i) as HTMLInputElement;
+const drillOrderInput = () =>
+    screen.getByLabelText(/drill number/i) as HTMLInputElement;
 const createButton = () => screen.getByRole("button", { name: /create/i });
 
 describe("MarcherForm quantity", () => {
@@ -105,5 +132,46 @@ describe("MarcherForm quantity", () => {
         await user.keyboard("25");
         expect(quantityInput().value).toBe("25");
         expect(createButton()).toHaveTextContent("Create 25 Other Marchers");
+    });
+});
+
+describe("MarcherForm drill numbers", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    afterEach(() => cleanup());
+
+    it("auto-increments the drill order while skipping numbers already taken, starting from the lowest unused one", async () => {
+        const user = userEvent.setup();
+        const onMarchersCreate = vi.fn<(m: NewMarcherArgs[]) => void>();
+        // Existing marchers at 1, 3 and 6 (same default prefix as a new marcher).
+        renderForm(onMarchersCreate, [
+            makeMarcher(1),
+            makeMarcher(3),
+            makeMarcher(6),
+        ]);
+
+        // The lowest unused number (2) is pre-filled as the starting drill order.
+        await waitFor(() => expect(drillOrderInput().value).toBe("2"));
+
+        await user.tripleClick(quantityInput());
+        await user.keyboard("5");
+        await user.click(createButton());
+
+        await waitFor(() => expect(onMarchersCreate).toHaveBeenCalled());
+        const created = onMarchersCreate.mock.calls[0][0];
+        expect(created.map((m) => m.drill_order)).toEqual([2, 4, 5, 7, 8]);
+    });
+
+    it("disables create when the typed drill order clashes with an existing marcher of the same prefix", async () => {
+        const user = userEvent.setup();
+        const onMarchersCreate = vi.fn<(m: NewMarcherArgs[]) => void>();
+        renderForm(onMarchersCreate, [makeMarcher(5)]);
+
+        await user.clear(drillOrderInput());
+        await user.type(drillOrderInput(), "5");
+
+        await waitFor(() => expect(createButton()).toBeDisabled());
+        expect(onMarchersCreate).not.toHaveBeenCalled();
     });
 });
