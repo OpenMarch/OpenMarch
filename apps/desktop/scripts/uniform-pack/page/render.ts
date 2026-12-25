@@ -435,7 +435,6 @@ export async function prepareMode(modeId: string | null, dpi: number) {
                 undefined,
                 undefined,
                 undefined,
-                undefined,
                 {},
                 wear,
             ),

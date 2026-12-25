@@ -10,12 +10,14 @@ import {
     deleteMarchers,
     getItemGeometry,
     getItems,
+    changePropsModel,
     setItemGeometry,
     updateItems,
     type ApplyPitPresetArgs,
     type ItemGeometryArgs,
     type ModifiedItemArgs,
     type NewItemArgs,
+    type PropModelChange,
 } from "@/db-functions";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
@@ -36,9 +38,9 @@ export const itemGeometryKeys = {
 };
 
 /**
- * After items are added or removed: their marchers rows, canvas visuals, items and Outlines, and
- * the cues. A prop's turn is a Facing cue: one made turned gets a cue, and a deleted one leaves its
- * cues (a cue left with nobody goes too). A new marcher can take a deleted one's id, so cues kept
+ * After items are added, removed or change model: their marchers rows, canvas visuals, items and
+ * Outlines, and the cues. A prop's turn is a Facing cue: one made turned gets a cue, and a deleted
+ * one leaves its cues (a cue left with nobody goes too). A new marcher can take a deleted one's id, so cues kept
  * from before would turn the next prop made.
  */
 export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
@@ -114,6 +116,17 @@ export const deleteItemsMutationOptions = (qc: QueryClient) =>
         onSuccess: () => invalidateItemsAndMarchers(qc),
         onError: (e, variables) => {
             conToastError(tolgee.t("props.errors.delete"), e, variables);
+        },
+    });
+
+/** Changes props' models in place, in one undo step (`changePropsModel`) */
+export const changePropsModelMutationOptions = (qc: QueryClient) =>
+    mutationOptions({
+        mutationFn: (changes: PropModelChange[]) =>
+            changePropsModel({ db, changes }),
+        onSuccess: () => invalidateItemsAndMarchers(qc),
+        onError: (e, variables) => {
+            conToastError(tolgee.t("props.errors.changeModel"), e, variables);
         },
     });
 

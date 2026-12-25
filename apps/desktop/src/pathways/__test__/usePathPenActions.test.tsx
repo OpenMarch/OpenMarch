@@ -9,7 +9,11 @@ import { convertPagesToTimeline } from "@/test/convertPages";
 import type Marcher from "@/global/classes/Marcher";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
-import { performRedo, performUndo } from "@/db-functions/history";
+import {
+    performRedo,
+    performUndo,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import { drawRoute, readRoutes } from "@/db-functions/timelineRoutes";
 import { drawGroupRoute } from "@/db-functions/timelineGroupRoutes";
 import { editPathPoints } from "@/db-functions/timelinePathEdits";
@@ -34,6 +38,7 @@ import {
     activatePath,
     openPath,
     pathSlotsOf,
+    startDrawing,
     usePathPenStore,
 } from "../pathPenStore";
 import { findRouteTarget } from "../pathTarget";
@@ -127,6 +132,20 @@ const setUp = async (
         await waitFor(() => expect(session()?.phase).toBe("open"));
     };
     return { timeline, m1: m1!, m2: m2!, A, routeId, hook, select, activate };
+};
+
+/** Three marchers following a trail on page 2's move, nothing of it shown yet */
+const storedTrail = async (db: DbConnection, timelineId: number, A: XY) => {
+    const line = resolver().marcherIds().slice(1, 4);
+    await followTrail({
+        db,
+        timelineId,
+        marcherIds: line,
+        points: [{ at: [A[0] + 20, A[1] + 40] }],
+    });
+    await timelineResolverSettled();
+    act(() => clearPath());
+    return line;
 };
 
 afterEach(() => {
@@ -237,6 +256,34 @@ describeDbTests(
             } finally {
                 success.mockRestore();
             }
+        });
+
+        it("a path still being read isn't shown after a drawing is let go of", async ({
+            db,
+            wrapper,
+            marchersAndPages: _,
+        }) => {
+            const { m1, m2, routeId, select } = await setUp(db, wrapper);
+            const target = (await findRouteTarget(
+                db,
+                resolver(),
+                routeId,
+                new Map(),
+            ))!;
+            // The marcher list is loaded, so nothing but the selection reads the path again
+            select([m1]);
+            await waitFor(() => expect(session()).not.toBeNull());
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            });
+            select([]);
+            select([m1]);
+            act(() => startDrawing({ ...target, marcherId: 999 }, "x"));
+            select([m2]);
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 150));
+            });
+            expect(session()).toBeNull();
         });
 
         it("is cleared on playback", async ({
@@ -485,6 +532,127 @@ describeDbTests("usePathPenActions: Follow (Shift+L)", (it) => {
                 .target.trail!.members.map((m) => m.marcherId)
                 .sort(),
         ).toEqual([...line].sort());
+    });
+});
+
+describeDbTests("usePathPenActions: Follow waits for an open edit", (it) => {
+    /** Follow pressed for `line` while an edit is open, `change` made, then the edit finished */
+    const followDuring = async (
+        db: DbConnection,
+        change: () => void | Promise<void>,
+        line: number[],
+        select: (ids: number[]) => void,
+    ) => {
+        let finish!: () => void;
+        const held = new Promise<void>((resolve) => (finish = resolve));
+        let opened!: () => void;
+        const isOpen = new Promise<void>((resolve) => (opened = resolve));
+        const edit = transactionWithHistory(db, "held", async (tx) => {
+            await tx
+                .update(schema.marchers)
+                .set({ notes: "held" })
+                .where(eq(schema.marchers.id, 1));
+            opened();
+            await held;
+        });
+        await isOpen;
+        try {
+            select(line);
+            act(() => void runAction("followTrail"));
+            await act(async () => change());
+        } finally {
+            finish();
+            await edit;
+        }
+        await act(async () => {
+            await timelineResolverSettled();
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        });
+    };
+
+    it("starts the drawing once the edit ends", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { timeline, A, select } = await setUp(db, wrapper);
+        const line = await storedTrail(db, timeline.id, A);
+        await followDuring(db, () => {}, line, select);
+        await waitFor(() => expect(session()?.phase).toBe("drawing"));
+    });
+
+    it("draws nothing when other marchers were selected meanwhile", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { timeline, A, m1, hook, select } = await setUp(db, wrapper);
+        const line = await storedTrail(db, timeline.id, A);
+        await followDuring(
+            db,
+            () =>
+                hook.result.current.selection.setSelectedMarchers([
+                    marcher(m1),
+                ]),
+            line,
+            select,
+        );
+        expect(session()?.phase).not.toBe("drawing");
+    });
+
+    it("leaves a drawing started meanwhile, with its points", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { timeline, A, select } = await setUp(db, wrapper);
+        const line = await storedTrail(db, timeline.id, A);
+        await followDuring(
+            db,
+            async () => {
+                await vi.waitFor(() => expect(session()).not.toBeNull());
+                void runAction("pathPen");
+                await vi.waitFor(() =>
+                    expect(session()?.phase).toBe("drawing"),
+                );
+                addPoint({ x: A[0] + 5, y: A[1] + 5 });
+            },
+            line,
+            select,
+        );
+        expect(session()?.points).toEqual([
+            { at: { x: A[0] + 5, y: A[1] + 5 } },
+        ]);
+    });
+
+    it("doesn't start again when the group drawing was given up meanwhile", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { select } = await setUp(db, wrapper);
+        const line = resolver().marcherIds().slice(1, 4);
+        select(line);
+        act(() => void runAction("pathPen"));
+        await waitFor(() => expect(session()?.target.group).toBeTruthy());
+        await followDuring(db, () => clearPath(), line, select);
+        expect(session()?.phase).not.toBe("drawing");
+    });
+
+    it("draws nothing when playback started meanwhile", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { timeline, A, hook, select } = await setUp(db, wrapper);
+        const line = await storedTrail(db, timeline.id, A);
+        await followDuring(
+            db,
+            () => hook.result.current.playing.setIsPlaying(true),
+            line,
+            select,
+        );
+        expect(session()).toBeNull();
     });
 });
 

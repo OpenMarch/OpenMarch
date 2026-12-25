@@ -1,8 +1,9 @@
 /**
- * "Add to Home Screen" on an iPad. Safari may clear what a website keeps
+ * "Add to Home Screen" on an iPad or iPhone. Safari may clear what a website keeps
  * after a week without a visit; an app added to the Home Screen keeps its
  * own storage, and the browser is more willing to keep it when space runs
- * low. So the web editor suggests it once, in Safari on an iPad.
+ * low. So the web editor suggests it once, in Safari on an iPad
+ * or iPhone.
  */
 
 export const HOME_SCREEN_PROMPT_KEY = "openmarch-web:homeScreenPromptShown";
