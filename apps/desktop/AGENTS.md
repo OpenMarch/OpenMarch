@@ -57,6 +57,11 @@ adds what is specific to the Electron + React app.
 - `apps/desktop/view3d-web/` (the 3D View web preview, with real demo shows) and the `view3d-web:*` scripts in `package.json` are temporary tools for trying the 3D View in a browser. They reached `main` with 0.2.0; `view3d-web/README.md` lists everything to remove when they go.
 - Lab test versions (`src/lab/labVariant.ts`, `web/variants.ts`, the `labVariants()` / `__LAB_VARIANTS__` wiring in `vite.web.config.mts`, `LAB_MANIFEST` in `.github/workflows/lab-deploy.yaml`, and the `lab/*/experiment.md` manifests) are on `main` too, but `lab-deploy.yaml` still publishes only from the fork `AlexDumo/OpenMarch-timeline`. Pull requests on `OpenMarch/OpenMarch` can't be lab-tested until OpenMarch/OpenMarch#1101 moves it.
 
+## Packages
+
+- `dependencies` in `package.json` ship inside every installer, with everything they depend on. List only what the main process, its workers or the preloads load at run time; Vite leaves exactly those out of its bundles. Anything the renderer imports is compiled in and goes in `devDependencies`. `scripts/check-packaged-app.mjs` starts a packaged app and loads each one (the nightly runs it).
+- Keep `dependencies` free of native modules: the Intel Mac nightly is packaged on Apple Silicon.
+
 ## Generated Or Derived Files
 
 - `apps/desktop/src/styles/apply-tailwind-vars.cjs` is run by desktop `dev` and `build`; run `pnpm run apply-styles` manually if you need regenerated desktop style variables without starting Vite.

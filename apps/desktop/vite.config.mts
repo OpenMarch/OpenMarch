@@ -38,6 +38,8 @@ export default defineConfig(({ command }) => {
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
         build: {
+            // The licenses of the packages compiled into the app, which ships without their folders
+            license: { fileName: "licenses/third-party.md" },
             rollupOptions: {
                 input: {
                     main: path.join(__dirname, "index.html"),
