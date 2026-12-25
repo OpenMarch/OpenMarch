@@ -179,6 +179,12 @@ export const marchers = sqliteTable(
          * with `ALTER TABLE … ADD COLUMN`; see the note there.
          */
         type: text().notNull().default("marcher"),
+        /**
+         * A performer kept from being selected or moved on the field until it's unlocked, as
+         * `items.locked` is for a prop or equipment (whose lock is read from there, never here).
+         * It keeps its moves either way. A front ensemble preset's players are created locked.
+         */
+        locked: integer({ mode: "boolean" }).notNull().default(false),
     },
     (table) => [
         unique().on(table.drill_prefix, table.drill_order),

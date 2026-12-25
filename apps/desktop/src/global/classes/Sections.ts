@@ -393,6 +393,10 @@ export function getSectionObjectByName(name: string): Section {
     return section;
 }
 
+/** Whether a section plays in the front ensemble (the pit), by its name. */
+export const isPitSection = (name: string): boolean =>
+    getSectionObjectByName(name).family === FAMILIES.Pit;
+
 /**
  * Use this function to get the translated name of a section.
  *

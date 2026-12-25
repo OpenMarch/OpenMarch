@@ -25,6 +25,7 @@ import Marcher, { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { cueKeys } from "./useCues";
 import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
+import { setLocked } from "@/db-functions/lockedItems";
 import { tagKeys } from "./tags/queries";
 
 const { marchers } = schema;
@@ -142,6 +143,27 @@ export const updateMarchersMutationOptions = (qc: QueryClient) => {
             updateMarchers({ db, modifiedMarchers }),
         onSuccess: () => {
             void refreshMarchers(qc);
+        },
+        onError: (e, variables) => {
+            conToastError(tolgee.t("marchers.errors.update"), e, variables);
+        },
+    });
+};
+
+/** Locks or unlocks marchers, props and equipment (`setLocked`), whichever `marcherIds` name */
+export const setLockedMutationOptions = (qc: QueryClient) => {
+    return mutationOptions({
+        mutationFn: ({
+            marcherIds,
+            locked,
+        }: {
+            marcherIds: readonly number[];
+            locked: boolean;
+        }) => setLocked({ db, marcherIds, locked }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: marcherKeys.all() });
+            // The items' table name, as `itemKeys.all()`, which this file can't import
+            void qc.invalidateQueries({ queryKey: ["items"] });
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("marchers.errors.update"), e, variables);

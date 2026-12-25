@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Snap to grid",
             "toggleSnap": "Toggle Snap",
             "toggleSnapKeywords": "snap magnet grid free",
-            "lockedOnly": "Only locked items are selected: locked items aren't lined up or spaced"
+            "lockedOnly": "Everything selected is locked: locked marchers and props aren't lined up or spaced"
         },
         "batchEdit": {
             "clearPage": "Clear Page {page}",
@@ -342,14 +342,16 @@
             "toolbarTabKeywords": "toolbar tab switch tools open"
         },
         "items": {
-            "edit": "Edit selected prop or equipment",
+            "edit": "Edit selected prop, equipment or locked marcher",
             "editNamed": "Edit {name}",
-            "editKeywords": "edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "Unlock selected prop or equipment",
+            "editKeywords": "edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "Unlock selected marchers, props or equipment",
             "unlockNamed": "Unlock {name}",
-            "lock": "Lock selected prop or equipment",
+            "unlockCount": "Unlock {count} selected",
+            "lock": "Lock selected marchers, props or equipment",
             "lockNamed": "Lock {name}",
-            "lockKeywords": "lock unlock prop equipment pit protect keep select move",
+            "lockCount": "Lock {count} selected",
+            "lockKeywords": "lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "Resize and turn",
             "resizeKeywords": "resize turn rotate size scale handles prop equipment",
             "importModel": "Import a 3D model…",
@@ -586,7 +588,7 @@
             "internalError": "Something went wrong, so nothing was changed. Try again, and tell the person if it keeps happening.",
             "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
             "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
-            "locked": "A locked item can't be moved. Ask the person to unlock it, or choose another.",
+            "locked": "A locked marcher, prop or piece of equipment can't be moved. Ask the person to unlock it, or choose another.",
             "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
             "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
             "playing": "The show is playing. Try again once playback stops.",
@@ -621,7 +623,7 @@
             "title": "Add marchers"
         },
         "editMarchers": {
-            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year, notes, and `locked` (a locked marcher can't be selected or moved on the field until it's unlocked). Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
             "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
             "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
             "nothing": "Nothing changed: those marchers already have those values.",
@@ -1600,7 +1602,7 @@
             "drillNumber": "Drill Number",
             "errorLoadingCoords": "Error loading coordinates",
             "propsLook": "Prop size and look: Props panel",
-            "lockedSelected": "{count, plural, one {# locked item selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked items selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
+            "lockedSelected": "{count, plural, one {# locked marcher or prop selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked marchers and props selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
             "playing": "Playing. Pause to see and edit the selected marchers.",
             "maxStepSize": "Largest step size",
             "minStepSize": "Smallest step size",
@@ -7040,7 +7042,7 @@
                 "title": "Run the checks"
             },
             "listMarchers": {
-                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes, tags and whether it is locked (not selected or moved on the field), and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
                 "summary": "{count, plural, one {# marcher} other {# marchers}}.",
                 "title": "List the marchers"
             },
