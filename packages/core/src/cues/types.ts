@@ -118,7 +118,7 @@ export interface CueEquipment {
     holds: PerformerCarry;
 }
 
-/** What compile needs of a section for the Equipment, Silk and Facing defaults. */
+/** What compile needs of a section for the Equipment and Facing defaults. */
 export interface CueSection {
     /** The section's name, matched to `CueMarcher.section` ignoring case and outer spaces. */
     name: string;
@@ -127,8 +127,6 @@ export interface CueSection {
      * Omitted, `CompileInput.equipmentFallback` decides.
      */
     equipment?: CueEquipment | null;
-    /** The section's 2D color, which the default plain silk shows. */
-    color?: string | null;
     /**
      * Where the section faces before its first Facing cue, as a Facing value
      * (`builtin:facing.side2`). Omitted, they face front.
@@ -153,6 +151,12 @@ export interface CueShowDefaults {
     bandLook?: string;
     /** The guard's default look; `builtin:look.guard` when omitted. */
     guardLook?: string;
+    /**
+     * The uniform's color, which the default plain silk shows (ADR 0015,
+     * amendment 2026-12-08); no color when omitted. A section's 2D color
+     * never reaches a silk.
+     */
+    uniformColor?: string | null;
 }
 
 /**
@@ -328,8 +332,8 @@ export type CueTraceDefaultSource =
     | "marcher_carries"
     /** Facing: the section's default facing, before a performer's first Facing cue. */
     | "section_facing"
-    /** Silk: a plain silk in the section's 2D color. */
-    | "section_color"
+    /** Silk: a plain silk in the uniform's color. */
+    | "uniform_color"
     /** Look: the band default. */
     | "band_look"
     /** Look: the guard default, for a marcher in the guard. */
@@ -339,11 +343,11 @@ export type CueTraceDefaultSource =
 export interface CueTraceDefault {
     source: CueTraceDefaultSource;
     value: string | null;
-    /** The section it comes from (Equipment, Silk). */
+    /** The section it comes from (Equipment, Facing). */
     section?: string;
     /** Position: what Equipment gives at the count. */
     holds?: PerformerCarry;
-    /** Silk: the section's 2D color. */
+    /** Silk: the uniform's color. */
     color?: string | null;
 }
 

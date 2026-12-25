@@ -178,6 +178,7 @@ export function compileWindowCues(
         values: inputs.values,
         bandTravels: bandMoving ? (c) => bandMoving[c] === 1 : undefined,
         holdStyles: inputs.holdStyles,
+        // uniformColor (the Silk default's color) is left for later: no view draws it yet
         showDefaults: {
             holdWhileBandMoves: inputs.holdWhileBandMoves,
         },
