@@ -67,9 +67,6 @@ const queryClient = new QueryClient({
         queries: {
             networkMode: "always",
         },
-        mutations: {
-            networkMode: "always",
-        },
     },
     queryCache: new QueryCache({
         onError: (_error, query) => {

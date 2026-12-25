@@ -63,7 +63,7 @@ Sentry is stubbed, and the opt-in prompt never shows.
 
 ### Offline use and updates
 
-On the channels in `OFFLINE_CHANNELS` (`vite.web.config.mts`; `nightly` for now), a service worker
+On the channels in `OFFLINE_CHANNELS` (`web/offline/channels.ts`; `nightly` for now), a service worker
 keeps a whole version of the app on the device, so the editor opens without a connection. See
 [ADR 0028](../../../docs/adr/0028-web-editor-offline-versions.md).
 
@@ -72,9 +72,14 @@ keeps a whole version of the app on the device, so the editor opens without a co
 - A new version downloads beside the running one and shows in the title bar's update pill, as on
   the desktop. It takes over with **Update now**, or once every window has closed. A deploy
   therefore doesn't change an open editor, nor its next reload.
+- Previews of other branches don't do this, so reopening one shows the last push. To try offline
+  use on a preview, put "offline" in the branch's name. That preview then updates as nightly does,
+  with **Update now**.
 - **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
-  unregisters itself and the page removes the stored files. Don't leave `sw.js` out of a build:
-  browsers keep the one they have when it's missing.
+  unregisters itself and the page removes the stored files.
+- **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
+  it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
+  would stay on their stored version with no update offered. PR checks fail on a build without one.
 - `web:dev` has no service worker. To try it, build with `WEB_CHANNEL=nightly` and run
   `web:preview`.
 

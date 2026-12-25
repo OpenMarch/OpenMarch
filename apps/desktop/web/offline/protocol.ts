@@ -23,8 +23,8 @@ export type ToServiceWorker =
     | { type: "which-build" }
     /** Take over from the version before: the person chose Update now */
     | { type: "activate" }
-    /** The page has started: files only older versions need can go, if no other window is open */
-    | { type: "started" };
+    /** The page, of version `build`, has started: files no open window needs can go */
+    | { type: "started"; build: string };
 
 /** Service worker to every page */
 export type FromServiceWorker = {

@@ -193,6 +193,10 @@ jobs:
         working-directory: apps/desktop
         run: pnpm run web:build
 
+      # Without it, browsers keep the version they stored and never update (ADR 0028)
+      - name: Check the web editor has a service worker
+        run: test -s apps/desktop/dist-web/sw.js
+
       - name: Ensure Electron binary is installed
         run: node node_modules/electron/install.js
 

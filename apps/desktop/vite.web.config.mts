@@ -11,6 +11,7 @@ import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
 import { WORKER_POLICIES } from "./src/security/appCsp";
 import { DEMOS } from "./web/demos";
 import { buildVersion, offlineApp } from "./vite.webOffline.mts";
+import { worksOffline } from "./web/offline/channels";
 
 /**
  * Builds the web editor (editor.openmarch.com): the app in a browser tab,
@@ -50,12 +51,7 @@ if (isLab && !/^[a-z0-9-]+$/.test(labTestId))
     throw new Error(
         "WEB_CHANNEL=lab needs LAB_TEST_ID, the lab test's id (a-z, 0-9 and -)",
     );
-/**
- * Channels whose builds keep themselves on the person's device and work offline (ADR 0028).
- * Taking a channel out is the off switch: its next build removes what earlier ones stored.
- */
-const OFFLINE_CHANNELS = ["nightly"];
-const offline = OFFLINE_CHANNELS.includes(channel);
+const offline = worksOffline(channel, process.env.WORKERS_CI_BRANCH);
 const examples = channel === "examples" || isLab ? DEMOS : [];
 
 /**

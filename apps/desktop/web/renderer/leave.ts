@@ -3,6 +3,7 @@
  * New): only when its latest changes aren't safely kept.
  */
 import { WORKER_ERRORS, type FlushResult } from "../protocol";
+import type { UnsavedChanges } from "./appUpdates";
 import { workerErrorText } from "./workerErrors";
 import tolgee from "../../src/global/singletons/Tolgee";
 
@@ -50,6 +51,12 @@ export async function flushOnceSettled(
         await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_AFTER_MS));
     }
 }
+
+/** Whether the person already agreed to lose exactly these changes */
+export const alreadyAgreed = (
+    agreed: UnsavedChanges | undefined,
+    flush: FlushResult | null,
+) => agreed !== undefined && agreed.count === (flush?.changes ?? null);
 
 export function leaveQuestion(decision: LeaveDecision): string | null {
     if (!decision.ask) return null;

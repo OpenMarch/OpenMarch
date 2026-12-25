@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "../../../src/global/singletons/Tolgee";
 import { WORKER_ERRORS } from "../../protocol";
-import { flushOnceSettled, leaveDecision, leaveQuestion } from "../leave";
+import {
+    alreadyAgreed,
+    flushOnceSettled,
+    leaveDecision,
+    leaveQuestion,
+} from "../leave";
 
 beforeAll(async () => {
     await tolgee.run();
@@ -61,6 +66,17 @@ describe("leaveDecision", () => {
                 flush: { safe: false, memoryOnly: true },
             }).ask,
         ).toBe(true);
+    });
+});
+
+describe("alreadyAgreed", () => {
+    it("holds only for the changes the person agreed to lose", () => {
+        const flush = { safe: false, error: "full", changes: 4 };
+        expect(alreadyAgreed(undefined, flush)).toBe(false);
+        expect(alreadyAgreed({ count: 4 }, flush)).toBe(true);
+        expect(alreadyAgreed({ count: 3 }, flush)).toBe(false);
+        expect(alreadyAgreed({ count: null }, flush)).toBe(false);
+        expect(alreadyAgreed({ count: null }, null)).toBe(true);
     });
 });
 

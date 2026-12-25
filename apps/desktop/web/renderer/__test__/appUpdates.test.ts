@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createAppUpdates } from "../appUpdates";
+import { createAppUpdates, type AppUpdatesDeps } from "../appUpdates";
 import type { BuildName, ToServiceWorker } from "../../offline/protocol";
 
 const one: BuildName = { id: "1", version: "0.2.1" };
@@ -9,6 +9,9 @@ class FakeWorker extends EventTarget {
     state: ServiceWorkerState = "activated";
     sent: string[] = [];
     onActivate = () => {};
+    /** Doesn't say which version it is until `answer` */
+    slow = false;
+    answer = () => {};
     constructor(readonly build: BuildName) {
         super();
     }
@@ -18,7 +21,10 @@ class FakeWorker extends EventTarget {
     }
     postMessage(message: ToServiceWorker, ports?: MessagePort[]) {
         this.sent.push(message.type);
-        if (message.type === "which-build") ports?.[0].postMessage(this.build);
+        if (message.type === "which-build") {
+            this.answer = () => ports?.[0].postMessage(this.build);
+            if (!this.slow) this.answer();
+        }
         if (message.type === "activate") this.onActivate();
     }
 }
@@ -42,7 +48,9 @@ function setup({
         registration.waiting.onActivate = () =>
             container.dispatchEvent(new Event("controllerchange"));
     const reload = vi.fn();
-    const prepareReload = vi.fn(async () => ({ go: !stay, force: false }));
+    const prepareReload = vi.fn<AppUpdatesDeps["prepareReload"]>(async () => ({
+        go: !stay,
+    }));
     const updates = createAppUpdates({
         serviceWorkers: container as unknown as ServiceWorkerContainer,
         scope: "https://editor.test/",
@@ -195,11 +203,39 @@ describe("the web editor's updater", () => {
         const { updates, reload, prepareReload } = setup({ waiting: two });
         await updates.start();
         prepareReload
-            .mockResolvedValueOnce({ go: true, force: false })
-            .mockResolvedValueOnce({ go: false, force: false });
+            .mockResolvedValueOnce({ go: true })
+            .mockResolvedValueOnce({ go: false });
         await updates.install();
         expect(reload).not.toHaveBeenCalled();
         expect(updates.getState().phase.kind).toBe("downloaded");
+    });
+
+    it("asks again only about edits made since the person agreed to lose some", async () => {
+        const { updates, prepareReload } = setup({ waiting: two });
+        await updates.start();
+        const losing = { count: 4 };
+        prepareReload.mockResolvedValueOnce({ go: true, losing });
+        await updates.install();
+        expect(prepareReload.mock.calls).toEqual([[], [losing]]);
+    });
+
+    it("offers an update that finished while the running version was slow to answer", async () => {
+        const { updates, registration } = setup();
+        await updates.start();
+        registration.active.slow = true;
+        const checked = updates.check();
+        await vi.waitFor(() =>
+            expect(registration.active.sent.at(-1)).toBe("which-build"),
+        );
+        const { worker } = found(registration, two);
+        registration.installing = null;
+        registration.waiting = worker;
+        worker.become("installed");
+        await vi.waitFor(() =>
+            expect(updates.getState().phase.kind).toBe("downloaded"),
+        );
+        registration.active.answer();
+        expect((await checked).phase.kind).toBe("downloaded");
     });
 
     it("says how the first download goes, and that it finished", async () => {

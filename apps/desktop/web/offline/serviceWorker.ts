@@ -61,8 +61,8 @@ const windows = () =>
     worker.clients.matchAll({ type: "window", includeUncontrolled: true });
 
 /**
- * Older versions' files go once no window but `except` is open: another could still be running
- * one of them, and loads parts of it as they're needed. Nor while an update is being stored,
+ * Older versions' files go once no window but `except` (one known to run this version) is open:
+ * another could still be running one of them, and loads parts of it as they're needed. Nor while an update is being stored,
  * whose files would look unneeded.
  */
 async function pruneIfAlone(except?: string) {
@@ -115,7 +115,11 @@ worker.addEventListener("message", (event) => {
             break;
         case "started":
             event.waitUntil(
-                pruneIfAlone((event.source as { id?: string } | null)?.id),
+                pruneIfAlone(
+                    message.build === id
+                        ? (event.source as { id?: string } | null)?.id
+                        : undefined,
+                ),
             );
             break;
     }

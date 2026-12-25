@@ -34,14 +34,13 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   one to the next page), then reloads. The
   3D View window reloads when its editor comes back as another version. Other editor tabs aren't
   reloaded: their files stay until they close, and they are offered the update.
-- **Edits don't wait for a connection.** The query client runs mutations with `networkMode:
-"always"`, as it does queries: by default they pause while the browser says it's offline.
 - **Written by hand, not with Workbox.** Versions share files, a cut-off download resumes, and the
   update pill needs its progress in bytes.
 - **What's left out:** the 3D View's models and the welcome videos. They load from the site.
   Offline without them, the 3D View draws its stand-in performers.
-- **By channel.** `OFFLINE_CHANNELS` in `vite.web.config.mts` lists the channels that do this:
-  `nightly` for now.
+- **By channel.** `OFFLINE_CHANNELS` in `web/offline/channels.ts` lists the channels that do this:
+  `nightly` for now. Previews of other branches are nightly builds too, but don't, or reopening one
+  would show an earlier push. A branch with "offline" in its name does, to try it out.
 - **The off switch.** Every other channel's build (but the lab's) serves a `sw.js` that unregisters
   itself, and its page removes the stored files. Taking a channel out of the list and deploying
   turns offline use off for everyone who has it, the next time they are online.
@@ -51,7 +50,8 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - A deploy no longer reaches people on their next load. They get it on their next launch, or with
   Update now.
 - Every deploy must include a `sw.js`. A browser keeps the service worker it has when the file is
-  missing, so a release from before this decision can't switch it off. `stable` ships the retired one for
+  missing, so a release from before this decision can't switch it off, and neither can reverting it: that
+  strands people on their stored version. `stable` ships the retired one for
   at least one release before it joins `OFFLINE_CHANNELS`, so there is a version to roll back to.
 - The app takes about 23 MB of the storage the shows share.
 - Service workers need HTTPS or localhost. Elsewhere the editor loads from the site as before.

@@ -27,6 +27,9 @@ const ANSWER_TIMEOUT_MS = 3_000;
 /** Update now reloads by then even if the new version never says it took over */
 const TAKE_OVER_TIMEOUT_MS = 5_000;
 
+/** Changes that couldn't be stored: the show's change count then, or null if it's unknown */
+export type UnsavedChanges = { count: number | null };
+
 export interface AppUpdatesDeps {
     serviceWorkers: ServiceWorkerContainer;
     /** Where the site serves the editor, an absolute URL ending in "/" */
@@ -37,10 +40,13 @@ export interface AppUpdatesDeps {
     /** Tells the app about a new state */
     onState: (state: UpdateState) => void;
     /**
-     * Gets the show ready for a reload. `go` is false if the person would rather stay; `force` is
-     * true if they chose to go on without their latest changes.
+     * Gets the show ready for a reload. `go` is false if the person would rather stay. If they
+     * chose to go on without their latest changes, `losing` says which: passed back, it isn't
+     * asked again unless the show changed since.
      */
-    prepareReload: () => Promise<{ go: boolean; force: boolean }>;
+    prepareReload: (
+        agreed?: UnsavedChanges,
+    ) => Promise<{ go: boolean; losing?: UnsavedChanges }>;
     reload: () => void;
 }
 
@@ -114,8 +120,14 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
 
     /** Offers the version stored on this device if it's another one, or else says `otherwise` */
     const offerStored = async (otherwise: () => UpdatePhase) => {
-        const worker = registration?.waiting ?? registration?.active;
-        const stored = worker ? await buildOf(worker) : null;
+        const newest = () => registration?.waiting ?? registration?.active;
+        let worker: ReturnType<typeof newest>;
+        let stored: BuildName | null;
+        // Another version can finish downloading before this one answers
+        do {
+            worker = newest();
+            stored = worker ? await buildOf(worker) : null;
+        } while (worker !== newest());
         setPhase(
             stored && stored.id !== runningId
                 ? { kind: "downloaded", version: stored.version }
@@ -278,7 +290,10 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             }
             lastCheck = navigator.onLine ? Date.now() : 0;
             if (registration?.active) {
-                send(registration.active, { type: "started" });
+                send(registration.active, {
+                    type: "started",
+                    build: runningId,
+                });
                 if (!registration.installing) await readStored();
             }
         },
@@ -290,7 +305,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             if (installing || state.phase.kind !== "downloaded") return;
             installing = true;
             try {
-                const { go, force } = await deps.prepareReload();
+                const { go, losing } = await deps.prepareReload();
                 if (!go) return;
                 const waiting = registration?.waiting;
                 // No one waiting: another window already updated, and this page is behind
@@ -305,7 +320,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                         send(waiting, { type: "activate" });
                     });
                 // An edit made while the new version took over
-                if (waiting && !force && !(await deps.prepareReload()).go) {
+                if (waiting && !(await deps.prepareReload(losing)).go) {
                     await readStored();
                     return;
                 }
