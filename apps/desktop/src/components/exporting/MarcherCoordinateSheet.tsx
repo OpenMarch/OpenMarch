@@ -576,23 +576,13 @@ interface StaticQuarterMarcherSheetProps {
 }
 
 /**
- * Format measure as X-X (e.g. 12A-14), max 11 chars.
- * Discards count of the measure.
- * Accepts strings like "12A(9) → 14(16)" or "12(9)".
+ * Format measure as X-X (e.g. 12-14), max 11 chars.
+ * Discards the counts: "1(3) - 3(2)" is "1-3", "1 - 5(2)" is "1-5".
  */
 function compactMeasureFormat(measureStr: string): string {
-    const match = measureStr.match(
-        /([A-Za-z0-9]+)\(\d+\)\s*[→\-]\s*([A-Za-z0-9]+)\(\d+\)/,
-    );
-    if (match) {
-        return `${match[1]}-${match[2]}`.slice(0, 11);
-    }
-    const match2 = measureStr.match(/([A-Za-z0-9]+)\(\d+\)/);
-    if (match2) {
-        return match2[1];
-    }
-
-    return measureStr;
+    const [first, last] = measureStr.replace(/\(\d+\)/g, "").split(" - ");
+    if (last === undefined || last === first) return first!;
+    return `${first}-${last}`.slice(0, 11);
 }
 
 export function StaticQuarterMarcherSheet({
