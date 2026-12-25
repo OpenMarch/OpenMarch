@@ -1,24 +1,9 @@
-import { DB, DBTransaction } from "../database/db";
 import * as schema from "../../../electron/database/migrations/schema";
 import { max, sql } from "drizzle-orm";
 import { desc, not, inArray } from "drizzle-orm";
 import { DbTransaction } from "@/db-functions";
 
 type HistoryType = "undo" | "redo";
-
-const isDbTransaction = (orm: DBTransaction | DB): orm is DBTransaction => {
-    return "rollback" in orm;
-};
-
-export async function incrementUndoGroup(orm: DBTransaction | DB) {
-    if (isDbTransaction(orm)) {
-        return incrementHistoryGroupInTransaction(orm as DbTransaction, "undo");
-    }
-
-    return orm.transaction(async (tx) => {
-        return incrementHistoryGroupInTransaction(tx as DbTransaction, "undo");
-    });
-}
 
 export const incrementHistoryGroupInTransaction = async (
     tx: DbTransaction,

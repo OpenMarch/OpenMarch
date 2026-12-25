@@ -78,6 +78,7 @@ describe("_combineShowFieldItemsQueries", () => {
 const ROWS = [
     {
         id: 1,
+        created_at: "2026-01-02 03:04:05",
         marcher_id: 10,
         kind: "prop",
         color: "rgba(255, 0, 0, 1)",
@@ -87,6 +88,7 @@ const ROWS = [
     },
     {
         id: 2,
+        created_at: "2026-01-02 03:04:05",
         marcher_id: 20,
         kind: "equipment",
         color: null,
@@ -123,19 +125,24 @@ describe("showFieldItemsFrom", () => {
         expect(data.hidden.size).toBe(0);
     });
 
-    it("leaves out the props hidden in the Props panel, by item id", () => {
-        expect([
-            ...built({ hiddenPropIds: { "1": true } }).data.hidden,
-        ]).toEqual([10]);
+    it("leaves out the props hidden in the Props panel, not others with the same id", () => {
+        const hidden = (key: string) => [
+            ...built({ hiddenPropIds: { [key]: true } }).data.hidden,
+        ];
+        expect(hidden("1@2026-01-02 03:04:05")).toEqual([10]);
+        // Another show's prop 1, or one deleted from this show
+        expect(hidden("1@2025-01-02 03:04:05")).toEqual([]);
     });
 
     it("labels a prop with its name only when names are shown", () => {
         expect(built().labels.get(10)).toBe("");
         expect(built({ showPropNames: true }).labels.get(10)).toBe("Riser");
         expect(built({ showPropNames: true }).labels.get(20)).toBe("E2");
-        expect(built({ propNameOverrides: { "1": true } }).labels.get(10)).toBe(
-            "Riser",
-        );
+        expect(
+            built({
+                propNameOverrides: { "1@2026-01-02 03:04:05": true },
+            }).labels.get(10),
+        ).toBe("Riser");
     });
 
     it("turns a prop by its Facing cues, and equipment not at all", () => {

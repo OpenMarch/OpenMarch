@@ -12,9 +12,11 @@ import {
     padIntegerSpaced,
 } from "../videoOverlay";
 import { getVideoThemeColors } from "../videoTheme";
-import Page from "@/global/classes/Page";
+import Page, { fromDatabasePages } from "@/global/classes/Page";
 import Measure from "@/global/classes/Measure";
-import Beat from "@/global/classes/Beat";
+import Beat, { calculateTimestamps } from "@/global/classes/Beat";
+import type { DatabasePage } from "@/db-functions";
+import { showDurationSeconds } from "../videoRenderer";
 
 const beat = (timestamp: number, duration = 1): Beat =>
     ({ timestamp, duration }) as Beat;
@@ -53,6 +55,75 @@ const englishText: OverlayText = {
     measureWithMark: (measure, mark) => `[${mark}]  m. ${measure}`,
     tempo: (bpm) => `${bpm} bpm`,
 };
+
+/** Pages starting on these beats of a 92 bpm show with a zero-length beat 0, as the app builds them. */
+const COUNT_92 = 60 / 92;
+const pagesAt92 = (startBeats: number[], lastPageCounts: number): Page[] =>
+    fromDatabasePages({
+        databasePages: startBeats.map(
+            (start_beat, id) =>
+                ({ id, start_beat, is_subset: false }) as DatabasePage,
+        ),
+        allMeasures: [],
+        allBeats: calculateTimestamps(
+            Array.from(
+                { length: startBeats.at(-1)! + lastPageCounts },
+                (_, i) =>
+                    ({
+                        id: i,
+                        position: i,
+                        index: i,
+                        duration: i === 0 ? 0 : COUNT_92,
+                    }) as Beat,
+            ),
+        ),
+        lastPageCounts,
+    });
+
+/** "set:count/total" in the middle of each played count, in one pass as the export reads them. */
+const readEachCount = (pages: Page[], counts: number): string[] => {
+    const timeline = new OverlayTimeline(pages, []);
+    return Array.from({ length: counts }, (_, i) => {
+        const state = timeline.getState((i + 0.5) * COUNT_92);
+        return `${state.setName}:${state.count}/${state.totalCounts}`;
+    });
+};
+
+const everyCount = (set: string, total: number) =>
+    Array.from({ length: total }, (_, i) => `${set}:${i + 1}/${total}`);
+
+describe("OverlayTimeline with counts before set 1 (#1018)", () => {
+    // Beats 1 and 2 (the first 2/4 measure) are in no page
+    const pages = pagesAt92([0, 3, 7, 23, 39], 8);
+
+    it("keeps each set on screen for exactly its own counts", () => {
+        expect(readEachCount(pages, 46)).toEqual([
+            "1:0/4",
+            "1:0/4",
+            ...everyCount("1", 4),
+            ...everyCount("2", 16),
+            ...everyCount("3", 16),
+            ...everyCount("4", 8),
+        ]);
+    });
+
+    it("shows the tempo while waiting for set 1", () => {
+        expect(new OverlayTimeline(pages, []).getState(0).tempoBpm).toBe(92);
+    });
+
+    it("runs the video to the end of the last set", () => {
+        expect(showDurationSeconds(pages)).toBeCloseTo(46 * COUNT_92, 9);
+    });
+
+    it("reads a show with no counts before set 1 as before", () => {
+        expect(readEachCount(pagesAt92([0, 1, 5, 21, 37], 8), 44)).toEqual([
+            ...everyCount("1", 4),
+            ...everyCount("2", 16),
+            ...everyCount("3", 16),
+            ...everyCount("4", 8),
+        ]);
+    });
+});
 
 describe("OverlayTimeline", () => {
     it("reports the first transition at time 0", () => {

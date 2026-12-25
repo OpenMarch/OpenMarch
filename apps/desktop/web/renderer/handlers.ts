@@ -639,6 +639,7 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");
     handleInPage("file:exists", () => false);
+    handleInPage("newShow:folderProblem", () => null);
     handleInPage(
         "dialog:showSaveDialog",
         (options: { defaultPath?: string }) => ({
