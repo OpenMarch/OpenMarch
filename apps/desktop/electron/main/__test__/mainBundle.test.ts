@@ -1,15 +1,20 @@
 // @vitest-environment node
 /**
- * The main process's startup bundle loads no renderer module (P9.3). Bundles
- * `electron/main/index.ts` with Vite, as the app build does, and checks every
- * module in the entry chunk and in the chunks it loads statically. Chunks
- * loaded with a dynamic `import()` (the convert-on-open flow, only when its
- * gate is on) are allowed to hold renderer modules.
+ * What the main process loads, and when, in the app's own build of it
+ * (`vite.main.mjs`):
+ * - the entry (`start.ts`) decides what the process is before it loads
+ *   anything of the app, so a second process quits at once (#1110);
+ * - the app's startup (`index.ts` and the chunks it loads statically) holds no
+ *   renderer module (P9.3). Chunks loaded with a dynamic `import()` (the
+ *   convert-on-open flow, only when its gate is on) are allowed to.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
-import { build, type Rollup } from "vite";
+import type { Rollup } from "vite";
+import { build } from "vite-plugin-electron";
+import pkg from "../../../package.json";
+import { mainBuild, mainEntryProblems } from "../../../vite.main.mjs";
 import { defaultConvertWorkerPath } from "../convertWorkerHost";
 
 const root = path.resolve(__dirname, "../../..");
@@ -25,46 +30,190 @@ const RENDERER_ONLY = [
     /\/electron\/main\/convertOnOpenFlow\.ts$/,
 ];
 
-const isBare = (id: string) =>
-    !id.startsWith(".") &&
-    !id.startsWith("/") &&
-    !id.startsWith("@/") &&
-    !id.startsWith("@om-electron/") &&
-    !id.startsWith("\0");
+let chunks: Rollup.OutputChunk[];
+let entry: Rollup.OutputChunk;
+/** The chunk that starts the app: `index.ts` */
+let app: Rollup.OutputChunk;
+
+beforeAll(async () => {
+    const options = mainBuild({
+        outDir: "dist-electron/main",
+        external: [
+            "electron",
+            "node",
+            "node:sqlite",
+            ...Object.keys(pkg.dependencies),
+        ],
+        minify: true,
+        alias: {
+            "@": path.join(root, "src"),
+            "@om-electron": path.join(root, "electron"),
+        },
+    });
+    const vite = options.vite!;
+    const output = (await build({
+        ...options,
+        vite: {
+            ...vite,
+            root,
+            logLevel: "silent",
+            build: { ...vite.build, write: false },
+        },
+    })) as Rollup.RollupOutput | Rollup.RollupOutput[];
+    chunks = (Array.isArray(output) ? output : [output])
+        .flatMap((o) => o.output)
+        .filter((c): c is Rollup.OutputChunk => c.type === "chunk");
+    entry = chunks.find((c) => c.isEntry)!;
+    app = chunks.find((c) =>
+        c.facadeModuleId?.endsWith("/electron/main/index.ts"),
+    )!;
+}, 120_000);
+
+describe("the main process's entry", () => {
+    /** Runs the built entry with a stand-in Electron; `loaded` lists what it asked for. */
+    async function runEntry(
+        args: string[],
+        lockIsFree: boolean,
+        loadError?: unknown,
+    ) {
+        const loaded: string[] = [];
+        const electronApp = {
+            requestSingleInstanceLock: vi.fn(() => lockIsFree),
+            releaseSingleInstanceLock: vi.fn(),
+            exit: vi.fn(),
+        };
+        const dialog = { showErrorBox: vi.fn() };
+        const runRelayFromElectron = vi.fn();
+        const reportFailedLoad = vi.fn();
+        const load = (id: string) => {
+            const name = id.replace(/^\.\//, "");
+            loaded.push(name);
+            if (id === "electron") return { app: electronApp, dialog };
+            const module = chunks.find((c) => c.fileName === name);
+            const startsIt =
+                name === app.fileName ||
+                module?.facadeModuleId?.endsWith("/agents/relayMain.ts");
+            if (!startsIt) return { reportFailedLoad };
+            if (loadError !== undefined) throw loadError;
+            return { runRelayFromElectron };
+        };
+        // eslint-disable-next-line no-new-func
+        new Function("require", "process", "console", entry.code)(
+            load,
+            { argv: ["OpenMarch", ...args], env: {} },
+            { error: vi.fn() },
+        );
+        await new Promise((done) => setTimeout(done, 0));
+        return {
+            loaded,
+            electronApp,
+            dialog,
+            reportFailedLoad,
+            runRelayFromElectron,
+        };
+    }
+
+    it("is named as package.json names it, and loads no other chunk", () => {
+        expect(pkg.main).toBe(`dist-electron/main/${entry.fileName}`);
+        expect(entry.imports).toEqual([]);
+    });
+
+    it("starts the app once it holds the lock", async () => {
+        const { loaded, electronApp } = await runEntry([], true);
+        expect(electronApp.requestSingleInstanceLock).toHaveBeenCalledOnce();
+        expect(loaded).toEqual(["electron", app.fileName]);
+        expect(electronApp.exit).not.toHaveBeenCalled();
+    });
+
+    it("quits without loading the app when another instance holds the lock", async () => {
+        const { loaded, electronApp } = await runEntry(
+            ["openmarch://auth/callback?code=1&state=2"],
+            false,
+        );
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(0);
+        expect(loaded).toEqual(["electron"]);
+    });
+
+    it("runs the agents relay without asking for the lock", async () => {
+        const { loaded, electronApp, runRelayFromElectron } = await runEntry(
+            ["--mcp-stdio"],
+            false,
+        );
+        expect(electronApp.requestSingleInstanceLock).not.toHaveBeenCalled();
+        expect(runRelayFromElectron).toHaveBeenCalledOnce();
+        expect(loaded).not.toContain(app.fileName);
+        expect(electronApp.exit).not.toHaveBeenCalled();
+    });
+
+    it("lets go of the lock, says so and quits when the app can't load", async () => {
+        const error = new Error("config.json is damaged");
+        const { electronApp, dialog, reportFailedLoad } = await runEntry(
+            [],
+            true,
+            error,
+        );
+        expect(dialog.showErrorBox).toHaveBeenCalledExactlyOnceWith(
+            "OpenMarch couldn't start",
+            "config.json is damaged",
+        );
+        expect(reportFailedLoad).toHaveBeenCalledExactlyOnceWith(error);
+        // The message waits for a click, and a launch meanwhile must be able to start
+        expect(
+            electronApp.releaseSingleInstanceLock.mock.invocationCallOrder[0],
+        ).toBeLessThan(dialog.showErrorBox.mock.invocationCallOrder[0]!);
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it("quits even when what the app threw can't be shown", async () => {
+        const { electronApp } = await runEntry([], true, Object.create(null));
+        expect(electronApp.releaseSingleInstanceLock).toHaveBeenCalledOnce();
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it("quits without a dialog when the agents relay can't load", async () => {
+        const { electronApp, dialog } = await runEntry(
+            ["--mcp-stdio"],
+            false,
+            new Error("missing module"),
+        );
+        expect(dialog.showErrorBox).not.toHaveBeenCalled();
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it("fails the build if it would load part of the app first", () => {
+        const problems = mainEntryProblems({
+            "index.js": {
+                type: "chunk",
+                fileName: "index.js",
+                isEntry: true,
+                imports: ["electron", "shared.js"],
+            },
+            "shared.js": { type: "chunk", fileName: "shared.js" },
+        });
+        expect(problems).toEqual(['index.js imports "shared.js"']);
+    });
+
+    it("fails the build if the entry itself requires another package", () => {
+        const problems = mainEntryProblems({
+            "index.js": {
+                type: "chunk",
+                fileName: "index.js",
+                isEntry: true,
+                imports: [],
+                code: 'const e=require("electron"),s=require("electron-store");import("./app.js")',
+            },
+        });
+        expect(problems).toEqual(['index.js imports "electron-store"']);
+    });
+});
 
 describe("the main-process startup bundle", () => {
-    it("has no renderer module outside lazily loaded chunks", async () => {
-        const output = (await build({
-            configFile: false,
-            logLevel: "silent",
-            root,
-            resolve: {
-                alias: {
-                    "@": path.join(root, "src"),
-                    "@om-electron": path.join(root, "electron"),
-                },
-            },
-            build: {
-                write: false,
-                minify: false,
-                ssr: true,
-                rollupOptions: {
-                    input: path.join(root, "electron/main/index.ts"),
-                    external: (id) => isBare(id) || id.startsWith("node:"),
-                    output: { format: "cjs" },
-                },
-            },
-        })) as Rollup.RollupOutput | Rollup.RollupOutput[];
-        const chunks = (Array.isArray(output) ? output : [output])
-            .flatMap((o) => o.output)
-            .filter((c): c is Rollup.OutputChunk => c.type === "chunk");
+    it("has no renderer module outside lazily loaded chunks", () => {
         const byName = new Map(chunks.map((c) => [c.fileName, c]));
 
-        // The entry chunk and everything it imports statically.
-        const entry = chunks.find((c) => c.isEntry);
-        expect(entry).toBeDefined();
+        // The app's own chunk and everything it imports statically.
         const startup = new Set<string>();
-        const queue = [entry!.fileName];
+        const queue = [app.fileName];
         while (queue.length) {
             const name = queue.shift()!;
             if (startup.has(name)) continue;
@@ -88,7 +237,7 @@ describe("the main-process startup bundle", () => {
                 /\/electron\/database\/convertOnOpen\.ts$/.test(id),
             ),
         ).toBe(true);
-    }, 120_000);
+    });
 });
 
 describe("the app build", () => {

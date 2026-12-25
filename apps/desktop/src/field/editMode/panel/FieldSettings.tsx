@@ -3,7 +3,6 @@ import {
     DEFAULT_FIELD_THEME,
     FieldProperties,
     type FieldTheme,
-    type RgbaColor,
 } from "@openmarch/core";
 import { useTolgee, useTranslate } from "@tolgee/react";
 import {
@@ -17,6 +16,7 @@ import {
     Slider,
 } from "@openmarch/ui";
 import ColorPicker from "@/components/ui/ColorPicker";
+import { sameColor } from "@/components/ui/useColorEdit";
 import { fieldLengthText } from "@/components/field/customizer/fieldSizeText";
 import { shapeIcons, shapeOptions } from "@/components/field/customizer/utils";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
@@ -503,15 +503,6 @@ function ImageSection({ fp }: { fp: FieldProperties }) {
 type ColorKey = Exclude<keyof FieldTheme, "shapeType" | "defaultMarcher">;
 type MarcherColorKey = keyof FieldTheme["defaultMarcher"];
 
-const isRgba = (c: unknown): c is RgbaColor =>
-    typeof c === "object" &&
-    c !== null &&
-    ["r", "g", "b", "a"].every(
-        (k) => typeof (c as Record<string, unknown>)[k] === "number",
-    );
-const sameColor = (a: RgbaColor, b: RgbaColor) =>
-    a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-
 function ColorsSection({ fp }: { fp: FieldProperties }) {
     const { t } = useTranslate();
     const set = useSettings();
@@ -524,7 +515,7 @@ function ColorsSection({ fp }: { fp: FieldProperties }) {
             initialColor={theme[key]}
             defaultColor={DEFAULT_FIELD_THEME[key]}
             onBlur={(picked) => {
-                if (!isRgba(picked) || sameColor(picked, theme[key])) return;
+                if (sameColor(picked, theme[key])) return;
                 set({ theme: { [key]: picked } });
             }}
         />
@@ -537,11 +528,7 @@ function ColorsSection({ fp }: { fp: FieldProperties }) {
             initialColor={theme.defaultMarcher[key]}
             defaultColor={DEFAULT_FIELD_THEME.defaultMarcher[key]}
             onBlur={(picked) => {
-                if (
-                    !isRgba(picked) ||
-                    sameColor(picked, theme.defaultMarcher[key])
-                )
-                    return;
+                if (sameColor(picked, theme.defaultMarcher[key])) return;
                 set({ theme: { defaultMarcher: { [key]: picked } } });
             }}
         />
