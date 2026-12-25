@@ -2405,6 +2405,28 @@ test("change: in a narrow window the editor keeps its two rows inside the field,
     await expect(bar).toHaveAttribute("data-fold", "0");
 });
 
+test("a turn typed in the folded panel is kept when a press outside closes it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await drawBox(show);
+    await page.setViewportSize({ width: 820, height: 800 });
+    const fold = page.getByTestId("shape-editor-turn-fold");
+    // Opened from the keyboard, then on to the number: a press inside the panel would keep the
+    // next press outside from closing it
+    await fold.focus();
+    await page.keyboard.press("Space");
+    const turn = page.getByTestId("shape-editor-rotation");
+    await expect(turn).toBeVisible();
+    await turn.focus();
+    await page.keyboard.press("Enter");
+    const input = page.getByTestId("shape-editor-rotation-input");
+    await input.fill("30");
+    await fold.click();
+    await expect(input).toBeHidden();
+    await expect(fold).toContainText("30°");
+});
+
 test("change: a press that makes the editor too wide keeps its folds until let go, so the pressed control stays put (review of #493)", async ({
     show,
 }) => {
