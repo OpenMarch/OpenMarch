@@ -892,7 +892,7 @@ async function addVisibleCueHiddenIds({
 /**
  * Computes which marcher/prop ids are locked or hidden at the beat the field currently shows,
  * matching the field editor and `SelectedMarchersProvider`:
- * - locked items (`items.locked`)
+ * - locked performers and items (`marchers.locked`, `items.locked`)
  * - dimmed/locked marchers outside an isolated timeline (`isMarcherDimmed`)
  * - user-hidden props (`UiSettingsStore.hiddenPropIds`)
  * - off-field marchers/props from Visible cues (when `showHiddenOnField` is off)
@@ -937,6 +937,8 @@ async function readLockedAndHiddenIds(
         if (item.locked) locked.add(item.marcher_id);
         if (hiddenPropIds[String(item.id)]) hidden.add(item.marcher_id);
     }
+    for (const row of marcherRows)
+        if (row.locked && isPerformer(row)) locked.add(row.id);
     for (const id of requestedIds) {
         if (isMarcherDimmed(timeline, id)) locked.add(id);
     }

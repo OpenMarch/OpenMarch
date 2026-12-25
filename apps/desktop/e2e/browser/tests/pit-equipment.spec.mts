@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { dragFrom, readField, selectPage, waitForIdle } from "../app.mjs";
+import {
+    dragFrom,
+    drawnMarchers,
+    readField,
+    selectPage,
+    waitForIdle,
+} from "../app.mjs";
 import { savedPosition } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 import type { FieldTestItem } from "../../../src/field/fieldTestApi";
@@ -145,4 +151,43 @@ test("a marquee over the pit takes nothing; a click on a locked item selects not
         .poll(() => show.page.evaluate(() => window.fieldTest!.selection()))
         .toEqual([20]);
     await expect(show.page.getByTestId("field-locked-tag")).toHaveCount(0);
+});
+
+test("a locked marcher is passed over by a click, a drag and Select all until it's unlocked", async ({
+    show,
+}) => {
+    await selectPage(show, "Page 1");
+    const selection = () =>
+        show.page.evaluate(() => window.fieldTest!.selection());
+    const at = (await drawnMarchers(show.page)).find((m) => m.id === 1)!.screen;
+    await show.page.mouse.click(at.x, at.y, { button: "right" });
+    const lock = show.page.getByTestId("field-menu-lockSelectedItem");
+    await expect(lock).toHaveText("Lock T1");
+    await lock.click();
+    await expect
+        .poll(() => show.query("SELECT locked FROM marchers WHERE id = 1"))
+        .toEqual([{ locked: 1 }]);
+    await expect.poll(selection).toEqual([]);
+
+    const before = await savedPosition(show, 1, 1);
+    const { zoom } = (await readField(show.page)).viewport;
+    await dragFrom(show.page, at, { x: 30 * zoom, y: 0 });
+    await waitForIdle(show.page);
+    expect(await savedPosition(show, 1, 1)).toEqual(before);
+    await show.page.keyboard.press("ControlOrMeta+a");
+    await expect.poll(selection).toEqual([2]);
+
+    // The click says why, and the tag's menu unlocks
+    await show.page.mouse.click(at.x, at.y);
+    await expect.poll(selection).toEqual([]);
+    await show.page.getByTestId("field-locked-tag").click();
+    await show.page.getByTestId("field-menu-unlockSelectedItem").click();
+    await expect
+        .poll(() => show.query("SELECT locked FROM marchers WHERE id = 1"))
+        .toEqual([{ locked: 0 }]);
+    await dragFrom(show.page, at, { x: 30 * zoom, y: 0 });
+    await waitForIdle(show.page);
+    await expect
+        .poll(() => savedPosition(show, 1, 1).then((p) => p.x))
+        .toBeGreaterThan(before.x + 15);
 });

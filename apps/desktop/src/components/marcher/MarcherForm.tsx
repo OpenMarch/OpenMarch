@@ -18,6 +18,7 @@ import {
     SelectTriggerButton,
     Button,
     Input,
+    Switch,
     TextArea,
     Tabs,
     TabsList,
@@ -36,7 +37,7 @@ import {
     updateMarchersMutationOptions,
 } from "@/hooks/queries";
 import { ModifiedMarcherArgs, NewMarcherArgs } from "@/db-functions";
-import { FileCsvIcon } from "@phosphor-icons/react";
+import { FileCsvIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import MarcherCsvImportForm from "./csv/MarcherCsvImportForm";
 
 export type MarcherAddMethod = "manual" | "csv";
@@ -106,6 +107,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     const [drillPrefix, setDrillPrefix] = useState<string>(defaultDrillPrefix);
     const [drillOrder, setDrillOrder] = useState<number>(defaultDrillOrder);
     const [notes, setNotes] = useState<string>("");
+    const [locked, setLocked] = useState<boolean>(false);
     const [sectionError, setSectionError] = useState<string>("");
     const [drillPrefixError, setDrillPrefixError] = useState<string>("");
     const [drillPrefixTouched, setDrillPrefixTouched] =
@@ -186,6 +188,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                     drill_prefix: drillPrefix,
                     drill_order: drillOrder,
                     notes,
+                    locked,
                 };
 
                 updateMarchers([updatedMarcher]);
@@ -332,6 +335,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setDrillPrefix(existingMarcher.drill_prefix);
             setDrillOrder(existingMarcher.drill_order);
             setNotes(existingMarcher.notes || "");
+            setLocked(existingMarcher.locked);
         }
     }, [existingMarcher]);
 
@@ -476,6 +480,24 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                             value={notes}
                         />
                     </FormField>
+                )}
+                {isEditMode && existingMarcher && (
+                    <label className="text-body flex items-center justify-between gap-12 px-12">
+                        <span className="flex flex-col gap-2">
+                            <span className="text-text/80 flex items-center gap-4">
+                                <LockSimpleIcon size={12} aria-hidden />
+                                <T keyName="props.lockLabel" />
+                            </span>
+                            <span className="text-text/50">
+                                <T keyName="props.lockHint" />
+                            </span>
+                        </span>
+                        <Switch
+                            aria-label={t("props.lockLabel")}
+                            checked={locked}
+                            onCheckedChange={setLocked}
+                        />
+                    </label>
                 )}
             </div>
 

@@ -18,6 +18,8 @@ covers:
   - i18n:field.menu.select
   - i18n:field.menu.holding
   - action:selectAllMarchers
+  - action:lockSelectedItem
+  - action:unlockSelectedItem
   - action:cancelAlignmentUpdates
   - i18n:toolbar.select
   - i18n:touch.dragMode
@@ -84,7 +86,7 @@ The tool you pick stays picked on this device until you change it. To draw one l
 
 ## Select everyone
 
-Press <Kbd action="selectAllMarchers" />, or right-click empty field and choose <Ui k="actions.select.selectAll" />. Props are included, but not [locked](/guides/3d-view/props/#lock-a-prop) ones such as the pit's equipment.
+Press <Kbd action="selectAllMarchers" />, or right-click empty field and choose <Ui k="actions.select.selectAll" />. Props are included, but nobody and nothing [locked](#lock-marchers), such as the front ensemble and its equipment.
 
 ## Select a whole section from one marcher
 
@@ -127,6 +129,16 @@ To pick an item by name instead, for example to select everyone holding a rifle 
 ## Select one marcher in a placed shape
 
 Clicking a marcher in a placed shape selects the whole shape. To select only that marcher, double-click it or <Kbd keys="Mod" gesture="click" /> it. See [Change a placed shape](/guides/shapes/place-marchers/).
+
+## Lock marchers
+
+Lock marchers who should stay where they are while you work around them, such as the front ensemble. Right-click a marcher and choose <Ui k="actions.items.lockNamed" values={{ name: "T1" }} />, or select several first and choose <Ui k="actions.items.lockCount" values={{ count: 12 }} />. On a tablet, press and hold instead of right-clicking.
+
+A locked marcher can't be clicked, boxed, lassoed or selected with <Ui k="actions.select.selectAll" plain /> or <Ui k="field.menu.select" plain />, and no tool moves them. They keep any moves they have, and still move during the show where those say. Clicking one shows a <Ui k="field.lockedItem.tag" plain /> tag beside the pointer for a few seconds; click the tag for the same menu a right-click opens. The <Ui k="sidebar.marchers" /> panel marks a locked marcher with a lock.
+
+To select or move them again, right-click one and choose <Ui k="actions.items.unlockNamed" values={{ name: "MR1" }} />. You can also turn <Ui k="props.lockLabel" /> off where you [edit the marcher](/guides/marchers/add-marchers/#edit-a-marcher).
+
+The players a [front ensemble preset](/guides/3d-view/front-ensemble/) adds start locked at their instruments. Everyone else starts unlocked. Props lock the same way; see [Lock a prop](/guides/3d-view/props/#lock-a-prop).
 
 ## On a tablet
 
