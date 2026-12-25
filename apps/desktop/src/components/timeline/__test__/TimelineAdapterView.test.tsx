@@ -100,11 +100,13 @@ describe("the timeline with adapter tracks", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 1, endBeatIndex: 9 },
+            via: "page",
         });
         fireEvent.click(screen.getByRole("button", { name: "Page 2" }));
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 9, endBeatIndex: 17 },
+            via: "page",
         });
         fireEvent.click(screen.getByTestId("timeline-initial-page"));
         expect(onSelectionChange).toHaveBeenLastCalledWith({ kind: "home" });
@@ -152,6 +154,7 @@ describe("the timeline with adapter tracks", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 9, endBeatIndex: 17 },
+            via: "page",
         });
         // The box is pressed for the range the last-page action selects
         rerender(

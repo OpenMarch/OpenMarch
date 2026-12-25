@@ -3,23 +3,25 @@
  * Facing lane or by Edit turn…. A dial sets where the performers end up (drag past a full circle
  * to add a spin), From shows where they face as the turn starts (read-only), To is where they face
  * on the cue's count, Counts is how many counts the turn takes before it (changing it moves where
- * the turn starts), and the chips pick a direction, which each performer reaches the nearest way. Every change is one undo
- * step, through the cue commands (they act on the picked cue, which opening this picks).
+ * the turn starts), and the chips pick a direction, which each performer reaches the nearest way.
+ * Every change is one undo step, through the cue commands (they act on the picked cue, which
+ * opening this picks).
  */
 import { useEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
-import { useCueCommands } from "@/cues/useCueCommands";
+import { useCueCommands, type CueCommands } from "@/cues/useCueCommands";
 import type { EditorCues } from "@/cues/useShowCues";
 import {
     DIRECTION_DEGREES,
     directionOf,
     formatDegrees,
+    type FacingChoice,
     type FacingDirection,
 } from "@/cues/facing";
-import { facingTargetDegrees } from "@openmarch/core";
+import { usePendingEdit } from "@/hooks/usePendingEdit";
 import { transitionForTurn, turnCounts } from "@/cues/cueEdges";
 
 /** The dial's radius, in its own units (the SVG is 120 across) */
@@ -60,6 +62,16 @@ function arcPath(from: number, to: number): string {
     return `M${a.x} ${a.y} A${R} ${R} 0 ${Math.abs(sweep) > 180 ? 1 : 0} ${sweep > 0 ? 0 : 1} ${b.x} ${b.y}`;
 }
 
+/** The fields typed in and not saved yet */
+type Typed = { to?: string; counts?: string };
+type TurnEdit = Parameters<CueCommands["editTurn"]>[0];
+
+/** The angle typed, or null when it isn't one */
+const angleIn = (text: string): number | null => {
+    const degrees = Number(text.replace("−", "-"));
+    return text.trim() !== "" && Number.isFinite(degrees) ? degrees : null;
+};
+
 export function TurnPopover({
     cueId,
     show,
@@ -67,6 +79,7 @@ export function TurnPopover({
     dialNames,
     rowName,
     fromDegrees,
+    to,
     whereOf,
     anchor,
     onClose,
@@ -80,6 +93,7 @@ export function TurnPopover({
     rowName: string;
     /** Where that row faces when the turn starts */
     fromDegrees: number;
+    to: number;
     /** Where a count is, as the timeline says it ("Page 2 count 8") */
     whereOf: (count: number) => string;
     /** Where it opens, in the lane's own pixels: under the turn's start */
@@ -93,32 +107,89 @@ export function TurnPopover({
     const at = cue ? (show.countOfBeat.get(cue.beatId) ?? 0) : 0;
     const counts = turnCounts(cue?.transition ?? null);
     const start = at - counts;
-    const to = cue
-        ? facingTargetDegrees(cue.value, cue.settings, fromDegrees)
-        : fromDegrees;
     // What the dial and fields show while they're being changed, before the write lands
     const [draft, setDraft] = useState<number | null>(null);
-    const [toText, setToText] = useState(String(to));
+    const storedTo = String(Math.round(to * 10) / 10);
+    const [toText, setToText] = useState(storedTo);
     const [countsText, setCountsText] = useState(String(counts));
-    useEffect(() => setToText(String(Math.round(to * 10) / 10)), [to]);
-    useEffect(() => setCountsText(String(counts)), [counts]);
     // The commands act on the picked cue: once it isn't this one, the popover goes
     const picked = commands.cue?.id === cueId;
     useEffect(() => {
         if (commands.cue !== null && !picked) onClose();
     }, [commands.cue, picked, onClose]);
-    const shown = draft ?? to;
+    const shown = draft ?? (toText === storedTo ? null : angleIn(toText)) ?? to;
     const svg = useRef<SVGSVGElement>(null);
     const drag = useRef<number | null>(null);
 
-    const setAngle = (degrees: number) => {
-        if (!Number.isFinite(degrees)) return;
-        commands.editTurn({ choice: { kind: "angle", degrees } });
+    // What's typed waits for Enter, the popover closing, or an edit made with the dial or the
+    // buttons, and goes in as one edit with it: saved on its own first, the next edit would be
+    // planned from the show as it was before that landed, and could give one performer two cues on
+    // a count.
+    const typed = usePendingEdit<Typed>();
+    // It's saved for the cue and performers it was typed for: the press that closes the popover
+    // may already have picked another cue or changed the selection. While it hasn't, the newest
+    // commands know the newest show.
+    const typedFor = useRef(commands);
+    if (
+        picked &&
+        String(commands.facingIds) === String(typedFor.current.facingIds)
+    )
+        typedFor.current = commands;
+    useEffect(() => {
+        if (typed.value()?.to === undefined) setToText(storedTo);
+    }, [storedTo, typed]);
+    useEffect(() => {
+        if (typed.value()?.counts === undefined) setCountsText(String(counts));
+    }, [counts, typed]);
+
+    /** What of `text` is new. A field that isn't goes back to what's stored */
+    const changesIn = (text: Typed): TurnEdit => {
+        const degrees = angleIn(text.to ?? "");
+        const newAngle = degrees !== null && degrees !== Number(storedTo);
+        if (!newAngle) setToText(storedTo);
+        const whole = Math.round(Number(text.counts ?? counts));
+        const newCounts =
+            Number.isFinite(whole) && whole >= 0 && whole !== counts;
+        if (!newCounts) setCountsText(String(counts));
+        return {
+            ...(newAngle && { choice: { kind: "angle", degrees } }),
+            ...(newCounts && { transition: transitionForTurn(whole) }),
+        };
     };
-    const setCounts = (value: number) => {
-        if (!Number.isFinite(value) || value < 0) return;
-        const whole = Math.round(value);
-        commands.editTurn({ transition: transitionForTurn(whole) });
+    const latestChangesIn = useRef(changesIn);
+    latestChangesIn.current = changesIn;
+    const type = (text: Typed) => {
+        if (text.to !== undefined) setToText(text.to);
+        if (text.counts !== undefined) setCountsText(text.counts);
+        typedFor.current = commands;
+        typed.set({ ...typed.value(), ...text }, (all) => {
+            const changes = latestChangesIn.current(all);
+            if (Object.keys(changes).length > 0)
+                typedFor.current.editTurn(changes);
+        });
+    };
+    /** Turns to `choice` in place of an angle typed, with the counts typed */
+    const turnTo = (choice: FacingChoice) => {
+        const changes = changesIn({ counts: typed.value()?.counts });
+        typed.discard();
+        // The next key on the dial steps on from here, before this has landed
+        if (choice.kind === "angle") setToText(String(choice.degrees));
+        commands.editTurn({ ...changes, choice });
+    };
+    /** Undo with text typed takes that back, not the edit before it */
+    const undoTyped = (e: React.KeyboardEvent) => {
+        const undo =
+            (e.metaKey || e.ctrlKey) &&
+            !e.shiftKey &&
+            e.key.toLowerCase() === "z";
+        if (!undo || typed.value() === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        typed.discard();
+        changesIn({});
+    };
+    const setAngle = (degrees: number) => {
+        if (Number.isFinite(degrees)) turnTo({ kind: "angle", degrees });
     };
     const pointerAngle = (e: React.PointerEvent) => {
         const box = svg.current!.getBoundingClientRect();
@@ -129,7 +200,10 @@ export function TurnPopover({
     };
     const dot = pointAt(shown);
     const fromPoint = pointAt(fromDegrees, R - 6);
-    const toDirection = directionOf(shown);
+    const toDirection =
+        cue?.value === "builtin:facing.travel" && draft === null && shown === to
+            ? "travel"
+            : directionOf(shown);
     if (!cue) return null;
     return (
         <Popover.Root
@@ -153,6 +227,8 @@ export function TurnPopover({
                     sideOffset={6}
                     collisionPadding={8}
                     onOpenAutoFocus={(e) => e.preventDefault()}
+                    onEscapeKeyDown={typed.discard}
+                    onKeyDown={undoTyped}
                     className={clsx(
                         POPOVER_CLASS,
                         "z-50 flex w-280 flex-col gap-8",
@@ -207,14 +283,14 @@ export function TurnPopover({
                             ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setAngle(to - step);
+                                setAngle(shown - step);
                             } else if (
                                 e.key === "ArrowRight" ||
                                 e.key === "ArrowUp"
                             ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setAngle(to + step);
+                                setAngle(shown + step);
                             }
                         }}
                     >
@@ -293,14 +369,10 @@ export function TurnPopover({
                             data-testid="turn-to"
                             inputMode="decimal"
                             value={toText}
-                            onChange={(e) => setToText(e.target.value)}
-                            onBlur={() =>
-                                setAngle(Number(toText.replace("−", "-")))
-                            }
+                            onChange={(e) => type({ to: e.target.value })}
                             onKeyDown={(e) => {
                                 e.stopPropagation();
-                                if (e.key === "Enter")
-                                    setAngle(Number(toText.replace("−", "-")));
+                                if (e.key === "Enter") typed.save();
                             }}
                             className="rounded-6 border-stroke bg-fg-2 text-body h-26 w-80 border px-8 text-right"
                         />
@@ -312,28 +384,29 @@ export function TurnPopover({
                             inputMode="numeric"
                             value={countsText}
                             placeholder={t("cues.turn.instant")}
-                            onChange={(e) => setCountsText(e.target.value)}
-                            onBlur={() => setCounts(Number(countsText || 0))}
+                            onChange={(e) => type({ counts: e.target.value })}
                             onKeyDown={(e) => {
                                 e.stopPropagation();
-                                if (e.key === "Enter")
-                                    setCounts(Number(countsText || 0));
+                                if (e.key === "Enter") typed.save();
                             }}
                             className="rounded-6 border-stroke bg-fg-2 text-body h-26 w-80 border px-8 text-right"
                         />
                     </label>
                     <div className="flex flex-wrap gap-4">
                         {(
-                            Object.keys(DIRECTION_DEGREES) as FacingDirection[]
+                            [
+                                ...(Object.keys(
+                                    DIRECTION_DEGREES,
+                                ) as FacingDirection[]),
+                                "travel",
+                            ] as const
                         ).map((key) => (
                             <button
                                 key={key}
                                 type="button"
                                 data-testid={`turn-chip-${key}`}
                                 aria-pressed={toDirection === key}
-                                onClick={() =>
-                                    commands.editTurn({ choice: { kind: key } })
-                                }
+                                onClick={() => turnTo({ kind: key })}
                                 className={clsx(
                                     "text-sub touch:min-h-44 h-24 rounded-full border px-8 transition-colors duration-150",
                                     toDirection === key
@@ -341,7 +414,9 @@ export function TurnPopover({
                                         : "border-stroke bg-fg-2 hover:border-accent",
                                 )}
                             >
-                                {names[key]}
+                                {key === "travel"
+                                    ? t("cues.facing.travel")
+                                    : names[key]}
                             </button>
                         ))}
                     </div>

@@ -62,6 +62,7 @@ export function isEnclosedKit(kitId: VenueKitId): boolean {
  * reflections already match the target venue.
  */
 export function lightingVenueForKit(kitId: VenueKitId): string | undefined {
+    if (kitId === "pro") return "pro";
     if (kitId === "markDiesel") return "markDiesel";
     if (kitId === "nightpound") return "nightpound";
     return undefined;

@@ -83,7 +83,12 @@ export function pausedPageCount(
 ): PageCount | null {
     const page = pages.find((p) => p.id === pageId);
     if (!page) return null;
-    const startMs = page.timestamp * 1000;
+    // Its box on the timeline starts at the previous page's end, which is before its own first beat
+    // when counts between them are in no page
+    const previous = pages.find((p) => p.order === page.order - 1);
+    const startMs =
+        (previous ? previous.timestamp + previous.duration : page.timestamp) *
+        1000;
     const endMs = (page.timestamp + page.duration) * 1000;
     const inPage =
         showMs >= startMs - EPSILON_MS && showMs <= endMs + EPSILON_MS;
