@@ -5,13 +5,18 @@ import {
     LineSegments,
     Matrix4,
     Mesh,
+    MeshStandardMaterial,
     SpotLight,
     Vector3,
     type BufferGeometry,
     type Material,
     type Object3D,
 } from "three";
-import { buildCrowd, setTexturePainting } from "../../environment";
+import {
+    buildCrowd,
+    lightingValues,
+    setTexturePainting,
+} from "../../environment";
 import type {
     FieldFootprint,
     KitBuilder,
@@ -260,6 +265,39 @@ describe.each(KITS)("$id kit", ({ build: builder, ...expected }) => {
         for (const s of spots) expect(s.visible).toBe(true);
         kit.setLighting("house");
         for (const s of spots) expect(s.intensity).toBeGreaterThan(0);
+        kit.dispose();
+    });
+
+    it("dims the bleachers with the night's stands level, and not the podium", () => {
+        const kit = build(builder);
+        const color = (name: string) => {
+            const mesh = kit.root.getObjectByName(name) as Mesh | undefined;
+            const material = mesh?.material as MeshStandardMaterial | undefined;
+            return material?.color.r;
+        };
+        const parts = ["treads", "standWall", "standSteel"].filter(
+            (name) => color(name) !== undefined,
+        );
+        if (!expected.stands) {
+            expect(parts).toEqual([]);
+            kit.dispose();
+            return;
+        }
+        expect(parts).toEqual(["treads", "standWall", "standSteel"]);
+        kit.setLighting("day");
+        const day = parts.map((name) => color(name)!);
+        const props = color("props");
+        kit.setLighting("night");
+        const level = lightingValues("night").standsLevel!;
+        expect(level).toBeLessThan(1);
+        parts.forEach((name, i) =>
+            expect(color(name), name).toBeCloseTo(day[i] * level),
+        );
+        expect(color("props")).toBe(props);
+        // Setting it again doesn't dim it twice, and day brings it back.
+        kit.setLighting("night");
+        kit.setLighting("day");
+        expect(parts.map((name) => color(name))).toEqual(day);
         kit.dispose();
     });
 

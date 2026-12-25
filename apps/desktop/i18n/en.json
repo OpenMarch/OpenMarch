@@ -5673,6 +5673,7 @@
             "back": "Back",
             "side1": "Side 1",
             "side2": "Side 2",
+            "travel": "Direction of travel",
             "turnLeft": "Turn left 45°",
             "turnRight": "Turn right 45°",
             "angle": "Angle…"

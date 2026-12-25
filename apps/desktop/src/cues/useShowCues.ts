@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTravelHeadings } from "./useTravelHeadings";
 import { allCuesQueryOptions } from "@/hooks/queries/useCues";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
@@ -61,6 +62,7 @@ export function useShowCues(): EditorCues | null {
     const beats = useTimingObjects()?.beats;
     const flags = useShowFlags(ready);
     const cues = cuesQuery.isError ? NO_CUES : cuesQuery.data;
+    const travel = useTravelHeadings(beats, cues);
     // Kept the same while the props are, so an item's move doesn't compile the cues again
     const propKey = (items ?? [])
         .filter((item) => item.kind === "prop")
@@ -76,12 +78,12 @@ export function useShowCues(): EditorCues | null {
         if (!cues || !marchers || !beats) return null;
         const values = flagCueValues(flags);
         return {
-            ...compileShowCues(marchers, beats, cues, values, propIds),
+            ...compileShowCues(marchers, beats, cues, values, propIds, travel),
             cues,
             marchers,
             propIds,
             flags,
             values,
         };
-    }, [cues, marchers, beats, flags, propIds]);
+    }, [cues, marchers, beats, flags, propIds, travel]);
 }
