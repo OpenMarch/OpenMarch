@@ -2189,6 +2189,8 @@
     "shapes.edit.reshuffle.label": "Label of the Reshuffle button in the shape editor, shown for a shape filled by Spread. Pressing it makes a new random, even layout of the same marchers in the same shape. Verb.",
     "shapes.edit.reshuffle.title": "Tooltip of the Reshuffle button in the shape editor, shown for a shape filled by Spread. A new layout means a new random arrangement of the marchers in the same shape.",
     "shapes.edit.scaleHint": "Extra line in the tooltip of the shrink and expand buttons in the shape editor. Tells how they work: one click changes the size once, holding repeats, and dragging changes it continuously.",
+    "shapes.edit.typedEmpty": "Short message under a number box in the shape editor, shown when the box was emptied and the user pressed Place or Enter, so nothing was applied. {label} is the number's name (for example \"Interval, in steps\").",
+    "shapes.edit.typedRefused": "Short message under a number box in the shape editor, shown when the typed text can't be used (not a number, zero or negative) and the user pressed Place or Enter, so nothing was applied. {label} is the number's name (for example \"Interval, in steps\"); {text} is what the user typed.",
     "shapes.edit.scrubTip": "Tooltip of a number in the shape editor. {label} is the number's name (for example \"Turn, in degrees clockwise\"). Clicking lets the user type a value; dragging sideways or up and down changes it.",
     "shapes.edit.seed.copied": "Tooltip text of the copy button in the Seed menu, shown after the seed has been copied to the clipboard. Very short confirmation.",
     "shapes.edit.seed.copy": "Tooltip of the copy button in the Seed menu of the Reshuffle control in the shape editor. Copies the seed number to the clipboard.",
