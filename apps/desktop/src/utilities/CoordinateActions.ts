@@ -13,6 +13,7 @@ import {
     nearestLine,
     type FieldLines,
 } from "@/field/editor/linePull";
+import { gridStartY } from "@/field/fieldPlan";
 
 /**
  * Any type that contains an x and y coordinate, primarily used for MarcherPages
@@ -61,6 +62,27 @@ export const roundToThousandths = (value: number): number =>
     Math.round(value * EPSILON) / EPSILON;
 
 /**
+ * The point rounding counts steps from, in field units: where the field's drawn step grid starts, so
+ * a rounded marcher stands on it. Side to side that's the center. Front to back it's the front, or
+ * the first drawn line when that's a fraction of a step from the front, as on a 50 ft deep indoor
+ * floor. A bare grid (no checkpoints) counts from its center front point.
+ */
+function roundingOriginOf({
+    centerFrontPoint,
+    pixelsPerStep,
+    yCheckpoints = [],
+}: Pick<FieldProperties, "centerFrontPoint" | "pixelsPerStep"> &
+    Partial<Pick<FieldProperties, "yCheckpoints">>): {
+    xPixels: number;
+    yPixels: number;
+} {
+    return {
+        xPixels: centerFrontPoint.xPixels,
+        yPixels: gridStartY({ centerFrontPoint, pixelsPerStep, yCheckpoints }),
+    };
+}
+
+/**
  * Creates an array of rounded coordinates of the marcherPages with the given marcher_id and page_id
  * to the nearest multiple of the denominator.
  *
@@ -91,32 +113,26 @@ export function getRoundCoordinates({
 }): ModifiedMarcherPageArgs[] {
     const changes: ModifiedMarcherPageArgs[] = [];
     const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;
+    const origin = roundingOriginOf(fieldProperties);
     for (const marcherPage of marcherPages) {
         let newX = marcherPage.x as number;
         let newY = marcherPage.y as number;
 
+        // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
         if (xAxis && denominatorX > 0) {
             const xStepsFromOrigin =
-                stepsPerPixel *
-                (fieldProperties.centerFrontPoint.xPixels -
-                    (marcherPage.x as number));
+                stepsPerPixel * ((marcherPage.x as number) - origin.xPixels);
             const roundedXSteps =
                 Math.round(xStepsFromOrigin * denominatorX) / denominatorX;
-            newX =
-                fieldProperties.centerFrontPoint.xPixels -
-                roundedXSteps / stepsPerPixel;
+            newX = origin.xPixels + roundedXSteps / stepsPerPixel;
             newX = Math.round(newX * EPSILON) / EPSILON;
         }
         if (yAxis && denominatorY > 0) {
             const yStepsFromOrigin =
-                stepsPerPixel *
-                (fieldProperties.centerFrontPoint.yPixels -
-                    (marcherPage.y as number));
+                stepsPerPixel * ((marcherPage.y as number) - origin.yPixels);
             const roundedYSteps =
                 Math.round(yStepsFromOrigin * denominatorY) / denominatorY;
-            newY =
-                fieldProperties.centerFrontPoint.yPixels -
-                roundedYSteps / stepsPerPixel;
+            newY = origin.yPixels + roundedYSteps / stepsPerPixel;
             newY = Math.round(newY * EPSILON) / EPSILON;
         }
         changes.push({
@@ -168,7 +184,7 @@ export function getRoundCoordinates2({
     customOrigin?: { xPixels: number; yPixels: number };
 }) {
     const output = { ...coordinate };
-    const origin = customOrigin ?? fieldProperties.centerFrontPoint;
+    const origin = customOrigin ?? roundingOriginOf(fieldProperties);
 
     if (uiSettings.coordinateRounding) {
         const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;

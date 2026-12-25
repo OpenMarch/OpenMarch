@@ -418,7 +418,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1668
+        "height": 1868
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -448,8 +448,8 @@
     "marchers-facing-menu": {
         "chapter": "marchers",
         "kind": "still",
-        "width": 1056,
-        "height": 1616
+        "width": 1104,
+        "height": 1808
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -546,7 +546,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1100,
-        "height": 1328
+        "height": 1528
     },
     "marchers-select-tab": {
         "chapter": "marchers",

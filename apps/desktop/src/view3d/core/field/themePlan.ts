@@ -13,6 +13,7 @@ import {
     yardNumberBands,
     type PlanContext,
 } from "./plan";
+import { gridStartLine } from "@/field/fieldPlan";
 import { planImage } from "./imagePlan";
 
 /**
@@ -48,29 +49,10 @@ export function planTheme(ctx: PlanContext): void {
     pushBorder(ctx, rgbaToString(theme.primaryStroke), stroke * 3);
 }
 
-/**
- * Where the y grid starts: the front checkpoint, or the visible checkpoint
- * nearest the front when that one isn't a whole number of steps from the
- * front (as in 2D).
- */
+/** Where the y grid starts, as in 2D */
 function gridStartZ(ctx: PlanContext): number {
-    const ys = [...ctx.fieldProperties.yCheckpoints].sort(
-        (a, b) => b.stepsFromCenterFront - a.stepsFromCenterFront,
-    );
-    if (ys.length === 0) return 0;
-    const firstVisible = ys.reduce(
-        (prev, cur) =>
-            cur.visible && cur.stepsFromCenterFront > prev.stepsFromCenterFront
-                ? cur
-                : prev,
-        ys[ys.length - 1],
-    );
-    const start =
-        firstVisible.stepsFromCenterFront !== 0 &&
-        firstVisible.stepsFromCenterFront % 1 !== 0
-            ? firstVisible
-            : ys[0];
-    return checkpointWorld(ctx, start);
+    const start = gridStartLine(ctx.fieldProperties.yCheckpoints);
+    return start ? checkpointWorld(ctx, start) : 0;
 }
 
 /** X lines from the center out, every `interval` meters, inside the edges. */

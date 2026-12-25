@@ -110,7 +110,8 @@ function CommitNumber({
     const [draft, setDraft] = useState<string | null>(null);
     const commit = () => {
         if (draft === null) return;
-        const parsed = Number(draft);
+        // An emptied box isn't 0
+        const parsed = draft.trim() === "" ? NaN : Number(draft);
         setDraft(null);
         if (Number.isFinite(parsed) && parsed >= min && parsed !== value)
             onCommit(parsed);
