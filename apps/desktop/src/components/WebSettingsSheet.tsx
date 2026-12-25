@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslate } from "@tolgee/react";
+import { ignoreToasterInteraction } from "@openmarch/ui";
 import { SettingsBody } from "@/settings/SettingsWindow";
 import SettingsHeader from "@/settings/SettingsHeader";
 import { OPEN_SETTINGS_EVENT } from "@/utilities/settingsSheet";
@@ -37,6 +38,8 @@ export default function WebSettingsSheet() {
                         event.preventDefault();
                         contentRef.current?.focus();
                     }}
+                    // A toast's button (the Export's Save file) is outside the sheet but not a dismissal
+                    onInteractOutside={ignoreToasterInteraction}
                     onEscapeKeyDown={(event) => {
                         // A shortcut being recorded takes its own Escape
                         if (event.defaultPrevented) event.preventDefault();

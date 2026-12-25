@@ -35,6 +35,20 @@ const pages = makePages([
     ["3", 4],
 ]);
 
+/** The same show with `seconds` of counts before page 2 that are in no page. */
+const startingLate = (seconds: number): ReadoutPage[] =>
+    pages.map((page, i) =>
+        i === 0
+            ? page
+            : {
+                  ...page,
+                  timestamp: page.timestamp + seconds,
+                  beats: page.beats.map((b) => ({
+                      timestamp: b.timestamp + seconds,
+                  })),
+              },
+    );
+
 describe("pageCountAt", () => {
     it("returns null without pages", () => {
         expect(pageCountAt([], 0)).toBeNull();
@@ -60,6 +74,19 @@ describe("pageCountAt", () => {
         expect(pageCountAt(pages, 1600)).toMatchObject({
             pageName: "2",
             count: 4,
+        });
+    });
+
+    it("shows count 0 in counts before set 1 that are in no page (#1018)", () => {
+        const late = startingLate(1);
+        expect(pageCountAt(late, 600)).toMatchObject({
+            pageName: "2",
+            count: 0,
+        });
+        // The eighth count of page 2 is still playing
+        expect(pageCountAt(late, 4900)).toMatchObject({
+            pageName: "2",
+            count: 8,
         });
     });
 
@@ -125,6 +152,14 @@ describe("pausedPageCount", () => {
     it("is the page's set when the time is outside the selected page", () => {
         expect(pausedPageCount(pages, 102, 1000)?.count).toBe(4);
         expect(pausedPageCount(pages, 101, 5000)?.count).toBe(8);
+    });
+
+    it("shows count 0 in counts before set 1 that are in no page (#1018)", () => {
+        // They are in page 2's box on the timeline, which starts at the last page's end
+        expect(pausedPageCount(startingLate(1), 101, 500)).toMatchObject({
+            pageName: "2",
+            count: 0,
+        });
     });
 
     it("is null for an unknown or missing page", () => {

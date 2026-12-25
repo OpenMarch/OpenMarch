@@ -32,9 +32,12 @@ function createDb(filePath: string) {
         db.exec("PRAGMA user_version = 8");
         db.exec("CREATE TABLE marchers (id INTEGER PRIMARY KEY, name TEXT)");
         const insert = db.prepare("INSERT INTO marchers (name) VALUES (?)");
+        // One transaction: a commit per row waits on the disk each time.
+        db.exec("BEGIN");
         // Many pages, so an edit of them all spills past a tiny cache.
         for (let i = 0; i < 2000; i++)
             insert.run(`Marcher ${i} `.padEnd(200, "."));
+        db.exec("COMMIT");
     } finally {
         db.close();
     }
