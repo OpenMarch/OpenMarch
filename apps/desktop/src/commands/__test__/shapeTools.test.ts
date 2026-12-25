@@ -3021,6 +3021,23 @@ describeDbTests("edit_shape who goes where", (it) => {
         });
         await callAgent("clear_positions", { performers, page: page3 });
         await timelineResolverSettled();
+        // Without the shape there's no group to count, only who moved
+        expect(
+            await callAgent("place_shape", {
+                performers,
+                when: { page: page3 },
+                shape: {
+                    ...shape,
+                    points: [
+                        ...shape.points.slice(0, 2),
+                        { x_steps: 4, y_steps: 18 },
+                    ],
+                },
+                keep_shape: false,
+            }),
+        ).toMatchObject({ summary: "Placed 1 marcher in a shape." });
+        await performUndo(db);
+        await timelineResolverSettled();
         expect(await readAllShapeRecipes(db)).toHaveLength(0);
 
         // On page 3, which they're only carried onto, then on page 2, whose move brings them there

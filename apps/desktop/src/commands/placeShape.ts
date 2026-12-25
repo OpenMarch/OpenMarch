@@ -1018,9 +1018,10 @@ async function runPlaceShape(
         tolgee.t("commands.placeShape.summary", {
             kind: kindName,
             // A group's count is who's in it: some or all may stand on their spots already
-            count: grouped
-                ? placing.length - written.leftOut.length
-                : changed.length,
+            count:
+                grouped && keep_shape !== false
+                    ? placing.length - written.leftOut.length
+                    : changed.length,
         }),
         {
             target,
