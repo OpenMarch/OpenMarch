@@ -15,13 +15,16 @@ import { waitForField } from "../app.mjs";
 /** Field units per meter, as `PIXELS_PER_METER` (`src/items/itemOutlines.ts`). */
 const PIXELS_PER_METER = 0.5 / 0.0254;
 
+/** When every seeded prop was made: their settings are saved under it (`propViewKey`). */
+const MADE_AT = "2026-01-02 03:04:05";
+
 // Red 4 × 2 m risers on the field from the start of the show:
 // - 10 at (700, 500) faces front, wide across the field, named "Riser" with its name shown
 // - 11 at (1000, 300) turns to side 2 on beat 3, long down the field
 // - 12 at (1300, 500) is hidden in the Props panel
 const prop = (id: number, x: number, y: number) => [
     `INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y, type, name) VALUES (${id}, 'Prop', 'PROP', ${id}, ${x}, ${y}, 'item', ${id === 10 ? "'Riser'" : "''"})`,
-    `INSERT INTO items (id, marcher_id, kind, surface_type, color) VALUES (${id}, ${id}, 'prop', 'floor', 'rgba(255, 0, 0, 1)')`,
+    `INSERT INTO items (id, marcher_id, kind, surface_type, color, created_at) VALUES (${id}, ${id}, 'prop', 'floor', 'rgba(255, 0, 0, 1)', '${MADE_AT}')`,
     `INSERT INTO item_geometry (item_id, beat_id, outline_type, width, depth) VALUES (${id}, 0, 'rectangle', 4, 2)`,
 ];
 
@@ -53,8 +56,8 @@ test.use({
         "INSERT INTO cue_marchers (cue_id, marcher_id) VALUES (900, 11)",
     ],
     uiSettings: {
-        propNameOverrides: { "10": true },
-        hiddenPropIds: { "12": true },
+        propNameOverrides: { [`10@${MADE_AT}`]: true },
+        hiddenPropIds: { [`12@${MADE_AT}`]: true },
     },
 });
 
