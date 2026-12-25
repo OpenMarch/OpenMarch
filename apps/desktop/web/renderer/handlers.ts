@@ -52,7 +52,11 @@ import {
 import {
     browserDrillChartExportDeps,
     createDrillChartExportHandlers,
+    download,
+    newExportId,
 } from "./drillChartExport";
+import { createCoordinateSheetExportHandlers } from "./coordinateSheetExport";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 
 const SETTINGS_KEY = storageKey("settings");
 /** Tells this build's other pages (e.g. the settings window) about a change. */
@@ -731,12 +735,24 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         (args: Parameters<typeof drillCharts.generateDocForMarcher>[0]) =>
             drillCharts.generateDocForMarcher(args),
     );
-    // "Open the exported file" in Electron; here, save the finished file
-    handleInPage("open-export-directory", (path: string) =>
-        drillCharts.owns(path)
-            ? drillCharts.deliver(path)
-            : video.deliver(path),
+    // Coordinate sheets: drawn in the page, kept in memory and saved from a
+    // tap (see ./coordinateSheetExport.ts).
+    const coordinateSheets = createCoordinateSheetExportHandlers({
+        load: () => import("./coordinateSheetRender"),
+        download,
+        newId: newExportId,
+        appleTouch,
+        share: shareFile,
+    });
+    handleInPage("export:pdf", (request: CoordinateSheetExportRequest) =>
+        coordinateSheets.exportSheets(request),
     );
+    // "Open the exported file" in Electron; here, save the finished file
+    handleInPage("open-export-directory", (path: string) => {
+        if (drillCharts.owns(path)) return drillCharts.deliver(path);
+        if (coordinateSheets.owns(path)) return coordinateSheets.deliver(path);
+        return video.deliver(path);
+    });
 
     handleInPage("database:repair", () => {
         throw new Error(tolgee.t("web.repairUnavailable"));

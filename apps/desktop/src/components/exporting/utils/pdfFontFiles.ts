@@ -11,7 +11,7 @@
  *
  * Load it with `import()`: the file lists hundreds of font pieces.
  */
-import { helveticaHas, needsPdfFonts, type PdfFontFace } from "./pdfFonts";
+import { drawnWithoutFonts, needsPdfFonts, type PdfFontFace } from "./pdfFonts";
 
 // cspell:words fontsource woff hangul
 
@@ -148,7 +148,7 @@ export async function loadPdfFonts(
     for (const text of list) {
         for (const char of text.normalize("NFC")) {
             const cp = char.codePointAt(0)!;
-            if (!helveticaHas(cp)) codePoints.add(cp);
+            if (!drawnWithoutFonts(cp)) codePoints.add(cp);
         }
     }
 

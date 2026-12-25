@@ -51,11 +51,23 @@ export function helveticaHas(codePoint: number): boolean {
     return codePoint <= 0xff || WIN_ANSI_EXTRAS.has(codePoint);
 }
 
+/**
+ * Arrows only the Chinese, Japanese and Korean fonts have, which measures use
+ * ("1(1) → 3(1)"): drawn as lines (see ./pdfTextLayout.ts), the same in every
+ * show, rather than fetch a CJK piece for them.
+ */
+export const DRAWN_ARROWS = new Set([0x2190, 0x2192]);
+
+/** Whether a PDF draws this character without the Noto pieces. */
+export function drawnWithoutFonts(codePoint: number): boolean {
+    return helveticaHas(codePoint) || DRAWN_ARROWS.has(codePoint);
+}
+
 /** Whether any of these strings has a character Helvetica can't draw. */
 export function needsPdfFonts(texts: Iterable<string>): boolean {
     for (const text of texts) {
         for (const char of text.normalize("NFC")) {
-            if (!helveticaHas(char.codePointAt(0)!)) return true;
+            if (!drawnWithoutFonts(char.codePointAt(0)!)) return true;
         }
     }
     return false;
@@ -95,7 +107,7 @@ export function faceFor(
 
 /**
  * Splits text into runs that each draw in one font. Characters Helvetica has,
- * spaces included, stay in Helvetica; a character no face has stays in
+ * spaces included, stay in Helvetica, and so do the drawn arrows; a character no face has stays in
  * Helvetica too (and draws wrong, as before).
  */
 export function pdfFontRuns(
@@ -106,7 +118,7 @@ export function pdfFontRuns(
     const runs: PdfFontRun[] = [];
     for (const char of text.normalize("NFC")) {
         const codePoint = char.codePointAt(0)!;
-        const pick = helveticaHas(codePoint)
+        const pick = drawnWithoutFonts(codePoint)
             ? undefined
             : faceFor(codePoint, faces, style);
         const last = runs[runs.length - 1];

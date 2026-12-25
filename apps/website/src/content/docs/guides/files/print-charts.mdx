@@ -24,7 +24,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>In the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, select <Ui k="exportCoordinates.exportButton" />, choose the <Ui k="exportCoordinates.coordinateSheets" plain /> or <Ui k="exportCoordinates.drillCharts" plain /> tab, then select <Ui k="exportCoordinates.export" />.</InShort>
 
-Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff. The web editor makes drill charts; coordinate sheets need the desktop app.
+Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff, from the desktop app or the [web editor](#in-the-web-editor).
 
 Both show each marcher's <Term id="set">set</Term>: where they stand at the end of each page. A spot partway through a page isn't on them, so if you want one on paper, add a page there ([Add and change pages](/guides/timeline/pages/)).
 
@@ -57,7 +57,7 @@ When the export is done, select the message that appears to open the file or fol
 - <Ui k="exportCoordinates.abbreviateCoordinateDescriptions" />: writes coordinates in short form, such as "S1: 2 out 45", instead of "Side 1: 2 steps outside 45 yard line".
 - <Ui k="exportCoordinates.useXYHeaders" />: heads the columns X and Y instead of <Ui k="exportCoordinates.sideToSideHeader" plain /> and <Ui k="exportCoordinates.frontToBackHeader" plain />.
 - <Ui k="exportCoordinates.quarterPageLayout" />: fits four marchers' sheets on each sheet of paper, to cut into quarters. It turns on short coordinates.
-- <Ui k="exportCoordinates.organizeBySection" />: makes a PDF for each marcher, in a folder for each section. Without it, you get one PDF with every marcher's sheet in score order.
+- <Ui k="exportCoordinates.organizeBySection" />: makes a PDF for each marcher, in a folder for each section. With quarter pages, it makes a PDF for each section instead. Without it, you get one PDF with every marcher's sheet in score order.
 - <Ui k="exportCoordinates.roundingDenominator" /> rounds coordinates to the nearest whole, half, quarter, eighth or tenth of a step.
 
 ## Export drill charts
@@ -93,9 +93,9 @@ Marchers who are off the field at the end of a page aren't drawn on that page's 
 
 The show's name, drill numbers, page names, notes and labels print in any of these scripts: Latin (with the accents of Central European languages and Vietnamese), Greek, Cyrillic, Japanese, Chinese, Korean and Thai. The words the charts print themselves, such as Set, Counts and Notes, are in English.
 
-### Drill charts in the web editor
+## In the web editor
 
-In the web editor, drill charts are made in your browser, and nothing is uploaded. <Ui k="web.fileMenu" plain /> › <Ui k="actions.file.exportDrillCharts" /> in the title bar opens the same tab. When they're done, the dialog shows <Ui k="exportCoordinates.drillChartsWebSave" />: select it to save them. The overview is one PDF. Individual charts come as one zip file with a PDF for each marcher. On an iPad, Save opens the share sheet: choose Save to Files to keep them, or send them with AirDrop or Mail.
+In the web editor, coordinate sheets and drill charts are made in your browser, and nothing is uploaded. <Ui k="web.fileMenu" plain /> › <Ui k="actions.file.exportCoordinateSheets" /> or <Ui k="actions.file.exportDrillCharts" /> in the title bar opens the same tabs. When they're done, the dialog shows a button to save them, such as <Ui k="exportCoordinates.coordinateSheetsWebSave" />: select it. One PDF saves as it is. More than one, such as sheets organized by section or individual drill charts, come as one zip file with the same folders and PDFs the desktop app makes. On an iPad, Save opens the share sheet: choose Save to Files to keep them, or send them with AirDrop or Mail.
 
 ## Moves past the end of the show
 

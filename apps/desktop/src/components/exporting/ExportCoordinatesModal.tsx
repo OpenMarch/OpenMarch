@@ -18,6 +18,8 @@ import {
 import { needsPdfFonts } from "./utils/pdfFonts";
 import {
     buildCoordinateSheets,
+    coordinateSheetHeaders,
+    coordinateSheetTexts,
     coordinateSheetMarchers,
 } from "./utils/coordinateSheets";
 import {
@@ -190,6 +192,22 @@ function CoordinateSheetExport() {
     const [isLoading, setIsLoading] = useState(false);
     const [progress, setProgress] = useState(0);
     const [currentStep, setCurrentStep] = useState("");
+    // Web: the sheets made, waiting for the person to tap Save
+    const [finishedSheets, setFinishedSheets] = useState<{
+        exportDir: string;
+        count: number;
+    } | null>(null);
+    // A changed option makes the sheets waiting to be saved out of date
+    useEffect(() => {
+        setFinishedSheets(null);
+    }, [
+        isTerse,
+        includeMeasures,
+        useXY,
+        roundingDenominator,
+        organizeBySection,
+        quarterPages,
+    ]);
     const isCancelled = useRef(false);
     const t = tolgee.t;
 
@@ -197,6 +215,7 @@ function CoordinateSheetExport() {
     const handleExport = useCallback(async () => {
         setIsLoading(true);
         setProgress(0);
+        setFinishedSheets(null);
 
         // Fun marching band phrases that rotate during export
         const funPhrases = [
@@ -292,32 +311,33 @@ function CoordinateSheetExport() {
                 t,
             });
 
+            const headers = coordinateSheetHeaders({ quarterPages, useXY }, t);
+            const showName = await window.electron.getCurrentFilename();
+            // Text Helvetica can't draw (other scripts) needs the Noto pieces
+            const fontTexts = [
+                showName,
+                ...coordinateSheetTexts(groupedSheets, headers),
+            ];
+            const fonts = needsPdfFonts(fontTexts)
+                ? await (
+                      await import("./utils/pdfFontFiles")
+                  ).loadPdfFonts(
+                      fontTexts,
+                      tolgee.getLanguage() ?? navigator.language,
+                  )
+                : undefined;
+
             // Continue with fun phrases during PDF generation
             setProgress(85);
 
-            // Debug logging
-            console.debug("Sending to export service:", {
-                sheetCount: groupedSheets.length,
-                organizeBySection,
-                quarterPages,
-                firstSheetSample: groupedSheets[0]
-                    ? {
-                          name: groupedSheets[0].name,
-                          drillNumber: groupedSheets[0].drillNumber,
-                          section: groupedSheets[0].section,
-                          renderedPageLength:
-                              groupedSheets[0].renderedPage.length,
-                          renderedPagePreview:
-                              groupedSheets[0].renderedPage.substring(0, 200),
-                      }
-                    : null,
-            });
-
-            // Add some intermediate progress updates during PDF generation
             const pdfGenerationPromise = window.electron.export.pdf({
                 sheets: groupedSheets,
-                organizeBySection: organizeBySection,
-                quarterPages: quarterPages,
+                organizeBySection,
+                quarterPages,
+                includeMeasures,
+                headers,
+                showName,
+                fonts,
             });
 
             // Simulate smooth progress during PDF generation
@@ -347,6 +367,15 @@ function CoordinateSheetExport() {
                 kind: "coordinate_sheets",
                 marchers: sizeBucket(processedMarchers.length),
             });
+
+            // The web keeps the files until the person taps Save
+            if (isWebBuild) {
+                setFinishedSheets({
+                    exportDir: result.path,
+                    count: result.files ?? 1,
+                });
+                return;
+            }
 
             toast.success(
                 t("exportCoordinates.coordinateSheetsExported", {
@@ -588,6 +617,13 @@ function CoordinateSheetExport() {
                 </DialogClose>
             </div>
 
+            {isWebBuild && finishedSheets && (
+                <WebFinishedExport
+                    files={finishedSheets}
+                    text={COORDINATE_SHEETS_TEXT}
+                />
+            )}
+
             {/* Progress Bar */}
             {isLoading && (
                 <div className="flex flex-col gap-8">
@@ -735,6 +771,10 @@ function DrillChartExport() {
         exportDir: string;
         count: number;
     } | null>(null);
+    // A changed option makes the charts waiting to be saved out of date
+    useEffect(() => {
+        setFinishedCharts(null);
+    }, [individualCharts, includeNotesAppendix, viewFrom]);
 
     /**
      * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.
@@ -1216,7 +1256,10 @@ function DrillChartExport() {
             </div>
 
             {isWebBuild && finishedCharts && (
-                <WebFinishedDrillCharts charts={finishedCharts} />
+                <WebFinishedExport
+                    files={finishedCharts}
+                    text={DRILL_CHARTS_TEXT}
+                />
             )}
 
             {/* Progress Bar */}
@@ -2286,15 +2329,43 @@ function WebFinishedVideo({
     );
 }
 
+/** What a finished-export card says, by its tolgee keys. */
+interface WebFinishedExportText {
+    ready: string;
+    readyZip: string;
+    save: string;
+    saved: string;
+    missing: string;
+}
+
+const DRILL_CHARTS_TEXT: WebFinishedExportText = {
+    ready: "exportCoordinates.drillChartsWebReady",
+    readyZip: "exportCoordinates.drillChartsWebReadyZip",
+    save: "exportCoordinates.drillChartsWebSave",
+    saved: "exportCoordinates.drillChartsWebSaved",
+    missing: "exportCoordinates.drillChartsWebMissing",
+};
+
+const COORDINATE_SHEETS_TEXT: WebFinishedExportText = {
+    ready: "exportCoordinates.coordinateSheetsWebReady",
+    readyZip: "exportCoordinates.coordinateSheetsWebReadyZip",
+    save: "exportCoordinates.coordinateSheetsWebSave",
+    saved: "exportCoordinates.coordinateSheetsWebSaved",
+    missing: "exportCoordinates.coordinateSheetsWebMissing",
+};
+
 /**
- * Web only: the finished drill charts and their Save button. Saving opens
- * the share sheet on iPads (Save to Files, AirDrop, Mail) and downloads
- * elsewhere; several charts come as one zip (web/renderer/drillChartExport.ts).
+ * Web only: finished drill charts or coordinate sheets and their Save button.
+ * Saving opens the share sheet on iPads (Save to Files, AirDrop, Mail) and
+ * downloads elsewhere; several PDFs come as one zip
+ * (web/renderer/drillChartExport.ts, web/renderer/coordinateSheetExport.ts).
  */
-function WebFinishedDrillCharts({
-    charts,
+function WebFinishedExport({
+    files,
+    text,
 }: {
-    charts: { exportDir: string; count: number };
+    files: { exportDir: string; count: number };
+    text: WebFinishedExportText;
 }) {
     const t = tolgee.t;
     const [saving, setSaving] = useState(false);
@@ -2307,18 +2378,16 @@ function WebFinishedDrillCharts({
         setSaving(true);
         // Called straight from the tap: the share sheet needs it
         const delivered = window.electron.openExportDirectory(
-            charts.exportDir,
+            files.exportDir,
         ) as Promise<unknown>;
         void delivered
             .then((outcome) => {
-                if (outcome === "saved")
-                    toast.success(t("exportCoordinates.drillChartsWebSaved"));
-                else if (outcome === "missing")
-                    toast.error(t("exportCoordinates.drillChartsWebMissing"));
+                if (outcome === "saved") toast.success(t(text.saved));
+                else if (outcome === "missing") toast.error(t(text.missing));
             })
             .catch((error: unknown) => {
-                console.error("Saving the drill charts failed:", error);
-                toast.error(t("exportCoordinates.drillChartsWebMissing"));
+                console.error("Saving the PDFs failed:", error);
+                toast.error(t(text.missing));
             })
             .finally(() => setSaving(false));
     };
@@ -2329,11 +2398,9 @@ function WebFinishedDrillCharts({
             className="border-stroke bg-fg-1 rounded-6 flex flex-col gap-12 border p-16"
         >
             <p className="text-body">
-                {charts.count > 1
-                    ? t("exportCoordinates.drillChartsWebReadyZip", {
-                          count: charts.count,
-                      })
-                    : t("exportCoordinates.drillChartsWebReady")}
+                {files.count > 1
+                    ? t(text.readyZip, { count: files.count })
+                    : t(text.ready)}
             </p>
             {isAppleTouchDevice() && (
                 <p className="text-sub text-text/75">
@@ -2346,7 +2413,7 @@ function WebFinishedDrillCharts({
                 onClick={save}
                 disabled={saving}
             >
-                {t("exportCoordinates.drillChartsWebSave")}
+                {t(text.save)}
             </Button>
         </div>
     );
@@ -2393,7 +2460,12 @@ function MobileExportOption({ onClick }: { onClick: () => void }) {
     );
 }
 
-const WEB_EXPORT_TABS: ExportTab[] = ["mobile", "drill-charts", "video"];
+const WEB_EXPORT_TABS: ExportTab[] = [
+    "mobile",
+    "coordinate-sheets",
+    "drill-charts",
+    "video",
+];
 
 function ExportModalContents({
     onMobileExportClick,
@@ -2401,10 +2473,8 @@ function ExportModalContents({
     onMobileExportClick: () => void;
 }) {
     const { exportTab, setExportTab } = useAppDialogStore();
-    // The web build exports drill charts and video and uploads to the
-    // mobile app; coordinate sheets need Electron's printToPDF. Where the
-    // build can't sign in (examples, a branch's preview URL), the Mobile tab
-    // says so.
+    // The web build has every export desktop has. Where it can't sign in
+    // (examples, a branch's preview URL), the Mobile tab says so.
     if (isWebBuild)
         return (
             <Tabs
@@ -2417,6 +2487,9 @@ function ExportModalContents({
                 <TabsList>
                     <TabItem value="mobile">
                         <T keyName="exportCoordinates.mobile" />
+                    </TabItem>
+                    <TabItem value="coordinate-sheets">
+                        <T keyName="exportCoordinates.coordinateSheets" />
                     </TabItem>
                     <TabItem value="drill-charts">
                         <T keyName="exportCoordinates.drillCharts" />
@@ -2431,6 +2504,9 @@ function ExportModalContents({
                     ) : (
                         <WebMobileUnavailable />
                     )}
+                </TabContent>
+                <TabContent value="coordinate-sheets">
+                    <CoordinateSheetExport />
                 </TabContent>
                 <TabContent value="drill-charts">
                     <DrillChartExport />
