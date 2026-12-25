@@ -148,7 +148,26 @@ describe("facing the direction of travel", () => {
         expect(at(7.999)).toBeCloseTo(250, 0);
         expect(at(8)).toBeCloseTo(at(7.999), 1);
         expect(at(11)).toBeCloseTo(at(8), 6);
-        expect(at(12)).toBeCloseTo(at(8), 6);
+        // after the cue, the same way within half a turn of the front
+        expect(at(12)).toBeCloseTo(at(8) - 360, 6);
+    });
+
+    it("leaves the laps of the path out of the next cue's turn", () => {
+        const at = followed(16, circle(45), [
+            {
+                beatId: 13,
+                value: "builtin:facing.angle",
+                settings: { degrees: 90 },
+                transition: 5,
+            },
+        ]);
+        const before = at(8 - 1e-6);
+        const start = at(8);
+        // the same way, however many times round they went
+        expect(Math.cos(((before - start) * Math.PI) / 180)).toBeCloseTo(1, 3);
+        for (let c = 8; c <= 12; c += 0.25)
+            expect(Math.abs(at(c) - 90)).toBeLessThanOrEqual(270);
+        expect(at(12)).toBe(90);
     });
 
     it("turns the next cue from where the path left them", () => {

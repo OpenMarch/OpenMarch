@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { facingAt } from "@openmarch/core";
+import { facingAt, travelHeadings } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { compileShowCues } from "../showCues";
 import { planCueChange, planCuesMove } from "../equipment";
@@ -261,6 +261,30 @@ describe("the Facing lane (#993)", () => {
             [0, 4, "hold"],
             [4, 32, "hold"],
         ]);
+    });
+
+    it("keeps performers who follow their own paths in one row", () => {
+        const cues = [stored(4, "builtin:facing.travel", [1, 2, 3, 4])];
+        // each on a circle of another size
+        const path = (id: number) =>
+            travelHeadings(
+                32,
+                (c) => [Math.sin(c / (5 + id)) * 9, Math.cos(c / (5 + id)) * 9],
+                0.01,
+            );
+        const lane = facingLane({
+            compiled: compileShowCues(
+                MARCHERS,
+                BEATS,
+                cues,
+                [],
+                undefined,
+                path,
+            ).compiled,
+            cues,
+            marcherIds: [1, 2, 3, 4],
+        });
+        expect(lane.rows.map((r) => r.marcherIds)).toEqual([[1, 2, 3, 4]]);
     });
 
     it("draws a prop's turns in a row of its own, and leaves equipment out (2026-12-05)", () => {

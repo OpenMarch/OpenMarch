@@ -112,7 +112,8 @@ function travelDegreesAt(seg: CueSegment, count: number): number {
  * from the default segment, which isn't there when their first turn starts on count 0.
  *
  * Direction of travel follows `travel`, their path: a turn into it lands on the path's direction
- * at its first step, a hold keeps the direction they arrived in, and the next cue turns from there.
+ * at its first step, a hold keeps the direction they arrived in, and the next cue turns from there,
+ * the laps of their path left out (`withoutLaps`).
  */
 export function withFacingDegrees(
     segments: readonly CueSegment[],
@@ -148,6 +149,16 @@ export function withFacingDegrees(
     });
 }
 
+/**
+ * The angle within half a turn of the front. The laps a path takes aren't spins anyone asked for:
+ * counted, an Angle after three circles would unwind them.
+ */
+function withoutLaps(degrees: number): number {
+    // a hair past half a turn is still the back, whichever way it was rounded
+    const wrapped = degrees - 360 * Math.ceil((degrees - 180 - 1e-6) / 360);
+    return wrapped === 0 ? 0 : wrapped;
+}
+
 /** A direction-of-travel segment with its angles, for a performer facing `from` as it starts. */
 function followTravel(
     seg: CueSegment,
@@ -157,6 +168,7 @@ function followTravel(
     const travelDegrees: number[] = [];
     let current = from;
     let moving = false;
+    let moved = false;
     /** Where the last step left them facing: the path's direction as it ended */
     const arrive = (count: number) => {
         if (moving)
@@ -171,7 +183,7 @@ function followTravel(
         if (step == null) arrive(c - 1);
         else {
             current = nearestEquivalentDegrees(step, current);
-            moving = true;
+            moving = moved = true;
         }
         travelDegrees.push(current);
     }
@@ -180,6 +192,7 @@ function followTravel(
     return {
         ...out,
         degrees: travelDegreesAt(out, seg.from),
-        travelEnd: current,
+        // not having moved, they keep the angle they had, spins and all
+        travelEnd: moved ? withoutLaps(current) : current,
     };
 }

@@ -255,6 +255,63 @@ export function linearKeys(
 }
 
 /**
+ * How far the written facing of a performer who follows their path may be from the app's, in
+ * degrees. A path that isn't a line or an arc bends a little at every sample, and a key for each
+ * would make the file many times larger for turns nobody can see.
+ */
+export const TRAVEL_TOLERANCE = 0.5;
+
+/**
+ * `keys` with each run of turns joined end to end written in as few as stay within `tolerance` of
+ * it. Holds, instant changes and where each run starts and ends are kept exactly.
+ */
+export function joinedKeys(
+    keys: readonly NumericKey[],
+    tolerance: number,
+): NumericKey[] {
+    const out: NumericKey[] = [];
+    let i = 0;
+    while (i < keys.length) {
+        const first = keys[i]!;
+        const before = keys[i - 1];
+        const t0 = first.tick - first.easeTicks;
+        // It eases from the key before it, or from the default, which isn't given here
+        if (first.easeTicks === 0 || !before) {
+            out.push(first);
+            i++;
+            continue;
+        }
+        let last = i;
+        // The slopes from the start that pass within `tolerance` of every key so far
+        const low = before.value.map(() => -Infinity);
+        const high = before.value.map(() => Infinity);
+        for (let j = i; j < keys.length; j++) {
+            const key = keys[j]!;
+            if (
+                j > i &&
+                (key.easeTicks === 0 ||
+                    key.tick - key.easeTicks !== keys[j - 1]!.tick)
+            )
+                break;
+            const ticks = key.tick - t0;
+            const slopes = key.value.map(
+                (v, k) => (v - before.value[k]!) / ticks,
+            );
+            if (slopes.every((s, k) => s >= low[k]! && s <= high[k]!)) last = j;
+            key.value.forEach((_, k) => {
+                low[k] = Math.max(low[k]!, slopes[k]! - tolerance / ticks);
+                high[k] = Math.min(high[k]!, slopes[k]! + tolerance / ticks);
+            });
+            if (low.some((l, k) => l > high[k]!)) break;
+        }
+        const end = keys[last]!;
+        out.push({ ...end, easeTicks: end.tick - t0 });
+        i = last + 1;
+    }
+    return out;
+}
+
+/**
  * A step track's keys (README "Tracks") for a value that changes only on whole beats, such as
  * whether someone is on the field: one key, with no ease, on each beat where it changes.
  * `fallback` is the type's default before the first key. No keys when it never leaves it.

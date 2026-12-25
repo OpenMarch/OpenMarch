@@ -4,6 +4,7 @@ import { checkTrack, linearAt } from "@openmarch/schema";
 import {
     BENT_TOLERANCE,
     heldFromShowEnd,
+    joinedKeys,
     linearKeys,
     stepKeys,
 } from "../track-keys";
@@ -224,5 +225,45 @@ describe("heldFromShowEnd", () => {
             linearKeys(turn, 10, [0]),
         );
         expect(heldFromShowEnd(turn, undefined)).toBe(turn);
+    });
+});
+
+describe("joinedKeys", () => {
+    const at = (keys: ReturnType<typeof linearKeys>, tick: number) => {
+        let before = 0;
+        for (const k of keys) {
+            const start = k.tick - k.easeTicks;
+            if (tick < start) return before;
+            if (tick < k.tick)
+                return (
+                    before +
+                    ((k.value[0]! - before) * (tick - start)) / k.easeTicks
+                );
+            before = k.value[0]!;
+        }
+        return before;
+    };
+
+    it("writes a wavering turn in far fewer keys, within the tolerance, and keeps snaps and holds", () => {
+        const value = (beat: number) =>
+            beat < 2
+                ? 0
+                : beat < 12
+                  ? 20 + beat * 9 + Math.sin(beat * 3) * 4
+                  : beat < 15
+                    ? 200
+                    : 200 + (beat - 15) * 10;
+        const exact = linearKeys((b) => [value(b)], 20, [0]);
+        const joined = joinedKeys(exact, 0.5);
+        expect(joined.length).toBeLessThan(exact.length / 5);
+        for (let tick = 0; tick <= 20 * 480; tick += 7)
+            expect(
+                Math.abs(at(joined, tick) - at(exact, tick)),
+            ).toBeLessThanOrEqual(0.5 + 1e-6);
+        for (const beat of [2, 12, 15, 20])
+            expect(at(joined, beat * 480)).toBeCloseTo(
+                at(exact, beat * 480),
+                6,
+            );
     });
 });

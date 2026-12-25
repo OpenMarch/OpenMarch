@@ -662,8 +662,13 @@ function headingFrom(
     if (span <= 0) return h0;
     const u = c - k;
     if (span >= 1) return h0 + (headings[k + 1] - h0) * u;
+    return h0 + angleDelta(h0, headings[k + 1]) * snapped(u, span);
+}
+
+/** How far a turn over the last `span` of a count has eased at `u` of the way through it. */
+function snapped(u: number, span: number): number {
     const x = Math.min(Math.max((u - (1 - span)) / span, 0), 1);
-    return h0 + angleDelta(h0, headings[k + 1]) * x * x * (3 - 2 * x);
+    return x * x * (3 - 2 * x);
 }
 
 /** The heading a step landing at count clock `c` goes by: its own direction in a travel. */
@@ -1906,7 +1911,13 @@ export function planMarcher(input: PlanInput): MarcherPlan {
  * between them, or the way the path points while they face their travel.
  */
 export function headingAt(plan: MarcherPlan, c: number): number {
-    return plan.travel?.at(c) ?? headingFrom(plan.headings, c, plan.turnSpan);
+    const own = plan.travel?.at(c) ?? null;
+    if (own === null) return headingFrom(plan.headings, c, plan.turnSpan);
+    // an instant turn out of it snaps at the end of the count, as from any facing
+    const k = Math.floor(c);
+    const span = plan.turnSpan?.[k + 1] ?? 1;
+    if (span <= 0 || span >= 1) return own;
+    return own + angleDelta(own, plan.headings[k + 1]) * snapped(c - k, span);
 }
 
 /** Index of the event covering count clock `c`, starting the search at `hint`. */

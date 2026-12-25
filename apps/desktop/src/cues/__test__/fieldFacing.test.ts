@@ -170,7 +170,7 @@ it("2D and 3D follow the same path across 180°, hold, and turn 45° from the la
         1,
         Float64Array.from(positions),
     );
-    const expected = [170, 170, 190, 190, 190, 212.5, 235, 235];
+    const expected = [170, 170, 190, 190, -170, -147.5, -125, -125];
     expected.forEach((angle, c) => {
         expect(facingAt(editor.compiled, 1, c)).toBeCloseTo(angle);
         expect((plan.heading[c + 1]! * 180) / Math.PI).toBeCloseTo(angle);
@@ -183,7 +183,7 @@ it("2D and 3D follow the same path across 180°, hold, and turn 45° from the la
     for (const [clock, angle] of [
         [1.99, 170],
         [2.01, 190],
-        [4.5, 201.25],
+        [4.5, -158.75],
     ]) {
         expect(facingAt(editor.compiled, 1, clock)).toBeCloseTo(angle);
         expect((headingAt(playback, clock + 1) * 180) / Math.PI).toBeCloseTo(
@@ -288,4 +288,51 @@ it("planning a long curve in 3D leaves its path to be read as it plays", () => {
     expect(plan.travel).toBeDefined();
     // the counts around the cue's start and end, whatever the show's length
     expect(reads).toBeLessThan(100);
+});
+
+/** 16 counts of a circle, 22.5° a count, for performer 1 */
+const lap = (count: number): [number, number] => {
+    const a = (count * Math.PI) / 8;
+    return [Math.sin(a) * 5, -(1 - Math.cos(a)) * 5];
+};
+/** Performer 1's 3D plan of `lap` with `cues`, as `headingAt` reads it */
+const lapPlan = (cues: DatabaseCue[]) => {
+    const inputs = marcherCueInputs(
+        compileShowCues(MARCHERS, BEATS, cues).compiled,
+        1,
+        Float64Array.from(Array.from({ length: 17 }, (_, c) => lap(c)).flat()),
+        { pointAt: lap },
+    );
+    return {
+        headings: inputs.heading,
+        turnSpan: inputs.turnSpan,
+        travel: inputs.travel,
+    } as MarcherPlan;
+};
+const degrees = (radians: number) => (radians * 180) / Math.PI;
+
+it("3D keeps the way the path ends at the end of the show", () => {
+    const cues = [facing(0, "builtin:facing.travel", [1])];
+    const plan = lapPlan(cues);
+    const end = degrees(headingAt(plan, 17 - 1e-6));
+    expect(end).toBeCloseTo(450, 0);
+    const past = degrees(headingAt(plan, 17));
+    expect(
+        Math.cos(headingAt(plan, 17) - headingAt(plan, 17 - 1e-6)),
+    ).toBeCloseTo(1, 6);
+    expect(((past % 360) + 360) % 360).toBeCloseTo(90, 0);
+});
+
+it("an instant turn out of the direction of travel snaps at the end of the count in 3D", () => {
+    const plan = lapPlan([
+        facing(0, "builtin:facing.travel", [1]),
+        facing(4, "builtin:facing.front", [1]),
+    ]);
+    // count 4 is a quarter lap in: facing the back, then the front
+    const before = headingAt(plan, 4.01);
+    const during = headingAt(plan, 4.9);
+    const after = headingAt(plan, 5);
+    expect(Math.abs(Math.cos(during) - Math.cos(before))).toBeGreaterThan(0.1);
+    expect(Math.cos(after)).toBeCloseTo(1, 6);
+    expect(Math.cos(headingAt(plan, 5 - 1e-4))).toBeCloseTo(1, 3);
 });

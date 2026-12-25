@@ -15,6 +15,8 @@ import {
     beatIndexesById,
     itemOutlineChanges,
 } from "@/items/itemOutlineTimeline";
+import type { CompileInput } from "@openmarch/core";
+import { useTravelHeadings } from "@/cues/useTravelHeadings";
 import { propColorsByMarcher } from "@/items/propColor";
 import { propTurns, type PropTurnBeat } from "@/items/propTurns";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -102,6 +104,7 @@ export interface ShowFieldItemsSettings {
  * in the Props panel. Pure.
  *
  * @param beats the show's spec beats in order, beat 0 included
+ * @param travelHeadings the props' paths (`headingsFor`), for Direction of travel
  */
 export function showFieldItemsData(
     reads: Pick<
@@ -110,6 +113,7 @@ export function showFieldItemsData(
     >,
     beats: readonly (PropTurnBeat & { index: number })[],
     hiddenPropIds: ShowFieldItemsSettings["hiddenPropIds"],
+    travelHeadings?: CompileInput["travelHeadings"],
 ): FieldItemsData {
     const { itemRows, geometry, cues, assets } = reads;
     return {
@@ -126,6 +130,7 @@ export function showFieldItemsData(
             itemRows
                 .filter((item) => item.kind === "prop")
                 .map((item) => item.marcher_id),
+            travelHeadings,
         ),
         hidden: new Set(
             itemRows
@@ -170,6 +175,7 @@ export function showFieldItemLabels(
  * settings (`showFieldItemsData`, `showFieldItemLabels`), for reads made outside React.
  *
  * @param beats the show's spec beats in order, beat 0 included
+ * @param travelHeadings the props' paths (`headingsFor`), for Direction of travel
  */
 export function showFieldItemsFrom(
     reads: Pick<
@@ -178,9 +184,15 @@ export function showFieldItemsFrom(
     >,
     beats: readonly (PropTurnBeat & { index: number })[],
     settings: ShowFieldItemsSettings,
+    travelHeadings?: CompileInput["travelHeadings"],
 ): Pick<ShowFieldItems, "data" | "labels"> {
     return {
-        data: showFieldItemsData(reads, beats, settings.hiddenPropIds),
+        data: showFieldItemsData(
+            reads,
+            beats,
+            settings.hiddenPropIds,
+            travelHeadings,
+        ),
         labels: showFieldItemLabels(reads.itemRows, settings),
     };
 }
@@ -212,6 +224,7 @@ export function useShowFieldItems(
                 propNameOverrides: s.uiSettings.propNameOverrides,
             })),
         );
+    const travel = useTravelHeadings(beats, cues);
     // Apart, so showing or hiding names doesn't rebuild what the field draws
     const data = useMemo(
         () =>
@@ -219,8 +232,9 @@ export function useShowFieldItems(
                 { itemRows, geometry, cues, assets },
                 beats ?? [],
                 hiddenPropIds,
+                travel,
             ),
-        [itemRows, geometry, cues, assets, beats, hiddenPropIds],
+        [itemRows, geometry, cues, assets, beats, hiddenPropIds, travel],
     );
     const labels = useMemo(
         () =>

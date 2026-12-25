@@ -1,3 +1,4 @@
+import { travelHeadings } from "@openmarch/core";
 import { describe, expect, it } from "vitest";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
@@ -136,6 +137,38 @@ describe("showFieldItemsFrom", () => {
         expect(built({ propNameOverrides: { "1": true } }).labels.get(10)).toBe(
             "Riser",
         );
+    });
+
+    it("turns a prop with its path when it faces its direction of travel", () => {
+        const travel = {
+            id: 901,
+            type: "facing",
+            beatId: 1,
+            value: "builtin:facing.travel",
+            settings: {},
+            length: null,
+            transition: null,
+            marcherIds: [10],
+        };
+        const { turns } = showFieldItemsFrom(
+            {
+                itemRows: ROWS!,
+                geometry: [],
+                cues: [travel] as never,
+                assets: [],
+            },
+            BEATS,
+            SETTINGS,
+            // toward side 2 on count 0, then toward the audience
+            () =>
+                travelHeadings(
+                    2,
+                    (c) => [Math.min(c, 1), Math.max(c - 1, 0)],
+                    0.01,
+                ),
+        ).data;
+        expect(turns?.get(10)?.(1.5)).toBeCloseTo(-90);
+        expect(turns?.get(10)?.(2.5)).toBeCloseTo(0);
     });
 
     it("turns a prop by its Facing cues, and equipment not at all", () => {

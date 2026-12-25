@@ -248,7 +248,9 @@ export function marcherCueInputs(
         stepHeading,
         at(planCount) {
             const c = planCount - CUE_LEAD;
-            return c >= 0 && segmentAt(facing, c)?.travelDegrees
+            // from the show's end on, as its last segment left them
+            const seg = segmentAt(facing, c) ?? facing[facing.length - 1];
+            return c >= 0 && seg?.travelDegrees
                 ? facingDegreesAt(facing, c) * DEG
                 : null;
         },

@@ -217,8 +217,17 @@ function piecesOf(segments: readonly CueSegment[]): FacingPiece[] {
     return out;
 }
 
-const pieceKey = (p: FacingPiece) =>
-    `${p.from}:${p.to}:${p.kind}:${p.fromDegrees}:${p.degrees}:${p.cueId ?? ""}`;
+/** Hundredths of a degree: angles read from paths differ in their last digits */
+const rounded = (degrees: number) => Math.round(degrees * 100);
+
+/** What performers in one row share. Following their own paths, they needn't share an angle. */
+const pieceKey = (p: FacingPiece) => {
+    const angles =
+        p.travel && p.kind === "hold"
+            ? "travel"
+            : `${rounded(p.fromDegrees)}:${rounded(p.degrees)}`;
+    return `${p.from}:${p.to}:${p.kind}:${angles}:${p.cueId ?? ""}`;
+};
 
 /**
  * The Facing lane: a row per group of performers with one Facing history (only those with a

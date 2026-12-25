@@ -41,7 +41,13 @@ import {
     EQUIPMENT_FILL_ALPHA,
     ITEM_FILL_ALPHA,
 } from "@/field/three/itemsPlan";
-import { heldFromShowEnd, linearKeys, stepKeys } from "./track-keys";
+import {
+    TRAVEL_TOLERANCE,
+    heldFromShowEnd,
+    joinedKeys,
+    linearKeys,
+    stepKeys,
+} from "./track-keys";
 import type { StepAxes } from "./exact-paths-export";
 
 type OmProp = NonNullable<OpenMarchShowData["props"]>["items"][number];
@@ -70,6 +76,8 @@ export interface PropExportSource {
     compiled: CompiledCues;
     /** The props' marcher ids, which take Visible cues */
     propIds: ReadonlySet<number>;
+    /** Who faces their direction of travel somewhere in the show */
+    travelers?: ReadonlySet<number>;
     /** Spec beats in order, beat 0 included, and each timed beat's count */
     beats: readonly { readonly id: number }[];
     countOfBeat: ReadonlyMap<number, number>;
@@ -250,10 +258,15 @@ export function buildPropItems(
                 depthSteps: k.value[1]!,
             }),
         );
-        const facing = linearKeys(
+        const turn = linearKeys(
             (beat) => [plain(facingOfRotation(geometryAt(beat).rotation))],
             source.lastBeat,
             [0],
+        );
+        const facing = (
+            source.travelers?.has(item.marcherId)
+                ? joinedKeys(turn, TRAVEL_TOLERANCE)
+                : turn
         ).map((k) => ({
             tick: k.tick,
             easeTicks: k.easeTicks,
