@@ -506,8 +506,9 @@ per height class, loaded only for a show with percussion.
 - **Tenors** (photo of a Dynasty six-drum set, 2026-10-09): sixes. The 6 and 8
   inch shots sit in the middle nearest the player by the carrier bracket;
   drums 1 (10 in) and 2 (12 in) in front of them; drums 3 (13 in) and 4 (14 in)
-  wrap round at the player's left and right. Heads level, shells nearly
-  touching. The left hand covers drum 1, the right drum 2.
+  wrap round at the player's right and left. The smaller drum of each pair is on
+  the player's right (#1090, 2026-12-23; the first version was mirrored). Heads
+  level, shells nearly touching. The right hand covers drum 1, the left drum 2.
 - **Bass drums** (photo, 2026-10-09): carried high, the top near eye level.
   Upper arms down, forearms forward at the hips, the hands beside the heads
   below the center, the mallets angled up and forward to the center of each

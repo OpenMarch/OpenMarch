@@ -91,10 +91,12 @@ export const createSectionAppearancesMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (newItems: NewSectionAppearanceArgs[]) =>
             createSectionAppearances({ db, newItems }),
-        onSuccess: (_, variables) => {
-            // Invalidate all queries
-            void qc.invalidateQueries({
-                queryKey: [KEY_BASE],
+        onSuccess: async () => {
+            await qc.invalidateQueries({
+                queryKey: sectionAppearanceKeys.all(),
+            });
+            await qc.invalidateQueries({
+                queryKey: marcherAppearancesKeys.all(),
             });
         },
         onError: (e, variables) => {
@@ -133,10 +135,12 @@ export const deleteSectionAppearancesMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (itemIds: Set<number>) =>
             deleteSectionAppearances({ db, itemIds }),
-        onSuccess: (_, variables) => {
-            // Invalidate all queries
-            void qc.invalidateQueries({
-                queryKey: [KEY_BASE],
+        onSuccess: async () => {
+            await qc.invalidateQueries({
+                queryKey: sectionAppearanceKeys.all(),
+            });
+            await qc.invalidateQueries({
+                queryKey: marcherAppearancesKeys.all(),
             });
         },
         onError: (e, variables) => {

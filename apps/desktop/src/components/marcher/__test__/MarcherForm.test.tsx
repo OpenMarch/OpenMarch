@@ -6,6 +6,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import MarcherForm from "../MarcherForm";
 import type { NewMarcherArgs } from "@/db-functions";
+import type Marcher from "@/global/classes/Marcher";
 
 const Providers = ({ children }: { children: React.ReactNode }) => {
     const queryClient = new QueryClient({
@@ -20,13 +21,16 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     );
 };
 
-const renderForm = (onMarchersCreate: (m: NewMarcherArgs[]) => void) =>
+const renderForm = (
+    onMarchersCreate: (m: NewMarcherArgs[]) => void,
+    existingMarchers: Marcher[] = [],
+) =>
     render(
         <MarcherForm
             hideInfoNote
             skipSidebarContent
             onMarchersCreate={onMarchersCreate}
-            existingMarchers={[]}
+            existingMarchers={existingMarchers}
             wizardMode
         />,
         { wrapper: Providers },
@@ -105,5 +109,114 @@ describe("MarcherForm quantity", () => {
         await user.keyboard("25");
         expect(quantityInput().value).toBe("25");
         expect(createButton()).toHaveTextContent("Create 25 Other Marchers");
+    });
+});
+
+describe("MarcherForm drill numbers", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    afterEach(() => cleanup());
+
+    /** Marchers in the show, by drill prefix and order */
+    const inShow = (...numbers: [prefix: string, order: number][]) =>
+        numbers.map(
+            ([drill_prefix, drill_order], id) =>
+                ({
+                    id,
+                    drill_prefix,
+                    drill_order,
+                    drill_number: `${drill_prefix}${drill_order}`,
+                }) as Marcher,
+        );
+    const prefixInput = () => screen.getByLabelText(/drill prefix/i);
+    const orderInput = () =>
+        screen.getByLabelText(/drill number/i) as HTMLInputElement;
+
+    async function openForm(existing: Marcher[]) {
+        const user = userEvent.setup();
+        const onMarchersCreate = vi.fn<(m: NewMarcherArgs[]) => void>();
+        renderForm(onMarchersCreate, existing);
+        const type = async (input: HTMLElement, text: string) => {
+            await user.tripleClick(input);
+            await user.keyboard(text);
+        };
+        await type(prefixInput(), "T");
+        const created = () =>
+            onMarchersCreate.mock.calls.map(([marchers]) =>
+                marchers.map((m) => `${m.drill_prefix}${m.drill_order}`),
+            );
+        return { user, type, created };
+    }
+
+    it("skips the numbers already taken", async () => {
+        const { user, type, created } = await openForm(
+            inShow(["T", 1], ["T", 3], ["T", 6]),
+        );
+        expect(orderInput().value).toBe("2");
+        await type(quantityInput(), "5");
+        await user.click(createButton());
+        expect(created()).toEqual([["T2", "T4", "T5", "T7", "T8"]]);
+    });
+
+    it("gives a hundred marchers a hundred free numbers", async () => {
+        const taken = [2, 3, 50, 99, 100, 101].map(
+            (order): [string, number] => ["T", order],
+        );
+        const { user, type, created } = await openForm(inShow(...taken));
+        await type(quantityInput(), "100");
+        await user.click(createButton());
+        const [numbers] = created();
+        expect(new Set(numbers).size).toBe(100);
+        for (const [prefix, order] of taken)
+            expect(numbers).not.toContain(`${prefix}${order}`);
+        expect(numbers![0]).toBe("T1");
+        expect(numbers!.at(-1)).toBe("T106");
+    });
+
+    it("doesn't count another prefix's numbers", async () => {
+        const { user, type, created } = await openForm(
+            inShow(["B", 1], ["B", 2]),
+        );
+        await type(quantityInput(), "2");
+        await user.click(createButton());
+        expect(created()).toEqual([["T1", "T2"]]);
+    });
+
+    it("won't start on a number that's taken", async () => {
+        const { user, type, created } = await openForm(
+            inShow(["T", 1], ["T", 7]),
+        );
+        await type(orderInput(), "7");
+        expect(
+            await screen.findByText(
+                tolgee.t("marchers.drillOrderError.exists"),
+            ),
+        ).toBeVisible();
+        expect(createButton()).toBeDisabled();
+        expect(orderInput()).toBeInvalid();
+        expect(orderInput()).toHaveAccessibleDescription(
+            tolgee.t("marchers.drillOrderError.exists"),
+        );
+
+        await type(orderInput(), "8");
+        expect(screen.queryByRole("alert")).toBeNull();
+        await user.click(createButton());
+        expect(created()).toEqual([["T8"]]);
+    });
+
+    it("asks for a prefix once it's emptied, and not before", async () => {
+        const { user, type } = await openForm([]);
+        expect(screen.queryByRole("alert")).toBeNull();
+        await user.clear(prefixInput());
+        await user.tab();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+            tolgee.t("formField.valueMissing"),
+        );
+        expect(createButton()).toBeDisabled();
+
+        await type(prefixInput(), "B");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(createButton()).toBeEnabled();
     });
 });
