@@ -16,6 +16,7 @@ import {
     itemOutlineChanges,
 } from "@/items/itemOutlineTimeline";
 import { propColorsByMarcher } from "@/items/propColor";
+import { isPropHidden, propViewKey } from "@/items/propViewSettings";
 import { propTurns, type PropTurnBeat } from "@/items/propTurns";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import type { FieldItemsData } from "@/field/three/fieldItems";
@@ -129,7 +130,7 @@ export function showFieldItemsData(
         ),
         hidden: new Set(
             itemRows
-                .filter((item) => hiddenPropIds[item.id])
+                .filter((item) => isPropHidden(hiddenPropIds, item))
                 .map((item) => item.marcher_id),
         ),
         colors: propColorsByMarcher(itemRows),
@@ -157,7 +158,7 @@ export function showFieldItemLabels(
     return new Map(
         itemRows.map((item) => [
             item.marcher_id,
-            (propNameOverrides[item.id] ?? showPropNames)
+            (propNameOverrides[propViewKey(item)] ?? showPropNames)
                 ? item.marcher.name ||
                   `${item.marcher.drill_prefix}${item.marcher.drill_order}`
                 : "",

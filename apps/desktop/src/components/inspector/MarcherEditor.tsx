@@ -44,6 +44,7 @@ import { PathBigStepsLine } from "@/pathways/pathBigSteps";
 import MovePad from "./marcher/MovePad";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { formatList } from "@/utilities/formatList";
+import { inLineOrder } from "@/utilities/CoordinateActions";
 
 const DEFAULT_SORTING_THRESHOLD = 0.1;
 
@@ -68,24 +69,8 @@ const evenlyDistributeHorizontally = ({
     const threshold = fieldProperties.pixelsPerStep * sortingThreshold;
     const getX = (coordinate: MarcherCoordinate) =>
         getNumericValue(coordinate.x);
-    const getY = (coordinate: MarcherCoordinate) =>
-        getNumericValue(coordinate.y);
 
-    const marcherWithSmallestX = coordinates.reduce((min, coordinate) =>
-        getX(coordinate) < getX(min) ? coordinate : min,
-    );
-    const marcherWithLargestX = coordinates.reduce((max, coordinate) =>
-        getX(coordinate) > getX(max) ? coordinate : max,
-    );
-    const slopeDirection =
-        getY(marcherWithSmallestX) < getY(marcherWithLargestX) ? 1 : -1;
-
-    const sorted = [...coordinates].sort((a, b) => {
-        const xDiff = Math.abs(getX(a) - getX(b));
-        if (xDiff < threshold)
-            return slopeDirection > 0 ? getY(a) - getY(b) : getY(b) - getY(a);
-        return getX(a) - getX(b);
-    });
+    const sorted = inLineOrder(coordinates, "x", threshold);
 
     const firstX = getX(sorted[0]);
     const lastX = getX(sorted[sorted.length - 1]);
@@ -120,26 +105,10 @@ const evenlyDistributeVertically = ({
     if (coordinates.length === 0) return coordinates;
 
     const threshold = fieldProperties.pixelsPerStep * sortingThreshold;
-    const getX = (coordinate: MarcherCoordinate) =>
-        getNumericValue(coordinate.x);
     const getY = (coordinate: MarcherCoordinate) =>
         getNumericValue(coordinate.y);
 
-    const marcherWithSmallestY = coordinates.reduce((min, coordinate) =>
-        getY(coordinate) < getY(min) ? coordinate : min,
-    );
-    const marcherWithLargestY = coordinates.reduce((max, coordinate) =>
-        getY(coordinate) > getY(max) ? coordinate : max,
-    );
-    const slopeDirection =
-        getX(marcherWithSmallestY) < getX(marcherWithLargestY) ? 1 : -1;
-
-    const sorted = [...coordinates].sort((a, b) => {
-        const yDiff = Math.abs(getY(a) - getY(b));
-        if (yDiff < threshold)
-            return slopeDirection > 0 ? getX(a) - getX(b) : getX(b) - getX(a);
-        return getY(a) - getY(b);
-    });
+    const sorted = inLineOrder(coordinates, "y", threshold);
 
     const firstY = getY(sorted[0]);
     const lastY = getY(sorted[sorted.length - 1]);
@@ -202,12 +171,14 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
             }
 
             const interval = stepValue * fieldProperties.pixelsPerStep;
-            const leftToRightMarchers = currentCoordinates.sort(
-                (a, b) => a.x - b.x,
+            const leftToRightMarchers = inLineOrder(
+                currentCoordinates,
+                "x",
+                fieldProperties.pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
             );
             if (leftToRightMarchers.length === 0) return currentCoordinates;
 
-            const startingX = Number(leftToRightMarchers[0].x);
+            const startingX = Math.min(...leftToRightMarchers.map((c) => c.x));
             return leftToRightMarchers.map((coordinate, index) => ({
                 ...coordinate,
                 x: startingX + index * interval,
@@ -235,12 +206,14 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
             }
 
             const interval = stepValue * fieldProperties.pixelsPerStep;
-            const topToBottomMarchers = currentCoordinates.sort(
-                (a, b) => a.y - b.y,
+            const topToBottomMarchers = inLineOrder(
+                currentCoordinates,
+                "y",
+                fieldProperties.pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
             );
             if (topToBottomMarchers.length === 0) return currentCoordinates;
 
-            const startingY = Number(topToBottomMarchers[0].y);
+            const startingY = Math.min(...topToBottomMarchers.map((c) => c.y));
             return topToBottomMarchers.map((coordinate, index) => ({
                 ...coordinate,
                 y: startingY + index * interval,
@@ -490,7 +463,8 @@ function MarcherEditor() {
         !playing && selectedMarchers.length === 1 ? selectedMarchers[0].id : -1,
         isolationEnd ?? (selectedPage ? pageEndBeat(selectedPage) : 0),
     );
-    // P7.2: show where the canvas draws the marcher
+    // P7.2: show where the canvas draws the marcher. `ReadableCoords` reads the field itself, so a
+    // field change (or its undo) works the text out again
     const rCoords = useMemo(() => {
         if (selectedMarchers.length !== 1 || !timelinePosition)
             return undefined;
@@ -498,7 +472,8 @@ function MarcherEditor() {
             x: timelinePosition[0],
             y: timelinePosition[1],
         });
-    }, [selectedMarchers, timelinePosition]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMarchers, timelinePosition, fieldProperties]);
 
     // P7.10: step sizes from the resolver between page end beats, along the path
     const { pages } = useTimingObjects()!;
