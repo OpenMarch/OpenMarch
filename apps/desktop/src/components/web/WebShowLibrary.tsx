@@ -43,7 +43,7 @@ import {
     backUp,
     deleteStoredShow,
     duplicateStoredShow,
-    onIpad,
+    deviceName,
     openStoredShow,
     renameStoredShow,
     reportFailure,
@@ -94,11 +94,9 @@ export default function WebShowLibrary() {
         >
             <header className="flex flex-col gap-4">
                 <h2 className="text-h5">
-                    {t(
-                        onIpad
-                            ? "web.library.titleIpad"
-                            : "web.library.titleBrowser",
-                    )}
+                    {deviceName
+                        ? t("web.library.titleDevice", { device: deviceName })
+                        : t("web.library.titleBrowser")}
                 </h2>
                 <p className="text-sub text-text-subtitle">
                     {t("web.keptHereNote")}
