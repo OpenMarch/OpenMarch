@@ -214,14 +214,15 @@ const useTimelineZoom = ({
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
-    const { near, drawNear, drawAll, keepAllDrawn } = useTimelineNearBeats({
-        viewportRef,
-        viewportWidth,
-        pixelsPerBeat,
-        model,
-        leadingInset,
-        trailingInset,
-    });
+    const { near, drawNear, drawAll, drawReached, keepAllDrawn } =
+        useTimelineNearBeats({
+            viewportRef,
+            viewportWidth,
+            pixelsPerBeat,
+            model,
+            leadingInset,
+            trailingInset,
+        });
 
     /**
      * Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left. In a `gesture`,
@@ -456,6 +457,7 @@ const useTimelineZoom = ({
         fit,
         fitted: isFitted,
         near,
+        drawReached,
         keepAllDrawn,
         clampZoom: onPixelsPerBeatChange ? clampZoom : undefined,
         navigate,
@@ -943,6 +945,7 @@ const TimelineSurface = memo(function TimelineSurface({
         // A focused band (tempo mode) loops its own selection, not the loop's bar
         loop: props.playLoops && !band?.focus ? (props.loop ?? null) : null,
         selectionRange,
+        onFrameScroll: zoom.drawReached,
     });
     // Endless counts rule 7: say how wide a screen is, for the room past the end
     useViewportExtent(viewportRef, props.onViewportExtent);

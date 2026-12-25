@@ -630,6 +630,26 @@ describe("any other zoom", () => {
         expect(leftOut()).toBe(0);
     });
 
+    it("draws the place the view jumps back to after a stop, in the same frame", () => {
+        const { rerender } = render(
+            <Timeline isPlaying livePositionBeat={() => 400} />,
+        );
+        void act(() => vi.advanceTimersToNextFrame());
+        viewport().scrollLeft = 400 * 16;
+        fireEvent.scroll(viewport());
+        rerender(<Timeline livePositionBeat={() => null} />);
+        let wasLeftOut = false;
+        for (let frame = 0; frame < 40 && viewport().scrollLeft > 0; frame++) {
+            wasLeftOut = isLeftOut(box(1));
+            if (frame % 4 === 0) pinch(frame % 8 === 0 ? -25 : 25);
+            else void act(() => vi.advanceTimersToNextFrame());
+        }
+        expect(wasLeftOut).toBe(true);
+        expect(viewport().scrollLeft).toBe(0);
+        // jsdom sends no scroll event, as a browser sends it only after this frame has painted
+        expect(leftOut()).toBe(0);
+    });
+
     it("draws everything while a mouse button is down", () => {
         render(<Timeline />);
         fireEvent.wheel(viewport(), {

@@ -208,6 +208,20 @@ export const useTimelineNearBeats = ({
         [drawAll, leadingInset, trailingInset, viewportRef],
     );
 
+    /** Draws everything now if the view at `scrollLeft` shows more than is drawn */
+    const drawReached = useCallback(
+        (scrollLeft: number) => {
+            const beats = drawn.current;
+            if (!beats) return;
+            const { viewportWidth: width, pixelsPerBeat: zoom } =
+                latest.current;
+            const first = (scrollLeft - leadingInset) / zoom;
+            const last = first + width / zoom;
+            if (first < beats.first || last > beats.last) flushSync(drawAll);
+        },
+        [drawAll, leadingInset],
+    );
+
     const near =
         step?.near.pixelsPerBeat === pixelsPerBeat &&
         step.model === model &&
@@ -225,37 +239,29 @@ export const useTimelineNearBeats = ({
     useDrawAllWhenReached({
         zooming,
         viewportRef,
-        leadingInset,
-        pixelsPerBeat,
         steps,
-        drawn,
         drawAll,
+        drawReached,
     });
 
-    return { near, drawNear, drawAll, keepAllDrawn };
+    return { near, drawNear, drawAll, drawReached, keepAllDrawn };
 };
 
 /** Draws everything when a gesture's steps stop, or before anything can reach what is off screen */
 const useDrawAllWhenReached = ({
     zooming,
     viewportRef,
-    leadingInset,
-    pixelsPerBeat,
     steps,
-    drawn,
     drawAll,
+    drawReached,
 }: {
     zooming: boolean;
     viewportRef: RefObject<HTMLDivElement | null>;
-    leadingInset: number;
-    pixelsPerBeat: number;
     /** Counts the gesture's steps */
     steps: RefObject<number>;
-    drawn: RefObject<TimelineNearBeats | null>;
     drawAll: () => void;
+    drawReached: (scrollLeft: number) => void;
 }) => {
-    const latestZoom = useRef(pixelsPerBeat);
-    latestZoom.current = pixelsPerBeat;
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!zooming || !viewport) return;
@@ -269,14 +275,7 @@ const useDrawAllWhenReached = ({
         const onKeyDown = (event: KeyboardEvent) => {
             if (!MODIFIER_KEYS.has(event.key)) drawAllNow();
         };
-        const onScroll = () => {
-            const beats = drawn.current;
-            if (!beats) return;
-            const zoom = latestZoom.current;
-            const first = (viewport.scrollLeft - leadingInset) / zoom;
-            const last = first + viewport.clientWidth / zoom;
-            if (first < beats.first || last > beats.last) drawAllNow();
-        };
+        const onScroll = () => drawReached(viewport.scrollLeft);
         window.addEventListener("pointerdown", drawAllNow, true);
         window.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("focusin", drawAll, true);
@@ -288,7 +287,7 @@ const useDrawAllWhenReached = ({
             window.removeEventListener("focusin", drawAll, true);
             viewport.removeEventListener("scroll", onScroll);
         };
-    }, [drawAll, drawn, leadingInset, steps, viewportRef, zooming]);
+    }, [drawAll, drawReached, steps, viewportRef, zooming]);
 };
 
 /** The beats under what has the focus in the timeline, at the zoom it is drawn at */
