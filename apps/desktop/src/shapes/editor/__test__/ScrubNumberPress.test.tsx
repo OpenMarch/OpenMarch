@@ -212,3 +212,164 @@ describe("a value that doesn't apply (owner review of #1704)", () => {
         },
     );
 });
+
+describe("the rest of a refused press", () => {
+    const refuse = () => {
+        const before = spacing();
+        const input = typeInterval("abc");
+        return { before, input };
+    };
+    /** Refused presses are blocked on the way up, so check a click gets through to `el` */
+    const clickReaches = (el: Element) => {
+        const heard = vi.fn();
+        el.addEventListener("click", heard);
+        fireEvent.click(el, { detail: 1 });
+        el.removeEventListener("click", heard);
+        return heard.mock.calls.length === 1;
+    };
+
+    it("doesn't drag the number it lands on", () => {
+        refuse();
+        const params = () => useShapeToolStore.getState().tool!.params;
+        const before = params();
+        // Any other number of the bar: the turn or an offset
+        const other = [
+            ...document.querySelectorAll<HTMLElement>(
+                "[data-shape-editor] button[data-scrub-number]",
+            ),
+        ];
+        expect(other.length).toBeGreaterThan(0);
+        for (const number of other) {
+            fireEvent.pointerDown(number, {
+                button: 0,
+                clientX: 100,
+                clientY: 100,
+            });
+            fireEvent.pointerMove(number, { clientX: 160, clientY: 160 });
+            expect(number.className).not.toContain("bg-accent");
+            fireEvent.pointerUp(number, { clientX: 160, clientY: 160 });
+            fireEvent.click(number, { detail: 1 });
+        }
+        expect(params()).toEqual(before);
+        expect(
+            screen
+                .getByTestId("shape-editor-interval-input")
+                .getAttribute("aria-invalid"),
+        ).toBe("true");
+    });
+
+    it("blocks no later click once the press is cancelled", () => {
+        refuse();
+        const place = screen.getByTestId("shape-editor-place");
+        fireEvent.pointerDown(place, { pointerType: "touch", pointerId: 5 });
+        fireEvent.pointerCancel(place, { pointerType: "touch", pointerId: 5 });
+        expect(clickReaches(document.body)).toBe(true);
+    });
+
+    it("still blocks its click when another pointer is cancelled", () => {
+        refuse();
+        const place = screen.getByTestId("shape-editor-place");
+        fireEvent.pointerDown(place, { pointerType: "touch", pointerId: 5 });
+        fireEvent.pointerCancel(document.body, {
+            pointerType: "touch",
+            pointerId: 6,
+        });
+        expect(clickReaches(document.body)).toBe(false);
+    });
+
+    it("blocks no later click when the release made none (it slid off the button)", () => {
+        vi.useFakeTimers();
+        try {
+            refuse();
+            const place = screen.getByTestId("shape-editor-place");
+            fireEvent.pointerDown(place, { pointerId: 5 });
+            fireEvent.pointerUp(document.body, { pointerId: 5 });
+            vi.advanceTimersByTime(1000);
+            expect(clickReaches(document.body)).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("blocks no click after a right-button press, which makes none", () => {
+        refuse();
+        fireEvent.pointerDown(screen.getByTestId("shape-editor-place"), {
+            button: 2,
+        });
+        expect(clickReaches(document.body)).toBe(true);
+    });
+});
+
+describe.each(["touch", "mouse"] as const)(
+    "a number typed in the group menu, by %s",
+    (pointerType) => {
+        const openGroups = () => {
+            const interval = typeInterval("2*3+4*2");
+            fireEvent.keyDown(interval, { key: "Enter" });
+            fireEvent.click(screen.getByTestId("shape-groups-menu"));
+        };
+        const typeGroup = (text: string) => {
+            fireEvent.click(screen.getByTestId("shape-group-0-interval"), {
+                detail: 0,
+            });
+            const input = screen.getByTestId("shape-group-0-interval-input");
+            act(() => input.focus());
+            fireEvent.change(input, { target: { value: text } });
+            return input;
+        };
+        const firstInterval = () => {
+            const s = spacing() as { groups: { interval: number }[] };
+            return s.groups[0]!.interval / STEP;
+        };
+
+        it("is applied by Place in the editor", async () => {
+            openGroups();
+            typeGroup("4");
+            pressButton(screen.getByTestId("shape-editor-place"), pointerType);
+            await vi.waitFor(() => expect(placed.calls).toHaveLength(1));
+            expect(firstInterval()).toBe(4);
+        });
+
+        it("is refused by Place and stays in the box, marked", () => {
+            openGroups();
+            const input = typeGroup("abc");
+            pressButton(screen.getByTestId("shape-editor-place"), pointerType);
+            expect(placed.calls).toHaveLength(0);
+            expect(input.isConnected).toBe(true);
+            expect(input.getAttribute("aria-invalid")).toBe("true");
+            expect(firstInterval()).toBe(3);
+        });
+
+        it("is applied by another button of the menu", () => {
+            openGroups();
+            typeGroup("4");
+            pressButton(screen.getByTestId("shape-group-add"), pointerType);
+            expect(firstInterval()).toBe(4);
+            const s = spacing() as { groups: unknown[] };
+            expect(s.groups).toHaveLength(3);
+        });
+    },
+);
+
+describe("a number typed in the Rows menu", () => {
+    it("is applied by Place in the editor", async () => {
+        const params = () =>
+            JSON.stringify(useShapeToolStore.getState().tool!.params);
+        fireEvent.click(screen.getByTestId("shape-rows"));
+        fireEvent.click(screen.getAllByTestId(/^shape-rows-add/)[0]!);
+        const before = params();
+        const number = [
+            ...screen
+                .getByTestId("shape-rows-content")
+                .querySelectorAll<HTMLElement>("button[data-scrub-number]"),
+        ].at(-1)!;
+        const { testid } = number.dataset;
+        fireEvent.click(number, { detail: 0 });
+        const input = screen.getByTestId(`${testid}-input`);
+        act(() => input.focus());
+        fireEvent.change(input, { target: { value: "3" } });
+        pressButton(screen.getByTestId("shape-editor-place"), "touch");
+        await vi.waitFor(() => expect(placed.calls).toHaveLength(1));
+        expect(params()).not.toBe(before);
+    });
+});

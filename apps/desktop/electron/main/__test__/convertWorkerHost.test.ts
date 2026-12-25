@@ -44,6 +44,7 @@ import {
     stopConversionWorkersOnQuit,
     type ConvertInWorkerOptions,
 } from "../convertWorkerHost";
+import { saveBeforeQuit } from "../saveBeforeQuit";
 
 let worker: BuiltConvertWorker;
 
@@ -319,5 +320,41 @@ describe("the conversion worker", () => {
         const next = await convertInWorker(showPath, options());
         expect(conversionWorkersStopped()).toBe(false);
         expect(next.status).toBe("converted");
+    }, 30_000);
+
+    it("forgets a quit the person cancelled, and not one that goes on", async () => {
+        const app = Object.assign(new EventEmitter(), { quit: vi.fn() });
+        stopConversionWorkersOnQuit(app);
+        let inside!: () => void;
+        const converting = new Promise<void>((resolve) => (inside = resolve));
+        const result = convertInWorker(
+            showPath,
+            options({
+                onProgress: (p) => {
+                    if (p.phase === "convert") inside();
+                },
+                test: { blockPerPageMs: 2000 },
+            }),
+        );
+        await converting;
+        app.emit("before-quit", { preventDefault: vi.fn() });
+        await result;
+        await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce());
+
+        /** The window closing, with the person's answer about a show that couldn't be saved. */
+        const closeWindow = (proceed: boolean) =>
+            saveBeforeQuit({
+                endWorkingCopy: async () => proceed,
+                requestPreview: async () => "",
+                recordPreview: () => undefined,
+            });
+
+        // The quit goes on: the stopped file stays the one to reopen.
+        expect(await closeWindow(true)).toBe(true);
+        expect(conversionWorkersStopped()).toBe(true);
+
+        // The person keeps the app open: a file that fails to open now is reported normally.
+        expect(await closeWindow(false)).toBe(false);
+        expect(conversionWorkersStopped()).toBe(false);
     }, 30_000);
 });
