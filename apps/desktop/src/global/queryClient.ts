@@ -6,7 +6,12 @@ import { QueryCache, QueryClient } from "@tanstack/react-query";
  */
 export const queryClient = new QueryClient({
     defaultOptions: {
+        // The show is a file on this computer: the default, "online", would hold every read and
+        // edit back, without a word, from when the network drops until it returns
         queries: {
+            networkMode: "always",
+        },
+        mutations: {
             networkMode: "always",
         },
     },

@@ -27,6 +27,8 @@ function setup({
     rotation = 0,
     save = "saved" as DropResult,
     locked = false,
+    /** Marchers locked, as item 2 is by `locked` */
+    lockedMarchers = [] as number[],
     keepsProportions = false,
     /** A cube-sized Outline, 10 field units across (20 CSS px): its handles cover it */
     small = false,
@@ -62,7 +64,7 @@ function setup({
             positions: Float64Array.from([100, 100, 300, 100, 300, 100]),
         }),
         isItem: (id) => id === 2,
-        isLocked: (id) => locked && id === 2,
+        isLocked: (id) => (locked && id === 2) || lockedMarchers.includes(id),
         itemAt: silhouette
             ? (point: FieldPoint, accept = () => true, reach = 0) =>
                   point.x >= 250 - reach &&
@@ -239,6 +241,54 @@ describe("FieldEditor with items", () => {
         editor.pointerMove(at(120, 100));
         editor.pointerUp(at(120, 100));
         expect(state.drops).toEqual([[{ id: 1, x: 120, y: 100 }]]);
+    });
+
+    it("passes a click, a drag, a marquee and Select all over a locked marcher", () => {
+        const clicked = setup({ lockedMarchers: [1], selected: [3] });
+        click(clicked.editor, 100, 100);
+        expect(clicked.state.selected).toEqual([]);
+        expect(clicked.ports.lockedItemClicked).toHaveBeenLastCalledWith(1, {
+            x: 100,
+            y: 100,
+        });
+
+        // The drag from them boxes the field, taking who's in it but not them
+        const { editor, state } = setup({ lockedMarchers: [1] });
+        editor.pointerDown(at(100, 100));
+        editor.pointerMove(at(360, 130));
+        editor.pointerUp(at(360, 130));
+        expect(state.drops).toEqual([]);
+        expect(state.selected).not.toContain(1);
+
+        editor.selectAll();
+        expect(state.selected).toEqual([2, 3]);
+    });
+
+    it("opens a locked marcher's own menu at a right-click on them, selected alone", () => {
+        const { editor, state, ports } = setup({
+            lockedMarchers: [3],
+            locked: true,
+        });
+        // At their locked instrument: the player, not the instrument under them
+        editor.pointerDown(at(300, 100, { button: 2 }));
+        editor.pointerUp(at(300, 100, { button: 2 }));
+        expect(state.selected).toEqual([3]);
+        expect(ports.openMenu).toHaveBeenCalledWith(
+            expect.anything(),
+            3,
+            LOCKED_ITEM_MENU,
+        );
+    });
+
+    it("leaves a locked marcher selected with another out of a drag", () => {
+        const { editor, state } = setup({
+            lockedMarchers: [1],
+            selected: [1, 3],
+        });
+        editor.pointerDown(at(300, 100));
+        editor.pointerMove(at(320, 100));
+        editor.pointerUp(at(320, 100));
+        expect(state.drops.flat().map((p) => p.id)).toEqual([3]);
     });
 
     it("opens the field's own menu at a right-click on an unlocked item", () => {

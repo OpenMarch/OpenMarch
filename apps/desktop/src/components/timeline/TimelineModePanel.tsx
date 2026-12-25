@@ -23,6 +23,7 @@ import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
 import { useTimingObjects } from "@/hooks";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import { db } from "@/global/database/db";
 import {
     displayedBeat,
@@ -325,15 +326,16 @@ export default function TimelineModePanel() {
         holdFromPrevious,
         entriesOn,
     } = useHoldCommands(pages, selectedIdList, keepNameOf);
-    // #573: Clear Page N, for the selected marchers or every performer when none is selected;
+    // #573: Clear Page N, for the selected marchers or every unlocked performer when none is selected;
     // ticked when every selected marcher is already Not defined on the page (`entriesOn`)
-    const { data: performers } = useQuery(allMarchersQueryOptions());
+    const { data: allPerformers } = useQuery(allMarchersQueryOptions());
+    const performers = useUnlockedOnly(allPerformers);
     const clearPage = useMemo(
         () =>
             clearPageMenu({
                 pages,
                 selectedIds: selectedIdList,
-                performerIds: (performers ?? []).map((m) => m.id),
+                performerIds: performers.map((m) => m.id),
                 entryOn: (pageId) => entriesOn(pageId)?.clearThisPage,
             }),
         [pages, selectedIdList, performers, entriesOn],

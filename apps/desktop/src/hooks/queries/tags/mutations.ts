@@ -4,6 +4,7 @@ import {
     ModifiedTagArgs,
     updateTagsInTransaction,
     deleteTagsInTransaction,
+    carryTagAppearance,
     createTagAppearances,
     NewTagAppearanceArgs,
     ModifiedTagAppearanceArgs,
@@ -96,6 +97,26 @@ export const createTagAppearancesMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (newItems: NewTagAppearanceArgs[]) =>
             createTagAppearances({ db, newItems }),
+        onSuccess: async (_) => {
+            invalidateTagQueries(qc);
+        },
+        onError: (e, variables) => {
+            conToastError(
+                tolgee.t("tags.errors.createAppearances"),
+                e,
+                variables,
+            );
+        },
+    });
+};
+
+/**
+ * Mutation options for starting a tag appearance that looks as an earlier one does
+ */
+export const carryTagAppearanceMutationOptions = (qc: QueryClient) => {
+    return mutationOptions({
+        mutationFn: (args: { appearanceId: number; pageId: number }) =>
+            carryTagAppearance({ db, ...args }),
         onSuccess: async (_) => {
             invalidateTagQueries(qc);
         },
