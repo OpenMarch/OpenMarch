@@ -1,3 +1,4 @@
+import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
 import { db, schema } from "@/global/database/db";
 import { reportMilestone } from "@/analytics/usageEvents";
 import { eq } from "drizzle-orm";
@@ -148,14 +149,25 @@ export const updateMarchersMutationOptions = (qc: QueryClient) => {
     });
 };
 
+/** Every deletion of marchers, to ask whether one is still being written */
+export const deleteMarchersMutationKey = [KEY_BASE, "delete"] as const;
+
 /**
  * The deleted marchers' slots are also compacted where that moves no one (P7.3).
  */
 export const deleteMarchersMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
+        mutationKey: deleteMarchersMutationKey,
         mutationFn: (marcherIds: Set<number>) =>
             deleteMarchers({ db, marcherIds }),
-        onSuccess: () => {
+        onSuccess: (_, variables) => {
+            // Out of the list too, so they don't show again, unmarked, until it reloads
+            qc.setQueryData(allMarchersQueryOptions().queryKey, (existing) =>
+                existing?.filter((marcher) => !variables.has(marcher.id)),
+            );
+            // Here, not in the list, which may be gone by now: an undo must not bring them back
+            // still marked for deletion
+            usePendingMarcherDeletionsStore.getState().forget(variables);
             // Their tags first: a new marcher can take a deleted one's id, and would get its colors
             void qc
                 .invalidateQueries({ queryKey: tagKeys.allMarcherTags() })

@@ -165,8 +165,8 @@ Other field behavior:
   second tab.
 - Saving: shows live on the device, in a library in browser storage, saved as you work,
   with 20 versions each; Back up shares the `.dots` file (Files, Google Drive, email) or
-  downloads it. The title bar shows "Saved on this iPad" and when the show was last
-  backed up; the start page lists the shows. Work is only on this iPad until it's backed
+  downloads it. The title bar shows "Saved on this iPad" (or iPhone) and when the show was last
+  backed up; the start page lists the shows. Work is only on the device until it's backed
   up, and clearing site data loses what wasn't. Safari suggests adding OpenMarch to the
   Home Screen once. Details and limits: `apps/desktop/web/README.md` ("Shows in the
   browser").
