@@ -30,7 +30,10 @@ import {
     ensureSecondBeatHasPage,
     FIRST_PAGE_ID,
 } from "@/db-functions/page";
-import { transactionWithHistory } from "@/db-functions/history";
+import {
+    setUpUndoTriggers,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import {
     updateFieldProperties,
     updateFieldPropertiesImage,
@@ -55,7 +58,6 @@ import {
     TEMPO_ONLY_PAGE_START_MEASURE_NUMBERS,
 } from "./newShowTypes";
 import type { QueryClient } from "@tanstack/react-query";
-import { createAllUndoTriggers } from "@/db-functions/history";
 import { getBeats } from "@/db-functions/beat";
 import { applyPitPreset } from "@/db-functions/pitPreset";
 import { invalidateItemsAndMarchers } from "@/hooks/queries/useItems";
@@ -235,7 +237,7 @@ function withTemplateId(field: FieldProperties): FieldProperties {
  */
 export async function ensureHistoryTriggers(): Promise<void> {
     try {
-        await createAllUndoTriggers(db);
+        await setUpUndoTriggers(db);
     } catch (error) {
         if (!isTriggerAlreadyExistsError(error)) {
             throw error;

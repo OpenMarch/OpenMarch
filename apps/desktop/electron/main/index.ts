@@ -448,11 +448,6 @@ initAuthBeforeReady();
 // The packaged renderer's own scheme (appProtocol.ts)
 registerAppScheme();
 
-if (!app.requestSingleInstanceLock()) {
-    app.quit();
-    process.exit(0);
-}
-
 // Remove electron security warnings
 // This warning only shows in development mode
 // Read more on https://www.electronjs.org/docs/latest/tutorial/security
@@ -1324,20 +1319,8 @@ app.on("open-file", async (event, path) => {
     sendLoadFileResponse(resCode);
 });
 
-// Handle instances where the app is already running and a file is opened
-// const gotTheLock = app.requestSingleInstanceLock();
-// if (!gotTheLock) {
-//   app.quit();
-// } else {
-//   app.on('second-instance', (event, argv) => {
-//     // Handle the file path passed when a second instance is opened
-//     const filePath = argv.find(arg => !arg.startsWith('--') && path.extname(arg));
-//     if (mainWindow && filePath) {
-//       mainWindow.webContents.send('open-file', filePath);
-//     }
-//   });
-// }
-
+// Another OpenMarch process was started and quit: `start.ts` takes the single-instance lock before
+// this module loads, so only the running app gets here
 app.on("second-instance", (_event, commandLine) => {
     // First check if this is an auth callback (Windows/Linux)
     const isAuthCallback = handleAuthSecondInstance(commandLine, () => win);

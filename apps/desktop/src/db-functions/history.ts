@@ -27,7 +27,11 @@ import {
     touchesTimelineDisplayTables,
     undoGroupTouchesDisplayTables,
 } from "./timelineDisplay";
-import { createTriggers, type HistoryType } from "./historyTriggers";
+import {
+    createAllUndoTriggers,
+    createTriggers,
+    type HistoryType,
+} from "./historyTriggers";
 import {
     forgetStep,
     locateStep,
@@ -197,6 +201,18 @@ const withTransactionWithHistoryLock = async <T>(
 export const withTimelineWriteLock = <T>(
     operation: () => Promise<T>,
 ): Promise<T> => withTransactionWithHistoryLock(operation);
+
+/** Settles once every edit asked for so far is over, for reads that mustn't start on an old show */
+export const openEditsFinished = (): Promise<void> =>
+    withTimelineWriteLock(async () => {});
+
+/**
+ * Repairs the open show's undo triggers, between edits: one made inside an edit that rolls back
+ * would be lost with it, and the table would keep no history.
+ * `createAllUndoTriggers` is for a file no edit can be open on (a conversion, a test).
+ */
+export const setUpUndoTriggers = (db: DbConnection | DB): Promise<void> =>
+    withTimelineWriteLock(() => createAllUndoTriggers(db));
 
 /**
  * What a history change listener hears. `tables` are the tables an undo or redo wrote; an edit
@@ -602,7 +618,7 @@ export type HistoryTableRow = {
  * @returns the new undo group number
  */
 export async function incrementUndoGroup(db: DbConnection | DB) {
-    return await incrementGroup(db, "undo");
+    return await withTimelineWriteLock(() => incrementGroup(db, "undo"));
 }
 
 /**
@@ -813,7 +829,7 @@ const switchTriggerModeInTransaction = async (
         await db.run(sql.raw(`DROP TRIGGER IF EXISTS ${trigger.name};`));
     }
     for (const table of tables) {
-        await createTriggers(db, table, mode, deleteRedoRows, true);
+        await createTriggers(db, table, mode, deleteRedoRows);
     }
     console.debug(`------ Done switching triggers to ${mode} mode ------`);
 };
@@ -1251,19 +1267,21 @@ export async function flattenUndoGroupsAbove(
         "info",
         `-------- Flattening undo groups above ${group} --------`,
     );
-    const merges =
-        (await db.get(
-            sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
-        )) != null;
-    await db
-        .update(schema.history_undo)
-        .set({ history_group: group })
-        .where(gt(schema.history_undo.history_group, group));
-    // Folded into `group`: the merged step is no one's alone
-    if (merges) {
-        recordGroupsGone("undo", { above: group });
-        recordGroupsGone("undo", { group });
-    }
+    await withTimelineWriteLock(async () => {
+        const merges =
+            (await db.get(
+                sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
+            )) != null;
+        await db
+            .update(schema.history_undo)
+            .set({ history_group: group })
+            .where(gt(schema.history_undo.history_group, group));
+        // Folded into `group`: the merged step is no one's alone
+        if (merges) {
+            recordGroupsGone("undo", { above: group });
+            recordGroupsGone("undo", { group });
+        }
+    });
     mainProcessLog(
         "info",
         `-------- Done flattening undo groups above ${group} --------`,
