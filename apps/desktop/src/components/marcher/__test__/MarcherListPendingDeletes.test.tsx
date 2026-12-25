@@ -24,6 +24,16 @@ vi.mock("@/global/queryClient", () => ({
 }));
 app.client = harnessQueryClient;
 
+// The Locked switch measures itself
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+);
+
 beforeAll(async () => {
     await tolgee.run();
     // jsdom has no layout: without a height the virtual list draws no rows
