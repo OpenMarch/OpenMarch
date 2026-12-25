@@ -692,7 +692,6 @@ function performerDefaults(
                       value: defaultCueValue("equipment", marcher.carries),
                       holds: marcher.carries,
                   };
-    const color = section?.color ?? null;
     const guard = marcher.isGuard ?? GUARD_CARRIES.includes(marcher.carries);
     const show = input.showDefaults ?? {};
     return {
@@ -708,10 +707,9 @@ function performerDefaults(
                   value: defaultCueValue("facing", marcher.carries),
               },
         silk: {
-            source: "section_color",
+            source: "uniform_color",
             value: defaultCueValue("silk", marcher.carries),
-            section: marcher.section,
-            color,
+            color: show.uniformColor ?? null,
         },
         look: guard
             ? {

@@ -39,7 +39,7 @@ describe("traceCue", () => {
             position(102, 8, "builtin:horn.up"),
             position(103, 16, "builtin:horn.down", { length: 4 }),
         ],
-        sections: [{ name: "Flag", color: "#ff0000" }],
+        showDefaults: { uniformColor: "#6442ff" },
     });
 
     it("names the cue in effect and the cues it beat, latest first", () => {
@@ -87,10 +87,9 @@ describe("traceCue", () => {
         expect(traceCue(compiled, 2, "silk", 2)).toEqual({
             winner: null,
             default: {
-                source: "section_color",
+                source: "uniform_color",
                 value: "builtin:silk.plain",
-                section: "Flag",
-                color: "#ff0000",
+                color: "#6442ff",
             },
             beaten: [],
         });
