@@ -1135,7 +1135,8 @@ export function FacingLaneView({
             // scrubs as on the audio lane; the lane's name and buttons keep theirs (cues stop
             // their own)
             onPointerDown={(e) => {
-                if (e.target === e.currentTarget) pick(null);
+                // The middle button pans the timeline, and changes nothing
+                if (e.target === e.currentTarget && e.button !== 1) pick(null);
                 // A press in the lane's menus and popovers (drawn elsewhere in the page, but
                 // inside the lane for React) is theirs, not the timeline's
                 if (
