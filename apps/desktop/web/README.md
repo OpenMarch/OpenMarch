@@ -161,7 +161,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   minutes of editing, one when it's opened (if it changed since the last),
   and one before a restore. Restoring a version keeps the state it replaces
   as a new version, so nothing is lost (`src/components/web/WebVersionsDialog.tsx`).
-- **Status.** The title bar says "Saved on this iPad" (or "in this
+- **Status.** The title bar says "Saved on this iPad" or "iPhone" (or "in this
   browser"), "Saving…", or what went wrong, and when the show was last
   backed up; tap it for Back up and Versions (`src/components/web/WebSaveStatus.tsx`).
 - **Back up.** Shares the `.dots` file through the share sheet on iPads and
@@ -172,7 +172,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   Back up button, at most once a day.
 - **Keeping storage.** The page asks the browser to keep its storage
   (`navigator.storage.persist()`; Safari agrees for a Home Screen app). The
-  first time in Safari on an iPad it explains how to add OpenMarch to the
+  first time in Safari on an iPad or iPhone it explains how to add OpenMarch to the
   Home Screen instead of the usual welcome (`src/components/web/WebHomeScreenPrompt.tsx`).
   A Home Screen app has its own storage, apart from Safari's: a show made in
   Safari moves over by backing it up and opening the file in the app.
