@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
+import { drillChartEdges } from "../drillChartEdges";
 import {
     drillChartSvg,
     fieldImagePlacement,
@@ -41,6 +42,7 @@ const chart = (
             }),
             dots,
             focus,
+            edges: drillChartEdges({ fieldProperties }),
         }),
     );
 
