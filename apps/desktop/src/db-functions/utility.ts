@@ -2,7 +2,7 @@ import { withTimelinePageRipple } from "./timelineRipple";
 import { eq } from "drizzle-orm";
 import { DbConnection, DbTransaction } from "./types";
 import { schema } from "@/global/database/db";
-import { transactionWithHistory } from "./history";
+import { transactionWithHistory, withTimelineWriteLock } from "./history";
 
 export type DatabaseUtility = typeof schema.utility.$inferSelect;
 
@@ -97,14 +97,19 @@ export async function initializeUtility({
         return existingUtility;
     }
 
-    // Create the utility record with default values
-    const [newUtility] = await db
-        .insert(schema.utility)
-        .values({
-            id: 0,
-            last_page_counts: 8,
-        })
-        .returning();
-
-    return newUtility;
+    // Create the utility record with default values. Under the write lock: inside an open edit it
+    // would join it, and go when that rolls back or is undone
+    return await withTimelineWriteLock(async () => {
+        // Another first read may have created it while this one waited
+        const created = await db.select().from(schema.utility).get();
+        if (created) return created;
+        const [newUtility] = await db
+            .insert(schema.utility)
+            .values({
+                id: 0,
+                last_page_counts: 8,
+            })
+            .returning();
+        return newUtility;
+    });
 }

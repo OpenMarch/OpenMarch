@@ -208,8 +208,8 @@ export const selectionKey = (ids: readonly number[]): string =>
  * What a split just did, for the Facing lane (not saved):
  *
  * - `follow`: who was edited and the count they landed on. Once their cue there is drawn the lane
- *   picks it, so the next edit (and the turn popover, reopened on it when the edit came from
- *   there) acts on them.
+ *   picks it, so the next edit (and the turn popover, if it made the edit and is still open)
+ *   acts on them.
  * - `rest`: who stayed in the old cue. The lane keeps their row drawn, dimmed, under the
  *   selection's, so the split is seen, until the selection changes (`selection` is its key when
  *   the split was made).
@@ -218,7 +218,8 @@ export const useFacingSplitStore = create<{
     readonly follow: {
         readonly ids: readonly number[];
         readonly beatId: number;
-        readonly popover: boolean;
+        /** The cue whose turn popover made the edit, or null */
+        readonly popover: number | null;
         /** Who stayed in the old cue on a split: the cue they land in holds none of them */
         readonly rest: readonly number[];
     } | null;
@@ -235,7 +236,7 @@ export const useFacingSplitStore = create<{
         beatId: number;
         rest: readonly number[] | null;
         selectedIds: readonly number[];
-        popover: boolean;
+        popover: number | null;
     }) => void;
     readonly followed: () => void;
     readonly clearRest: () => void;

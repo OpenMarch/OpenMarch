@@ -52,6 +52,7 @@ import {
 import {
     buildFence,
     buildGoalPosts,
+    GOAL_POST_MIN_LENGTH,
     TRACK_INNER_GAP,
     type Built,
 } from "./track";
@@ -1248,7 +1249,7 @@ export function buildSite(
         lowGoalPosts();
     }
     function lowGoalPosts() {
-        if (frame.halfW * 2 < 95) return;
+        if (frame.halfW * 2 < GOAL_POST_MIN_LENGTH) return;
         const halfGoal = 3.55;
         const crossY = 3.05;
         const yellow = 0xe0b92c;
