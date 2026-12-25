@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "ยกเลิก",
         "createButtonWithSection": "{quantity, plural, =1 {สร้างผู้แสดง {section}} other {สร้างผู้แสดง {section} {quantity} คน}}",
-        "createInfo": "ผู้แสดงใหม่อาจไม่ปรากฏจนกว่าจะรีเฟรช",
         "csv": {
             "chooseFile": "เลือกไฟล์ CSV",
             "copySections": "คัดลอก",

@@ -91,6 +91,12 @@ describe(".fieldots import and export", () => {
         ).toBe(false);
     });
 
+    it("refuses two lines with the same id, which the app couldn't load", () => {
+        const json = JSON.parse(exported(template));
+        json.xCheckpoints[1].id = json.xCheckpoints[0].id;
+        expect(parseFieldFile(JSON.stringify(json)).ok).toBe(false);
+    });
+
     it("refuses text that isn't JSON", () => {
         expect(parseFieldFile("not json").ok).toBe(false);
     });
