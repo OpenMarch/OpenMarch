@@ -53,6 +53,7 @@ import {
     toggleTimelineLoop,
     toggleTimelinePlayback,
 } from "@/timeline/timelineTransport";
+import { isPropHidden } from "@/items/propViewSettings";
 import { setAgentHighlight } from "../agentHighlightStore";
 import { encodeId, encodeIds, idSchema } from "../agentIds";
 import {
@@ -935,7 +936,7 @@ async function readLockedAndHiddenIds(
 
     for (const item of items) {
         if (item.locked) locked.add(item.marcher_id);
-        if (hiddenPropIds[String(item.id)]) hidden.add(item.marcher_id);
+        if (isPropHidden(hiddenPropIds, item)) hidden.add(item.marcher_id);
     }
     for (const row of marcherRows)
         if (row.locked && isPerformer(row)) locked.add(row.id);

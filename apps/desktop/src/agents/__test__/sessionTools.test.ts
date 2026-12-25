@@ -54,6 +54,7 @@ import {
     resetContextTokens,
     resolveContextToken,
 } from "../contextToken";
+import { propViewKey } from "@/items/propViewSettings";
 import { showClosed, showOpened } from "../openShow";
 import type { AgentCall } from "../protocol";
 import { runAgentCall } from "../runAgentCall";
@@ -560,7 +561,7 @@ describeDbTests("session and visibility agent tools", (it) => {
         useUiSettingsStore.setState({
             uiSettings: {
                 ...defaultSettings,
-                hiddenPropIds: { [String(hiddenProp!.id)]: true },
+                hiddenPropIds: { [propViewKey(hiddenProp!)]: true },
             },
         });
         // Hide m3 via a Visible cue on the first timed beat (count 0 / Home)

@@ -17,6 +17,7 @@ import {
     useView3dPlaybackRequests,
     useView3dPublisher,
 } from "../useView3dPublisher";
+import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { registerActionHandler } from "@/shortcuts/registry";
 import { usePlaybackSpeedStore } from "@/stores/PlaybackSpeedStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -257,6 +258,8 @@ describe("useView3dPublisher", () => {
 
     const render = () => {
         const qc = new QueryClient();
+        const items = [2, 4, 7].map((id) => ({ id, created_at: "then" }));
+        qc.setQueryData(allItemsQueryOptions().queryKey, items as never);
         const wrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
         );
@@ -355,8 +358,11 @@ describe("useView3dPublisher", () => {
     });
 
     it("sends the hidden props on hello and whenever they change while open", () => {
-        const set = (hiddenPropIds: Record<string, boolean>) => {
+        const set = (hidden: Record<number, boolean>) => {
             const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
+            const hiddenPropIds = Object.fromEntries(
+                Object.entries(hidden).map(([id, on]) => [`${id}@then`, on]),
+            );
             setUiSettings({ ...uiSettings, hiddenPropIds });
         };
         act(() => set({ 7: true, 2: true, 4: false }));
