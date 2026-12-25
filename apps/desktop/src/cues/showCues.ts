@@ -11,6 +11,7 @@ import {
     compileCues,
     defaultCueValue,
     type CompiledCues,
+    type CompileInput,
     type CueInput,
     type CueMarcher,
     type CueValue,
@@ -36,6 +37,7 @@ export interface ShowCueBeat {
 }
 
 export interface ShowCues {
+    readonly travelHeadings?: CompileInput["travelHeadings"];
     readonly compiled: CompiledCues;
     /** The compile's counts, in order: count `c` is `beatIds[c]`. */
     readonly beatIds: readonly number[];
@@ -63,6 +65,7 @@ export function compileShowCues(
     cues: readonly CueInput[],
     values: readonly CueValue[] = [],
     propIds: ReadonlySet<number> = NO_PROPS,
+    travelHeadings?: CompileInput["travelHeadings"],
 ): ShowCues {
     const timed = beats
         .filter((b) => b.duration > 0)
@@ -105,10 +108,12 @@ export function compileShowCues(
         ],
         cues,
         sections,
+        travelHeadings,
         values,
     });
     return {
         compiled,
+        travelHeadings,
         beatIds: timed.map((b) => b.id),
         countOfBeat: new Map(timed.map((b, c) => [b.id, c])),
         usual,

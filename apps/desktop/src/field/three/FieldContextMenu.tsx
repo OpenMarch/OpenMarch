@@ -295,6 +295,7 @@ const FACING_DIRECTIONS: readonly ActionId[] = [
     "facingBack",
     "facingSide1",
     "facingSide2",
+    "facingTravel",
 ];
 const FACING_TURNS: readonly ActionId[] = [
     "facingTurnLeft",
@@ -550,9 +551,11 @@ export default function FieldContextMenu({
             : id === "facingSide2"
               ? (sides.side2 ?? t("cues.facing.side2"))
               : t(
-                    id === "facingBack"
-                        ? "cues.facing.back"
-                        : "cues.facing.front",
+                    id === "facingTravel"
+                        ? "cues.facing.travel"
+                        : id === "facingBack"
+                          ? "cues.facing.back"
+                          : "cues.facing.front",
                 );
     const cueEdits = equipment ? CUE_EDITS.filter((id) => enabled(id)) : [];
     const recent = recentEquipment
