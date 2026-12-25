@@ -293,6 +293,38 @@ export function alignHorizontally({
 }
 
 /**
+ * `points` in the order they stand along `axis`. Points less than `threshold` apart along it count
+ * as level, so tiny differences don't shuffle a line: they go in their order along the other axis,
+ * the way the whole group slopes. With no slope (a column, a row or an even block), they always go the
+ * same way: from the front, or from side 2.
+ */
+export function inLineOrder<
+    T extends { x: number | string; y: number | string },
+>(points: readonly T[], axis: "x" | "y", threshold: number): T[] {
+    const other = axis === "x" ? "y" : "x";
+    const levels: T[][] = [];
+    for (const point of [...points].sort(
+        (a, b) => Number(a[axis]) - Number(b[axis]),
+    )) {
+        const level = levels.at(-1);
+        if (level && Number(point[axis]) - Number(level[0][axis]) < threshold)
+            level.push(point);
+        else levels.push([point]);
+    }
+    if (levels.length === 0) return [];
+    // Between the middles of the first and last levels, not two of their members, which are
+    // whichever came first
+    const middle = (level: T[]) =>
+        level.reduce((sum, point) => sum + Number(point[other]), 0) /
+        level.length;
+    const slope =
+        middle(levels.at(-1)!) - middle(levels[0]) >= threshold ? 1 : -1;
+    return levels.flatMap((level) =>
+        level.sort((a, b) => slope * (Number(a[other]) - Number(b[other]))),
+    );
+}
+
+/**
  * Evenly distributes the given marcherPages horizontally.
  *
  * @param marcherPages - The marcherPages to evenly distribute horizontally.
@@ -315,30 +347,11 @@ export function evenlyDistributeHorizontally({
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
 
-    // Find the direction of the slope of the marchers
-    const marcherWithSmallestX = marcherPages.reduce((min, marcherPage) =>
-        (marcherPage.x as number) < (min.x as number) ? marcherPage : min,
+    const sortedMarcherPages = inLineOrder(
+        marcherPages,
+        "x",
+        fieldProperties.pixelsPerStep * sortingThreshold,
     );
-    const marcherWithLargestX = marcherPages.reduce((max, marcherPage) =>
-        (marcherPage.x as number) > (max.x as number) ? marcherPage : max,
-    );
-    const slopeDirection =
-        (marcherWithSmallestX.y as number) < (marcherWithLargestX.y as number)
-            ? 1
-            : -1;
-
-    const sortedMarcherPages = marcherPages.sort((a, b) => {
-        // If the X difference is less than the threshold, sort by Y coordinate. Otherwise, sort by X coordinate.
-        if (
-            Math.abs((a.x as number) - (b.x as number)) <
-            fieldProperties.pixelsPerStep * sortingThreshold
-        )
-            // If the slope is positive, sort by Y coordinate in ascending order. Otherwise, sort by Y coordinate in descending order.
-            return slopeDirection > 0
-                ? (a.y as number) - (b.y as number)
-                : (b.y as number) - (a.y as number);
-        else return (a.x as number) - (b.x as number);
-    });
     // Find the even distribution of the marchers
     const firstX = sortedMarcherPages[0].x as number;
     const lastX = sortedMarcherPages[sortedMarcherPages.length - 1].x as number;
@@ -382,31 +395,11 @@ export function evenlyDistributeVertically({
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
 
-    // Find the direction of the slope of the marchers
-    const marcherWithSmallestY = marcherPages.reduce((min, marcherPage) =>
-        (marcherPage.y as number) < (min.y as number) ? marcherPage : min,
+    const sortedMarcherPages = inLineOrder(
+        marcherPages,
+        "y",
+        fieldProperties.pixelsPerStep * sortingThreshold,
     );
-    const marcherWithLargestY = marcherPages.reduce((max, marcherPage) =>
-        (marcherPage.y as number) > (max.y as number) ? marcherPage : max,
-    );
-    const slopeDirection =
-        (marcherWithSmallestY.x as number) < (marcherWithLargestY.x as number)
-            ? 1
-            : -1;
-
-    const sortedMarcherPages = marcherPages.sort((a, b) => {
-        // If the Y difference is less than the threshold, sort by X coordinate. Otherwise, sort by Y coordinate.
-        if (
-            Math.abs((a.y as number) - (b.y as number)) <
-            fieldProperties.pixelsPerStep * sortingThreshold
-        )
-            // If the slope is positive, sort by X coordinate in ascending order. Otherwise, sort by X coordinate in descending order.
-            return slopeDirection > 0
-                ? (a.x as number) - (b.x as number)
-                : (b.x as number) - (a.x as number);
-        else return (a.y as number) - (b.y as number);
-    });
-
     // Find the even distribution of the marchers
     const firstY = sortedMarcherPages[0].y as number;
     const lastY = sortedMarcherPages[sortedMarcherPages.length - 1].y as number;

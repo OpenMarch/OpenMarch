@@ -767,6 +767,50 @@ test("change: after typing 2*3+4*2 and Enter, a second Enter on the focused grou
     await expect.poll(() => onSpots(show, spaced.spots)).toBe(true);
 });
 
+test("change: a number typed in the group menu is applied by Place, and one that can't be used stays there, marked", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    const y = cf.y - 20 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 14 * S, y }),
+        await toScreen(page, { x: cf.x - 3.5 * S, y }),
+    );
+    const readout = page.getByTestId("shape-tool-readout");
+    await readout.getByTestId("shape-editor-interval").click();
+    await page.getByTestId("shape-editor-interval-input").fill("2*3+4*2");
+    await page.keyboard.press("Enter");
+    await readout.getByTestId("shape-groups-menu").click();
+    const menu = page.getByTestId("shape-groups-content");
+    await menu.getByTestId("shape-group-0-interval").click();
+    const input = menu.getByTestId("shape-group-0-interval-input");
+
+    await input.fill("abc");
+    await readout.getByTestId("shape-editor-place").click();
+    await expect(input).toHaveValue("abc");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeFocused();
+    await expect(readout).toBeVisible();
+
+    await input.fill("4");
+    await readout.getByTestId("shape-editor-place").click();
+    await expect(readout).toBeHidden();
+    await waitForIdle(page);
+    const [recipe] = await recipes(show);
+    const stored = JSON.parse(recipe.params).spacing;
+    expect(stored.groups[0].interval).toBeCloseTo(4 * S);
+    expect(stored.groups[1].interval).toBeCloseTo(2 * S);
+});
+
 test("change: the group menu takes a whole list, edits a row in place, and removing down to one group brings the interval back", async ({
     show,
 }) => {
@@ -1202,6 +1246,162 @@ test("change: a right-click on a point opens its menu: switching off following t
     expect(
         stored.points.filter((p: { marcher?: boolean }) => "marcher" in p),
     ).toHaveLength(1);
+});
+
+test("change: on a placed L, a second click on the marcher on its corner picks the marcher, a double-click goes inside, a drag moves the point, and the point's menu still smooths and deletes it (#1700)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+
+    // The L from the corners scenario: a marcher on each end and on the corner
+    const y = cf.y - 20 * S;
+    const a = { x: cf.x - 14 * S, y };
+    const b = { x: cf.x - 6 * S, y };
+    const c = { x: cf.x - 6 * S, y: y + 5 * S };
+    const click = async (p: Point) => {
+        const at = await toScreen(page, p);
+        await page.mouse.move(at.x, at.y, { steps: 4 });
+        await page.mouse.click(at.x, at.y);
+    };
+    await click(a);
+    await click(b);
+    await click(c);
+    await click(c);
+    await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    await waitForIdle(page);
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+
+    /** The marcher standing at field point `p`, and where it's drawn */
+    const marcherAt = async (p: Point) => {
+        const found = (await drawnMarchers(page)).find(
+            (m) => Math.hypot(m.x - p.x, m.y - p.y) < 0.01,
+        );
+        expect(found).toBeDefined();
+        return found!;
+    };
+    const readout = page.getByTestId("placed-box-readout");
+    const onCorner = await marcherAt(b);
+    const at = onCorner.screen;
+    /** A click on the corner's marcher selects the line whole */
+    const selectWhole = async () => {
+        await page.waitForTimeout(600);
+        await page.mouse.move(at.x, at.y, { steps: 2 });
+        await page.mouse.click(at.x, at.y);
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await expect(readout).toBeVisible();
+    };
+
+    // Selected whole, a second click (no drag) on it picks that marcher: no point selected
+    await selectWhole();
+    await page.waitForTimeout(600);
+    await page.mouse.click(at.x, at.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([onCorner.id]);
+    // Escape goes back out to the line selected whole
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+
+    // A double-click on it goes inside at that marcher too
+    await page.waitForTimeout(600);
+    await page.mouse.dblclick(at.x, at.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([onCorner.id]);
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    const steps = await undoSteps(show);
+    expect(JSON.parse((await recipes(show))[0]!.params).points).toHaveLength(3);
+
+    // A drag from it still moves the point, saved as one undo step, the line still whole
+    const moved = { x: b.x + 2 * S, y: b.y };
+    await page.waitForTimeout(600);
+    await drag(page, at, await toScreen(page, moved));
+    await waitForIdle(page);
+    await expect
+        .poll(
+            async () => JSON.parse((await recipes(show))[0]!.params).points[1],
+        )
+        .toMatchObject({
+            x: expect.closeTo(moved.x, 2),
+            y: expect.closeTo(moved.y, 2),
+        });
+    expect(await undoSteps(show)).toBe(steps + 1);
+    expect((await readField(page)).selection).toEqual(ALL);
+    expect((await shapeOverlay(page))!.selectedHandles).toEqual([]);
+
+    // The point's own actions are on its right-click menu, with no point selected first: Smooth
+    // selects it and shows its tangent bar, and Delete point takes it away
+    const menu = page.getByTestId("shape-menu");
+    const cornerAt = await toScreen(page, moved);
+    const rightClick = async () => {
+        await page.mouse.move(cornerAt.x, cornerAt.y, { steps: 2 });
+        await page.mouse.click(cornerAt.x, cornerAt.y, { button: "right" });
+        await expect(menu).toBeVisible();
+        await expect(menu).toHaveAttribute("data-handle", "p1");
+    };
+    await rightClick();
+    // A double-click there picks the marcher, so no hint says it swaps
+    await expect(menu.getByTestId("shape-menu-smooth")).toBeVisible();
+    await expect(menu.getByTestId("shape-menu-hint")).toHaveCount(0);
+    await menu.getByTestId("shape-menu-smooth").click();
+    await expect(menu.getByTestId("shape-menu-roundness")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect
+        .poll(async () => (await shapeOverlay(page))!.barHandles.length)
+        .toBe(2);
+    expect((await shapeOverlay(page))!.selectedHandles).toHaveLength(1);
+    await expect
+        .poll(
+            async () =>
+                JSON.parse((await recipes(show))[0]!.params).points[1].tension,
+        )
+        .toBeGreaterThan(0);
+    // A smooth point holds no marcher: a click on it selects the point, as before
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await shapeOverlay(page))!.selectedHandles.length)
+        .toBe(0);
+    await page.waitForTimeout(600);
+    await page.mouse.click(cornerAt.x, cornerAt.y);
+    await expect
+        .poll(async () => (await shapeOverlay(page))!.selectedHandles.length)
+        .toBe(1);
+    expect((await readField(page)).selection).toEqual(ALL);
+
+    await rightClick();
+    // No marcher on it now: a double-click swaps, and the hint says so
+    await expect(menu.getByTestId("shape-menu-hint")).toHaveText(
+        "Double-click a point to swap",
+    );
+    await menu.getByTestId("shape-menu-delete").click();
+    await expect(menu).toBeHidden();
+    await expect
+        .poll(
+            async () =>
+                JSON.parse((await recipes(show))[0]!.params).points.length,
+        )
+        .toBe(2);
 });
 
 test("change: a click on the first point closes a clicked line, Grid fills it, and it places and reopens closed in Grid", async ({

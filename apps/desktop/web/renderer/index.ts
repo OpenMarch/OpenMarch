@@ -189,7 +189,7 @@ function followLibrary(status: WorkerStatus) {
 
 /**
  * Says once per browser session what the web editor is (or, the first time
- * in Safari on an iPad, how to add it to the Home Screen), and warns when
+ * in Safari on an iPad or iPhone, how to add it to the Home Screen), and warns when
  * shows can't be kept. A memory-only tab asks before closing with changes
  * that haven't been downloaded.
  */

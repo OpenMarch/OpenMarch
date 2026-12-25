@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +15,7 @@ import {
     removeStaleTempFiles,
     scanWorkingCopies,
 } from "../WorkingCopySession";
+import { pendingDeleteCount, settlePendingDeletes } from "../../atomicFile";
 
 const errno = (code: string) =>
     Object.assign(new Error(`${code}: resource busy or locked`), { code });
@@ -190,7 +191,7 @@ describe("WorkingCopySession", () => {
     it("tells a touch from a change using the hash taken in the background at open", async () => {
         const { session } = await openStarted();
         // Let the open-time hash finish.
-        await session.flush("settle", true);
+        await session.flush("settle", { force: true });
         const now = new Date(Date.now() + 5000);
         fs.utimesSync(showPath, now, now);
         edit(session, "mine");
@@ -254,6 +255,87 @@ describe("WorkingCopySession", () => {
         await waitFor(() => session.status().state === "saved");
         expect(readValues(showPath)).toEqual(["first", "mine"]);
         expect(published.at(-1)?.deferralsBefore).toBe(1);
+    });
+
+    describe("when the show's folder takes no new files", () => {
+        /** Refuses new files in the show's folder, as Windows' Controlled folder access does. */
+        const refuseNewFiles = (code: string) => {
+            const open = fs.promises.open;
+            return vi
+                .spyOn(fs.promises, "open")
+                .mockImplementation((path, flags, mode) =>
+                    String(path).startsWith(showDir) &&
+                    String(flags).startsWith("w")
+                        ? Promise.reject(errno(code))
+                        : open(path, flags, mode),
+                );
+        };
+        afterEach(() => vi.restoreAllMocks());
+
+        it.each([
+            ["ENOENT", "blockedByWindows"],
+            ["EPERM", "folderNotWritable"],
+        ])("says so for %s, and keeps the changes", async (code, problem) => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            const refused = refuseNewFiles(code);
+
+            expect(await session.flush("test")).toMatchObject({
+                ok: false,
+                state: "deferred",
+                folderProblem: problem,
+            });
+            expect(session.status()).toMatchObject({
+                state: "deferred",
+                folderProblem: problem,
+            });
+            expect(session.hasUnsavedChanges).toBe(true);
+            expect(readValues(showPath)).toEqual(["first"]);
+            expect(strayFilesBeside(showPath)).toEqual([]);
+
+            // Allowed again: the same show gets the changes, and the problem is gone
+            refused.mockRestore();
+            expect((await session.flush("test")).ok).toBe(true);
+            expect(session.status().folderProblem).toBeUndefined();
+            expect(readValues(showPath)).toEqual(["first", "mine"]);
+        });
+
+        it("saves everything to another folder with Save As", async () => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            refuseNewFiles("ENOENT");
+            await session.flush("test");
+
+            const elsewhere = join(root, "Show.dots");
+            expect((await session.retarget(elsewhere)).ok).toBe(true);
+            expect(session.status()).toMatchObject({
+                state: "saved",
+                showPath: elsewhere,
+            });
+            expect(session.status().folderProblem).toBeUndefined();
+            expect(readValues(elsewhere)).toEqual(["first", "mine"]);
+            expect(readValues(showPath)).toEqual(["first"]);
+        });
+
+        it("doesn't blame Windows when the folder itself is gone", async () => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            const moved = join(root, "Moved");
+            fs.renameSync(showDir, moved);
+            const outcome = await session.flush("test");
+            fs.renameSync(moved, showDir);
+            expect(outcome).toMatchObject({ ok: false });
+            expect(outcome).not.toHaveProperty("folderProblem");
+        });
     });
 
     it("uses the default retry delays of 2, 4, 8, 15 and 30 s", async () => {
@@ -548,7 +630,7 @@ describe("WorkingCopySession", () => {
         replaceShow(showPath, ["first", "theirs, again"]);
         blocked = false;
 
-        expect(await session.flush("retry", true)).toMatchObject({
+        expect(await session.flush("retry", { force: true })).toMatchObject({
             state: "conflict",
         });
         expect(readValues(showPath)).toEqual(["first", "theirs, again"]);
@@ -693,6 +775,48 @@ describe("WorkingCopySession", () => {
         await session.close();
         expect(fs.existsSync(staleCopy)).toBe(false);
     });
+
+    it("closes at once while a sync app holds temp files, and deletes only those later", async () => {
+        const { session } = await openStarted();
+        const held = ["0badf00d", "1badf00d", "2badf00d"].map(
+            (hex) => `.~Show.dots.${hex}.tmp`,
+        );
+        for (const name of held) fs.writeFileSync(join(showDir, name), "x");
+        edit(session, "mine");
+        let uploading = true;
+        const unlink = fs.promises.unlink;
+        const spy = vi
+            .spyOn(fs.promises, "unlink")
+            .mockImplementation(async (file) => {
+                if (uploading && held.includes(basename(String(file))))
+                    throw errno("EBUSY");
+                await unlink(file);
+            });
+        try {
+            const started = performance.now();
+            const outcome = await session.flush("quit", { closing: true });
+            const { keptForRecovery } = await session.close();
+
+            // Three held files took 1 s each to save and 3 s each to close before
+            expect(outcome.ok).toBe(true);
+            expect(performance.now() - started).toBeLessThan(1500);
+            expect(keptForRecovery).toBe(false);
+            expect(readValues(showPath)).toEqual(["first", "mine"]);
+            // Quitting waits for these once the window is hidden (`settlePendingDeletes`)
+            expect(pendingDeleteCount()).toBeGreaterThanOrEqual(held.length);
+
+            // The show opens again and saves: its temp file isn't one the old session may delete
+            const newer = join(showDir, ".~Show.dots.3badf00d.tmp");
+            fs.writeFileSync(newer, "a newer save");
+            uploading = false;
+            expect(await settlePendingDeletes()).toEqual({ settled: true });
+            expect(strayFilesBeside(showPath)).toEqual([basename(newer)]);
+        } finally {
+            uploading = false;
+            await settlePendingDeletes();
+            spy.mockRestore();
+        }
+    }, 20_000);
 
     it("holds retries while a question is open, and still publishes when the person asks", async () => {
         let blocked = true;

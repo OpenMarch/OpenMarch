@@ -94,6 +94,12 @@ export interface ActionDefinition {
     expertOnly?: boolean;
     /** A held key runs the action once, not again on each repeat (for toggles) */
     ignoreRepeat?: boolean;
+    /**
+     * Only changes what's on screen around the show (a zoom, a panel, a tab), so running it leaves
+     * a held preview frame where it is, as the transport does (`useTimelineActionEffects`). Every
+     * other action puts the field back on the playhead first, so edits start from what they change.
+     */
+    leavesPreviewFrame?: boolean;
     args?: ActionArgs;
     /** Joins `args` when the action is run from the command palette, which has no key to let go */
     paletteArgs?: ActionArgs;
@@ -421,13 +427,6 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
         args: { tab: "mobile" },
-    },
-    launchImportMusicXmlFileDialogue: {
-        labelKey: "actions.file.importMusicXml",
-        category: "file",
-        scope: "global",
-        defaultBindings: [],
-        hiddenFromPalette: true,
     },
 
     // Edit
@@ -1140,6 +1139,33 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // #1500: the zoom box's −, + and percentage buttons as commands. No default key (#1490 turned
+    // field zoom keys down); Mod+scroll and a pinch zoom too
+    fieldZoomIn: {
+        labelKey: "actions.ui.fieldZoomIn",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+    },
+    fieldZoomOut: {
+        labelKey: "actions.ui.fieldZoomOut",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+    },
+    fieldZoomReset: {
+        labelKey: "actions.ui.fieldZoomReset",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
     toggleView3dCameraOnField: {
         labelKey: "actions.ui.toggleView3dCameraOnField",
         toggleOnKey: "actions.ui.showView3dCameraOnField",
@@ -1212,6 +1238,130 @@ const STATIC_ACTIONS = {
         category: "ui",
         scope: "global",
         defaultBindings: [],
+    },
+    // #1500: the sidebar's panel buttons as commands, each named for its button. As the button
+    // does, it opens the panel, or closes it when it's the one open. Unbound. (Field is
+    // `fieldEditMode`, Mobile app `exportToMobile`.)
+    sidebarMarchers: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.marchers",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarMetronome: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.metronome",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarAppearance: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.appearance",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarProps: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.props",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarShowSettings: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.settings",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    // #1500: the tab on the field's right edge that shows and hides the Inspector (the tablet
+    // layout; the desktop layout always shows it, so there it's off and says so). Unbound
+    toggleInspector: {
+        labelKey: "actions.ui.toggleInspector",
+        keywordsKey: "actions.ui.toggleInspectorKeywords",
+        toggleOnKey: "layout.showInspector",
+        toggleOffKey: "layout.hideInspector",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    // #1500: the toolbar's tabs as commands, each named for its tab (`args.tab` is a
+    // `ToolbarTab`). In the tablet layout it opens the tab's panel, or closes it when it's the
+    // one open, as a tap on the tab does. Unbound
+    toolbarTabFile: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.fileTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "file" },
+    },
+    toolbarTabAlignment: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.alignmentTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "alignment" },
+    },
+    toolbarTabShapes: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.shapesTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "shapes" },
+    },
+    toolbarTabPaths: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "toolbar.pathsTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "paths" },
+    },
+    toolbarTabSelect: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.selectTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "select" },
     },
     // Opens the one selected item's edit view (a prop, front ensemble equipment, a podium), as its
     // row's edit button does; the field's right-click menu offers it on an item

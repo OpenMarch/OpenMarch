@@ -33,6 +33,7 @@ import {
 } from "@/items/itemOutlineTimeline";
 import { parsePropColor, propColorToString } from "@/items/propColor";
 import EquipmentModelControl from "@/components/frontEnsemble/EquipmentModelControl";
+import PropModelRow from "./propReplace/PropModelRow";
 import { showAssetsQueryOptions } from "@/hooks/queries/useShowAssets";
 import { showAssetRefValue } from "@/showAssets/ref";
 import {
@@ -207,10 +208,18 @@ function CommitLength({
 const withinATurn = (degrees: number) => ((degrees % 360) + 360) % 360 || 0;
 
 /**
- * An item's edit view, shared by the Props and Front ensemble panels: its name, its model (for
- * equipment), its lock, its color and surface (for a prop), and its Outline at the playhead.
+ * An item's edit view, shared by the Props and Front ensemble panels: its name, its model (a
+ * prop's with Change model… when `onChangeModel` is given; equipment's variant), its lock, its
+ * color and surface (for a prop), and its Outline at the playhead.
  */
-export function ItemEditor({ itemId }: { itemId: number }) {
+export function ItemEditor({
+    itemId,
+    onChangeModel,
+}: {
+    itemId: number;
+    /** Opens Change model for this prop */
+    onChangeModel?: () => void;
+}) {
     const { t } = useTranslate();
     const queryClient = useQueryClient();
     const { data: items } = useQuery(allItemsQueryOptions());
@@ -326,6 +335,9 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                     }}
                 />
             </label>
+            {item.kind === "prop" && onChangeModel && (
+                <PropModelRow item={item} onChangeModel={onChangeModel} />
+            )}
             <EquipmentModelControl item={item} />
             <label className="text-body flex items-center justify-between gap-12">
                 <span className="flex flex-col gap-2">
@@ -350,7 +362,7 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                     <span className="text-text/70">
                         <T keyName="props.color" />
                     </span>
-                    <PropColorControl items={[item]} />
+                    <PropColorControl key={item.id} items={[item]} />
                 </div>
             )}
             {item.kind === "prop" && (
