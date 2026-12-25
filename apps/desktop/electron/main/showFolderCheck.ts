@@ -7,6 +7,8 @@ import * as fs from "node:fs";
 import { dirname, join } from "node:path";
 import {
     folderProblemOf,
+    nearestExistingFolder,
+    removeNowOrLater,
     removeWithRetry,
     tempPathBeside,
     type FolderProblem,
@@ -43,7 +45,8 @@ export function folderAllowsOpen(
 
 /**
  * Why a new show couldn't be saved in `folder`, for the wizard to say when the folder is chosen.
- * Null when it can, and when the folder isn't the problem or is missing (saving makes it).
+ * Null when it can, and when the folder isn't the problem. Saving makes a folder that's missing,
+ * so for one the test is whether a folder can be made in the nearest one that exists.
  *
  * Only a first answer: Windows can change its mind, so saving the show still checks. Async
  * because macOS holds the write while it asks whether OpenMarch may use Documents.
@@ -52,14 +55,21 @@ export async function newShowFolderProblem(
     folder: string,
     platform: NodeJS.Platform = process.platform,
 ): Promise<FolderProblem | null> {
-    if (!folder || !fs.existsSync(folder)) return null;
-    const probe = tempPathBeside(join(folder, "New show.dots"));
+    const existing = folder ? nearestExistingFolder(folder) : null;
+    if (!existing) return null;
+    const missing = existing !== folder;
+    const probe = tempPathBeside(join(existing, "New show.dots"));
     try {
-        await fs.promises.writeFile(probe, "", { flag: "wx" });
+        if (missing) await fs.promises.mkdir(probe);
+        else await fs.promises.writeFile(probe, "", { flag: "wx" });
     } catch (error) {
         console.warn("Can't save a new show there:", withoutPaths(error));
-        return folderProblemOf(error, fs.existsSync(folder), platform);
+        return folderProblemOf(error, fs.existsSync(existing), platform);
     }
-    void removeWithRetry(probe);
+    // Nothing else would clean it up: opening a show only looks for temp files with its own name
+    void removeNowOrLater(
+        probe,
+        missing ? { remove: (path) => fs.promises.rmdir(path) } : {},
+    );
     return null;
 }

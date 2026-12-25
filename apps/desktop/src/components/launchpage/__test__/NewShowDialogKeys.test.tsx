@@ -356,6 +356,29 @@ describe("New show dialog keys", () => {
         expect(electron.createNewShowDraft).not.toHaveBeenCalled();
     });
 
+    it("doesn't go on for a folder that was changed while it was checked", async () => {
+        const user = userEvent.setup();
+        render(
+            <NewShowDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />,
+            { wrapper: Providers },
+        );
+        await toNamedProject(user);
+        let answer = (_problem: FolderProblem | null) => {};
+        electron.getNewShowFolderProblem.mockImplementation((folder) =>
+            folder === "/shows"
+                ? new Promise((resolve) => (answer = resolve))
+                : Promise.resolve("folderNotWritable"),
+        );
+        await user.click(next());
+        await user.click(screen.getByRole("button", { name: "Browse" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "You don't have permission to save in /other.",
+        );
+        await act(async () => answer(null));
+        expect(stepTitle()).toBe("Project details");
+        expect(electron.createNewShowDraft).not.toHaveBeenCalled();
+    });
+
     it("says a folder problem from creating the show only once at Project details", async () => {
         vi.mocked(completeNewShow).mockRejectedValueOnce(
             new NewShowError("Windows blocked OpenMarch.", true),

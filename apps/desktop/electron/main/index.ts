@@ -52,7 +52,7 @@ import {
 } from "./workingCopyHost";
 import { describeLocation } from "./fileLocation";
 import { withoutPaths } from "../database/logSafe";
-import { placeNewShow } from "./placeNewShow";
+import { cancelNewShowPlacement, placeNewShow } from "./placeNewShow";
 import { folderAllowsOpen, newShowFolderProblem } from "./showFolderCheck";
 import {
     NEW_SHOW_SAVE_STATUS,
@@ -1747,6 +1747,8 @@ export async function finalizeNewShowDraft(
     // The draft stays when this fails, so the person can pick another folder and try again.
     const replacing = fs.existsSync(finalPath);
     const placed = await placeNewShow(draftPath, finalPath);
+    // Discarded meanwhile: `discardNewShowDraft` cleans up, and nothing opens
+    if (!placed.ok && placed.cancelled) return -1;
     if (!placed.ok) {
         console.error(
             `Couldn't save the new show in ${whereIs(finalPath)} (${placed.step}):`,
@@ -1787,6 +1789,7 @@ export async function discardNewShowDraft(): Promise<number> {
         return 200;
     }
 
+    await cancelNewShowPlacement();
     DatabaseServices.closeDatabase();
 
     const storedPath = store.get("databasePath") as string | undefined;
@@ -1810,6 +1813,7 @@ async function forgetReplacedNewShowDraft(openedPath: string): Promise<void> {
     const draftPath = resolve(currentNewShowDraftPath);
     if (draftPath === resolve(openedPath)) return;
     currentNewShowDraftPath = null;
+    await cancelNewShowPlacement();
     try {
         if (fs.existsSync(draftPath)) await unlinkFileWithRetry(draftPath);
     } catch (error) {

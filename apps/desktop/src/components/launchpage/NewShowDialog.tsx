@@ -292,9 +292,9 @@ export default function NewShowDialog({
             // Asked again, in case the answer isn't in yet or Windows has changed its mind
             const closeCount = closeCountRef.current;
             setIsCreatingDraft(true);
-            const problem = await checkFolder();
+            const canSave = await checkFolder();
             setIsCreatingDraft(false);
-            if (problem || closeCountRef.current !== closeCount) return false;
+            if (!canSave || closeCountRef.current !== closeCount) return false;
             setCreateError((prev) => (prev?.aboutFolder ? null : prev));
             const draftFilePath = await ensureDraftCreated();
             if (!draftFilePath) return false;
@@ -489,6 +489,7 @@ export default function NewShowDialog({
 
     const handleComplete = useCallback(async (): Promise<boolean> => {
         if (isCompleting) return false;
+        const closeCount = closeCountRef.current;
         setIsCompleting(true);
         setCreateError(null);
         try {
@@ -529,6 +530,8 @@ export default function NewShowDialog({
             // detail ("Missing beat at position…"), only logged. Said in the dialog, which covers the
             // toasts' corner of the window
             console.error("Couldn't create the show:", error);
+            // Discarded while it was being saved: there's nothing left to say it about
+            if (closeCountRef.current !== closeCount) return false;
             setCreateError({
                 message:
                     error instanceof NewShowError && error.message

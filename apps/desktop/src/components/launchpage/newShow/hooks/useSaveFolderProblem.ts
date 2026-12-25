@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import type { FolderProblem } from "@om-electron/database/atomicFile";
 import { isWebBuild } from "@/utilities/webBuild";
 
@@ -7,8 +13,8 @@ import { isWebBuild } from "@/utilities/webBuild";
  * being chosen instead of after every other step. Null while it isn't known.
  *
  * While `active`, it's checked for each folder and again when the window gets focus: the person
- * may be back from allowing OpenMarch in Windows Security. `check` asks again and resolves the
- * fresh answer.
+ * may be back from allowing OpenMarch in Windows Security. `check` asks again and resolves
+ * whether to go on: false too when another folder was chosen while it waited.
  */
 export function useSaveFolderProblem(folder: string, active: boolean) {
     const [found, setFound] = useState<{
@@ -16,10 +22,14 @@ export function useSaveFolderProblem(folder: string, active: boolean) {
         problem: FolderProblem | null;
     } | null>(null);
     const latestRequest = useRef(0);
+    const chosenFolder = useRef(folder);
+    useLayoutEffect(() => {
+        chosenFolder.current = folder;
+    }, [folder]);
 
-    const check = useCallback(async (): Promise<FolderProblem | null> => {
+    const check = useCallback(async (): Promise<boolean> => {
         // A web show has no folder
-        if (!folder || isWebBuild) return null;
+        if (!folder || isWebBuild) return true;
         const request = ++latestRequest.current;
         let problem: FolderProblem | null = null;
         try {
@@ -29,7 +39,7 @@ export function useSaveFolderProblem(folder: string, active: boolean) {
             console.error("Couldn't check the new show's folder:", error);
         }
         if (request === latestRequest.current) setFound({ folder, problem });
-        return problem;
+        return problem === null && chosenFolder.current === folder;
     }, [folder]);
 
     useEffect(() => {

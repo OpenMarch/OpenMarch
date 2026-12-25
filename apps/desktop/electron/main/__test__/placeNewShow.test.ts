@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { placeNewShow } from "../placeNewShow";
+import { cancelNewShowPlacement, placeNewShow } from "../placeNewShow";
 
 const errno = (code: string) =>
     Object.assign(new Error(`${code}: operation failed`), { code });
@@ -188,6 +188,79 @@ describe("placeNewShow", () => {
         expect(fs.readFileSync(target, "utf8")).toBe("old show");
         expect(fs.readFileSync(draft, "utf8")).toBe("new show");
         expect(fs.readdirSync(documents)).toEqual(["Opener.dots"]);
+    });
+
+    it("never replaces the old show once the new one is discarded while it waits", async () => {
+        fs.writeFileSync(target, "old show");
+        let held = true;
+        let discarded: Promise<void> | undefined;
+        const rename = vi.fn(async (from: string, to: string) => {
+            if (held) throw errno("EPERM");
+            await fs.promises.rename(from, to);
+        });
+        const result = await placeNewShow(draft, target, {
+            ...fakeClock(),
+            platform: "win32",
+            rename,
+            sleep: async () => {
+                // Discard is confirmed, and the program lets go of the old show just then
+                discarded ??= cancelNewShowPlacement();
+                held = false;
+            },
+        });
+        await discarded;
+        expect(result).toEqual({ ok: false, cancelled: true });
+        expect(rename).toHaveBeenCalledOnce();
+        expect(fs.readFileSync(target, "utf8")).toBe("old show");
+        expect(fs.readdirSync(documents)).toEqual(["Opener.dots"]);
+    });
+
+    it("doesn't start replacing when it's discarded before that", async () => {
+        fs.writeFileSync(target, "old show");
+        const placing = placeNewShow(draft, target);
+        await cancelNewShowPlacement();
+        expect(await placing).toEqual({ ok: false, cancelled: true });
+        expect(fs.readFileSync(target, "utf8")).toBe("old show");
+        expect(fs.readdirSync(documents)).toEqual(["Opener.dots"]);
+    });
+
+    it("discarding waits for a replacement already under way", async () => {
+        let finish = () => {};
+        const waiting = new Promise<void>((resolve) => (finish = resolve));
+        const renaming = Promise.withResolvers<void>();
+        const placing = placeNewShow(draft, target, {
+            rename: async (from, to) => {
+                renaming.resolve();
+                await waiting;
+                await fs.promises.rename(from, to);
+            },
+        });
+        await renaming.promise;
+        let discarded = false;
+        const discard = cancelNewShowPlacement().then(() => {
+            discarded = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(discarded).toBe(false);
+        finish();
+        await discard;
+        // The caller still doesn't open it
+        expect(await placing).toEqual({ ok: false, cancelled: true });
+    });
+
+    it("counts as saved when only flushing the folder fails", async () => {
+        const open = fs.promises.open;
+        vi.spyOn(fs.promises, "open").mockImplementation((path, flags, mode) =>
+            path === documents
+                ? Promise.reject(errno("EACCES"))
+                : open(path, flags, mode),
+        );
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(
+            await placeNewShow(draft, target, { platform: "linux" }),
+        ).toEqual({ ok: true });
+        expect(fs.readFileSync(target, "utf8")).toBe("new show");
+        expect(fs.existsSync(draft)).toBe(false);
     });
 
     it("doesn't blame the folder for other failures", async () => {

@@ -96,6 +96,14 @@ export function folderProblemOf(
     return null;
 }
 
+/** `folder`, or the nearest folder above it that exists. Null for a missing drive. */
+export function nearestExistingFolder(folder: string): string | null {
+    for (let current = folder; ; current = dirname(current)) {
+        if (fs.existsSync(current)) return current;
+        if (dirname(current) === current) return null;
+    }
+}
+
 /** The target's folder doesn't take new files, so nothing was written. */
 export class FolderRefusedError extends Error {
     readonly code: string | undefined;

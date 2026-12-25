@@ -91,11 +91,27 @@ describe("newShowFolderProblem", () => {
         expect(await newShowFolderProblem(folder, platform)).toBe(problem);
     });
 
-    it("says nothing about a folder that isn't there: saving makes it", async () => {
-        const write = refuseWith("ENOENT");
-        expect(
-            await newShowFolderProblem(join(folder, "Later"), "win32"),
-        ).toBeNull();
-        expect(write).not.toHaveBeenCalled();
+    it("tries making a folder that isn't there, and leaves nothing behind", async () => {
+        const later = join(folder, "2027", "Fall");
+        expect(await newShowFolderProblem(later)).toBeNull();
+        await vi.waitFor(() => expect(realFs.readdirSync(folder)).toEqual([]));
+        vi.spyOn(realFs.promises, "mkdir").mockRejectedValue(
+            Object.assign(new Error("ENOENT: refused"), { code: "ENOENT" }),
+        );
+        expect(await newShowFolderProblem(later, "win32")).toBe(
+            "blockedByWindows",
+        );
+    });
+
+    it("keeps deleting its test file while a sync app holds it", async () => {
+        const unlink = realFs.promises.unlink;
+        let held = 3;
+        vi.spyOn(realFs.promises, "unlink").mockImplementation(async (path) => {
+            if (held-- > 0)
+                throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+            await unlink(path);
+        });
+        expect(await newShowFolderProblem(folder)).toBeNull();
+        await vi.waitFor(() => expect(realFs.readdirSync(folder)).toEqual([]));
     });
 });
