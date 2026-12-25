@@ -21,6 +21,7 @@ import Store from "electron-store";
 import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
 import { closeActionFor } from "./close-window";
 import { createLaunchFile } from "./launchFile";
+import { showArgument } from "./showArgument";
 import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
 import { release } from "node:os";
@@ -250,9 +251,9 @@ const store = new Store();
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
 // Native dialogs follow the saved app language from the start, before the ready callback sets
-// it again. A file macOS sends (`open-file`) before startup is held, not opened (`launchFile`)
+// it again. A show asked for from outside before startup is held, not opened (`launchFile`)
 setMainLanguage(store.get("language"));
-/** The show a double-click in Finder launched the app with, opened by startup */
+/** The show a double-click asked for before startup chose one, opened by startup */
 const launchFile = createLaunchFile();
 
 /** Active new-show draft file in userData/new-show-drafts (not in recent files until finalized). */
@@ -631,7 +632,7 @@ function resolveStartupDatabasePath(): string {
         remembered: store.get("databasePath") as string | undefined,
         fromLaunch:
             launchFile.takeAtStartup() ??
-            process.argv.find((arg) => arg.endsWith(".dots")),
+            showArgument(process.argv, process.cwd()),
         isPageEraFile,
     });
     // Just updated from 0.1: the launch page shows it in recent files instead
@@ -1311,26 +1312,36 @@ app.on("window-all-closed", async () => {
     if (process.platform !== "darwin") app.quit();
 });
 
-app.on("open-file", async (event, path) => {
-    event.preventDefault();
-    // A double-click in Finder that launches the app: startup opens it (`launchFile`)
+/** Opens a show asked for from outside the app: a double-click on its file */
+async function openShowFromOutside(path: string) {
+    // The one that launched the app: startup opens it (`launchFile`)
     if (launchFile.holdForStartup(path)) return;
-    const resCode = await setActiveDb(path);
+    // On its way out: the show would close again with the app
+    if (windowIsClosing || isQuitting) return;
+    const resCode = await setActiveDb(path, false, { keepIfOpen: true });
+    if (resCode === 200) addRecentFile(path);
     sendLoadFileResponse(resCode);
+}
+
+app.on("open-file", (event, path) => {
+    event.preventDefault();
+    void openShowFromOutside(path);
 });
 
 // Another OpenMarch process was started and quit: `start.ts` takes the single-instance lock before
 // this module loads, so only the running app gets here
-app.on("second-instance", (_event, commandLine) => {
+app.on("second-instance", (_event, commandLine, workingDirectory) => {
     // First check if this is an auth callback (Windows/Linux)
-    const isAuthCallback = handleAuthSecondInstance(commandLine, () => win);
+    if (handleAuthSecondInstance(commandLine, () => win)) return;
 
-    // If not an auth callback, just focus the window
-    if (!isAuthCallback && win) {
+    if (win) {
         if (win.isMinimized()) win.restore();
         // Still hidden while it starts: it shows itself, in place, in a moment
         if (win.isVisible()) win.focus();
     }
+    // Windows and Linux open a double-clicked show by launching the app again with it
+    const show = showArgument(commandLine, workingDirectory);
+    if (show) void openShowFromOutside(show);
 });
 
 // Custom title bar buttons
@@ -1537,8 +1548,6 @@ ipcMain.handle(
         }
     },
 );
-
-// Note: second-instance is already handled above with auth callback support
 
 app.on("activate", () => {
     // Startup opens the editor itself (the storage move's windows are hidden)
@@ -2884,6 +2893,9 @@ async function setActiveDbNow(
     // This open supersedes any question about converting another file (Confirm already took
     // its file); a page-era file asks again below.
     conversionQuestion.forget();
+    // Checked here, in the queue, because an open before this one may have replaced that show
+    if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
+        return OPEN_STOPPED_STATUS;
     refusalAfterReload = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
