@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ListFormProps } from "../../global/Interfaces";
 import Marcher from "@/global/classes/Marcher";
@@ -16,13 +16,21 @@ import {
     DeleteMarchersButtons,
     DeleteMarchersWarning,
 } from "@/components/marcher/DeleteMarchersDialog";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    useIsMutating,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from "@tanstack/react-query";
+import {
+    deleteMarchersMutationKey,
     deleteMarchersMutationOptions,
-    updateMarchersMutationOptions,
     allMarchersQueryOptions,
 } from "@/hooks/queries";
-import { ModifiedMarcherArgs } from "@/db-functions";
+import {
+    markedAmong,
+    usePendingMarcherDeletionsStore,
+} from "@/stores/PendingMarcherDeletionsStore";
 import { MarcherFormContents } from "@/components/marcher/MarchersModal";
 import {
     Tooltip,
@@ -42,9 +50,9 @@ export default function MarcherList({
     const { mutate: deleteMarchers } = useMutation(
         deleteMarchersMutationOptions(queryClient),
     );
-    const { mutate: updateMarchers } = useMutation(
-        updateMarchersMutationOptions(queryClient),
-    );
+    // Also true in a list opened again while the last one's Save is still being written
+    const isDeleting =
+        useIsMutating({ mutationKey: deleteMarchersMutationKey }) > 0;
     const { t } = useTranslate();
     const [submitActivator, setSubmitActivator] = submitActivatorStateProp || [
         false,
@@ -61,62 +69,53 @@ export default function MarcherList({
         isError: marchersError,
     } = useQuery(allMarchersQueryOptions()); // Performers: items are not edited as marchers
 
-    // localMarchers are the marchers that are displayed in the table
-    const [localMarchers, setLocalMarchers] = useState<Marcher[]>();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const changesRef = useRef<{ [key: number | string]: any }>({});
-    const deletionsRef = useRef<number[]>([]);
-    /** The drill numbers of the marchers about to be deleted */
+    const marked = usePendingMarcherDeletionsStore((s) => s.marked);
+    const addPendingDeletion = usePendingMarcherDeletionsStore((s) => s.add);
+    const keepPendingDeletions = usePendingMarcherDeletionsStore(
+        (s) => s.keepOnly,
+    );
+    const forgetAllPendingDeletions = usePendingMarcherDeletionsStore(
+        (s) => s.reset,
+    );
+    // Asked at the click: a second one can come before the buttons are drawn disabled
+    const deletionRunning = () =>
+        queryClient.isMutating({ mutationKey: deleteMarchersMutationKey }) > 0;
+    /** Not while they're being deleted: they would come back as if they were kept */
+    const discardPendingDeletions = () => {
+        if (!deletionRunning()) forgetAllPendingDeletions();
+    };
+    /** The marchers about to be deleted, in the order they were marked */
+    const pendingMarchers = useMemo(
+        () => markedAmong(marked, marchers ?? []),
+        [marchers, marked],
+    );
+    /** The marchers in the table: all but the ones about to be deleted */
+    const shownMarchers = useMemo(() => {
+        const pending = new Set(pendingMarchers);
+        return marchers?.filter((marcher) => !pending.has(marcher));
+    }, [marchers, pendingMarchers]);
+    /** Their drill numbers */
     const deletedDrillNumbers = () =>
-        deletionsRef.current.map(
-            (marcherId) =>
-                marchers?.find((marcher) => marcher.id === marcherId)
-                    ?.drill_number || t("marchers.list.unknown"),
+        pendingMarchers.map(
+            (marcher) => marcher.drill_number || t("marchers.list.unknown"),
         );
 
-    async function handleSubmit() {
-        const modifiedMarchers: ModifiedMarcherArgs[] = [];
-
-        for (const [pageId, changes] of Object.entries(changesRef.current))
-            modifiedMarchers.push({ id: Number(pageId), ...changes });
-
-        if (deletionsRef.current.length > 0) {
-            const marcherIdsSet = new Set(deletionsRef.current.map((id) => id));
-            await deleteMarchers(marcherIdsSet);
-        }
-
-        // An update that changes nothing fails the undo-history check.
-        const result =
-            modifiedMarchers.length > 0
-                ? updateMarchers(modifiedMarchers)
-                : undefined;
-        changesRef.current = {};
-        deletionsRef.current = [];
-        return result;
-    }
-
-    function handleDeleteMarcher(marcherId: number) {
-        deletionsRef.current.push(marcherId);
-        setLocalMarchers(
-            localMarchers?.filter((marcher) => marcher.id !== marcherId),
-        );
-    }
-
-    function handleCancel() {
-        setLocalMarchers(marchers);
-        deletionsRef.current = [];
-        changesRef.current = {};
-    }
-
-    // Update local marchers when marchers are fetched
+    // A marcher that is gone (saved, undone, deleted elsewhere) is no longer pending
     useEffect(() => {
-        setLocalMarchers(marchers);
-    }, [marchers]);
+        if (marchers) keepPendingDeletions(marchers);
+    }, [marchers, keepPendingDeletions]);
+
+    function handleSubmit() {
+        if (pendingMarchers.length > 0 && !deletionRunning())
+            deleteMarchers(
+                new Set(pendingMarchers.map((marcher) => marcher.id)),
+            );
+    }
 
     // Activate submit with an external activator (like a button in a parent component)
     useEffect(() => {
         if (submitActivator) {
-            void handleSubmit();
+            handleSubmit();
             setSubmitActivator && setSubmitActivator(false);
         }
         // eslint-disable-next-line
@@ -125,7 +124,7 @@ export default function MarcherList({
     // Activate cancel with an external activator (like a button in a parent component)
     useEffect(() => {
         if (cancelActivator) {
-            handleCancel();
+            discardPendingDeletions();
             setCancelActivator && setCancelActivator(false);
         }
         // eslint-disable-next-line
@@ -154,7 +153,7 @@ export default function MarcherList({
                 id={"marcherListForm"}
                 onSubmit={(event) => {
                     event.preventDefault();
-                    void handleSubmit();
+                    handleSubmit();
                 }}
                 className="text-body text-text flex h-full flex-col gap-16 select-text"
             >
@@ -163,13 +162,12 @@ export default function MarcherList({
                         <T keyName="marchers.listTitle" />
                     </p>
                     <div className="flex gap-8">
-                        {localMarchers &&
-                        marchers.length > 0 &&
-                        deletionsRef.current.length > 0 ? (
+                        {pendingMarchers.length > 0 ? (
                             <FormButtons
                                 variant="primary"
                                 size="compact"
-                                handleCancel={handleCancel}
+                                disabled={isDeleting}
+                                handleCancel={discardPendingDeletions}
                                 handleSubmit={handleSubmit}
                                 isDangerButton={true}
                                 alertDialogTitle={t("marchers.deleteTitle")}
@@ -180,8 +178,8 @@ export default function MarcherList({
                                 }
                                 alertDialogActions={
                                     <DeleteMarchersButtons
-                                        onDelete={() => void handleSubmit()}
-                                        onCancel={handleCancel}
+                                        onDelete={handleSubmit}
+                                        onCancel={discardPendingDeletions}
                                     />
                                 }
                             />
@@ -195,7 +193,7 @@ export default function MarcherList({
                     id="table"
                     className="flex min-h-0 w-[27rem] min-w-0 flex-1 flex-col gap-10"
                 >
-                    {localMarchers && marchers.length > 0 && (
+                    {shownMarchers && (
                         <>
                             <div
                                 id="key"
@@ -219,8 +217,8 @@ export default function MarcherList({
                                 <div>{/* actions */}</div>
                             </div>
                             <VirtualizedMarcherRows
-                                localMarchers={localMarchers}
-                                handleDeleteMarcher={handleDeleteMarcher}
+                                marchers={shownMarchers}
+                                handleDeleteMarcher={addPendingDeletion}
                             />
                         </>
                     )}
@@ -237,20 +235,20 @@ export default function MarcherList({
 }
 
 interface VirtualizedMarcherRowsProps {
-    localMarchers: Marcher[];
-    handleDeleteMarcher: (marcherId: number) => void;
+    marchers: Marcher[];
+    handleDeleteMarcher: (marcher: Marcher) => void;
 }
 
 const ROW_HEIGHT = 34;
 
 function VirtualizedMarcherRows({
-    localMarchers,
+    marchers,
     handleDeleteMarcher,
 }: VirtualizedMarcherRowsProps) {
     const parentRef = useRef<HTMLDivElement>(null);
 
     const rowVirtualizer = useVirtualizer({
-        count: localMarchers.length,
+        count: marchers.length,
         getScrollElement: () => parentRef.current,
         estimateSize: () => ROW_HEIGHT,
         overscan: 5,
@@ -270,7 +268,7 @@ function VirtualizedMarcherRows({
                 }}
             >
                 {rowVirtualizer.getVirtualItems().map((virtualItem) => {
-                    const marcher = localMarchers[virtualItem.index];
+                    const marcher = marchers[virtualItem.index];
                     return (
                         <div
                             key={marcher.id}
@@ -297,7 +295,7 @@ function VirtualizedMarcherRows({
 
 interface MarcherRowProps {
     marcher: Marcher;
-    onDelete: (marcherId: number) => void;
+    onDelete: (marcher: Marcher) => void;
 }
 
 function MarcherRow({ marcher, onDelete }: MarcherRowProps) {
@@ -400,7 +398,7 @@ function MarcherRow({ marcher, onDelete }: MarcherRowProps) {
                                 size="compact"
                                 content="text"
                                 type="button"
-                                onClick={() => onDelete(marcher.id)}
+                                onClick={() => onDelete(marcher)}
                             >
                                 <TrashIcon size={18} />
                                 <T keyName="marchers.list.deleteButton" />

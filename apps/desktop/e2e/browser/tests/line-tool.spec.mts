@@ -767,6 +767,50 @@ test("change: after typing 2*3+4*2 and Enter, a second Enter on the focused grou
     await expect.poll(() => onSpots(show, spaced.spots)).toBe(true);
 });
 
+test("change: a number typed in the group menu is applied by Place, and one that can't be used stays there, marked", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    const y = cf.y - 20 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 14 * S, y }),
+        await toScreen(page, { x: cf.x - 3.5 * S, y }),
+    );
+    const readout = page.getByTestId("shape-tool-readout");
+    await readout.getByTestId("shape-editor-interval").click();
+    await page.getByTestId("shape-editor-interval-input").fill("2*3+4*2");
+    await page.keyboard.press("Enter");
+    await readout.getByTestId("shape-groups-menu").click();
+    const menu = page.getByTestId("shape-groups-content");
+    await menu.getByTestId("shape-group-0-interval").click();
+    const input = menu.getByTestId("shape-group-0-interval-input");
+
+    await input.fill("abc");
+    await readout.getByTestId("shape-editor-place").click();
+    await expect(input).toHaveValue("abc");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeFocused();
+    await expect(readout).toBeVisible();
+
+    await input.fill("4");
+    await readout.getByTestId("shape-editor-place").click();
+    await expect(readout).toBeHidden();
+    await waitForIdle(page);
+    const [recipe] = await recipes(show);
+    const stored = JSON.parse(recipe.params).spacing;
+    expect(stored.groups[0].interval).toBeCloseTo(4 * S);
+    expect(stored.groups[1].interval).toBeCloseTo(2 * S);
+});
+
 test("change: the group menu takes a whole list, edits a row in place, and removing down to one group brings the interval back", async ({
     show,
 }) => {
