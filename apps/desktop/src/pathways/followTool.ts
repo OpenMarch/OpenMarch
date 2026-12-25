@@ -12,6 +12,7 @@ import {
     trailDragRefusal,
     type TrailWindow,
 } from "@/db-functions/timelineTrailDrag";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { endSpotsInMove, readTrails } from "@/db-functions/timelineTrails";
 import { rippleFormAt } from "@/db-functions/timelineTrailRipple";
 import {
@@ -105,8 +106,8 @@ export async function followKeepAt(
         move.end,
     );
     // Each end spot from its slot's stored destination, as Ripple in's write reads it (step 9)
-    const stored = await database.transaction((tx) =>
-        endSpotsInMove(tx, move.timelineId, sorted),
+    const stored = await withTimelineWriteLock(() =>
+        endSpotsInMove(database, move.timelineId, sorted),
     );
     return {
         timelineId: move.timelineId,
@@ -210,13 +211,14 @@ function followTarget(
 /**
  * Opens the Follow tool on the selected marchers `ids`: their ends pulse, ready to drag a trail
  * out of one. `beat` is the playhead, whose move Keep end spots follows into. Resolves to why not
- * (translated), or null when it opened.
+ * (translated), or null when it opened, or when `wanted` says it's no longer asked for.
  */
 export async function openFollowTool(
     resolver: Pick<Resolver, "positionAt">,
     ids: readonly number[],
     drills: ReadonlyMap<number, string>,
     beat: number,
+    wanted: () => boolean = () => true,
 ): Promise<string | null> {
     const window = followWindowNow();
     if (!window) return translateTimelineText(trailDragRefusal.noWindow());
@@ -239,13 +241,14 @@ export async function openFollowTool(
     // Tail first, so the leader offered before an end is grabbed is the real one (the last)
     const order = tailFirstOf(along).map((i) => sorted[i]!);
     // Said before drawing starts, so no drawing is lost (AP-T8's refusals)
-    const refusal = await db.transaction((tx) =>
-        trailDragRefusalFor(tx, window, sorted, order.at(-1)!, "trail"),
+    const refusal = await withTimelineWriteLock(() =>
+        trailDragRefusalFor(db, window, sorted, order.at(-1)!, "trail"),
     );
     if (refusal) return translateTimelineText(refusal);
     const keep = await followKeepAt(db, resolver, sorted, beat);
     // Ripple in (step 9, RP-2): the form those end spots make, in its own order, and why not
     const { form, formWhy } = await followFormOf(sorted, keep);
+    if (!wanted()) return null;
     const at = new Map<number, XY>(
         sorted.map((m, i) => [m, { x: starts[i]![0], y: starts[i]![1] }]),
     );

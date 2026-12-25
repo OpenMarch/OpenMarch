@@ -50,6 +50,16 @@ const isEditorButton = (pressed: Element) =>
     pressed.closest("[data-scrub-number]") === null;
 
 /**
+ * Marks the popover of a menu of the floating editor's: drawn in a portal, outside the editor's
+ * element, but part of the editor all the same
+ */
+const EDITOR_MENU = "data-shape-editor-menu";
+
+/** The floating editor or one of its open menus, whichever `el` is in; null outside them */
+export const editorPartOf = (el: Element) =>
+    el.closest(`[data-shape-editor], [${EDITOR_MENU}]`);
+
+/**
  * Focus for the floating editor's small menus (the pivot, Leftover and the layout, #435). Opened
  * with a press, the menu doesn't take focus, so Enter still places the open shape and the editor
  * can fade (#426). Opened from the keyboard, focus goes into the menu, onto what's picked now
@@ -86,6 +96,7 @@ export function useMenuFocus(
             },
         },
         content: {
+            [EDITOR_MENU]: "",
             ref: content,
             onOpenAutoFocus: (e: Event) => {
                 e.preventDefault();
