@@ -1,5 +1,11 @@
 import { afterEach, beforeAll, expect, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
@@ -11,6 +17,16 @@ import {
 import MarcherForm from "../MarcherForm";
 
 vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
+
+// The Locked switch measures itself
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+);
 
 beforeAll(async () => {
     await tolgee.run();
@@ -41,5 +57,83 @@ describeDbTests("Edit Marcher", (it) => {
         expect(screen.getByLabelText(/drill number/i)).toHaveValue(5);
         expect(screen.getByRole("combobox")).toHaveTextContent("Trumpet");
         expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("locks a marcher with the Locked switch, saved with Update", async ({
+        db,
+    }) => {
+        await db.insert(schema.marchers).values([
+            {
+                id: 1,
+                section: "Marimba",
+                drill_prefix: "MR",
+                drill_order: 1,
+            },
+        ]);
+        const client = new QueryClient();
+        await client.fetchQuery(marcherQueryByIdOptions(1));
+        await client.fetchQuery(allMarcherRowsQueryOptions());
+        render(
+            <QueryClientProvider client={client}>
+                <TolgeeProvider tolgee={tolgee} fallback="">
+                    <MarcherForm marcherIdToEdit={1} skipSidebarContent />
+                </TolgeeProvider>
+            </QueryClientProvider>,
+        );
+        const lock = await screen.findByRole("switch", { name: "Locked" });
+        expect(lock).not.toBeChecked();
+        fireEvent.click(lock);
+        const save = screen.getByTestId("create-marcher-button");
+        await waitFor(() => expect(save).toBeEnabled());
+        fireEvent.click(save);
+        await waitFor(async () =>
+            expect(
+                await db
+                    .select({ locked: schema.marchers.locked })
+                    .from(schema.marchers)
+                    .all(),
+            ).toEqual([{ locked: true }]),
+        );
+    });
+
+    it("leaves a lock made since the form opened alone when only the name is saved", async ({
+        db,
+    }) => {
+        await db.insert(schema.marchers).values([
+            {
+                id: 1,
+                section: "Marimba",
+                drill_prefix: "MR",
+                drill_order: 1,
+            },
+        ]);
+        const client = new QueryClient();
+        await client.fetchQuery(marcherQueryByIdOptions(1));
+        await client.fetchQuery(allMarcherRowsQueryOptions());
+        render(
+            <QueryClientProvider client={client}>
+                <TolgeeProvider tolgee={tolgee} fallback="">
+                    <MarcherForm marcherIdToEdit={1} skipSidebarContent />
+                </TolgeeProvider>
+            </QueryClientProvider>,
+        );
+        const save = await screen.findByTestId("create-marcher-button");
+        await waitFor(() => expect(save).toBeEnabled());
+        await db.update(schema.marchers).set({ locked: true });
+        fireEvent.change(screen.getByLabelText(/^name/i), {
+            target: { value: "Sam" },
+        });
+        fireEvent.click(save);
+        await waitFor(async () =>
+            expect(
+                await db
+                    .select({
+                        name: schema.marchers.name,
+                        locked: schema.marchers.locked,
+                    })
+                    .from(schema.marchers)
+                    .all(),
+            ).toEqual([{ name: "Sam", locked: true }]),
+        );
     });
 });

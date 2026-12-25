@@ -32,6 +32,7 @@ import {
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { createItemsInTransaction, type DatabaseItem } from "./items";
+import { isPitSection } from "@/global/classes/Sections";
 import { createMarchersInTransaction } from "./marcher";
 import { updateMarcherHomesInTransaction } from "./marcherHome";
 import { removeDeletedMarchersFromTimelinesInTransaction } from "./timelineMarchers";
@@ -496,10 +497,14 @@ export async function applyPitPresetInTransaction({
     const adding = performersToAdd(performers, staying, performerReach);
     const created = await createMarchersInTransaction({
         tx,
-        newMarchers: await drillOrdersInTransaction(
-            tx,
-            adding.map((p) => p.section),
-        ),
+        // The players start locked at their instruments, as the equipment does; the drum major,
+        // who isn't in the pit, doesn't
+        newMarchers: (
+            await drillOrdersInTransaction(
+                tx,
+                adding.map((p) => p.section),
+            )
+        ).map((m) => ({ ...m, locked: isPitSection(m.section) })),
     });
     if (created.length > 0)
         await updateMarcherHomesInTransaction({
