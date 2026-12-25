@@ -33,8 +33,11 @@ export type PlaceNewShowResult =
           errorCode: string;
           error: unknown;
       }
-    /** The person discarded the new show meanwhile ({@link cancelNewShowPlacement}). */
-    | { ok: false; cancelled: true };
+    /**
+     * The person discarded the new show meanwhile ({@link cancelNewShowPlacement}). `saved` when
+     * that came too late to stop it: the show is at the chosen path.
+     */
+    | { ok: false; cancelled: true; saved: boolean };
 
 const errorCodeOf = (error: unknown): string =>
     (error as NodeJS.ErrnoException)?.code ??
@@ -88,7 +91,9 @@ export async function placeNewShow(
     running.add(placement);
     try {
         const result = await placement.done;
-        return placement.cancelled ? { ok: false, cancelled: true } : result;
+        return placement.cancelled
+            ? { ok: false, cancelled: true, saved: result.ok }
+            : result;
     } finally {
         running.delete(placement);
     }

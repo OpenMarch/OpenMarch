@@ -379,6 +379,70 @@ describe("New show dialog keys", () => {
         expect(electron.createNewShowDraft).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["a problem", "folderNotWritable", "Project details"],
+        ["no problem", null, "Activity and field"],
+    ] as const)(
+        "goes by the newer answer when the window gets focus during Next's check (%s)",
+        async (_name, newer, step) => {
+            const user = userEvent.setup();
+            render(
+                <NewShowDialog
+                    open
+                    onOpenChange={vi.fn()}
+                    onCreated={vi.fn()}
+                />,
+                { wrapper: Providers },
+            );
+            await toNamedProject(user);
+            const answers: ((problem: FolderProblem | null) => void)[] = [];
+            electron.getNewShowFolderProblem.mockImplementation(
+                () => new Promise((resolve) => answers.push(resolve)),
+            );
+            await user.click(next());
+            fireEvent.focus(window);
+            expect(answers).toHaveLength(2);
+
+            await act(async () => answers[1](newer));
+            // The older check says the opposite
+            await act(async () =>
+                answers[0](newer ? null : "folderNotWritable"),
+            );
+            await heading(step);
+            expect(screen.queryAllByRole("alert")).toHaveLength(newer ? 1 : 0);
+            expect(electron.createNewShowDraft).toHaveBeenCalledTimes(
+                newer ? 0 : 1,
+            );
+        },
+    );
+
+    it("makes no draft when the dialog closes while the folder is checked", async () => {
+        const user = userEvent.setup();
+        const onOpenChange = vi.fn();
+        render(
+            <NewShowDialog
+                open
+                onOpenChange={onOpenChange}
+                onCreated={vi.fn()}
+            />,
+            { wrapper: Providers },
+        );
+        await toNamedProject(user);
+        let answer = (_problem: FolderProblem | null) => {};
+        electron.getNewShowFolderProblem.mockImplementation(
+            () => new Promise((resolve) => (answer = resolve)),
+        );
+        await user.click(next());
+        await user.keyboard("{Escape}");
+        await user.click(
+            await screen.findByRole("button", { name: "Discard" }),
+        );
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+
+        await act(async () => answer(null));
+        expect(electron.createNewShowDraft).not.toHaveBeenCalled();
+    });
+
     it("says a folder problem from creating the show only once at Project details", async () => {
         vi.mocked(completeNewShow).mockRejectedValueOnce(
             new NewShowError("Windows blocked OpenMarch.", true),

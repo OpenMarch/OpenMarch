@@ -1756,8 +1756,12 @@ export async function finalizeNewShowDraft(
     // The draft stays when this fails, so the person can pick another folder and try again.
     const replacing = fs.existsSync(finalPath);
     const placed = await placeNewShow(draftPath, finalPath);
-    // Discarded meanwhile: `discardNewShowDraft` cleans up, and nothing opens
-    if (!placed.ok && placed.cancelled) return -1;
+    // Discarded meanwhile: `discardNewShowDraft` cleans up, and nothing opens. When it was too
+    // late to stop, the show is saved all the same, so Recent Files lists it.
+    if (!placed.ok && placed.cancelled) {
+        if (placed.saved) addRecentFile(finalPath);
+        return -1;
+    }
     if (!placed.ok) {
         console.error(
             `Couldn't save the new show in ${whereIs(finalPath)} (${placed.step}):`,
@@ -2563,15 +2567,22 @@ async function chooseWorkingCopyTarget(
         : `${result.filePath}.dots`;
 }
 
-/** Makes `newShowPath` the open show's file and publishes to it (Save As). */
+/**
+ * Makes `newShowPath` the open show's file and publishes to it (Save As). Does nothing when the
+ * show was closed while its save dialog was up: double-clicking another show opens that one.
+ */
 async function saveWorkingCopyAs(
     session: WorkingCopySession,
     newShowPath: string,
 ): Promise<SaveOutcome> {
+    if (workingCopies.current !== session)
+        return { ok: false, state: "closed", message: "The show was closed" };
     const outcome = await session.retarget(newShowPath);
+    addRecentFile(session.showPath);
+    // Another show may have opened while this one was being saved
+    if (workingCopies.current !== session) return outcome;
     DatabaseServices.setWorkingCopyShowPath(session.showPath);
     store.set("databasePath", session.showPath);
-    addRecentFile(session.showPath);
     win?.setTitle("OpenMarch - " + session.showPath); // i18n-ignore: product name and path
     if (isMacOS) win?.setRepresentedFilename(session.showPath);
     reportWorkingCopyStatus(session.status());

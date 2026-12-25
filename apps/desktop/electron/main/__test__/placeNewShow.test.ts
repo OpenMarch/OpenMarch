@@ -209,7 +209,11 @@ describe("placeNewShow", () => {
             },
         });
         await discarded;
-        expect(result).toEqual({ ok: false, cancelled: true });
+        expect(result).toEqual({
+            ok: false,
+            cancelled: true,
+            saved: false,
+        });
         expect(rename).toHaveBeenCalledOnce();
         expect(fs.readFileSync(target, "utf8")).toBe("old show");
         expect(fs.readdirSync(documents)).toEqual(["Opener.dots"]);
@@ -219,7 +223,11 @@ describe("placeNewShow", () => {
         fs.writeFileSync(target, "old show");
         const placing = placeNewShow(draft, target);
         await cancelNewShowPlacement();
-        expect(await placing).toEqual({ ok: false, cancelled: true });
+        expect(await placing).toEqual({
+            ok: false,
+            cancelled: true,
+            saved: false,
+        });
         expect(fs.readFileSync(target, "utf8")).toBe("old show");
         expect(fs.readdirSync(documents)).toEqual(["Opener.dots"]);
     });
@@ -244,8 +252,13 @@ describe("placeNewShow", () => {
         expect(discarded).toBe(false);
         finish();
         await discard;
-        // The caller still doesn't open it
-        expect(await placing).toEqual({ ok: false, cancelled: true });
+        // Too late to stop: the caller doesn't open it, but knows it's there
+        expect(await placing).toEqual({
+            ok: false,
+            cancelled: true,
+            saved: true,
+        });
+        expect(fs.readFileSync(target, "utf8")).toBe("new show");
     });
 
     it("counts as saved when only flushing the folder fails", async () => {
