@@ -6,16 +6,15 @@ How to ship a new public beta of OpenMarch (0.2 betas today). Development happen
 
 ## Where each build lives
 
-| Build        | Comes from                                         | Who gets it                                                               |
-| ------------ | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| Nightly      | every push to fork `main` (unsigned)               | anyone who downloads it; installs as "OpenMarch Nightly"                  |
-| Beta         | a `v0.2.0-beta.N` tag on `prerelease/0.2`          | Discord testers; beta installs update to newer betas on their own         |
-| Release      | a `v0.2.0` tag on the main repository's `main`     | everyone; see [Who gets updates](#who-gets-updates)                       |
-| Preview site | `prerelease/0.2`, built by Cloudflare on each push | preview.openmarch.com: website, guide and web editor for the current beta |
+| Build   | Comes from                                     | Who gets it                                                       |
+| ------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Nightly | every push to fork `main` (unsigned)           | anyone who downloads it; installs as "OpenMarch Nightly"          |
+| Beta    | a `v0.2.0-beta.N` tag on `prerelease/0.2`      | Discord testers; beta installs update to newer betas on their own |
+| Release | a `v0.2.0` tag on the main repository's `main` | everyone; see [Who gets updates](#who-gets-updates)               |
 
 ## Version numbers and tags
 
-- **Format:** `0.2.0-beta.N`, with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.2.0-beta.3` is tag `v0.2.0-beta.3`. The release build names the release from the version, and the preview site links its downloads to `v<version>`.
+- **Format:** `0.2.0-beta.N`, with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.2.0-beta.3` is tag `v0.2.0-beta.3`. The release build names the release from the version.
 - **Only `beta`.** Don't switch to `rc`, `pre` or anything else partway through. The auto-updater moves a beta install to a newer `alpha` or `beta` version only, so a `-rc.1` would never reach testers.
 - **Never reuse or move a number.** Once a tag is pushed, that number is spent, even if the build failed or the release was never published. Fix it and ship the next number.
 - **The final release drops the suffix:** `0.2.0`. Beta installs update to it on their own.
@@ -72,8 +71,6 @@ It skips steps that are already done, so if it stops partway you can run it agai
 
 `desktop-release.yaml` builds, signs and notarizes macOS (Apple Silicon and Intel), Windows and Linux (x64 and arm64), and uploads them to a **draft** release. It usually takes 20 to 40 minutes. The Linux Snap (x64 only so far) goes straight to the Snap Store's `beta` and `edge` channels, without waiting for the draft: `snap install openmarch --beta` gets it. The tag picks the channels (`scripts/snap-channels.sh`). A Snap Store failure fails only the Snap steps; the AppImage still publishes.
 
-The push to `prerelease/0.2` also rebuilds preview.openmarch.com; its badge shows the new version within a few minutes.
-
 ### 6. Publish it as a pre-release
 
 First check that there's only one draft for the tag and that it has every platform: macOS (Apple Silicon and Intel), Windows and Linux (x64 and arm64), each with its `latest-*.yml` file, plus the four beta feed files `beta.yml`, `beta-mac.yml`, `beta-linux.yml` and `beta-linux-arm64.yml` (the last job of the workflow writes them; beta installs need these to find a beta). See [When something goes wrong](#when-something-goes-wrong) if not.
@@ -120,7 +117,7 @@ The desktop app checks GitHub releases with electron-updater:
 - **Earlier 0.1.x versions, beta.1 and beta.2** have the same crash, so they don't update themselves either.
 - **A beta install** looks at the newest release in the feed, beta or full, and updates if it's newer. It only looks at the single newest one, though. If a `0.1.x` patch is published after the latest beta, beta installs see `0.1.8`, which is older than they are, and stop finding updates until the next beta is published.
 - **Nightlies** never auto-update.
-- **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases). Testers use the editor on preview.openmarch.com instead.
+- **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases).
 
 ## The next version's betas
 
@@ -128,7 +125,6 @@ For 0.3:
 
 1. Create `prerelease/0.3` on the main repository from its `main`, after 0.2.0 has shipped there.
 2. Ship `0.3.0-beta.1` the same way.
-3. The preview site's Cloudflare build follows a single branch: change its production branch to `prerelease/0.3`.
 
 ## Ending the beta: releasing 0.2.0
 
