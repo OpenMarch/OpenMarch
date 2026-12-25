@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import { ipcMain } from "electron";
+import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import {
     parsePerformerFiguresWrite,
     readPerformerFigures,
@@ -67,6 +67,8 @@ let persistentConnectionPath: string | null = null;
 
 /** Closes the long-lived SQL proxy connection so the database file can be moved or deleted. */
 export function closePersistentConnection() {
+    if (editIsOpen()) cutOffPage = editPage;
+    editPage = null;
     persistentConnection?.close();
     persistentConnection = null;
     persistentConnectionPath = null;
@@ -426,10 +428,13 @@ export function handleReadPerformerFigures(
 /**
  * Writes performer figures (ADR 0019) on a connection of its own, quietly: not an edit. Fails
  * fast while another connection holds the write lock; the editor writes them again later.
+ * Refused while an edit is open, as `writeAudio` is: committing after that edit's first read
+ * would make its first write fail.
  */
 export function handleWritePerformerFigures(write: unknown): void {
     assertSqlProxyNotSuspended();
     const parsed = parsePerformerFiguresWrite(write);
+    if (editIsOpen()) throw new Error("database is locked by an open edit");
     const db = connect();
     try {
         db.exec(`PRAGMA busy_timeout = ${FIGURES_BUSY_TIMEOUT_MS}`);
@@ -441,6 +446,60 @@ export function handleWritePerformerFigures(write: unknown): void {
 
 /** Whether the window has a transaction open on the shared connection */
 const editIsOpen = () => persistentConnection?.isTransaction ?? false;
+
+/** The page that began the edit open on the shared connection */
+let editPage: WebContents | null = null;
+/**
+ * The page whose edit was cut off by closing the show under it, until that edit gives up. Its
+ * later statements would each save on their own, in whichever show is open by then.
+ */
+let cutOffPage: WebContents | null = null;
+const watchedPages = new WeakSet<WebContents>();
+
+/**
+ * Rolls back the edit `page` leaves open when it reloads, crashes or closes: nothing else can end
+ * it, and it would block every later edit (#1238). `did-navigate` is when the new document takes
+ * over. Until then, the old one still runs, and may stay if the navigation comes to nothing.
+ */
+function watchPage(page: WebContents) {
+    if (watchedPages.has(page)) return;
+    watchedPages.add(page);
+    const gone = () => {
+        if (cutOffPage === page) cutOffPage = null;
+        if (editPage !== page) return;
+        editPage = null;
+        if (!editIsOpen()) return;
+        try {
+            persistentConnection?.exec("ROLLBACK");
+        } catch (error) {
+            // Closing the connection ends the edit too; the next statement opens another
+            console.error("Couldn't roll back a page's edit:", error);
+            closePersistentConnection();
+        }
+        tellEditWaiters();
+        noteDatabaseActivity();
+    };
+    page.on("did-navigate", gone);
+    page.on("render-process-gone", gone);
+    page.once("destroyed", gone);
+}
+
+/** Refuses a statement of an edit that has already been rolled back: it would save on its own */
+function assertEditNotCutOff(event: IpcMainInvokeEvent | null, sql: string) {
+    // No sender in the tests, nor in the web worker, which ends with its page
+    if (!event?.sender) return;
+    // A replaced document's last calls can arrive after its edit was rolled back. Compared with the
+    // page's frame because `detached` stays true for every new page after a crash (Electron 43).
+    if (
+        event.senderFrame === null ||
+        event.senderFrame !== event.sender.mainFrame
+    )
+        throw new Error("The page that sent this has gone");
+    if (cutOffPage && cutOffPage === event.sender) {
+        if (/^\s*rollback\s*;?\s*$/i.test(sql)) cutOffPage = null;
+        throw new Error("The show was closed during this edit");
+    }
+}
 
 /** Called when the edit open on the shared connection may have ended */
 const editWaiters = new Set<() => void>();
@@ -519,19 +578,24 @@ function writeAudio<T>(write: (db: DatabaseSync) => T): T {
 }
 
 export async function handleSqlProxy(
-    _: any,
+    event: IpcMainInvokeEvent | null,
     sql: string,
     params: any[],
     method: "all" | "run" | "get" | "values",
 ) {
+    // First, so an edit that gives up while SQL is suspended is known to be over
+    assertEditNotCutOff(event, sql);
     assertSqlProxyNotSuspended();
     try {
-        return await handleSqlProxyWithDb(
-            getPersistentConnection(),
-            sql,
-            params,
-            method,
-        );
+        const db = getPersistentConnection();
+        const wasOpen = db.isTransaction;
+        // The statement has run once this returns; only its answer is awaited
+        const result = handleSqlProxyWithDb(db, sql, params, method);
+        if (!wasOpen && db.isTransaction) {
+            editPage = event?.sender ?? null;
+            if (editPage) watchPage(editPage);
+        }
+        return await result;
     } catch (error: any) {
         console.error("Error from SQL proxy:", error);
         throw error;

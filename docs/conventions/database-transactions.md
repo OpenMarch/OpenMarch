@@ -163,6 +163,16 @@ await withTimelineWriteLock(() =>
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
 - Never hold it while a person has a dialog open: no edit could save until they close it.
 
+#### When the page goes
+
+The connection is main's, so it outlives the page. When a page reloads, crashes or closes in the middle
+of an edit, main rolls that edit back (`watchPage` in `database.services.ts`), and only the page that
+began it can cause that. It happens on `did-navigate`, not `did-start-navigation`: the old page still
+runs in between, and a navigation may come to nothing. Main also refuses statements from a replaced page,
+and the rest of an edit whose show was closed under it, since each would save on its own. A
+reload or crash needs none of this in the web editor: its database is in a worker that ends with the
+page, and only finished edits are copied to browser storage.
+
 #### Audio files
 
 The main process writes audio files, each write as one transaction (`writeAudio` in
@@ -180,6 +190,10 @@ refuses the write instead, so:
   lock after the pick.
 - `getSelectedAudioFile` needs no lock. It writes only when no file is selected, and leaves that for
   a later call if an edit is open.
+
+Performer figures (`writePerformerFigures`) follow the same rule, though they aren't an edit: hold the
+lock around the call. In a WAL file, a commit on another connection after an edit's first read makes
+that edit's first write fail with "database is locked".
 
 ESLint (`no-restricted-syntax`) refuses `db.transaction`, `db.insert`, `db.update` and `db.delete`
 outside `withTimelineWriteLock()`, and taking the lock inside a call that holds it. It only reads one
