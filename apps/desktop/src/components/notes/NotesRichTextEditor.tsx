@@ -6,15 +6,15 @@ import clsx from "clsx";
 import "./NotesRichTextEditor.css";
 
 type NotesRichTextEditorProps = {
+    /** Whose notes these are. Another one starts afresh: its own text and undo history. */
+    documentId: number;
     value: string;
     /** When false, editor is read-only. Default true. */
     editable?: boolean;
-    /** Optional; called when the editor commits content (on blur). */
+    /** Receives the HTML each time the person changes it, or "" once it's empty. */
     onChange?: (next: string) => void;
-    /** Receives the latest HTML when the editor loses focus. */
-    onBlur?: (next: string) => void;
-    /** Called when the editor element receives focus. */
-    onEditorFocus?: () => void;
+    /** Called when the editor loses focus. */
+    onBlur?: () => void;
     className?: string;
 };
 
@@ -26,11 +26,11 @@ type NotesRichTextEditorProps = {
  * - Emits the current HTML string on every document update.
  */
 export function NotesRichTextEditor({
+    documentId,
     value,
     editable = true,
     onChange,
     onBlur,
-    onEditorFocus,
     className,
 }: NotesRichTextEditorProps) {
     const onChangeRef = useRef(onChange);
@@ -74,34 +74,46 @@ export function NotesRichTextEditor({
             },
         },
         onUpdate({ editor }) {
-            const html = editor.getHTML();
+            const html = editor.isEmpty ? "" : editor.getHTML();
             onChangeRef.current?.(html);
         },
-        onBlur({ editor }) {
-            const html = editor.getHTML();
-            onBlurRef.current?.(html);
+        onBlur() {
+            onBlurRef.current?.();
         },
     });
 
     useEffect(() => {
-        if (editor) editor.setEditable(editable);
+        // Without an update event: nobody typed anything
+        if (editor) editor.setEditable(editable, false);
     }, [editor, editable]);
 
     // Keep editor content in sync when the external value changes (e.g. page switched)
+    const loadedId = useRef(documentId);
     useEffect(() => {
         if (!editor) return;
+        // Even with the same text: the undo history isn't this document's
+        const switched = loadedId.current !== documentId;
+        loadedId.current = documentId;
 
         // Fast-path: if both the prop and editor are effectively empty, skip any work.
-        if (!value && editor.isEmpty) {
+        if (!switched && !value && editor.isEmpty) {
             return;
         }
 
         const current = editor.getHTML();
-        if (value !== current) {
+        if (switched || value !== current) {
             // Use setContent with emitUpdate = false to avoid cascading updates.
             editor.commands.setContent(value || "", false);
+            // Forget the edits before it: undoing back to another page's text would put it here.
+            // Plugins start over when they're added again, the undo history among them
+            const { state, view } = editor;
+            view.updateState(
+                state
+                    .reconfigure({ plugins: [] })
+                    .reconfigure({ plugins: state.plugins }),
+            );
         }
-    }, [editor, value]);
+    }, [editor, value, documentId]);
 
-    return <EditorContent editor={editor} onFocus={onEditorFocus} />;
+    return <EditorContent editor={editor} />;
 }
