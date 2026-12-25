@@ -187,6 +187,11 @@ test("a locked marcher is passed over by a click, a drag and Select all until it
     await expect
         .poll(() => show.query("SELECT locked FROM marchers WHERE id = 1"))
         .toEqual([{ locked: 0 }]);
+    // The show file has the unlock a moment before the field does: drag once Select all takes them
+    await expect(async () => {
+        await show.page.keyboard.press("ControlOrMeta+a");
+        expect(await selection()).toEqual([1, 2]);
+    }).toPass();
     await dragFrom(show.page, at, { x: 30 * zoom, y: 0 });
     await waitForIdle(show.page);
     await expect
