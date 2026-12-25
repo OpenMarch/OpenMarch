@@ -586,7 +586,7 @@ export async function createNewTagFromMarcherIds({
 }
 
 /**
- * Creates new marcher_tags in the database.
+ * Creates new marcher_tags in the database, leaving out marchers who already have the tag.
  */
 export async function createMarcherTags({
     newMarcherTags,
@@ -599,13 +599,24 @@ export async function createMarcherTags({
         console.warn("No new marcher_tags to create");
         return [];
     }
+    const tagged = await db.query.marcher_tags.findMany({
+        where: inArray(schema.marcher_tags.tag_id, [
+            ...new Set(newMarcherTags.map((t) => t.tag_id)),
+        ]),
+    });
+    const key = (t: { tag_id: number; marcher_id: number }) =>
+        `${t.tag_id}:${t.marcher_id}`;
+    const taggedKeys = new Set(tagged.map(key));
+    const missing = newMarcherTags.filter((t) => !taggedKeys.has(key(t)));
+    // An edit that changes nothing is refused
+    if (missing.length === 0) return [];
 
     const transactionResult = await transactionWithHistory(
         db,
         "createMarcherTags",
         async (tx) => {
             return await _createMarcherTagsInTransaction({
-                newMarcherTags,
+                newMarcherTags: missing,
                 tx,
             });
         },
