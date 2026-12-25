@@ -8,7 +8,12 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
-import { addShowAssetInTransaction } from "@/db-functions/showAssets";
+import { withTimelineWriteLock } from "@/db-functions/history";
+import {
+    addShowAssetInTransaction,
+    hashShowAsset,
+    type NewShowAsset,
+} from "@/db-functions/showAssets";
 import {
     FLAG_ARTWORK_PART,
     FLAG_ASSET_KIND,
@@ -54,23 +59,25 @@ export interface NewShowFlag {
 export const addShowFlagMutationOptions = (qc: QueryClient) =>
     mutationOptions({
         mutationFn: async (flag: NewShowFlag) => {
-            const { ref } = await db.transaction(async (tx) =>
-                addShowAssetInTransaction({
-                    tx,
-                    asset: {
-                        kind: FLAG_ASSET_KIND,
-                        name: flag.name,
-                        parts: {
-                            [FLAG_ARTWORK_PART]: flag.artwork,
-                            [FLAG_THUMBNAIL_PART]: flag.thumbnail,
-                        },
-                        sidecar: {
-                            shape: flag.shape,
-                            width: flag.width,
-                            height: flag.height,
-                        },
-                    },
-                }),
+            const asset: NewShowAsset = {
+                kind: FLAG_ASSET_KIND,
+                name: flag.name,
+                parts: {
+                    [FLAG_ARTWORK_PART]: flag.artwork,
+                    [FLAG_THUMBNAIL_PART]: flag.thumbnail,
+                },
+                sidecar: {
+                    shape: flag.shape,
+                    width: flag.width,
+                    height: flag.height,
+                },
+            };
+            // Hashed before the lock, so an edit never waits for it
+            const hashes = await hashShowAsset(asset);
+            const { ref } = await withTimelineWriteLock(() =>
+                db.transaction((tx) =>
+                    addShowAssetInTransaction({ tx, asset, hashes }),
+                ),
             );
             return showAssetRefValue(ref);
         },

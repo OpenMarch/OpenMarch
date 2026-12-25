@@ -25,6 +25,7 @@ import { getShowAssets } from "@/db-functions/showAssets";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { cueKeys } from "@/hooks/queries/useCues";
 import { itemGeometryKeys, itemKeys } from "@/hooks/queries/useItems";
+import { marcherAppearancesKeys } from "@/hooks/queries/marcherAppearancesKeys";
 import { marcherKeys } from "@/hooks/queries/useMarchers";
 import { tagKeys } from "@/hooks/queries/tags/queries";
 import {
@@ -236,6 +237,10 @@ async function invalidateItemsQueries(includeTags = false): Promise<void> {
             queryKey: tagKeys.marcherIdsByTagIdMap(),
         });
     }
+    // Last: built from the marchers and tags above
+    await queryClient.invalidateQueries({
+        queryKey: marcherAppearancesKeys.all(),
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
