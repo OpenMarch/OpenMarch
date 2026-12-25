@@ -199,7 +199,7 @@ const params = z
             ),
         depth_steps: z
             .number()
-            .min(0.5)
+            .min(0)
             .max(500)
             .optional()
             .describe(
@@ -207,7 +207,7 @@ const params = z
             ),
         width_steps: z
             .number()
-            .min(0.5)
+            .min(0)
             .max(500)
             .optional()
             .describe(
@@ -451,6 +451,13 @@ function validateFieldsForKind(
         onlyFor("stretch", ["arc"]),
     ];
     for (const err of checks) if (err) return err;
+
+    // A flat shape lists 0 here; passed back unchanged it was skipped already, so a value that
+    // gets this far is a change, and a change needs room between members
+    for (const key of ["depth_steps", "width_steps"] as const) {
+        const v = input[key];
+        if (v !== undefined && v < 0.5) return invalid(key, "at least 0.5");
+    }
 
     if (
         kind === "circle" &&
@@ -957,13 +964,21 @@ function applyEdits(
                 "at least one shape parameter to change (such as center, spacing_steps, rotation_degrees, radius_steps, columns, rows, sweep_degrees or ends)",
             ),
         };
+    if (kind === "box" && typeof given.rows === "object")
+        return {
+            refusal: invalid(
+                "rows",
+                "a number of rows for a box (the rows object is for an open line or arc)",
+            ),
+        };
     const listed = describeShapeParams(box, field);
-    // A line or arc listed without rows has one
+    // An open line or arc listed without rows has one; a closed one has none to pass back
+    const openLine =
+        (kind === "line" || kind === "arc") &&
+        !isClosed(box.params as LineParams);
     const input = changedOnly(
         flatRows(given) as FlatEdit,
-        flatRows(
-            kind === "line" || kind === "arc" ? { rows: 1, ...listed } : listed,
-        ),
+        flatRows(openLine ? { rows: 1, ...listed } : listed),
     );
     const fieldError = validateFieldsForKind(input, kind);
     if (fieldError) return { refusal: fieldError };
