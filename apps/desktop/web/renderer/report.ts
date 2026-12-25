@@ -15,13 +15,17 @@ import {
 } from "../../src/feedback/reportUpload";
 import type { ReportSubmitRequest } from "../../electron/main/reports";
 import { drillUpload } from "../../src/feedback/drillReportFiles";
+import {
+    scoreFileProblem,
+    scoreUpload,
+} from "../../src/feedback/scoreReportFiles";
 import { WEB_CHANNELS } from "../protocol";
 import { emit, handleInPage, invokeWorker, ipcRenderer } from "./ipc";
 
 /** The open show isn't the one the form showed (as on desktop). */
 const SHOW_CHANGED_STATUS = 409;
-/** A drill import file that can't be sent (as on desktop) */
-const DRILL_FILE_REFUSED_STATUS = 422;
+/** A drill or music import file that can't be sent (as on desktop) */
+const IMPORT_FILE_REFUSED_STATUS = 422;
 
 /** The drill file last picked for importing, for a drill import report (as on desktop) */
 let lastDrillFile: { name: string; bytes: Uint8Array } | null = null;
@@ -32,6 +36,9 @@ export function rememberWebDrillFile(file: {
 }) {
     lastDrillFile = file;
 }
+
+/** The MusicXML score last picked for importing, for a music import report (as on desktop) */
+let lastScoreFile: { name: string; bytes: Uint8Array } | null = null;
 
 /** Base64 of a Blob's MD5, read in chunks. */
 export async function blobMd5Base64(blob: Blob): Promise<string> {
@@ -71,7 +78,7 @@ function drillSources(request: ReportSubmitRequest): ReportUploadSource[] {
         if (!upload)
             throw new ReportSubmitError(
                 `The ${drillFile.slot} can't be sent`,
-                DRILL_FILE_REFUSED_STATUS,
+                IMPORT_FILE_REFUSED_STATUS,
             );
         return blobSource(
             drillFile.slot,
@@ -79,6 +86,24 @@ function drillSources(request: ReportSubmitRequest): ReportUploadSource[] {
             upload.filename,
         );
     });
+}
+
+/** A music import report's score, named for upload (as on desktop) */
+function scoreSources(request: ReportSubmitRequest): ReportUploadSource[] {
+    if (!request.scoreFile) return [];
+    const upload = scoreUpload(request.scoreFile);
+    if (!upload)
+        throw new ReportSubmitError(
+            "The score_file can't be sent",
+            IMPORT_FILE_REFUSED_STATUS,
+        );
+    return [
+        blobSource(
+            "score_file",
+            new Blob([request.scoreFile.bytes], { type: upload.contentType }),
+            upload.filename,
+        ),
+    ];
 }
 
 async function getToken(): Promise<string | null> {
@@ -130,6 +155,7 @@ async function submit(request: ReportSubmitRequest) {
             );
         }
         files.push(...drillSources(request));
+        files.push(...scoreSources(request));
         files.push(
             blobSource(
                 "diagnostics",
@@ -165,6 +191,15 @@ export function registerReportHandlers() {
         invokeWorker(WEB_CHANNELS.reportShowInfo),
     );
     handleInPage("report:last-drill-file", () => lastDrillFile);
+    handleInPage(
+        "report:remember-score-file",
+        (file: { name: string; bytes: Uint8Array }) => {
+            // Only a score that could be sent is kept
+            if (!scoreFileProblem(file.name, file.bytes.byteLength))
+                lastScoreFile = file;
+        },
+    );
+    handleInPage("report:last-score-file", () => lastScoreFile);
     handleInPage("report:submit", (request: ReportSubmitRequest) =>
         submit(request),
     );

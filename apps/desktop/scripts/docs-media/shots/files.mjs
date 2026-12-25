@@ -53,6 +53,59 @@ async function exportDialog(page, tab) {
 
 const shots = [
     {
+        id: "files-mobile-signing-in",
+        kind: "still",
+        // Export to Mobile after selecting Sign In, waiting for the browser. Main is stubbed:
+        // signed out, and Sign in waits without opening a browser.
+        async setup({ app, page, around, union, wait }) {
+            await tidy(page);
+            await app.evaluate(({ ipcMain, BrowserWindow }) => {
+                const state = {
+                    isAuthenticated: false,
+                    isLoading: false,
+                    user: null,
+                    error: null,
+                };
+                ipcMain.removeHandler("auth:get-state");
+                ipcMain.handle("auth:get-state", () => state);
+                ipcMain.removeHandler("auth:login");
+                ipcMain.handle("auth:login", () => ({
+                    success: true,
+                    authUrl: "https://clerk.openmarch.com/oauth/authorize",
+                }));
+                for (const w of BrowserWindow.getAllWindows())
+                    w.webContents.send("auth:state-changed", state);
+            });
+            await wait(800);
+            await page.locator("#sidebar-launcher-mobile-export").click();
+            const panel = page
+                .locator("section")
+                .filter({
+                    has: page.getByRole("heading", {
+                        name: "Export to Mobile",
+                    }),
+                })
+                .first();
+            await panel.waitFor({ timeout: 10000 });
+            await panel.getByText("Sign In", { exact: true }).click();
+            const waiting = panel.locator("section").filter({
+                has: page.getByRole("heading", {
+                    name: "Finish signing in in your browser",
+                }),
+            });
+            await waiting.waitFor({ timeout: 10000 });
+            await page.mouse.move(1596, 996);
+            await wait(600);
+            // The panel's title and the waiting view, without the empty panel below
+            return {
+                box: union(
+                    await around(panel.locator("header"), 8),
+                    await around(waiting, 8),
+                ),
+            };
+        },
+    },
+    {
         id: "files-launch",
         kind: "still",
         // The start page with the show in Recent Files, after closing it

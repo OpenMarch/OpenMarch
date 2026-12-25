@@ -18,6 +18,7 @@ import {
 } from "./queries/useProductions";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { useAuth } from "@/auth/useAuth";
+import { SignInWaiting } from "@/auth/SignInWaiting";
 import { Button } from "@openmarch/ui";
 import { AuthButton, SignInButton } from "../../auth/AuthButton";
 import { useQueryClient } from "@tanstack/react-query";
@@ -181,7 +182,11 @@ export default function MobileExportModal({
  */
 export function MobileExportModalContents() {
     const { toggleOpen } = useSidebarModalStore();
-    const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+    const {
+        isAuthenticated,
+        isLoading: isAuthLoading,
+        isSigningIn,
+    } = useAuth();
     const { t } = useTranslate();
     const { data: currentProduction } = useCurrentProduction();
     const validationState = useMobileExportValidation();
@@ -244,6 +249,8 @@ export function MobileExportModalContents() {
                         <MobileExportLoading
                             message={t("mobileExport.loading.checkingSignIn")}
                         />
+                    ) : !isAuthenticated && isSigningIn ? (
+                        <SignInWaiting className="gap-12 pt-8 pb-16" />
                     ) : !isAuthenticated ? (
                         <SignedOutMobileExportContent />
                     ) : currentProduction ? (
@@ -302,6 +309,7 @@ function MobileExportAccessError() {
 /** What went wrong with signing in, in the user's language; null if nothing. */
 function signInErrorKey(code: string | undefined) {
     if (!code) return null;
+    if (code === "SIGN_IN_TIMED_OUT") return "auth.errors.timedOut";
     if (code === "TOKEN_EXPIRED")
         return "mobileExport.signedOut.errors.sessionExpired";
     if (code === "AUTH_UNAVAILABLE")
@@ -375,8 +383,8 @@ function MobileExportSignInRejected() {
 
 function SignedOutMobileExportContent() {
     const { t } = useTranslate();
-    const { error } = useAuth();
-    const errorKey = signInErrorKey(error?.code);
+    const { error, signInError } = useAuth();
+    const errorKey = signInErrorKey((signInError ?? error)?.code);
     const signUpUrl = isSignInEnabled ? getClerkSignUpUrl() : null;
     const handleSetupAccount = useCallback(() => {
         if (!signUpUrl) return;

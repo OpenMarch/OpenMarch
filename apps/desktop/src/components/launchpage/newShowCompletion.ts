@@ -30,7 +30,10 @@ import {
     ensureSecondBeatHasPage,
     FIRST_PAGE_ID,
 } from "@/db-functions/page";
-import { transactionWithHistory } from "@/db-functions/history";
+import {
+    setUpUndoTriggers,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import {
     updateFieldProperties,
     updateFieldPropertiesImage,
@@ -55,7 +58,6 @@ import {
     TEMPO_ONLY_PAGE_START_MEASURE_NUMBERS,
 } from "./newShowTypes";
 import type { QueryClient } from "@tanstack/react-query";
-import { createAllUndoTriggers } from "@/db-functions/history";
 import { getBeats } from "@/db-functions/beat";
 import { applyPitPreset } from "@/db-functions/pitPreset";
 import { invalidateItemsAndMarchers } from "@/hooks/queries/useItems";
@@ -72,6 +74,7 @@ import {
 } from "@/db-functions/marcher";
 import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
+import { NEW_SHOW_SAVE_STATUS } from "@om-electron/main/newShowSaveStatus";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
 import {
     _createTagsInTransaction,
@@ -96,9 +99,49 @@ import type { DatabaseMeasure } from "@/db-functions/measures";
  * error from creating a show is internal: the dialog shows a general failure and logs it.
  */
 export class NewShowError extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** The show's folder is what's wrong, so Project details says it by itself */
+        readonly aboutFolder = false,
+    ) {
         super(message);
         this.name = "NewShowError";
+    }
+}
+
+/** The folder of a file's path, with either kind of slash. Empty when the path has none. */
+export function folderOfPath(filePath: string): string {
+    const path = filePath.trim();
+    const end = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+    if (end < 0) return "";
+    const folder = path.slice(0, end);
+    // "/" and "C:/" keep their slash: without it they aren't folders
+    return folder === "" || /^[a-z]:$/i.test(folder)
+        ? path.slice(0, end + 1)
+        : folder;
+}
+
+/** Why the new show couldn't be saved, and what the person can do about it. */
+function saveFailedMessage(status: number, targetPath: string): string {
+    const path = targetPath.trim();
+    const folder = folderOfPath(path);
+    switch (status) {
+        case NEW_SHOW_SAVE_STATUS.blockedByWindows:
+            return tolgee.t("launchpage.newShow.errors.blockedByWindows", {
+                folder,
+            });
+        case NEW_SHOW_SAVE_STATUS.folderNotWritable:
+            return tolgee.t("launchpage.newShow.errors.folderNotWritable", {
+                folder,
+            });
+        case NEW_SHOW_SAVE_STATUS.targetInUse:
+            return tolgee.t("launchpage.newShow.errors.targetInUse", { path });
+        default:
+            return tolgee.t(
+                "launchpage.newShow.errors.saveFailed",
+                "Failed to save show at {path}",
+                { path: targetPath },
+            );
     }
 }
 
@@ -187,9 +230,14 @@ function withTemplateId(field: FieldProperties): FieldProperties {
         : field;
 }
 
-async function ensureHistoryTriggers(): Promise<void> {
+/**
+ * Gives the open show its undo history triggers. A new show's draft has none until something adds
+ * them (the editor does when it opens a show), and edits that keep history, such as a MusicXML
+ * import in the wizard's Tempo step, fail without them. Safe to run again.
+ */
+export async function ensureHistoryTriggers(): Promise<void> {
     try {
-        await createAllUndoTriggers(db);
+        await setUpUndoTriggers(db);
     } catch (error) {
         if (!isTriggerAlreadyExistsError(error)) {
             throw error;
@@ -894,11 +942,9 @@ export async function completeNewShow(
         forgetNewShow();
         takeDrillImportReport();
         throw new NewShowError(
-            tolgee.t(
-                "launchpage.newShow.errors.saveFailed",
-                "Failed to save show at {path}",
-                { path: targetPath },
-            ),
+            saveFailedMessage(finalizeResult, targetPath),
+            finalizeResult === NEW_SHOW_SAVE_STATUS.blockedByWindows ||
+                finalizeResult === NEW_SHOW_SAVE_STATUS.folderNotWritable,
         );
     }
 

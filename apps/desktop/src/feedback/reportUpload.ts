@@ -13,7 +13,9 @@ export type ReportFileSlot =
     | "recording"
     | "show_file"
     | "diagnostics"
-    | DrillReportFileSlot;
+    | DrillReportFileSlot
+    /** A music import report's MusicXML score */
+    | "score_file";
 
 /** Files only a drill import report carries (om-online#117) */
 export type DrillReportFileSlot =

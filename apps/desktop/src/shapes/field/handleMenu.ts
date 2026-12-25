@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import type { ShapeTarget } from "../frame/gestures";
-import type { AnyToolKind, ToolMenuSection } from "../tool/toolKind";
+import type {
+    AnyToolKind,
+    ToolMenuContext,
+    ToolMenuSection,
+} from "../tool/toolKind";
 import type { XY } from "../types";
 
 /** A shape handle's right-click menu, open (#569) */
@@ -31,8 +35,9 @@ export function handleMenuSections(
     params: unknown,
     n: number,
     key: string,
+    context?: ToolMenuContext,
 ): readonly ToolMenuSection[] | null {
-    const sections = kind.menu?.sections(params, n, key);
+    const sections = kind.menu?.sections(params, n, key, context);
     return sections?.some((s) => s.items.length > 0) ? sections : null;
 }
 
@@ -43,6 +48,7 @@ export function handleMenuSections(
  * change; it closes when the handle has no menu any more. A path's corners and legs open theirs
  * through here too (pathways), so only `menu` is read. `more` adds the host's own entries after
  * the kind's (a placed line's Split here, #1336), given the shape as it is; `pick` gets theirs too.
+ * `context` is what a placed shape tells its kind's menu (#1700).
  */
 export function openHandleMenu(
     kind: Pick<AnyToolKind, "menu">,
@@ -55,13 +61,14 @@ export function openHandleMenu(
         value: string,
     ) => { readonly params: unknown; readonly n: number } | null,
     more?: (params: unknown, n: number) => readonly ToolMenuSection[],
+    context?: ToolMenuContext,
 ): boolean {
     if (target?.type !== "handle" || params === null) return false;
     const { key } = target;
     const sectionsOf = (p: unknown, count: number) => {
         if (p === null) return null;
         const all = [
-            ...(handleMenuSections(kind, p, count, key) ?? []),
+            ...(handleMenuSections(kind, p, count, key, context) ?? []),
             ...(more?.(p, count) ?? []),
         ];
         return all.some((s) => s.items.length > 0) ? all : null;

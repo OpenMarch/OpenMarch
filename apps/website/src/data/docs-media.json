@@ -51,7 +51,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 972,
-        "height": 1116
+        "height": 1320
     },
     "3d-front-ensemble-summary": {
         "chapter": "3d-view",
@@ -319,6 +319,12 @@
         "kind": "still",
         "width": 1436,
         "height": 660
+    },
+    "files-mobile-signing-in": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 992,
+        "height": 604
     },
     "files-video-overlay": {
         "chapter": "files",
@@ -1007,6 +1013,12 @@
         "width": 912,
         "height": 1904
     },
+    "start-report-drawer-score": {
+        "chapter": "start",
+        "kind": "still",
+        "width": 912,
+        "height": 1904
+    },
     "start-select-first-page": {
         "chapter": "start",
         "kind": "clip",
@@ -1260,12 +1272,26 @@
         "width": 1600,
         "height": 924
     },
+    "whats-new-copy": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 6.98
+    },
     "whats-new-follow": {
         "chapter": "start",
         "kind": "clip",
         "width": 1280,
         "height": 800,
         "seconds": 10.45
+    },
+    "whats-new-mirror": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.3
     },
     "window-command-palette": {
         "chapter": "workspace",
@@ -1347,19 +1373,5 @@
         "kind": "still",
         "width": 360,
         "height": 136
-    },
-    "whats-new-copy": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 6.98
-    },
-    "whats-new-mirror": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 10.3
     }
 }

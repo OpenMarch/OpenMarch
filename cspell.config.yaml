@@ -2,6 +2,8 @@ words:
   # the uniform pack file's extension (.omasset), used across code, docs and test names
   - omasset
   - autocheckpoint
+  # Payload storage plugin column (media._objectkey)
+  - objectkey
   - FULLFSYNC
   - fsyncs
   - fstop
@@ -82,6 +84,9 @@ words:
   - pipefail
   # The Linux password prompt the .deb updater runs installs through
   - pkexec
+  # Snap permissions (plugs) the Snap asks for
+  - gsettings
+  - pulseaudio
   - nyquist
   - respace
   - neighbours

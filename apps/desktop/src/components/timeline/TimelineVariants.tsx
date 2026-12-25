@@ -1,5 +1,6 @@
 import { useTranslate } from "@tolgee/react";
 import { wheelScrollsSideways } from "./timelineWheel";
+import { attachTimelineMiddlePan } from "./timelineMiddlePan";
 import {
     memo,
     useCallback,
@@ -446,6 +447,7 @@ const useTimelineGestures = ({
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
+        const detachMiddlePan = attachTimelineMiddlePan(viewport);
         const detachClipEdges = attachSelectedClipEdgePress(viewport);
         const detachGestures = attachTimelineGestures(viewport, {
             region: (event) =>
@@ -484,6 +486,7 @@ const useTimelineGestures = ({
         return () => {
             detachGestures();
             detachClipEdges();
+            detachMiddlePan();
         };
     }, [viewportRef]);
 };

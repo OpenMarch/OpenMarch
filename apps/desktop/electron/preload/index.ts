@@ -64,6 +64,12 @@ import {
 } from "../../src/agents/settingsProtocol";
 import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import {
+    SHORTCUTS_OPEN_FILE_CHANNEL,
+    SHORTCUTS_SAVE_FILE_CHANNEL,
+    type ShortcutsOpenResult,
+    type ShortcutsSaveResult,
+} from "../../src/shortcuts/shortcutsFileProtocol";
+import {
     UPDATE_IPC_CHANNELS,
     type UpdateState,
 } from "../../src/global/updates";
@@ -72,6 +78,7 @@ import { MACOS_12_NOTICE_CHANNEL } from "../main/macOS12Notice";
 import type { HistoryResponse } from "@/db-functions";
 import type { PendingConversion } from "@om-electron/database/convertOnOpenGate";
 import type { CloudSyncService } from "@om-electron/main/cloudSyncFolder";
+import type { FolderProblem } from "@om-electron/database/atomicFile";
 import type {
     SqlBatchQuery,
     SqlReadBatchResult,
@@ -229,6 +236,18 @@ const APP_API = {
                 name: string;
                 bytes: Uint8Array;
             } | null>,
+        /** Keeps the MusicXML score just picked for importing, for a music import report */
+        rememberScoreFile: (file: { name: string; bytes: Uint8Array }) =>
+            ipcRenderer.invoke(
+                "report:remember-score-file",
+                file,
+            ) as Promise<void>,
+        /** The MusicXML score last picked for importing; null when none */
+        lastScoreFile: () =>
+            ipcRenderer.invoke("report:last-score-file") as Promise<{
+                name: string;
+                bytes: Uint8Array;
+            } | null>,
         /** Sends the report: main scrubs the show and uploads it with the rest */
         submit: (request: {
             report: Record<string, unknown>;
@@ -250,6 +269,8 @@ const APP_API = {
                 name: string;
                 bytes: ArrayBuffer;
             }[];
+            /** Music import reports: the score */
+            scoreFile?: { name: string; bytes: ArrayBuffer };
         }) =>
             ipcRenderer.invoke("report:submit", request) as Promise<
                 | { ok: true; id: number; showFileTooLarge: boolean }
@@ -267,7 +288,8 @@ const APP_API = {
                               | "diagnostics"
                               | "drill_file"
                               | "coordinate_sheets"
-                              | "drill_charts";
+                              | "drill_charts"
+                              | "score_file";
                       }
                     | { kind: "creating" },
             ) => void,
@@ -644,6 +666,18 @@ const APP_API = {
     showSaveDialog: (options: SaveDialogOptions) =>
         ipcRenderer.invoke("dialog:showSaveDialog", options),
 
+    /** Saves a shortcuts file's text where the person chooses (ADR 0024) */
+    saveShortcutsFile: (text: string) =>
+        ipcRenderer.invoke(
+            SHORTCUTS_SAVE_FILE_CHANNEL,
+            text,
+        ) as Promise<ShortcutsSaveResult>,
+    /** Asks for a shortcuts file and answers with its text, unchecked (ADR 0024) */
+    openShortcutsFile: () =>
+        ipcRenderer.invoke(
+            SHORTCUTS_OPEN_FILE_CHANNEL,
+        ) as Promise<ShortcutsOpenResult>,
+
     getPendingNewShowDialog: () =>
         ipcRenderer.invoke("newShow:getPending") as Promise<boolean>,
     clearPendingNewShowDialog: () =>
@@ -669,6 +703,12 @@ const APP_API = {
             ipcRenderer.removeListener("new-show:open", listener);
         };
     },
+    /** Why a new show can't be saved in a folder, or null when it can, found by trying */
+    getNewShowFolderProblem: (folder: string) =>
+        ipcRenderer.invoke(
+            "newShow:folderProblem",
+            folder,
+        ) as Promise<FolderProblem | null>,
     createNewShowDraft: () =>
         ipcRenderer.invoke("newShow:createDraft") as Promise<
             { path: string } | number
@@ -912,6 +952,12 @@ const APP_API = {
         /** Initiates OAuth login flow - opens browser to Clerk */
         login: () =>
             ipcRenderer.invoke(AUTH_IPC_CHANNELS.LOGIN) as Promise<LoginResult>,
+
+        /** Stops waiting for the browser sign-in started by `login` */
+        cancelLogin: () =>
+            ipcRenderer.invoke(AUTH_IPC_CHANNELS.CANCEL_LOGIN) as Promise<{
+                success: boolean;
+            }>,
 
         /** Logs out and clears all tokens */
         logout: () =>

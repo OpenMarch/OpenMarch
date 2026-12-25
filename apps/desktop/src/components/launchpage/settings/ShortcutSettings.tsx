@@ -54,6 +54,7 @@ import {
     type ShortcutFilter,
 } from "./ShortcutListControls";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
+import ShortcutsFileActions from "./ShortcutsFileActions";
 import {
     SHORTCUT_TO_RECORD_EVENT,
     SHORTCUT_TO_RECORD_STORAGE_KEY,
@@ -648,7 +649,7 @@ export default function ShortcutSettings() {
                         variant="secondary"
                         size="compact"
                         // Beside the chips while the bar is too narrow for the search field too
-                        className="order-2 ml-auto @[32rem]:order-3 @[32rem]:ml-0"
+                        className="order-2 ml-auto shrink-0 whitespace-nowrap @[32rem]:order-3 @[32rem]:ml-0"
                         onClick={() => {
                             setPending(null);
                             resetAll();
@@ -657,6 +658,13 @@ export default function ShortcutSettings() {
                         <T keyName="settings.shortcuts.resetAll" />
                     </Button>
                 )}
+                <ShortcutsFileActions
+                    onImported={() => {
+                        setPending(null);
+                        setRefusal(null);
+                        setRecording(null);
+                    }}
+                />
             </div>
 
             {groups.length === 0 && (

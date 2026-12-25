@@ -6,6 +6,8 @@ import { useTranslate } from "@tolgee/react";
 import { MAX_ZOOM, MIN_ZOOM } from "@/field/editor/view";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import RotateViewButton from "./RotateViewButton";
+import ActionButton from "@/shortcuts/ActionButton";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
     fieldLayersIn,
     LAYER_GAP,
@@ -233,6 +235,22 @@ export default function CanvasZoomControls({
     // getMaxZoom and getMinZoom now refer to percentage values for the UI disable logic
     const getMaxZoom = () => MAX_ZOOM * 100;
     const getMinZoom = () => MIN_ZOOM * 100;
+    const canZoomIn = !!canvas && currentZoom < getMaxZoom();
+    const canZoomOut = !!canvas && currentZoom > getMinZoom();
+
+    // #1500: the three buttons are commands too (the palette, and a key of the user's own). The
+    // buttons run them, so there is one handler each, on while its button is
+    useActionHandler("fieldZoomIn", handleZoomIn, {
+        enabled: canZoomIn,
+        disabledReason: canvas ? t("canvas.zoom.atMax") : undefined,
+    });
+    useActionHandler("fieldZoomOut", handleZoomOut, {
+        enabled: canZoomOut,
+        disabledReason: canvas ? t("canvas.zoom.atMin") : undefined,
+    });
+    useActionHandler("fieldZoomReset", handleResetZoomAndCenter, {
+        enabled: !!canvas,
+    });
 
     return (
         <div
@@ -269,45 +287,43 @@ export default function CanvasZoomControls({
                     className="border-stroke touch:min-h-48 touch:min-w-48 flex items-center justify-center border-l px-6 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 />
             </div>
+            {/* Each button runs its command: its tooltip is the palette's name and the key the user gave it */}
             <div className="flex items-stretch justify-between">
                 {/* Zoom Out Button */}
-                <button
-                    onClick={handleZoomOut}
-                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center p-2 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={!canvas || currentZoom <= getMinZoom()}
-                    title={t("canvas.zoom.out")}
+                <ActionButton
+                    action="fieldZoomOut"
+                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center p-2 transition-colors duration-150 hover:bg-white/10"
+                    data-testid="field-zoom-out"
                 >
                     <MinusIcon
                         size={18}
                         weight="bold"
                         className="touch:size-24"
                     />
-                </button>
+                </ActionButton>
 
                 {/* Zoom Percentage Display and Reset Button */}
-                <button
-                    onClick={handleResetZoomAndCenter}
-                    className="border-stroke bg-fg-2 text-text touch:min-h-48 touch:min-w-72 text-body flex h-full w-full items-center justify-center border-r border-l px-3 py-4 font-mono transition-colors duration-150 hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={!canvas}
-                    title={t("canvas.zoom.resetAndCenter")}
+                <ActionButton
+                    action="fieldZoomReset"
+                    className="border-stroke bg-fg-2 text-text touch:min-h-48 touch:min-w-72 text-body flex h-full w-full items-center justify-center border-r border-l px-3 py-4 font-mono transition-colors duration-150 hover:bg-white/20"
                     aria-label={t("canvas.zoom.reset", { zoom: currentZoom })}
+                    data-testid="field-zoom-reset"
                 >
                     {currentZoom}%
-                </button>
+                </ActionButton>
 
                 {/* Zoom In Button */}
-                <button
-                    onClick={handleZoomIn}
-                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center border-l p-2 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={!canvas || currentZoom >= getMaxZoom()}
-                    title={t("canvas.zoom.in")}
+                <ActionButton
+                    action="fieldZoomIn"
+                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center border-l p-2 transition-colors duration-150 hover:bg-white/10"
+                    data-testid="field-zoom-in"
                 >
                     <PlusIcon
                         size={18}
                         weight="bold"
                         className="touch:size-24"
                     />
-                </button>
+                </ActionButton>
             </div>
         </div>
     );

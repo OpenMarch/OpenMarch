@@ -25,6 +25,7 @@ import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
 import { giveNewMarchersHomesInTransaction } from "@/db-functions/timelineMarchers";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { cueKeys } from "@/hooks/queries/useCues";
+import { marcherAppearancesKeys } from "@/hooks/queries/marcherAppearancesKeys";
 import { marcherKeys } from "@/hooks/queries/useMarchers";
 import { tagKeys } from "@/hooks/queries/tags/queries";
 import {
@@ -402,6 +403,10 @@ export const addMarchersCommand: CommandDefinition<AddMarchersParams> = {
         const created = written.result;
 
         await queryClient.invalidateQueries({ queryKey: marcherKeys.all() });
+        // Their colors in the 3D View are cached apart from the marchers
+        await queryClient.invalidateQueries({
+            queryKey: marcherAppearancesKeys.all(),
+        });
 
         return succeed(
             tolgee.t("commands.addMarchers.summary", {
@@ -636,6 +641,9 @@ export const removeMarchersCommand: CommandDefinition<RemoveMarchersParams> = {
         });
         await queryClient.invalidateQueries({
             queryKey: tagKeys.marcherIdsByTagIdMap(),
+        });
+        await queryClient.invalidateQueries({
+            queryKey: marcherAppearancesKeys.all(),
         });
 
         return succeed(

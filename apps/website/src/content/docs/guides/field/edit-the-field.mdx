@@ -83,15 +83,16 @@ On the <Ui k="fieldEditMode.panel.tabs.setup" /> tab:
 The templates are:
 
 - <Ui k="fieldProperties.fieldTemplate.football" />: High school football field, College football field and Pro football field, each with or without end zones, at 8 to 5 (22.5-inch steps). Each puts the hashes where that level of football does: high school, college (NCAA) or pro (NFL) hashes. For college hashes, choose College football field.
+- <Ui k="fieldProperties.fieldTemplate.football" />: Six-man football field, with or without end zones: the UIL six-man field, 80 yards between the goal lines and 40 yards (64 steps) wide, with the 40 yard line at midfield and hashes 40 feet from each sideline. With end zones adds the end lines 10 yards past each goal line.
 - <Ui k="fieldProperties.fieldTemplate.grid" />: indoor floors of 40 × 60, 45 × 90, 50 × 70, 50 × 80, 50 × 90, 55 × 80 and 60 × 90 feet (60 × 90 is the full-size floor WGI competes on), with 24-inch steps or 6 to 5 steps, and SoundSport fields at 8 to 5 or 6 to 5.
 
 On an indoor floor or SoundSport field, a line runs every 4 steps. Side to side, the center is the 5 line and the lines count down to the 0 line 20 steps out. On a wider floor, the lines past the 0 line are named by their steps from the center, such as S1 24 (Side 1 24 steps from center). Front to back, the lines are lettered from the front: A to Z, then AA, AB and on. Where lines are too close together for every name to fit, some labels outside the field are left out so they don't overlap. The lines are still drawn, and coordinates still use their names.
 
-Beside the <Ui k="fieldEditMode.panel.sections.template" /> heading, the panel says how many changes you've made to the template. To go back to the template's lines, select <Ui k="fieldEditMode.template.resetShort" />, then <Ui k="fieldEditMode.template.resetApply" />. Renaming the field doesn't change which template it is based on.
+Beside the <Ui k="fieldEditMode.panel.sections.template" /> heading, the panel says how many changes you've made to the template. To go back to the template's lines, select <Ui k="fieldEditMode.template.resetShort" />, then <Ui k="fieldEditMode.template.resetApply" />. Resetting keeps the name you gave the field, and renaming it doesn't change which template it is based on.
 
 ## Use this field in another show
 
-Select <Ui k="field.general.exportField" /> and save the `.fieldots` file. In the other show, select <Ui k="field.general.importField" /> and choose it. The window reloads with the new field. The file doesn't include the field's background image.
+Select <Ui k="field.general.exportField" /> and save the `.fieldots` file. In the other show, select <Ui k="field.general.importField" /> and choose it. The field changes right away, and undo brings the old one back. The file doesn't include the field's background image.
 
 ## Name the field and its sides
 

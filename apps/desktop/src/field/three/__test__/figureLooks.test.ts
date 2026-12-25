@@ -88,6 +88,26 @@ describe("showFigureLooks", () => {
         ).not.toBe(fingerprints(band("Trumpet"))[0]);
     });
 
+    it("colors drum shells OpenMarch purple whatever the uniform (ADR 0015, 2026-12-08)", () => {
+        for (const uniforms of UNIFORM_PRESET_IDS)
+            for (const section of ["Snare", "Tenors", "Bass Drum"]) {
+                const [look] = [
+                    ...showFigureLooks(band(section), {
+                        uniforms,
+                    }).looks.values(),
+                ];
+                expect(look!.options.carryColor).toBe(0x6442ff);
+            }
+    });
+
+    it("doesn't take a section's 2D fill for its drum shells or silks", () => {
+        // an object that still carries a 2D fill, as figures were once given
+        for (const section of ["Snare", "Flag"]) {
+            const filled = { id: 1, section, fill: 0xff0000 };
+            expect(fingerprints([filled])).toEqual(fingerprints(band(section)));
+        }
+    });
+
     it("wears the band's custom uniform, but not on the guard", () => {
         const artwork = { key: "sample" as const, look: SAMPLE_FLATS.look };
         const plain = fingerprints(band("Trumpet", "Color Guard"));
@@ -109,25 +129,10 @@ describe("showFigureLooks", () => {
                 undefined,
                 undefined,
                 undefined,
-                undefined,
                 {},
                 artwork,
             ),
         );
-    });
-
-    it("colors drum shells with the section's fill, as the 3D View does", () => {
-        const plain = fingerprints(band("Snare"));
-        const red = fingerprints([{ id: 1, section: "Snare", fill: 0xff0000 }]);
-        expect(red[0]).not.toBe(plain[0]);
-        expect(
-            [
-                ...showFigureLooks(
-                    [{ id: 1, section: "Snare", fill: 0xff0000 }],
-                    null,
-                ).looks.values(),
-            ][0]!.options.carryColor,
-        ).toBe(0xff0000);
     });
 
     it("gives a performer with no section the plain figure", () => {

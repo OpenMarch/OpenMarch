@@ -1,10 +1,12 @@
 import { describe, expect, vi, beforeEach } from "vitest";
-import { describeDbTests } from "@/test/base";
+import { describeDbTests, type DbConnection } from "@/test/base";
 import { QueryClient } from "@tanstack/react-query";
 import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import {
     completeNewShow,
+    ensureHistoryTriggers,
+    folderOfPath,
     resolveNewShowFilePath,
     sanitizeFilename,
 } from "../newShowCompletion";
@@ -23,6 +25,7 @@ import { getMarchers } from "@/db-functions/marcher";
 import { getPagesInOrder } from "@/db-functions/page";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
 import { getMarcherTags, getTags } from "@/db-functions/tag";
+import { NEW_SHOW_SAVE_STATUS } from "@om-electron/main/newShowSaveStatus";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { TEN_FOOT_GRID } from "@/drillImport/__test__/fixtures";
@@ -30,6 +33,15 @@ import { takeDrillImportReport } from "@/drillImport/importReport";
 import { setFieldImage } from "@/db-functions/fieldImage";
 import { makePropPictureModels } from "@/drillImport/drillPropPictures";
 import { schema } from "@/global/database/db";
+import { dropAllUndoTriggers } from "@/db-functions";
+import {
+    _importMusicXmlFile,
+    parseMusicXmlFile,
+} from "@/components/music/MusicXmlImport";
+import type Page from "@/global/classes/Page";
+import type Measure from "@/global/classes/Measure";
+import type Beat from "@/global/classes/Beat";
+import { getBeats, getMeasures, getPages } from "@/db-functions";
 
 // The real setFieldImage, which one test makes throw to show the show is still created
 vi.mock("@/db-functions/fieldImage", async (importOriginal) => {
@@ -852,6 +864,44 @@ describeDbTests("completeNewShow", (it) => {
         ).rejects.toThrow(/Failed to save show/);
     });
 
+    for (const [problem, message] of [
+        [
+            "blockedByWindows",
+            /Windows blocked OpenMarch.*Controlled folder.*restart/,
+        ],
+        ["folderNotWritable", /permission to save in/],
+        ["targetInUse", /Another program may be using it/],
+    ] as const)
+        it(`says why the show couldn't be saved: ${problem}`, async ({
+            task,
+            db,
+        }) => {
+            expect(db).toBeDefined(); // the fixture sets up the database
+            window.electron.finalizeNewShowDraft = vi
+                .fn()
+                .mockResolvedValue(NEW_SHOW_SAVE_STATUS[problem]);
+
+            await expect(
+                completeNewShow(
+                    wizardStateToFormState(importedTrumpets(task.id)),
+                    queryClient,
+                ),
+            ).rejects.toMatchObject({
+                message: expect.stringMatching(message),
+                aboutFolder: problem !== "targetInUse",
+            });
+        });
+
+    it.each([
+        ["C:/Users/Sam/Documents/Fall Show.dots", "C:/Users/Sam/Documents"],
+        ["C:\\Shows\\Fall Show.dots", "C:\\Shows"],
+        ["C:/Fall Show.dots", "C:/"],
+        ["/Fall Show.dots", "/"],
+        ["Fall Show.dots", ""],
+    ])("the folder of %s is %s", (path, folder) => {
+        expect(folderOfPath(path)).toBe(folder);
+    });
+
     it("a drill from another app brings its cast, pages, page numbering and music lead-in", async ({
         task,
         db,
@@ -1412,5 +1462,54 @@ describeDbTests("completeNewShow", (it) => {
         await completeDrillImport(task.id);
         // Otherwise the next show opened in this window would say it
         expect(takeDrillImportReport()).toBeNull();
+    });
+});
+
+/**
+ * A new show's draft has no undo history triggers until the wizard adds them, and the Tempo step's
+ * MusicXML import keeps history, so it failed in every new show until the draft got them.
+ */
+describeDbTests("A new show's draft", (it) => {
+    const score = () => {
+        const bytes = new TextEncoder().encode(
+            `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Music</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>
+  </measure></part>
+</score-partwise>`,
+        );
+        return { arrayBuffer: async () => bytes.buffer as ArrayBuffer };
+    };
+    const importScore = async (db: DbConnection) =>
+        _importMusicXmlFile({
+            data: {
+                fileName: "score.musicxml",
+                parsed: await parseMusicXmlFile(score()),
+                allPages: (await getPages({ db })) as unknown as Page[],
+                measures: (await getMeasures({ db })) as unknown as Measure[],
+                allBeats: (await getBeats({ db })) as unknown as Beat[],
+            },
+        });
+
+    it("takes a MusicXML import once it has its history triggers", async ({
+        db,
+    }) => {
+        await dropAllUndoTriggers(db as never);
+
+        await ensureHistoryTriggers();
+        const result = await importScore(db);
+
+        expect(result.success).toBe(true);
+        expect(await getMeasures({ db })).toHaveLength(1);
+    });
+
+    it("gets them again without complaint", async ({ db }) => {
+        await ensureHistoryTriggers();
+        await ensureHistoryTriggers();
+
+        expect((await importScore(db)).success).toBe(true);
     });
 });

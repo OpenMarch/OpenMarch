@@ -131,6 +131,11 @@ export interface ClerkTokenResponse {
 export interface LoginResult {
     success: boolean;
     error?: AuthError;
+    /**
+     * The sign-in page the browser was sent to (desktop app only), so the
+     * user can open it by hand when no browser window shows up.
+     */
+    authUrl?: string;
 }
 
 /**
