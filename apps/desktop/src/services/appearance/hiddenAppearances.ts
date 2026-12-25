@@ -24,6 +24,7 @@ import { appearanceIsHidden } from "@/entity-components/appearance";
 import {
     _calculateMapAllTagAppearanceIdsByPageId,
     type TagAppearanceStart,
+    byTagAppearancePriority,
 } from "./tagAppearancePages";
 
 /** A tag appearance as this reads it */
@@ -92,7 +93,7 @@ export function planVisibleFromAppearances({
             tagsOfMarcher.set(id, list);
         }
     for (const list of tagsOfMarcher.values())
-        list.sort((a, b) => b.priority - a.priority || b.id - a.id);
+        list.sort(byTagAppearancePriority);
 
     const lastBeat = beatCount - 1;
     // The page's flag (`pageFlags`): its end, past its last beat, as `fromDatabasePages` cuts it

@@ -207,6 +207,7 @@ describeDbTests("page boxes on the file's pages", (it) => {
                     startBeatIndex: range!.start,
                     endBeatIndex: range!.end,
                 },
+                via: "page",
             });
         }
     });

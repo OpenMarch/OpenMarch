@@ -28,6 +28,7 @@ jobs:
               - 'tsconfig.json'
               - 'turbo.json'
               - '.github/workflows/**'
+              - '.github/scripts/apt-get-with-limits.sh'
               - 'actions/**'
 
   basic-checks:
@@ -74,6 +75,9 @@ jobs:
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
+
+      - name: Limit slow package downloads
+        run: sudo install -m 755 .github/scripts/apt-get-with-limits.sh /usr/local/sbin/apt-get
 
       - name: Install Playwright Browsers
         run: pnpm exec playwright install --with-deps
@@ -167,6 +171,9 @@ jobs:
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
 
+      - name: Limit slow package downloads
+        run: sudo install -m 755 .github/scripts/apt-get-with-limits.sh /usr/local/sbin/apt-get
+
       # Electron needs no Playwright browser, only the shared libraries and Xvfb
       - name: Install Electron system dependencies
         run: |
@@ -213,8 +220,8 @@ jobs:
         shard: [1, 2]
     name: desktop-browser-e2e (${{ matrix.shard }}/2)
     # Each shard's scenarios take about 13 minutes, and installing system packages from apt
-    # (FFmpeg, Chromium's libraries) anywhere from under a minute to 15 on a slow mirror (#1115);
-    # 20 cancelled them
+    # (FFmpeg, Chromium's libraries) usually under a minute. A slow mirror has taken 15, so
+    # apt-get-with-limits.sh switches mirrors after one
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -230,6 +237,9 @@ jobs:
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
+
+      - name: Limit slow package downloads
+        run: sudo install -m 755 .github/scripts/apt-get-with-limits.sh /usr/local/sbin/apt-get
 
       # Keyed on Playwright's version, not the whole lockfile, so an unrelated dependency change
       # doesn't download Chromium again (#1115)

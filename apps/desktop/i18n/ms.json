@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Batal",
         "createButtonWithSection": "{quantity, plural, =1 {Cipta pemain {section}} other {Cipta {quantity} pemain {section}}}",
-        "createInfo": "Pemain baharu mungkin tidak dipaparkan sehingga dimuat semula",
         "csv": {
             "chooseFile": "Pilih fail CSV",
             "copySections": "Salin",

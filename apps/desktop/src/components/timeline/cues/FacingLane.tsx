@@ -373,8 +373,18 @@ export function FacingLaneView({
         );
         if (!landed) return;
         useFacingSplitStore.getState().followed();
+        // A popover that saved as it closed stays closed, and a cue picked since stays picked
+        const from = landing.popover;
+        const open = useTurnPopoverStore.getState().cueId === from;
+        if (
+            from !== null &&
+            !open &&
+            useCueSelectionStore.getState().cueId !== from
+        )
+            return;
         pickCue(landed);
-        if (landing.popover) useTurnPopoverStore.getState().open(landed.id);
+        if (from !== null && open)
+            useTurnPopoverStore.getState().open(landed.id);
     }, [landing, show, beats, pickCue]);
     // A split's rest stays drawn until the selection changes
     const restSelection = useFacingSplitStore((s) => s.rest?.selection);
@@ -717,7 +727,7 @@ export function FacingLaneView({
                       beatId: landsOn,
                       rest: cue.marcherIds.filter((id) => !part.includes(id)),
                       selectedIds,
-                      popover: false,
+                      popover: null,
                   })
             : undefined;
         follow(

@@ -447,7 +447,8 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
   click is never dead and a rage click unlocks nothing. Locking and
   unlocking write only the flag: the old "one position for the whole show"
   meaning (a drag set the home and cleared moves) is gone. Equipment starts
-  locked; drawn props start unlocked. A selected prop shows no resize or turn
+  locked; drawn props start unlocked. Performers lock the same way
+  (`marchers.locked`), and a pit preset's players start locked. A selected prop shows no resize or turn
   handles until its right-click menu's Resize and turn, since props are
   usually drawn at their real size; they go when the selection changes.
 - **Hidden** is a per-user view preference (`UiSettingsStore.hiddenPropIds`),
