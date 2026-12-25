@@ -11,7 +11,10 @@ import {
     tagAppearanceByPageIdMapQueryOptions,
 } from "@/hooks/queries";
 import { buildMarcherAppearancesByPageId } from "./utils/exportAppearances";
-import { makeDrillChartFiles } from "./utils/drillChartFiles";
+import {
+    drillChartWorkerCount,
+    makeDrillChartFiles,
+} from "./utils/drillChartFiles";
 import {
     buildCoordinateSheets,
     coordinateSheetMarchers,
@@ -726,6 +729,12 @@ function DrillChartExport() {
     const chartKind = individualCharts ? "individual" : "overview";
     const viewFrom = viewFromByKind[chartKind];
 
+    // Web only: the finished export, waiting for a tap on Save
+    const [finishedCharts, setFinishedCharts] = useState<{
+        exportDir: string;
+        count: number;
+    } | null>(null);
+
     /**
      * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.
      * Throws when no PDF was made, with the reason as the message.
@@ -776,8 +785,12 @@ function DrillChartExport() {
             // One PDF per marcher, or one combined "MAIN" chart. Throws when the combined
             // chart fails, at the first save error, or when no individual chart was made,
             // so the export shows as failed
+            let attempted = 0;
             return await makeDrillChartFiles({
                 count: individualCharts ? svgPages.length : 1,
+                // The web build draws several on workers at once; Electron's main process
+                // draws one at a time
+                concurrency: isWebBuild ? drillChartWorkerCount() : 1,
                 individualCharts,
                 // Index i is always marchers[i]. A marcher missing a position on some page
                 // has no pages here: skip its PDF rather than draw an incomplete one
@@ -805,7 +818,11 @@ function DrillChartExport() {
                         individualCharts,
                     }),
                 onAttempted: (marcher) => {
-                    setProgress(50 + (50 * marcher) / svgPages.length);
+                    attempted += 1;
+                    // Never move the bar back
+                    setProgress((prev) =>
+                        Math.max(prev, 50 + (50 * attempted) / svgPages.length),
+                    );
                     setCurrentStep(
                         t("exportCoordinates.generatingPDF", {
                             drillNumber:
@@ -856,6 +873,7 @@ function DrillChartExport() {
         isCancelled.current = false;
         setIsLoading(true);
         setProgress(0);
+        setFinishedCharts(null);
 
         assert(marchersLoaded, t("exportCoordinates.marchersNotLoaded"));
         assert(
@@ -928,8 +946,11 @@ function DrillChartExport() {
                 exportDir,
             );
 
-            // Simulate smooth progress during final export phase
+            // Simulate smooth progress while the one overview PDF is made. Individual
+            // charts report real progress as each one finishes, and creeping ahead of
+            // that made the bar jump back
             const finalProgressInterval = setInterval(() => {
+                if (individualCharts) return;
                 setProgress((prev) => {
                     if (prev < 95) {
                         return prev + 0.5;
@@ -939,8 +960,9 @@ function DrillChartExport() {
             }, 150);
 
             // Throws when no PDF was made, so reaching here means at least one was
+            let made: number;
             try {
-                await exportPromise;
+                made = await exportPromise;
             } finally {
                 clearInterval(finalProgressInterval);
             }
@@ -949,6 +971,16 @@ function DrillChartExport() {
             setCurrentStep(t("exportCoordinates.exportComplete"));
 
             reportMilestone("export finished", { kind: "drill_charts" });
+
+            // The web keeps the files until the person taps Save
+            if (isWebBuild) {
+                setFinishedCharts({
+                    exportDir,
+                    count: made,
+                });
+                return;
+            }
+
             toast.success(t("exportCoordinates.drillChartsExported"), {
                 duration: ACTION_TOAST_DURATION_MS,
                 action: {
@@ -1161,6 +1193,10 @@ function DrillChartExport() {
                     </Button>
                 </DialogClose>
             </div>
+
+            {isWebBuild && finishedCharts && (
+                <WebFinishedDrillCharts charts={finishedCharts} />
+            )}
 
             {/* Progress Bar */}
             {isLoading && (
@@ -2229,6 +2265,72 @@ function WebFinishedVideo({
     );
 }
 
+/**
+ * Web only: the finished drill charts and their Save button. Saving opens
+ * the share sheet on iPads (Save to Files, AirDrop, Mail) and downloads
+ * elsewhere; several charts come as one zip (web/renderer/drillChartExport.ts).
+ */
+function WebFinishedDrillCharts({
+    charts,
+}: {
+    charts: { exportDir: string; count: number };
+}) {
+    const t = tolgee.t;
+    const [saving, setSaving] = useState(false);
+    // The card appears below the dialog's fold: bring Save into view
+    const cardRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        cardRef.current?.scrollIntoView({ block: "nearest" });
+    }, []);
+    const save = () => {
+        setSaving(true);
+        // Called straight from the tap: the share sheet needs it
+        const delivered = window.electron.openExportDirectory(
+            charts.exportDir,
+        ) as Promise<unknown>;
+        void delivered
+            .then((outcome) => {
+                if (outcome === "saved")
+                    toast.success(t("exportCoordinates.drillChartsWebSaved"));
+                else if (outcome === "missing")
+                    toast.error(t("exportCoordinates.drillChartsWebMissing"));
+            })
+            .catch((error: unknown) => {
+                console.error("Saving the drill charts failed:", error);
+                toast.error(t("exportCoordinates.drillChartsWebMissing"));
+            })
+            .finally(() => setSaving(false));
+    };
+    return (
+        <div
+            ref={cardRef}
+            role="status"
+            className="border-stroke bg-fg-1 rounded-6 flex flex-col gap-12 border p-16"
+        >
+            <p className="text-body">
+                {charts.count > 1
+                    ? t("exportCoordinates.drillChartsWebReadyZip", {
+                          count: charts.count,
+                      })
+                    : t("exportCoordinates.drillChartsWebReady")}
+            </p>
+            {isAppleTouchDevice() && (
+                <p className="text-sub text-text/75">
+                    {t("exportCoordinates.drillChartsWebSaveHintApple")}
+                </p>
+            )}
+            <Button
+                type="button"
+                className="w-fit"
+                onClick={save}
+                disabled={saving}
+            >
+                {t("exportCoordinates.drillChartsWebSave")}
+            </Button>
+        </div>
+    );
+}
+
 function MobileExportOption({ onClick }: { onClick: () => void }) {
     return (
         <button
@@ -2270,25 +2372,33 @@ function MobileExportOption({ onClick }: { onClick: () => void }) {
     );
 }
 
+const WEB_EXPORT_TABS: ExportTab[] = ["mobile", "drill-charts", "video"];
+
 function ExportModalContents({
     onMobileExportClick,
 }: {
     onMobileExportClick: () => void;
 }) {
     const { exportTab, setExportTab } = useAppDialogStore();
-    // The web build exports video and uploads to the mobile app; the rest
-    // needs Electron (printToPDF, file streams). Where the build can't sign
-    // in (examples, a branch's preview URL), the Mobile tab says so.
+    // The web build exports drill charts and video and uploads to the
+    // mobile app; coordinate sheets need Electron's printToPDF. Where the
+    // build can't sign in (examples, a branch's preview URL), the Mobile tab
+    // says so.
     if (isWebBuild)
         return (
             <Tabs
-                value={exportTab === "mobile" ? "mobile" : "video"}
+                value={
+                    WEB_EXPORT_TABS.includes(exportTab) ? exportTab : "video"
+                }
                 onValueChange={(tab) => setExportTab(tab as ExportTab)}
                 className="gap-12"
             >
                 <TabsList>
                     <TabItem value="mobile">
                         <T keyName="exportCoordinates.mobile" />
+                    </TabItem>
+                    <TabItem value="drill-charts">
+                        <T keyName="exportCoordinates.drillCharts" />
                     </TabItem>
                     <TabItem value="video">
                         <T keyName="exportCoordinates.video" />
@@ -2300,6 +2410,9 @@ function ExportModalContents({
                     ) : (
                         <WebMobileUnavailable />
                     )}
+                </TabContent>
+                <TabContent value="drill-charts">
+                    <DrillChartExport />
                 </TabContent>
                 <TabContent value="video">
                     <VideoExport />

@@ -25,6 +25,10 @@ const pdfFailureReason = (error: unknown): string | undefined => {
  *
  * Otherwise, with individual charts, each skipped marcher or `{ success: false }` answer is
  * reported through `onFailed` and the rest still get their PDFs.
+ *
+ * With `concurrency` above 1 (the web build, which draws PDFs on several workers), that many
+ * PDFs are asked for at once; the first error still stops the export, once those already
+ * asked for are answered.
  */
 export async function makeDrillChartFiles({
     count,
@@ -37,6 +41,7 @@ export async function makeDrillChartFiles({
     cancelledMessage,
     noneMadeMessage,
     unknownErrorMessage,
+    concurrency = 1,
 }: {
     /** How many PDFs to make; only the first is made when `individualCharts` is off */
     count: number;
@@ -53,6 +58,8 @@ export async function makeDrillChartFiles({
     /** The reason given when individual charts are on and no PDF was made */
     noneMadeMessage: string;
     unknownErrorMessage: string;
+    /** How many PDFs to ask for at once */
+    concurrency?: number;
 }): Promise<number> {
     if (!individualCharts) {
         let reason: string | undefined;
@@ -67,11 +74,11 @@ export async function makeDrillChartFiles({
     }
 
     let made = 0;
-    for (let index = 0; index < count; index++) {
+    const makeOne = async (index: number) => {
         const skipped = skipReason(index);
         if (skipped !== undefined) {
             onFailed(index, skipped);
-            continue;
+            return;
         }
         let result: DrillChartPdfResult;
         try {
@@ -84,7 +91,37 @@ export async function makeDrillChartFiles({
         if (!result.success)
             onFailed(index, result.error || unknownErrorMessage);
         if (isCancelled()) throw new Error(cancelledMessage);
-    }
+    };
+    // Each lane takes the next marcher until none is left or one lane fails
+    let next = 0;
+    let failure: { error: unknown } | null = null;
+    const lane = async () => {
+        while (!failure && next < count) {
+            const index = next++;
+            try {
+                await makeOne(index);
+            } catch (error) {
+                failure ??= { error };
+            }
+        }
+    };
+    const lanes = Math.max(1, Math.min(Math.floor(concurrency), count));
+    await Promise.all(Array.from({ length: lanes }, lane));
+    if (failure) throw (failure as { error: unknown }).error;
     if (made === 0) throw new Error(noneMadeMessage);
     return made;
+}
+
+/**
+ * How many drill chart PDFs the web build draws at once, each on a worker
+ * (`web/renderer/drillChartPool.ts`): fewer on tablets and phones, which have less memory.
+ */
+export function drillChartWorkerCount(
+    cores = typeof navigator === "undefined"
+        ? 2
+        : navigator.hardwareConcurrency || 2,
+    touch = typeof matchMedia === "function" &&
+        matchMedia("(pointer: coarse)").matches,
+): number {
+    return Math.max(1, Math.min(touch ? 2 : 4, cores - 1));
 }

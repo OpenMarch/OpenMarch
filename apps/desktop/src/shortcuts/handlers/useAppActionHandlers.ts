@@ -6,12 +6,13 @@ import { useActionHandler, useActionHandlerGroup } from "../useActionHandler";
 import { isWebBuild } from "@/utilities/webBuild";
 
 /**
- * On the web only video export and mobile upload work: the others need
- * Electron (printToPDF, file streams). Mobile upload says so in builds that
+ * On the web only video export, drill charts and mobile upload work: the
+ * others need Electron (printToPDF). Mobile upload says so in builds that
  * can't sign in.
  */
 const WEB_EXPORT_ACTION_IDS = [
     "openExportDialog",
+    "exportDrillCharts",
     "exportVideo",
     "exportToMobile",
 ] as const;
@@ -24,13 +25,16 @@ export function useAppActionHandlers() {
     useActionHandlerGroup(
         isWebBuild ? WEB_EXPORT_ACTION_IDS : EXPORT_ACTION_IDS,
         (id, args) =>
-            // The web dialog opens on video unless mobile was asked for
-            // (openExportDialog names mobile, the desktop app's first tab).
+            // The web dialog opens on video unless mobile or drill charts
+            // were asked for (openExportDialog names mobile, the desktop
+            // app's first tab).
             openExport(
                 isWebBuild
                     ? id === "exportToMobile"
                         ? "mobile"
-                        : "video"
+                        : id === "exportDrillCharts"
+                          ? "drill-charts"
+                          : "video"
                     : (args?.tab as ExportTab | undefined),
             ),
         { enabled: databaseReady },

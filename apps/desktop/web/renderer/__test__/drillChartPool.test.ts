@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DrillChartPdfArgs } from "../../../src/components/exporting/utils/drillChartPdf";
+import {
+    createDrillChartPool,
+    type DrillChartPdfRequest,
+    type DrillChartPdfResponse,
+    type WorkerLike,
+} from "../drillChartPool";
+
+/** A worker that answers when the test says so. */
+class FakeWorker implements WorkerLike {
+    static all: FakeWorker[] = [];
+    requests: DrillChartPdfRequest[] = [];
+    terminated = false;
+    private onMessage: ((e: MessageEvent<DrillChartPdfResponse>) => void)[] =
+        [];
+    private onError: ((e: Event) => void)[] = [];
+    constructor() {
+        FakeWorker.all.push(this);
+    }
+    postMessage(message: DrillChartPdfRequest) {
+        this.requests.push(message);
+    }
+    addEventListener(type: "message" | "error", listener: never) {
+        (type === "message" ? this.onMessage : this.onError).push(listener);
+    }
+    terminate() {
+        this.terminated = true;
+    }
+    answer(response: Omit<DrillChartPdfResponse, "id">) {
+        const id = this.requests.at(-1)!.id;
+        for (const l of this.onMessage)
+            l({
+                data: { id, ...response },
+            } as MessageEvent<DrillChartPdfResponse>);
+    }
+    crash() {
+        for (const l of this.onError) l(new Event("error"));
+    }
+}
+
+const args = (drillNumber: string) =>
+    ({ drillNumber }) as unknown as DrillChartPdfArgs;
+const pdf = (text: string) => new TextEncoder().encode(text);
+
+function setup(maxWorkers = 2) {
+    FakeWorker.all = [];
+    return createDrillChartPool({
+        makeWorker: () => new FakeWorker(),
+        maxWorkers,
+        idleMs: 1000,
+    });
+}
+
+describe("drill chart worker pool", () => {
+    it("starts a worker per PDF up to the limit, and queues the rest", async () => {
+        const pool = setup(2);
+        const a = pool.render(args("A1"));
+        const b = pool.render(args("A2"));
+        const c = pool.render(args("A3"));
+        expect(FakeWorker.all).toHaveLength(2);
+        const [first, second] = FakeWorker.all;
+        expect(first!.requests[0]!.args.drillNumber).toBe("A1");
+        expect(second!.requests[0]!.args.drillNumber).toBe("A2");
+
+        first!.answer({ ok: true, pdf: pdf("one") });
+        await expect(a).resolves.toEqual(pdf("one"));
+        // The free worker takes the waiting PDF
+        expect(first!.requests[1]!.args.drillNumber).toBe("A3");
+        first!.answer({ ok: false, error: "bad svg" });
+        await expect(c).rejects.toThrow("bad svg");
+        second!.answer({ ok: true, pdf: pdf("two") });
+        await expect(b).resolves.toEqual(pdf("two"));
+    });
+
+    it("fails the PDF of a worker that stops, and starts another for the queue", async () => {
+        const pool = setup(1);
+        const a = pool.render(args("A1"));
+        const b = pool.render(args("A2"));
+        FakeWorker.all[0]!.crash();
+        await expect(a).rejects.toThrow("stopped");
+        expect(FakeWorker.all[0]!.terminated).toBe(true);
+        expect(FakeWorker.all).toHaveLength(2);
+        FakeWorker.all[1]!.answer({ ok: true, pdf: pdf("two") });
+        await expect(b).resolves.toEqual(pdf("two"));
+    });
+
+    it("stops idle workers", async () => {
+        vi.useFakeTimers();
+        try {
+            const pool = setup(2);
+            const a = pool.render(args("A1"));
+            FakeWorker.all[0]!.answer({ ok: true, pdf: pdf("one") });
+            await a;
+            expect(pool.size).toBe(1);
+            vi.advanceTimersByTime(1000);
+            expect(pool.size).toBe(0);
+            expect(FakeWorker.all[0]!.terminated).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

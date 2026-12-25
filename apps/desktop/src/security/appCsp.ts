@@ -50,6 +50,8 @@ export const WORKER_POLICIES: readonly WorkerPolicy[] = [
     },
     // Web build: writes a video export into the origin private file system
     { file: "videoFile.worker", csp: COMPUTE_ONLY },
+    // Web build: draws drill chart PDFs (PDFKit); the field image arrives as a `data:` URI
+    { file: "drillChartPdf.worker", csp: COMPUTE_ONLY },
     // Web build: the show's database (SQLite's WebAssembly, fetched from the app's own files)
     // and the services the desktop app runs in its main process. Network use follows the
     // desktop main process's, so only code is restricted.
