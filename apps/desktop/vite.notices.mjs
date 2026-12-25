@@ -31,10 +31,17 @@ export const thirdPartyNotices = () => ({
     },
 });
 
+/**
+ * If a module id is a file of a package. Vite writes ids with `/` on Windows too
+ *
+ * @param {string} file
+ */
+export const isPackageFile = (file) => /[\\/]node_modules[\\/]/.test(file);
+
 /** The folder of the package a bundled module is from, or null for the app's own code */
 function packageFolderOf(moduleId) {
     const file = moduleId.replace(/^\0/, "").split("?")[0];
-    if (!file.includes(`${path.sep}node_modules${path.sep}`)) return null;
+    if (!isPackageFile(file)) return null;
     // Up to the closest node_modules: above it is whoever uses the package
     for (
         let dir = path.dirname(file);
