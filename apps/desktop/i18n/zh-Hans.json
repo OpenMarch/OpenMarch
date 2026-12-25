@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "取消",
         "createButtonWithSection": "{quantity, plural, other {创建{quantity}名{section}队员}}",
-        "createInfo": "新队员可能需要刷新后才会显示",
         "csv": {
             "chooseFile": "选择CSV文件",
             "copySections": "复制",

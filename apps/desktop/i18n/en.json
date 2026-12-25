@@ -1385,6 +1385,7 @@
         "customFieldName": "Custom",
         "errors": {
             "notDefined": "FieldProperties is not defined. This should never happen, please reach out to support.",
+            "importFailed": "The field couldn't be imported.",
             "invalidJson": "Invalid JSON file.\n\nPlease ensure the file contains valid JSON syntax.",
             "invalidFile": "Invalid field properties file.\n\n{details}\n\nPlease ensure the file contains all required fields with correct values.",
             "fieldsHaveErrors": "The following fields have errors:\n{issues}",
@@ -1756,6 +1757,7 @@
                 "activity": "Choose an activity first",
                 "field": "Choose a field first",
                 "fileLocation": "Choose where to save the show first",
+                "folder": "Choose another folder first",
                 "floorSize": "Fix the floor's size first",
                 "showName": "Name the show first",
                 "start": "Choose how to start first",
@@ -1773,6 +1775,9 @@
                 "filePathRequired": "File path is required",
                 "importFailed": "Couldn't import the .dots file",
                 "drillImportFailed": "Couldn't read that drill file",
+                "blockedByWindows": "Windows blocked OpenMarch from saving in {folder}. Go back to Project details and choose another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Go back to Project details and choose another folder.",
+                "targetInUse": "Couldn't replace {path}. Another program may be using it. Close that program and try again, or go back to Project details and rename the show.",
                 "saveFailed": "Failed to save show at {path}",
                 "xmlNotImported": "MusicXML may not have been imported. You can import it later in the editor."
             },
@@ -1781,6 +1786,10 @@
                 "confirm": "Discard",
                 "description": "You have unsaved changes in this setup flow. If you leave now, your draft will be deleted and nothing will be saved.",
                 "title": "Discard new show?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Windows is blocking OpenMarch from saving in {folder}. Choose another folder. Or allow OpenMarch in Windows Security under Controlled folder access. If it's still blocked, restart OpenMarch.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Choose another folder."
             },
             "fileExistsWarning": "A file with this name already exists at this location. It will be replaced when you finish creating the show.",
             "next": "Next",
@@ -1873,7 +1882,6 @@
         },
         "cancelDeleteButton": "Cancel",
         "createButtonWithSection": "{quantity, plural, =1 {Create {section} Marcher} other {Create {quantity} {section} Marchers}}",
-        "createInfo": "New marchers may not show up until a refresh",
         "csv": {
             "chooseFile": "Choose CSV file",
             "copySections": "Copy",
@@ -5481,6 +5489,8 @@
             "message": "Your latest changes to “{name}” aren't in its file yet.",
             "conflictDetail": "“{name}” was changed by another program or computer, so OpenMarch didn't write over it.",
             "readOnlyDetail": "“{name}” is read-only, so OpenMarch can't write your changes to it.",
+            "blockedByWindowsDetail": "Windows is blocking OpenMarch from saving in the folder of “{name}”. Save the show in another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+            "folderNotWritableDetail": "You don't have permission to save in the folder of “{name}”. Save the show in another folder.",
             "busyDetail": "“{name}” couldn't be updated: another program may be using it, or its folder can't be written to.",
             "busySyncDetail": "“{name}” couldn't be updated: {service} may be using it.",
             "keptDetail": "If you close anyway, OpenMarch keeps your changes and offers to recover them the next time you open the show.",
@@ -6665,6 +6675,8 @@
             "pending": "Your changes are kept safe in OpenMarch and written to “{name}” a few seconds after you stop editing, when you switch to another app, and when you close the show.",
             "deferred": "“{name}” couldn't be updated yet: another program may be using it, or its folder can't be written to. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
             "deferredSync": "“{name}” couldn't be updated yet: {service} may be using it. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
+            "blockedByWindows": "Windows is blocking OpenMarch from saving in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+            "folderNotWritable": "You don't have permission to save in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder.",
             "readOnly": "“{name}” is read-only, so OpenMarch can't write your changes to it. Save them as a new file to keep them.",
             "conflict": "“{name}” was changed by another program or computer. Choose which version to keep."
         },

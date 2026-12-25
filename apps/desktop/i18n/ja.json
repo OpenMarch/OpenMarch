@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "キャンセル",
         "createButtonWithSection": "{quantity, plural, =1 {{section}のメンバーを作成} other {{section}のメンバーを{quantity}人作成}}",
-        "createInfo": "新しいメンバーは、再読み込みするまで表示されない場合があります",
         "csv": {
             "chooseFile": "CSVファイルを選択",
             "copySections": "コピー",

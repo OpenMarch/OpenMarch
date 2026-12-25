@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Kanselahin",
         "createButtonWithSection": "{quantity, plural, =1 {Gumawa ng miyembro ng {section}} other {Gumawa ng {quantity} miyembro ng {section}}}",
-        "createInfo": "Maaaring hindi lumabas ang mga bagong miyembro hangga't hindi nire-refresh",
         "csv": {
             "chooseFile": "Pumili ng CSV file",
             "copySections": "Kopyahin",
