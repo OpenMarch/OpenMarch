@@ -61,6 +61,9 @@ it back.
 - Double-clicking selects that one marcher. Inside a box, Shift-click toggles single marchers.
   Esc or a click on the empty field goes back out.
 - Shift-clicking a box from outside adds or removes the whole box.
+- Not at a follow-the-leader trail's end (fork #1101): the shape a dragged-out trail saves for its
+  end spots (DL-11) takes no click as a whole. A click picks that marcher, and **Select shape** in
+  the inspector selects the shape. Once the trail is removed, the shape is an ordinary one again.
 - A drag-select picks exactly the marchers it covers. If it covers every member, it acts as the
   box.
 - Dragging a selected box's handles or inside it saves on release, as one undo step. Only drawing
