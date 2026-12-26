@@ -28,11 +28,13 @@ import { type GridPage, readPageGrid } from "./timelineRipple";
  *   destination point is the same before and after, as when compacting a shared transition moves
  *   the marcher in the last slot into a vacated one (split, marcher delete, Basic, holds). Its rows
  *   still place their page, and the slot destinations it took or left don't name it either.
- * - **Page to show:** the current page if the action changed it, so undoing an edit on the page
- *   you are looking at doesn't move you; otherwise the earliest changed page, which is where a
- *   ripple begins.
+ * - **Page to show:** the page the action brought back, when it brought back exactly one (#1551):
+ *   undoing a single page delete shows the restored page, not the neighbor that shrank back.
+ *   Otherwise the current page if the action changed it, so undoing an edit on the page you are
+ *   looking at doesn't move you; otherwise the earliest changed page, which is where a ripple
+ *   begins. An action that brings back several pages (undoing a bulk delete) follows that rule.
  * - **Marchers to select:** the marchers changed on that page, or no change to the selection when
- *   there are none (for example a shape no transition uses).
+ *   there are none (for example a shape no transition uses, or a restored page with no moves).
  */
 
 type Change = ChangeBatch["changes"][number];
@@ -366,6 +368,7 @@ const changedPages = (
  *
  * @param options.currentPageId the page the user is on, kept when the action changed it
  * @param options.beatsChanged the action changed `beats`, so deleted rows are not placed
+ * @param options.restoredPageIds the pages the action brought back; exactly one is shown (#1551)
  */
 export async function timelineHistoryFocus(
     db: DbConnection | DB | DbTransaction,
@@ -373,12 +376,21 @@ export async function timelineHistoryFocus(
     {
         currentPageId,
         beatsChanged = false,
-    }: { currentPageId?: number; beatsChanged?: boolean } = {},
+        restoredPageIds,
+    }: {
+        currentPageId?: number;
+        beatsChanged?: boolean;
+        restoredPageIds?: ReadonlySet<number>;
+    } = {},
 ): Promise<TimelineHistoryFocus> {
-    if (batch.changes.length === 0) return NO_FOCUS();
+    const restoredOne =
+        restoredPageIds?.size === 1 ? [...restoredPageIds][0] : undefined;
+    if (batch.changes.length === 0 && restoredOne === undefined)
+        return NO_FOCUS();
     const reader = db as DbTransaction;
     const { pages } = await readPageGrid(reader);
     if (pages.length === 0) return NO_FOCUS();
+    const restoredPage = pages.find((p) => p.id === restoredOne);
 
     const scan = scanBatch(batch, beatsChanged);
     const live = await readLiveRows(reader, scan);
@@ -388,7 +400,7 @@ export async function timelineHistoryFocus(
             : pages.find((p) => p.id === currentPageId);
     const byPage = changedPages(batch, pages, scan, live, currentPage);
     // A shape-only change (to a shape no transition uses) has no page
-    if (byPage.size === 0) return NO_FOCUS();
+    if (byPage.size === 0 && !restoredPage) return NO_FOCUS();
 
     const marcherIdsByPageId = new Map<number, Set<number>>();
     for (const page of pages) {
@@ -396,13 +408,15 @@ export async function timelineHistoryFocus(
         if (marchers) marcherIdsByPageId.set(page.id, marchers);
     }
     const pageIdToGoTo =
-        currentPageId !== undefined && marcherIdsByPageId.has(currentPageId)
+        restoredPage?.id ??
+        (currentPageId !== undefined && marcherIdsByPageId.has(currentPageId)
             ? currentPageId
-            : marcherIdsByPageId.keys().next().value!;
-    const marchers = marcherIdsByPageId.get(pageIdToGoTo)!;
+            : marcherIdsByPageId.keys().next().value!);
+    const marchers = marcherIdsByPageId.get(pageIdToGoTo);
     return {
         pageIdToGoTo,
-        marcherIdsToSelect: marchers.size > 0 ? marchers : undefined,
+        marcherIdsToSelect:
+            marchers && marchers.size > 0 ? marchers : undefined,
         marcherIdsByPageId,
     };
 }

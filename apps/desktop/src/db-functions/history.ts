@@ -1367,11 +1367,21 @@ export async function performHistoryAction(
     );
 }
 
+const readPageIds = async (db: DB | DbConnection): Promise<Set<number>> => {
+    const rows = await (db as DbTransaction)
+        .select({ id: schema.pages.id })
+        .from(schema.pages)
+        .all();
+    return new Set(rows.map((p) => p.id));
+};
+
 async function performHistoryActionUnlocked(
     type: "undo" | "redo",
     db: DB | DbConnection,
     options: { currentPageId?: number },
 ): Promise<PerformHistoryActionResponse> {
+    // The pages before the action, to tell which pages it brought back (#1551)
+    const pageIdsBefore = await readPageIds(db);
     const response = await executeHistoryActionUnlocked(db, type);
     const timelineFocus = response.success
         ? await timelineHistoryFocus(
@@ -1382,6 +1392,15 @@ async function performHistoryActionUnlocked(
                   beatsChanged: response.tableNames.has(
                       getTableName(schema.beats),
                   ),
+                  restoredPageIds: response.tableNames.has(
+                      getTableName(schema.pages),
+                  )
+                      ? new Set(
+                            [...(await readPageIds(db))].filter(
+                                (id) => !pageIdsBefore.has(id),
+                            ),
+                        )
+                      : undefined,
               },
           )
         : undefined;
