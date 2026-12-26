@@ -593,10 +593,11 @@
             "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
             "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
             "locked": "A locked marcher, prop or piece of equipment can't be moved. Ask the person to unlock it, or choose another.",
-            "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
+            "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Leave isolation with go_to and isolate set to null, or ask the person to, then try again.",
             "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
             "playing": "The show is playing. Try again once playback stops.",
             "readOnlyView": "The show is in Preview, which changes nothing. Ask the person to leave Preview.",
+            "timelineRefused": "The timeline won't take this edit: it clashes with other moves or holds of the performers in it. Read them with get_motion, then try a different edit.",
             "unknownContext": "That `context` token isn't known: it is from before the show was opened, or too old. Call get_context again."
         },
         "results": {
@@ -664,11 +665,31 @@
             "summaryDryRun": "{count, plural, one {Would remove # marcher.} other {Would remove # marchers.}}"
         },
         "addPages": {
-            "description": "Adds pages after the last page, as one undo step: one page per entry in `counts`, each with that many counts. New pages start with everyone where they stand at the end of the last page. Pages can't be inserted between existing ones yet; to make room inside a page, split it. The result's `new_pages` gives each new page's id and name.",
+            "description": "Adds pages after the last page, as one undo step: one page per entry in `counts`, each with that many counts. Pass `subset: true` to make them subset pages (numbered with letters after the previous page, like 6A, 6B). New pages start with everyone where they stand at the end of the last page. Pages can't be inserted between existing ones yet; to make room inside a page, split it. The result's `new_pages` gives each new page's id and name.",
             "step": "{count, plural, one {Add a page} other {Add # pages}}",
             "summary": "{count, plural, one {Added page {first}.} other {Added pages {first} to {last}.}}",
             "summaryDryRun": "{count, plural, one {Would add a page.} other {Would add # pages.}}",
             "title": "Add pages"
+        },
+        "editPages": {
+            "description": "Edits page properties for one or more pages, as one undo step: toggle `subset` (subset pages like 3A that don't shift later page numbers; not allowed on the first page, Home) and set or clear `notes` (HTML or plain text; pass \"\" or null to clear). Only pages whose values change are written; repeating the same values changes nothing.",
+            "refusedHomeSubset": "The first page (Home) can't be a subset page.",
+            "step": "{count, plural, one {Edit a page} other {Edit # pages}}",
+            "summary": "{count, plural, one {Edited # page.} other {Edited # pages.}}",
+            "summaryDryRun": "{count, plural, one {Would edit # page.} other {Would edit # pages.}}",
+            "title": "Edit pages"
+        },
+        "movePageFlag": {
+            "description": "Drags a page's flag (its last count), as one undo step, like dragging it on the timeline: the page gains the counts the next page loses, or the last page grows or shrinks. Give `by_counts` (positive later, negative earlier) or `counts`, the page's new number of counts. Every page keeps at least one count, moves that end on the flag follow it, and a neighboring flag or a move in the way stops it. Not on the first page (Home), or while the person has a move isolated.",
+            "refusedHome": "The first page (Home) has no ending flag to move.",
+            "refusedLeftBehind": "Moving that flag would leave a move anchored to it behind.",
+            "refusedMoveInWay": "A move is in the way of moving that page flag there.",
+            "refusedNeighborFlag": "A page flag can't reach or pass a neighboring page flag; every page needs at least one count.",
+            "refusedSharesRange": "Moving that flag there would make two moves share the same counts.",
+            "step": "Move a page flag",
+            "summary": "{direction, select, later {Moved the page flag {counts, plural, one {# count} other {# counts}} later.} other {Moved the page flag {counts, plural, one {# count} other {# counts}} earlier.}}",
+            "summaryDryRun": "{direction, select, later {Would move the page flag {counts, plural, one {# count} other {# counts}} later.} other {Would move the page flag {counts, plural, one {# count} other {# counts}} earlier.}}",
+            "title": "Move a page flag"
         },
         "addPitEquipment": {
             "description": "Adds front ensemble equipment or podiums from OpenMarch's built-in 3D catalog, as one undo step, the way the Front ensemble panel's Add view does. Each entry names a built-in `model` (e.g. `pit/marimba-4.3`, `pit/conductor-podium`) and `position` in steps from center front (negative `y_steps` is in front of the front sideline), plus optional `name` (defaults to the next numbered family name), `rotation_degrees` (defaults to 0°, or 180° for a podium behind the field's center line), and `locked` (default true). Optional `at` sets the beat the first Outline starts (default beat 0 / Home). Returns typed `m_` ids in `changed.props` and each new item in `new_props`.",
@@ -699,7 +720,7 @@
             "summaryDryRun": "{count, plural, one {Would remove # prop or piece of equipment.} other {Would remove # props and equipment.}}"
         },
         "splitPage": {
-            "description": "Splits a page in two at a count, as one undo step: counts 1 to `at_count` become a new page before it, and the rest stay in the page, which keeps its id. Later pages are numbered one higher. Marchers' motion doesn't change; the new page holds where they are at that count. The result's `new_pages` gives the new page's id and name.",
+            "description": "Splits a page in two at a count, as one undo step: counts 1 to `at_count` become a new page before it, and the rest stay in the page, which keeps its id. Pass `subset: true` to make the new page a subset page (like 2A) so later pages keep their numbers; otherwise later pages are numbered one higher. Marchers' motion doesn't change; the new page holds where they are at that count. The result's `new_pages` gives the new page's id and name.",
             "refusedCount": "That count isn't inside the page. Split at a count from 1 to the page's counts minus 1; the first page (Home) can't be split.",
             "step": "Split a page at count {count}",
             "summary": "Split the page in two: new page {made}, then page {kept}.",
@@ -707,7 +728,7 @@
             "title": "Split a page"
         },
         "deletePages": {
-            "description": "Deletes pages, as one undo step. With `moves` \"keep\", only the page flags go: each deleted page's counts join the page after it, and everyone's motion stays the same (this is how pages merge). With `moves` \"delete\", the pages' own moves go too and the page before each takes its counts: performers no longer go to the deleted pages' positions, so the pages after them may look different; the result counts those pages. Later pages are renumbered. The first page (Home, the starting positions) can't be deleted.",
+            "description": "Asks the person to delete pages: the app shows a request card listing each page and, with `moves` \"delete\", every performer whose motion on it goes. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. Once approved, deletes exactly those pages as one undo step; refused if any changed first. With `moves` \"keep\", only the page flags go: each deleted page's counts join the page after it, and everyone's motion stays the same (this is how pages merge). With `moves` \"delete\", the pages' own moves go too and the page before each takes its counts: performers no longer go to the deleted pages' positions, so the pages after them may look different; the result counts those pages. Later pages are renumbered. The first page (Home, the starting positions) can't be deleted.",
             "refusedHome": "The first page (Home) holds the starting positions and can't be deleted.",
             "step": "{count, plural, one {Delete a page} other {Delete # pages}}",
             "stepWithMoves": "{count, plural, one {Delete a page and its moves} other {Delete # pages and their moves}}",
@@ -718,7 +739,7 @@
             "title": "Delete pages"
         },
         "splitMove": {
-            "description": "Expert only. Splits a move in two at a count, as one undo step: the performer's move (the one that covers `at`) ends there and a new move with the same members starts there. Name the move by one of its performers and a page and count inside it. Positions at the split count stay where they are; motion that eased or curved across that count may change, and the result warns about those performers. Refused when that would change a locked prop's motion.",
+            "description": "Expert only. Splits a move in two at a count, as one undo step: the move ends at `at` and a new move with the same members starts there. Name the move by its `move` id (mv_ from list_moves or get_motion), or by one of its performers and a page and count inside it. Positions at the split count stay where they are; motion that eased or curved across that count may change, and the result warns about those performers. Refused when that would change a locked prop's motion.",
             "step": "Split a move at count {count}",
             "summary": "Split the move in two.",
             "summaryDryRun": "Would split the move in two.",
@@ -728,17 +749,52 @@
             }
         },
         "mergeMove": {
-            "description": "Expert only. Merges a move that isn't a page's own move into a page it overlaps, as one undo step: its performers join that page's move and the separate move is gone. Name the move by one of its performers and a count it covers (`at`), in the page to merge it into. If the move's counts differ from the page's, its performers are fitted to the page's counts: they reach the same spots at the page's end. Refused when a performer is in both moves, or when fitting would retime a locked prop.",
+            "description": "Expert only. Merges a move of its own into another move, as one undo step: its performers join that move and the separate move is gone. Give `move` and `into` (mv_ ids from list_moves; `into` may be a page's own move), or name the move by one of its `performer`s and a count it covers (`at`), in the page to merge it into. If its counts differ from the other move's, its performers are fitted to those counts: they reach the same spots at its end. Refused when a performer is in both moves, when either move has a drawn path, or when fitting would retime a locked prop.",
             "refusedInBoth": "{count, plural, one {A performer is in both the move and the page's move; take them out of one first.} other {# performers are in both the move and the page's move; take them out of one first.}}",
             "refusedNoPage": "That move doesn't overlap a page it can merge into.",
-            "step": "Merge a move into its page",
+            "step": "Merge a move",
             "summary": "{fit, select, yes {Merged the move into the page, fitted to the page's counts.} other {Merged the move into the page.}}",
             "summaryDryRun": "{fit, select, yes {Would merge the move into the page, fitted to the page's counts.} other {Would merge the move into the page.}}",
-            "title": "Merge a move into its page"
+            "summaryMove": "{fit, select, yes {Merged the move into the other move, fitted to its counts.} other {Merged the move into the other move.}}",
+            "summaryMoveDryRun": "{fit, select, yes {Would merge the move into the other move, fitted to its counts.} other {Would merge the move into the other move.}}",
+            "title": "Merge a move"
         },
         "moves": {
             "refusedNoMove": "That performer has no move covering that count.",
-            "refusedSeveral": "That performer has more than one move at that count. Name a count where only one of its moves runs."
+            "refusedPageMove": "That is a page's own move, which follows its page: change it with move_page_flag or delete_pages.",
+            "refusedSeveral": "That performer has more than one move at that count. Name a count where only one of its moves runs.",
+            "refusedNotInside": "That count isn't inside the move. Pick one after its first count and before its last."
+        },
+        "splitMarchersOut": {
+            "description": "Expert only. Takes `performers` out of a `move` (mv_ id from list_moves; a page's own move or another) into a new move over the same counts, as one undo step, as the timeline's Split into a new move does. Positions and motion don't change. Performers not in the move are left alone and named in `warnings`. `changed.moves` gives the new move's id first. Refused when none of them are in the move, when they're all of a move of its own, or when they share a shape or a follow-the-leader line with someone who stays.",
+            "refusedFollow": "Those performers share a follow-the-leader move with others who stay, so they can't be split out alone.",
+            "refusedShape": "Those performers share a shape move with others who stay, so they can't be split out alone.",
+            "step": "{count, plural, one {Split # performer into a new move} other {Split # performers into a new move}}",
+            "summary": "{count, plural, one {Split # performer into a new move.} other {Split # performers into a new move.}}",
+            "summaryDryRun": "{count, plural, one {Would split # performer into a new move.} other {Would split # performers into a new move.}}",
+            "title": "Split performers into a new move",
+            "warnings": {
+                "notInMove": "{count, plural, one {# performer wasn't in that move and was left alone.} other {# performers weren't in that move and were left alone.}}"
+            }
+        },
+        "retimeMove": {
+            "description": "Expert only. Drags a move of its own (`move`, mv_ id from list_moves) on the timeline, as one undo step: `by_counts` moves the whole move (positive later, negative earlier), or `start` and/or `end` move its edges, each a page and count or a beat. The timeline's limits apply: not before the show, not onto another of a performer's moves or a page's own counts, and a move keeps at least one count. Refused when it would retime a locked prop. A page's own move follows its flags: use move_page_flag.",
+            "step": "Retime a move",
+            "summary": "Retimed the move.",
+            "summaryDryRun": "Would retime the move.",
+            "title": "Retime a move"
+        },
+        "renameMove": {
+            "description": "Expert only. Renames a move of its own (`move`, mv_ id from list_moves), as one undo step. \"\" or null gives it back a numbered name (\"Move 4\"). A page's own move is called by its page and can't be renamed.",
+            "step": "Rename a move",
+            "summary": "Renamed the move.",
+            "summaryDryRun": "Would rename the move.",
+            "title": "Rename a move"
+        },
+        "deleteMoves": {
+            "step": "{count, plural, one {Delete a move} other {Delete # moves}}",
+            "summary": "{count, plural, one {Deleted the move.} other {Deleted # moves.}} {pages, plural, =0 {No page's motion changed.} one {Motion changed on # page.} other {Motion changed on # pages.}}",
+            "summaryDryRun": "{count, plural, one {Would delete the move.} other {Would delete # moves.}}"
         },
         "setTempo": {
             "description": "Sets the tempo of a range of pages or measures, as one undo step: every count in the range plays at `bpm`, or changes gradually from `bpm` to `to_bpm` across the range. Counts outside the range keep their timing; held counts (fermatas) keep their length. Measures are named by the numbers the music shows. With audio attached, the counts move against the recording; check them with playback.",
@@ -757,8 +813,53 @@
             "summaryDryRun": "{only, select, yes {Would set measure {measure} to {meter}.} other {Would set {meter} from measure {measure}.}}",
             "title": "Set the time signature"
         },
+        "countEdits": {
+            "warningCouldNotKeep": "{count, plural, one {# move couldn't keep its counts and changed length instead.} other {# moves couldn't keep their counts and changed length instead.}}"
+        },
+        "insertCounts": {
+            "description": "Adds counts before or after a count, or a measure before a measure, as one undo step, with the same answers as Edit music's Add a count and Add a measure before. Measures and counts are numbered as get_music returns them. See `drill` for the answers.",
+            "noMoveToHold": "No move runs over that spot, so there's no drill to hold. Use \"shift\" or \"keep\" to add the count.",
+            "step": "{hold, select, yes {Hold the drill} other {Add counts}}",
+            "summary": "{what, select, measure {Added a measure before measure {measure}.} hold {No count added: {count, plural, one {# move ends} other {# moves end}} a count early, so the marchers hold there.} after {Added {count, plural, one {# count} other {# counts}} after measure {measure} count {beat}.} other {Added {count, plural, one {# count} other {# counts}} before measure {measure} count {beat}.}}",
+            "summaryDryRun": "{what, select, measure {Would add a measure before measure {measure}.} hold {Would add no count: {count, plural, one {# move would end} other {# moves would end}} a count early, so the marchers hold there.} after {Would add {count, plural, one {# count} other {# counts}} after measure {measure} count {beat}.} other {Would add {count, plural, one {# count} other {# counts}} before measure {measure} count {beat}.}}",
+            "title": "Add counts or a measure"
+        },
+        "deleteCounts": {
+            "description": "Removes a count, a range of counts or a measure, as one undo step, with the same answers as Edit music's Remove count, Remove measure and removing a selection. Measures and counts are numbered as get_music returns them. As in Edit music, it's refused when it would remove a whole page or every count of a move, or would leave a keyframe ending on the same count as the move under it (unless `end_hidden_moves_early`). Rehearsal marks on removed measures go, except one the measure left there can take; a dry run names them.",
+            "refusedEmptyMove": "Removing those counts would leave a move with no counts. Remove fewer counts, or delete or shorten the move first.",
+            "refusedHidden": "Removing those counts would leave a keyframe ending on the same count as the move under it, hiding that set. Pass end_hidden_moves_early: true to end the keyframe a count earlier, or remove fewer counts.",
+            "refusedHiddenTooShort": "Removing those counts would hide a set, and the keyframe would have fewer than two counts left, so it can't end a count earlier. Remove fewer counts or edit the move first.",
+            "step": "Remove counts",
+            "summary": "{endedEarly, select, yes {Removed {count, plural, one {# count} other {# counts}} and ended the keyframes there a count earlier, so the sets under them still show.} other {Removed {count, plural, one {# count} other {# counts}}.}}",
+            "summaryDryRun": "{endedEarly, select, yes {Would remove {count, plural, one {# count} other {# counts}} and end the keyframes there a count earlier, so the sets under them still show.} other {Would remove {count, plural, one {# count} other {# counts}}.}}",
+            "title": "Remove counts or a measure"
+        },
+        "editMeasure": {
+            "clearMark": "{dryRun, select, yes {Would clear the rehearsal mark on measure {measure}.} other {Cleared the rehearsal mark on measure {measure}.}}",
+            "clearNumber": "{dryRun, select, yes {Would clear the number given by hand to measure {measure}.} other {Cleared the number given by hand to measure {measure}.}}",
+            "description": "Edits a measure in Edit music, as one undo step: sets, renames or clears its rehearsal mark (`rehearsal_mark`), moves its mark to another measure (`move_mark_to`), or numbers measures from it on (`number`, or null to clear a number given by hand). Measures are named by the numbers get_music returns.",
+            "move": "{dryRun, select, yes {Would move the rehearsal mark from measure {from} to measure {to}.} other {Moved the rehearsal mark from measure {from} to measure {to}.}}",
+            "noMarkToMove": "Measure {measure} has no rehearsal mark to move.",
+            "setMark": "{dryRun, select, yes {Would set the rehearsal mark on measure {measure}.} other {Set the rehearsal mark on measure {measure}.}}",
+            "setNumber": "{dryRun, select, yes {Would number measures from measure {measure} on, starting at {number}.} other {Numbered measures from measure {measure} on, starting at {number}.}}",
+            "step": "Edit measure",
+            "title": "Edit measure",
+            "warningDuplicateMark": "Measure {measure} already uses that rehearsal mark."
+        },
+        "setHeldCounts": {
+            "description": "Makes counts held (fermatas) or ordinary again in Edit music, and can set a held count's length in seconds, as one undo step. Each count names its measure and count, as get_music's fermatas do. Held counts keep their length when tempos or time signatures change.",
+            "step": "Set held counts",
+            "summary": "{dryRun, select, yes {{held, select, seconds {Would make {count, plural, one {# count} other {# counts}} held for {seconds} s.} false {Would make {count, plural, one {# count} other {# counts}} ordinary again.} other {Would make {count, plural, one {# count} other {# counts}} held.}}} other {{held, select, seconds {Made {count, plural, one {# count} other {# counts}} held for {seconds} s.} false {Made {count, plural, one {# count} other {# counts}} ordinary again.} other {Made {count, plural, one {# count} other {# counts}} held.}}}}",
+            "title": "Set held counts"
+        },
+        "setAudioOffset": {
+            "description": "Sets the show's music offset in seconds (how long after count 1 the music starts; negative skips into it), as one undo step, as Edit music's Music offset does.",
+            "step": "Set music offset",
+            "summary": "{dryRun, select, yes {Would set the music offset to {seconds} s.} other {Set the music offset to {seconds} s.}}",
+            "title": "Set music offset"
+        },
         "arrangePerformers": {
-            "description": "Lines up, spaces out, mirrors or rounds marchers and props, as one undo step: the same as the app's Align, Distribute, Flip and Round tools. Say where with `when`. Locked items are refused; leave them out. Read the positions first with get_page_positions if the result depends on where they stand.",
+            "description": "Lines up, spaces out, mirrors, rotates or rounds marchers and props, as one undo step: the same as the app's Align, Distribute (with its Steps box), Flip, Rotation and Round tools. Say where with `when`. Locked items are refused; leave them out. Read the positions first with get_page_positions if the result depends on where they stand.",
             "needTwo": "Lining up or spacing out needs at least two marchers or props.",
             "summary": "{count, plural, one {Arranged # marcher or prop.} other {Arranged # marchers and props.}}",
             "summaryDryRun": "{count, plural, one {Would arrange # marcher or prop.} other {Would arrange # marchers and props.}}",
@@ -777,11 +878,11 @@
             "title": "Place marchers"
         },
         "placeShape": {
-            "description": "Puts marchers and props, or a whole section, in a circle, box, line or arc, as one undo step, exactly as the person's Shape tool places one: who goes where is worked out by least travel (or kept in order when placing a line or arc on marchers already in one), and the shape is saved, so the person can select and edit it afterwards like one they placed. Give coordinates and sizes in steps from the field's center front (x toward side 2, y from the front sideline toward the back). A circle takes center plus radius or spacing; a box takes center, columns (rows follow from the count) and spacing; a line takes two ends or a start with direction_degrees and spacing_steps; an arc takes start and end with sweep_degrees (default 90) or center, radius_steps, start_angle_degrees and end_angle_degrees, plus optional ends (open, chord or circle). Say where with `when`: the marchers arrive on their spots at the end of that page. The result lists who changed and the new shape's id (like sh_7) in `changed.shapes`. Warnings name marchers that would need steps bigger than the field's step size limit, stand closer than a step or off the field, or, in Basic mode, couldn't be moved or kept in the shape. Running it again with the same numbers changes nothing.",
+            "description": "Puts marchers and props, or a whole section, in a circle, box, line or arc, or groups them into a shape where they stand, as one undo step, exactly as the person's Shape tool places one: who goes where is worked out by Best fit (or kept in order when placing a line or arc on marchers already in one) unless `order` picks another way, and the shape is saved, so the person can select and edit it afterwards like one they placed. keep_shape: false places the marchers without keeping the shape, as Shift+Enter does. Give coordinates and sizes in steps from the field's center front (x toward side 2, y from the front sideline toward the back). A circle takes center plus radius or spacing; a box takes center, columns (rows follow from the count) and spacing; a line takes two ends, a start with direction_degrees and spacing_steps, or points (corners or smooth) with optional closed; an arc takes start and end with sweep_degrees (default 90) or center, radius_steps, start_angle_degrees and end_angle_degrees, plus optional ends (open, chord or circle); a group takes nothing more, and nobody moves. Say where with `when`: the marchers arrive on their spots at the end of that page. The result lists who changed and the new shape's id (like sh_7) in `changed.shapes`. Warnings name marchers that would need steps bigger than the field's step size limit, stand closer than a step or off the field, or, in Basic mode, couldn't be moved or kept in the shape. Running it again with the same numbers changes nothing.",
             "noSuchSection": "No marchers are in that section. Read get_show_summary for the section names.",
-            "step": "{kind, select, circle {Place circle} box {Place box} line {Place line} arc {Place arc} other {Place shape}}",
-            "summary": "{kind, select, circle {{count, plural, one {Placed # marcher in a circle.} other {Placed # marchers in a circle.}}} box {{count, plural, one {Placed # marcher in a box.} other {Placed # marchers in a box.}}} line {{count, plural, one {Placed # marcher in a line.} other {Placed # marchers in a line.}}} arc {{count, plural, one {Placed # marcher in an arc.} other {Placed # marchers in an arc.}}} other {{count, plural, one {Placed # marcher in a shape.} other {Placed # marchers in a shape.}}}}",
-            "summaryDryRun": "{kind, select, circle {{count, plural, one {Would place # marcher in a circle.} other {Would place # marchers in a circle.}}} box {{count, plural, one {Would place # marcher in a box.} other {Would place # marchers in a box.}}} line {{count, plural, one {Would place # marcher in a line.} other {Would place # marchers in a line.}}} arc {{count, plural, one {Would place # marcher in an arc.} other {Would place # marchers in an arc.}}} other {{count, plural, one {Would place # marcher in a shape.} other {Would place # marchers in a shape.}}}}",
+            "step": "{kind, select, circle {Place circle} box {Place box} line {Place line} arc {Place arc} group {Group} other {Place shape}}",
+            "summary": "{kind, select, circle {{count, plural, one {Placed # marcher in a circle.} other {Placed # marchers in a circle.}}} box {{count, plural, one {Placed # marcher in a box.} other {Placed # marchers in a box.}}} line {{count, plural, one {Placed # marcher in a line.} other {Placed # marchers in a line.}}} arc {{count, plural, one {Placed # marcher in an arc.} other {Placed # marchers in an arc.}}} group {{count, plural, one {Grouped # marcher where it stands.} other {Grouped # marchers where they stand.}}} other {{count, plural, one {Placed # marcher in a shape.} other {Placed # marchers in a shape.}}}}",
+            "summaryDryRun": "{kind, select, circle {{count, plural, one {Would place # marcher in a circle.} other {Would place # marchers in a circle.}}} box {{count, plural, one {Would place # marcher in a box.} other {Would place # marchers in a box.}}} line {{count, plural, one {Would place # marcher in a line.} other {Would place # marchers in a line.}}} arc {{count, plural, one {Would place # marcher in an arc.} other {Would place # marchers in an arc.}}} group {{count, plural, one {Would group # marcher where it stands.} other {Would group # marchers where they stand.}}} other {{count, plural, one {Would place # marcher in a shape.} other {Would place # marchers in a shape.}}}}",
             "title": "Place shape",
             "unchanged": "These marchers already stand in this shape here, so nothing changed.",
             "warnings": {
@@ -793,7 +894,8 @@
             }
         },
         "editShape": {
-            "description": "Edits a placed shape's parameters at `when`, as one undo step, matching the person's shape handles, floating editor and Rows menu. Pass the shape's `sh_` id from list_shapes or place_shape and any parameters to change: center (for an arc, its circle/ellipse center, matching list_shapes and place_shape), rotation_degrees, flip, spacing_steps, depth_steps, width_steps, radius_steps, columns, rows, row_counts, row_spacing_steps, row_slant_steps, row_direction, mode, start, end, points, closed, spacing_mode, sweep_degrees, ends or stretch. Moving `start` or `end` uses each kind's end-handle drag (locked spacing keeps the interval and other end; an arc past 180° slides round its circle/ellipse). Members keep their spots in the shape unless a new layout (like columns/rows or fill mode) lays them out again. Editing a shape carried onto a later page gives that page its own copy and leaves the earlier page untouched. A parameter passed with exactly the value list_shapes shows counts as unchanged and is skipped, so you can pass a listing back (its rows object included) with only the values you want changed: each changed value moves the rest the way the person's control for it does, rather than being put back by the old values. For example, a new sweep_degrees up to 180° keeps the arc's ends, so its center, radius, width and depth follow it; past 180° it keeps the arc's circle or ellipse and moves its ends. Changed values apply in this order, a later one winning where they overlap: spacing_mode fit, start, end or points, closed, sweep_degrees, stretch, an arc's radius_steps, width_steps and depth_steps, ends, mode, columns and rows, the Rows parameters, spacing_mode keep, spacing_steps with a circle's radius_steps and a box's depth_steps, flip, rotation_degrees, center. The result's shape_params is the shape after the edit, in list_shapes' names. A start or end you moved that isn't where you asked after the edit gets an end_moved warning saying where it is. An end dropped on the other end of an open line merges into it, as the person's drag does: a line of 4 or more points closes (line_closed); a 3-point line loses that end and keeps 2 points (end_merged), so use closed: true to close a 3-point line.",
+            "description": "Edits a placed shape's parameters at `when`, as one undo step, matching the person's shape handles, floating editor and Rows menu. Pass the shape's `sh_` id from list_shapes or place_shape and any parameters to change: center (for an arc, its circle/ellipse center, matching list_shapes and place_shape), rotation_degrees, flip, spacing_steps, depth_steps, width_steps, radius_steps, columns, rows, row_counts, row_spacing_steps, row_slant_steps, row_direction, mode, start, end, points, closed, spacing_mode, sweep_degrees, ends, stretch, or for a spread reshuffle or seed. Moving `start` or `end` uses each kind's end-handle drag (locked spacing keeps the interval and other end; an arc past 180° slides round its circle/ellipse). Members keep their spots in the shape unless a new layout (like columns/rows or fill mode) lays them out again. Editing a shape carried onto a later page gives that page its own copy and leaves the earlier page untouched. A parameter passed with exactly the value list_shapes shows counts as unchanged and is skipped, so you can pass a listing back (its rows object included) with only the values you want changed: each changed value moves the rest the way the person's control for it does, rather than being put back by the old values. For example, a new sweep_degrees up to 180° keeps the arc's ends, so its center, radius, width and depth follow it; past 180° it keeps the arc's circle or ellipse and moves its ends. Changed values apply in this order, a later one winning where they overlap: spacing_mode fit, start, end or points, closed, sweep_degrees, stretch, an arc's radius_steps, width_steps and depth_steps, ends, mode, columns and rows, the Rows parameters, spacing_mode keep, spacing_steps with a circle's radius_steps and a box's depth_steps, flip, rotation_degrees, center. The result's shape_params is the shape after the edit, in list_shapes' names. A start or end you moved that isn't where you asked after the edit gets an end_moved warning saying where it is. An end dropped on the other end of an open line merges into it, as the person's drag does: a line of 4 or more points closes (line_closed); a 3-point line loses that end and keeps 2 points (end_merged), so use closed: true to close a 3-point line. Who goes where changes on its own, without shape changes, as the person's controls for it do: order lays everyone out again by Best fit, Least travel, Keep order, Reverse, Inside out, Zipper or Within sections (list_shapes shows the shape's order); recalculate works it out again in the shape's order; assignment picks spots by hand, each performer taking a spot and whoever stood there taking its old one, and leaves the shape By hand.",
+            "noMoveHere": "Nobody walks into this shape here: `when` is Home, where nothing moves. Name a page that moves into the shape.",
             "step": "Edit shape",
             "summary": "{count, plural, =0 {Updated the {kind} shape.} one {Edited the {kind} shape (# marcher moved).} other {Edited the {kind} shape (# marchers moved).}}",
             "summaryDryRun": "{count, plural, =0 {Would update the {kind} shape.} one {Would edit the {kind} shape (# marcher would move).} other {Would edit the {kind} shape (# marchers would move).}}",
@@ -882,9 +984,11 @@
             "title": "Clear positions on a page"
         },
         "copyPositions": {
-            "description": "Gives marchers on one page the spots they have on another page, as one undo step. `from: \"next_page\"` is the app's Next page spots: each takes its spot on the page after. `changed` lists the marchers that moved; one already there isn't moved. Marchers the edit couldn't move are named in a warning.",
+            "description": "Gives marchers on one page the spots they have on another page, as one undo step. `from: \"next_page\"` is the app's Next page spots: each takes its spot on the page after. `from` with a `page` takes the spots from any other page, like pasting a set exactly where it was. `changed` lists the marchers that moved; one already there isn't moved. Marchers the edit couldn't move are named in a warning.",
             "lastPage": "The last page has no page after it to copy spots from.",
+            "samePage": "Copy the spots from a page other than the one they go on.",
             "summary": "{count, plural, =0 {Everyone already stood there.} one {Moved # marcher to its spot on the next page.} other {Moved # marchers to their spots on the next page.}}",
+            "summaryFromPage": "{count, plural, =0 {Everyone already stood there.} one {Moved # marcher to its spot on that page.} other {Moved # marchers to their spots on that page.}}",
             "title": "Copy positions from another page"
         },
         "cues": {
@@ -940,6 +1044,19 @@
             "summary": "{count, plural, one {Changed the hold style of # marcher.} other {Changed the hold style of # marchers.}}",
             "summaryDryRun": "{count, plural, one {Would change the hold style of # marcher.} other {Would change the hold style of # marchers.}}",
             "title": "Set hold style"
+        },
+        "setHoldEnd": {
+            "description": "Shortens or extends existing holds for the named `performers` by moving the end of each hold that ends at `from` to `to`, as one undo step (like dragging a hold's end on the timeline). Moving `to` earlier leaves the counts after it Not defined (down to 1 count minimum); moving `to` later extends the hold up to the performer's next move or the show's end, merging touching holds. Performers without a hold ending at `from` are left alone and reported in `warnings`.",
+            "step": "Change hold end",
+            "summary": "{count, plural, one {Changed the end of # marcher's hold.} other {Changed the end of # marchers' holds.}}",
+            "summaryDryRun": "{count, plural, one {Would change the end of # marcher's hold.} other {Would change the end of # marchers' holds.}}",
+            "title": "Change hold end"
+        },
+        "splitHold": {
+            "description": "Ends existing holds for the named `performers` at `at` (strictly inside each hold, after its start and before its end), as one undo step (the timeline's Split hold here). What follows `at` becomes Not defined so a later edit can start a new move there. Performers without a hold strictly covering `at` are left alone and reported in `warnings`.",
+            "summary": "{count, plural, one {Split # marcher's hold.} other {Split # marchers' holds.}}",
+            "summaryDryRun": "{count, plural, one {Would split # marcher's hold.} other {Would split # marchers' holds.}}",
+            "title": "Split hold"
         },
         "defineAsShown": {
             "description": "Gives marchers a position of their own on a page where they have none, as one undo step: each keeps exactly the spot it shows there now (the app's Define as shown). Use it to stop later edits of earlier pages from carrying into this page. Marchers that already have their own position there, are held there, or are partway through a move are left alone and named in `warnings`. Nobody moves; running it again changes nothing.",
@@ -6928,9 +7045,10 @@
             "exportMissingField": "This show has no field configured yet, so it can't be exported.",
             "exportNoMarchers": "Add at least one marcher before exporting.",
             "exportTooFewPages": "Add at least {min} pages before exporting.",
-            "goToTargetConflict": "Provide either page or beat, not both.",
-            "goToTargetRequired": "Provide either page or beat to move the playhead.",
-            "loopIsolated": "An isolated move always loops. Exit isolation to turn loop off.",
+            "goToTargetConflict": "Provide only one of page, beat, range or isolate.",
+            "goToTargetRequired": "Provide one of page, beat, range or isolate.",
+            "goToTempoMode": "The person is editing music, which shows measures with one playhead, not moves or a time selection. Use page or beat, or ask them to finish editing music first.",
+            "loopIsolated": "An isolated move always loops over itself. Leave isolation with go_to and isolate set to null to change the loop.",
             "loopNeedsRange": "Select a page or beat range before turning loop on.",
             "loopTempoMode": "Looping in Tempo mode follows the selected measures and cannot be toggled here.",
             "mobileNotLinked": "This show is not linked to an OpenMarch Mobile production. Ask the person to link it in Mobile Export first.",
@@ -6995,7 +7113,7 @@
                 "title": "Read what the person is working on"
             },
             "controlPlayback": {
-                "description": "Controls playback through the app's transport: trigger Play in the current mode (`play`), play on from the start flag (`play_on`), pause in place (`pause`), stop and return (`stop`), turn looping on or off (`loop`), or set playback speed (`speed`), and returns the playback state before and after. Starting playback is refused while already playing. Makes no undo step; speed, loop, and starting playback are logged in the Revert drawer. Turning loop on requires Expert mode (not Tempo mode) and a selected page or beat range. Show edits are refused while playing, so stop or pause playback first before making edits.",
+                "description": "Controls playback through the app's transport: trigger Play in the current mode (`play`), play on from the start flag (`play_on`), pause in place (`pause`), stop and return (`stop`), turn looping on or off or set its ends (`loop`), or set playback speed (`speed`), and returns the playback state before and after. Starting playback is refused while already playing. Makes no undo step; speed, loop, and starting playback are logged in the Revert drawer. Turning loop on requires Expert mode (not Tempo mode) and a selected page or beat range, unless you give its ends. Show edits are refused while playing, so stop or pause playback first before making edits.",
                 "summaryPlaying": "Playback is running at {speed}× speed.",
                 "summaryStopped": "Playback is stopped ({speed}× speed).",
                 "title": "Control playback"
@@ -7025,8 +7143,10 @@
                 "waiting": "Asked the person to open video export. Call wait_for_request with this request_id."
             },
             "goTo": {
-                "description": "Moves the person's playhead and selected page to a page (by `page` id like pg_31) or a whole count (`beat`), the way page navigation does, and returns where it was before and where it is now. Makes no undo step; the move is logged in the Revert drawer. Refused while playing.",
+                "description": "Moves the person's playhead and selected page to a page (by `page` id like pg_31) or a whole count (`beat`), the way page navigation does; sets the time selection to a range of counts (`range`); or isolates a move (`isolate`), or leaves isolation (`isolate: null`). Give one of them. Returns where it was before and where it is now, and a fresh `context` token. Makes no undo step; the change is logged in the Revert drawer. Refused while playing.",
                 "summary": "Moved playhead to beat {beat}.",
+                "summaryIsolated": "Isolated the move; the playhead is on beat {beat}. Position edits are refused until you leave isolation with go_to and isolate set to null.",
+                "summaryLeftIsolation": "Left isolation; the playhead is on beat {beat}.",
                 "title": "Go to a page or beat"
             },
             "installUpdate": {
@@ -7041,19 +7161,34 @@
                 "title": "List the cues"
             },
             "listShapes": {
-                "description": "Lists the placed shapes standing at a page (optionally at a `count` inside it), at a `beat`, or at the end of the person's time selection (`context` token from get_context). Each shape includes its `sh_` id, kind (box, circle, line, arc or group), member `m_` ids, spot count, placed beat, and parameters in steps and degrees (matching place_shape and edit_shape; an arc's `center` is its circle/ellipse center). Read only.",
+                "description": "Lists the placed shapes standing at a page (optionally at a `count` inside it), at a `beat`, or at the end of the person's time selection (`context` token from get_context). Each shape includes its `sh_` id, kind (box, circle, line, arc or group), member `m_` ids in spot order (spot 0 first; a shape with empty spots adds member_spots, each member's spot), spot count, placed beat, and parameters in steps and degrees (matching place_shape and edit_shape; an arc's `center` is its circle/ellipse center), with who goes where (`order`) and a spread's `seed`. Read only.",
                 "noTimeSelection": "Nothing is selected on the timeline. Pass a page id or beat instead.",
                 "summary": "{count, plural, one {# placed shape.} other {# placed shapes.}}",
                 "title": "List placed shapes"
             },
+            "listMoves": {
+                "description": "Lists the show's moves: each one's `mv_` id (for split_move, merge_move_into_page, split_marchers_out, retime_move, rename_move and delete_moves), its `name` as the timeline shows it with where it is, `page` (the page whose own move it is, or null for a move of its own), `start_beat`, `end_beat`, and its members' `m_` ids. Give `page` to list only the moves over some of that page's counts. Read only.",
+                "summary": "{count, plural, one {# move.} other {# moves.}}",
+                "title": "List moves"
+            },
+            "deleteMoves": {
+                "description": "Expert only. Asks the person to delete moves of their own (`moves`, mv_ ids from list_moves): the app shows a request card naming each move with its pages and counts, and every performer whose motion goes. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. Once approved, deletes exactly those moves as one undo step (moves underneath may come back, and later pages can change); refused if any changed first. A page's own move goes with its page: use delete_pages.",
+                "listChanged": "Those moves changed before the person approved, so nothing was deleted. Call list_moves again before trying again.",
+                "title": "Request deleting moves",
+                "waiting": "Asked the person to confirm deleting {count, plural, one {# move} other {# moves}}. Call wait_for_request with this request_id."
+            },
+            "deletePages": {
+                "listChanged": "Those pages changed before the person approved, so nothing was deleted. Read the pages again before trying again.",
+                "waiting": "Asked the person to confirm deleting {count, plural, one {# page} other {# pages}}. Call wait_for_request with this request_id."
+            },
             "motion": {
-                "description": "Reads where marchers and props stand at any count, and what the timeline says about each there. `state` is `defined` (a move of its own lands on this count), `moving` (on its way to a later spot), `held` (a hold keeps it still) or `not_defined` (nothing set there, so it shows its last spot). `move` is the move it walks or that lands here, from start_beat to end_beat, and how it walks: `straight`, `arc`, a `drawn` path of its own, a `group` path, an `exact` recorded path, or `follow` the leader. `hold` is the hold it is in, with its `style`. `shape` is the placed shape it stands in (an sh_ id, as list_shapes gives). `step_size` is its step size for the page's move, as drill's N to 5 (8 is 8 to 5; a bigger number is a smaller step), left out when it doesn't move. Say when with `at`: a page and the count in it, as get_context's playhead reports it (a page's last count is where get_page_positions reads), or a beat. Give `performers` to read only some, all of them in one call; left out, everyone in id order, at most 300 a call (`more` says how many were left out: name them in `performers` to read them). Positions are in steps from the field's center front (x toward side 2, y toward the back) and as a written coordinate.",
+                "description": "Reads where marchers and props stand at any count, and what the timeline says about each there. `state` is `defined` (a move of its own lands on this count), `moving` (on its way to a later spot), `held` (a hold keeps it still) or `not_defined` (nothing set there, so it shows its last spot). `move` is the move it walks or that lands here, with its `mv_` id (as list_moves gives), from start_beat to end_beat, and how it walks: `straight`, `arc`, a `drawn` path of its own, a `group` path, an `exact` recorded path, or `follow` the leader. `hold` is the hold it is in, with its `style`. `shape` is the placed shape it stands in (an sh_ id, as list_shapes gives). `step_size` is its step size for the page's move, as drill's N to 5 (8 is 8 to 5; a bigger number is a smaller step), left out when it doesn't move. Say when with `at`: a page and the count in it, as get_context's playhead reports it (a page's last count is where get_page_positions reads), or a beat. Give `performers` to read only some, all of them in one call; left out, everyone in id order, at most 300 a call (`more` says how many were left out: name them in `performers` to read them). Positions are in steps from the field's center front (x toward side 2, y toward the back) and as a written coordinate.",
                 "summary": "{count, plural, one {# marcher or prop.} other {# marchers and props.}}",
                 "summaryCapped": "{count, plural, one {# marcher or prop} other {# marchers and props}}, and {more} more: name them in `performers` to read them.",
                 "title": "Read motion at a count"
             },
             "music": {
-                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
+                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. `audio_offset_seconds`: seconds after count 1 that the audio starts (negative skips into the audio). A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
                 "summary": "{measures, plural, one {# measure.} other {# measures.}}",
                 "title": "Read the music"
             },
@@ -7249,10 +7384,15 @@
             "askedByUnnamed": "An agent asks",
             "blocked": {
                 "desktopUnavailable": "This setting is only available in the desktop app.",
+                "expertOnly": "Switch to Expert mode first.",
+                "isolated": "Leave isolation first.",
+                "locked": "Unlock the locked props first.",
                 "marchersChanged": "One or more of those marchers changed or were already removed.",
                 "mobileNotLinked": "Link this show to an OpenMarch Mobile production first.",
                 "mobileNotSignedIn": "Sign in to OpenMarch first.",
+                "movesChanged": "One or more of those moves changed or were already deleted.",
                 "noShowOpen": "No show is open anymore.",
+                "pagesChanged": "One or more of those pages changed or were already deleted.",
                 "presetChanged": "The equipment or performers affected by this preset changed while the card was open.",
                 "preview": "Exit Preview first.",
                 "propsChanged": "One or more of those props or equipment changed or were already removed.",
@@ -7265,6 +7405,21 @@
             },
             "blockedNotice": "Could not run {agent}'s request: {reason}",
             "decline": "Decline",
+            "deleteMoves": {
+                "confirm": "Delete",
+                "detail": "{count, plural, one {Deletes this move and its motion for the performers listed. Moves under it may come back, and later pages may change. This can be undone.} other {Deletes these moves and their motion for the performers listed. Moves under them may come back, and later pages may change. This can be undone.}}",
+                "line": "{move} · {count, plural, one {# performer} other {# performers}}",
+                "title": "Delete {count, plural, one {# move} other {# moves}}"
+            },
+            "deletePages": {
+                "confirm": "Delete",
+                "detail": "{count, plural, one {Deletes this page. The page after it takes its counts, and motion doesn't change. This can be undone.} other {Deletes these pages. The page after each takes its counts, and motion doesn't change. This can be undone.}}",
+                "detailWithMoves": "{count, plural, one {Deletes this page and its own moves: the performers listed lose that motion, the page before takes its counts, and later pages may change. This can be undone.} other {Deletes these pages and their own moves: the performers listed lose that motion, the page before each takes its counts, and later pages may change. This can be undone.}}",
+                "heldLine": "{performer} · their hold",
+                "line": "Page {page} · {counts, plural, one {# count} other {# counts}}",
+                "lineWithMoves": "Page {page} · {counts, plural, one {# count} other {# counts}} · its moves and holds for {count, plural, one {# performer} other {# performers}}",
+                "title": "Delete {count, plural, one {# page} other {# pages}}"
+            },
             "dismissNotice": "Dismiss",
             "editorMode": {
                 "confirmBasic": "Switch to Basic",
@@ -7349,6 +7504,8 @@
                 "editMusic": "Finish editing music to revert the playback loop.",
                 "expertOnly": "Switch to Expert mode to revert the playback loop.",
                 "isolated": "Exit isolation to revert the playback loop.",
+                "isolateMode": "Switch to Expert mode, and leave Preview and Edit music, to go back to the isolated move.",
+                "moveGone": "That move isn't in the show anymore, so it can't be isolated again.",
                 "otherShow": "This change was made in another show.",
                 "playing": "Stop playback first.",
                 "preview": "Exit Preview to revert the playback loop.",

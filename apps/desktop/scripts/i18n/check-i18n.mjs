@@ -26,7 +26,7 @@ import {
     noUntranslatedMainText,
     noUntranslatedText,
 } from "./rules.mjs";
-import { checkTranslations } from "./translations.mjs";
+import { checkTranslations, messageShape } from "./translations.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -263,6 +263,17 @@ export async function checkI18n(
         if (now < allowed) {
             notes.push(
                 `${file}: ${allowed - now} fewer untranslated UI text (now ${now})`,
+            );
+        }
+    }
+
+    // English has to parse, or the app throws when it shows the text.
+    for (const [key, message] of Object.entries(english)) {
+        try {
+            messageShape(message);
+        } catch (error) {
+            errors.push(
+                `${PATHS.english}: "${key}" doesn't parse (${error.message}). Quote a literal brace as '{'.`,
             );
         }
     }

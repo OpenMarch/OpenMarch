@@ -6,7 +6,12 @@ import { getCenterFromCoordinates } from "@/utilities/CoordinateActions";
 import { boundsOf } from "@/field/editor/groupTransform";
 import { runCommand } from "@/commands/runCommand";
 import { swapMarchersCommand } from "@/commands/swapMarchers";
-import { arrangePerformersCommand, type ArrangeOp } from "@/commands/arrange";
+import {
+    arrangePerformersCommand,
+    type ArrangeOp,
+    type ArrangeParams,
+} from "@/commands/arrange";
+import tolgee from "@/global/singletons/Tolgee";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
@@ -56,6 +61,27 @@ function flipAround(
     };
 }
 
+/**
+ * Runs Arrange (`arrangePerformersCommand`, the command agents call too) on the person's
+ * selection where the timeline edits; a refusal is toasted as these tools always did
+ */
+export async function arrangeSelection(
+    how: Omit<ArrangeParams, "performers" | "when">,
+    onWritten?: () => void,
+): Promise<void> {
+    const { result, detail } = await runCommand(arrangePerformersCommand, how, {
+        surface: "person",
+    });
+    if (result.ok) {
+        onWritten?.();
+        return;
+    }
+    // Parameters come from the selection: a refusal of them (nothing editable left) is no edit
+    // to report, as before. The timeline's refusals are toasted
+    if (result.code !== "invalid_params" && detail !== undefined)
+        toastTimelineError(detail, tolgee.t("marcherPages.errors.move"));
+}
+
 // eslint-disable-next-line max-lines-per-function
 export function useAlignmentActionHandlers() {
     const { t } = useTranslate();
@@ -83,10 +109,7 @@ export function useAlignmentActionHandlers() {
         enabled: hasEditable,
         disabledReason: noEditable,
     };
-    /**
-     * Runs Arrange (`arrangePerformersCommand`, the command agents call too) on the selection
-     * where the timeline edits; a refusal is toasted as these tools always did
-     */
+    /** Arrange on the selection, about a pivot given in pixels */
     const arrange = (
         op: ArrangeOp,
         pivotPixels?: { x: number; y: number },
@@ -105,20 +128,7 @@ export function useAlignmentActionHandlers() {
                           fieldProperties.pixelsPerStep,
                   }
                 : undefined;
-        void runCommand(
-            arrangePerformersCommand,
-            { op, ...(pivot ? { pivot } : {}) },
-            { surface: "person" },
-        ).then(({ result, detail }) => {
-            if (result.ok) {
-                onWritten?.();
-                return;
-            }
-            // Parameters come from the selection: a refusal of them (nothing editable left) is
-            // no edit to report, as before. The timeline's refusals are toasted
-            if (result.code !== "invalid_params" && detail !== undefined)
-                toastTimelineError(detail, t("marcherPages.errors.move"));
-        });
+        void arrangeSelection({ op, ...(pivot ? { pivot } : {}) }, onWritten);
     };
 
     useActionHandler(

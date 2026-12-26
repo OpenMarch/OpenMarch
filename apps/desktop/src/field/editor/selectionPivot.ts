@@ -3,6 +3,7 @@ import type { HonoredRoles } from "@/input/gestureChipStore";
 import type { Roles } from "@/input/modifierRoles";
 import type { FieldGesture, FieldPoint, FieldPointer } from "./fieldEditor";
 import { FieldDrag, type FieldKeys } from "./fieldKeys";
+import { boundsOf, rotatePositions } from "./groupTransform";
 import type { MarcherPosition } from "./moveGesture";
 import type { FieldRect } from "./selectionArea";
 
@@ -88,6 +89,26 @@ export function anchorPoint(
         case "point":
             return anchor.at;
     }
+}
+
+/**
+ * `starts` turned `degrees` clockwise on screen about `anchor` on their box: what the typed
+ * rotation (`FieldEditor.rotateSelection`) saves, and the agents' Arrange rotate
+ * (`commands/arrange.ts`)
+ */
+export function rotateAbout(
+    starts: readonly MarcherPosition[],
+    anchor: PivotAnchor,
+    degrees: number,
+): MarcherPosition[] {
+    const box = boundsOf(starts);
+    if (!box) return [];
+    const byId = new Map(starts.map((p) => [p.id, p]));
+    return rotatePositions(
+        starts,
+        anchorPoint(anchor, box, (id) => byId.get(id)),
+        degrees,
+    );
 }
 
 /** Whether `anchor` is the center of the box: no pivot of its own */

@@ -12,6 +12,7 @@ import { refuse } from "@/commands/runCommand";
 import { atSchema, momentOfIndex, playheadOfAt } from "@/commands/cueAt";
 import { AGENT_HOLD_STYLES } from "@/commands/holds";
 import { performerIds } from "@/commands/paths";
+import { readMoves } from "@/commands/moveEdits";
 import { placedShapesFromSnapshot } from "@/commands/shapeHelpers";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import { readAllShapeRecipes } from "@/db-functions/shapeRecipes";
@@ -95,7 +96,11 @@ const output = readResultSchema({
                 coordinate: z.string(),
                 state: z.enum(Object.values(STATES)),
                 move: z
-                    .object({ ...span, path: z.enum(PATHS) })
+                    .object({
+                        id: z.string().optional(),
+                        ...span,
+                        path: z.enum(PATHS),
+                    })
                     .strict()
                     .optional(),
                 hold: z
@@ -139,6 +144,7 @@ export function moveOf(
     host: TimelineSnapshot,
     lanes: ReturnType<typeof laneIndex>,
     s: SpanInfo,
+    timelineByTransition?: ReadonlyMap<number, number>,
 ) {
     const transition =
         s.transitionId === null ? undefined : host.transitions[s.transitionId];
@@ -162,7 +168,13 @@ export function moveOf(
                 : transition.style === "arc"
                   ? "arc"
                   : "straight";
-    return { start_beat: transition.start, end_beat: transition.end, path };
+    const timelineId = timelineByTransition?.get(transition.id);
+    return {
+        ...(timelineId === undefined ? {} : { id: encodeId("mv", timelineId) }),
+        start_beat: transition.start,
+        end_beat: transition.end,
+        path,
+    };
 }
 
 /** A moment as `at` reads back: the page and count `get_motion` takes again */
@@ -185,14 +197,15 @@ async function runGetMotion(args: Record<string, unknown>) {
     const field = await fieldProperties();
     // One moment: every write started before this has committed. Only the reads hold the lock;
     // the resolver and the shapes are worked out after, so the person's writes wait less.
-    const { pages, host, marks, recipes, ends } = await withTimelineWriteLock(
-        async () => {
-            const [{ pages }, { snapshot: host }, marks, recipes] =
+    const { pages, host, marks, recipes, ends, timelineOf } =
+        await withTimelineWriteLock(async () => {
+            const [{ pages }, { snapshot: host }, marks, recipes, moves] =
                 await Promise.all([
                     readShowTiming(db),
                     readTimelineTablesSnapshot(db),
                     readHeldMarks(db, parsed.data.performers),
                     readAllShapeRecipes(db),
+                    readMoves(db),
                 ]);
             const ends =
                 recipes.length === 0
@@ -203,9 +216,15 @@ async function runGetMotion(args: Record<string, unknown>) {
                               r.timelineId === null ? [] : [r.timelineId],
                           ),
                       );
-            return { pages, host, marks, recipes, ends };
-        },
-    );
+            return {
+                pages,
+                host,
+                marks,
+                recipes,
+                ends,
+                timelineOf: moves.timelineOf,
+            };
+        });
     const flags = pageFlags(pages);
     const head = playheadOfAt(parsed.data.at, flags);
     if ("refusal" in head)
@@ -272,7 +291,7 @@ async function runGetMotion(args: Record<string, unknown>) {
         );
         const move =
             (state === "defined" || state === "moving") && moving
-                ? moveOf(host, lanes, moving)
+                ? moveOf(host, lanes, moving, timelineOf)
                 : undefined;
         const mark =
             state === "held"

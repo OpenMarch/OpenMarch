@@ -64,13 +64,19 @@ import type {
     TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
 import {
-    keepInPlaceLengths,
-    newCountLength,
     retime,
     startsOf,
     type TempoEditResult,
     type TempoSegment,
 } from "./tempoMath";
+import {
+    deleteArgsFor,
+    findFewerSafeEnd,
+    insertArgsFor,
+    planAddCounts,
+    planRemoveCounts,
+} from "./countEditPlan";
+import { parseHoldSeconds, planEditHold, planToggleHold } from "./holdPlan";
 import {
     curveAt,
     curveThrough,
@@ -1118,12 +1124,6 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                 );
             toast.success(parts.join(". "));
         });
-    /** The stretch "keep everything else in place" re-divides: the measure holding `beat` */
-    const keepSpan = (beat: number) => {
-        const m = measureAt(beat);
-        return { a: m?.start ?? 1, e: (m?.start ?? beat) + (m?.counts ?? 1) };
-    };
-    /** The page holding count `beat` (spec beat) */
     const pageAt = (beat: number) =>
         pages.find((p) => {
             const start = p.beats[0]?.index;
@@ -1179,10 +1179,16 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         /** The counts are a new measure before the measure starting at `at` */
         asMeasure = false,
     ) => {
-        // a whole measure has no stretch of music to fit into: it can only shift what's after
-        const span = count > 1 ? null : keepSpan(at === 1 ? 1 : at - 1);
-        const len = newCountLength(data.durations, data.holds, at);
         const moves = await readMovesSafely();
+        const plan = planAddCounts({
+            data,
+            at,
+            count,
+            asMeasure,
+            moves,
+            isPageStart,
+        });
+        const { duration: len, grows, breath } = plan;
         const page = pageAt(Math.max(1, at - 1));
         const pageText = t("tempoMode.band.ask.pagesSentence", {
             pages: page
@@ -1191,13 +1197,6 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         });
         const whose = (m: MoveSpan) =>
             whoseMove(m, !!page && pageAt(m.start)?.name === page.name);
-        // The moves the new counts lengthen: one running over the spot, or a page's own move
-        // ending at a page boundary (the page before takes the count)
-        const grows = moves.filter(
-            (m) =>
-                m.start < at &&
-                (m.end > at || (m.end === at && isPageStart(at))),
-        );
         const drill = (choice: CountChoice) => {
             if (grows.length === 0) return t("tempoMode.band.ask.add.noMove");
             if (grows.length === 1) {
@@ -1226,15 +1225,6 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                   });
         };
         const laterStay = t("tempoMode.band.ask.laterCountsStay");
-        const starts = startsOf(data.durations);
-        // The breath instead: the move over the spot ends a count early, no count added
-        const breath =
-            count === 1
-                ? moves.filter(
-                      (m) =>
-                          m.start < at && m.end >= at && m.end - m.start >= 2,
-                  )
-                : [];
         /** What the breath does (the toast once it's done says just this) */
         const breathDone = () => {
             if (breath.length === 1) {
@@ -1255,26 +1245,25 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             [t("tempoMode.band.ask.breath.noCountAdded"), breathDone()].join(
                 " ",
             );
+        const keepArgs = insertArgsFor(plan, "keep");
+        const shiftArgs = insertArgsFor(plan, "shift")!;
         setAsk({
             x: e.clientX,
             y: e.clientY,
-            boundary:
-                count === 1 &&
-                (isPageStart(at) || moves.some((m) => m.end === at)),
+            boundary: plan.boundary,
             title: what.title,
             intro: t("tempoMode.band.ask.add.intro"),
             range: { from: at, to: at },
-            keep: span
-                ? (() => {
-                      const total = starts[span.e]! - starts[span.a]!;
-                      const n = span.e - span.a;
-                      const tempo = `${bpmText((n * 60) / total)} → ${bpmText(((n + count) * 60) / total)}`;
-                      return {
+            keep:
+                plan.keepTempo && keepArgs
+                    ? {
                           text: [
                               t("tempoMode.band.ask.add.keepMeasure", {
-                                  measure: measureOnlyLabel(span.a),
-                                  count: n + count,
-                                  tempo,
+                                  measure: measureOnlyLabel(
+                                      plan.keepTempo.span.a,
+                                  ),
+                                  count: plan.keepTempo.toCount,
+                                  tempo: `${bpmText(plan.keepTempo.bpmFrom)} → ${bpmText(plan.keepTempo.bpmTo)}`,
                               }),
                               laterStay,
                               pageText,
@@ -1283,25 +1272,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                           run: () => {
                               countEdit(
                                   what.done,
-                                  () =>
-                                      insertCounts({
-                                          at,
-                                          count,
-                                          duration: len,
-                                          drill: "keep",
-                                          respaced: keepInPlaceLengths(
-                                              data.durations,
-                                              data.holds,
-                                              span,
-                                              {
-                                                  kind: "insert",
-                                                  at,
-                                                  count,
-                                                  len,
-                                              },
-                                          ),
-                                          measure: asMeasure,
-                                      }),
+                                  () => insertCounts(keepArgs),
                                   (kept) =>
                                       t("tempoMode.band.toast.movesKeptHold", {
                                           kept,
@@ -1309,9 +1280,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                                       }),
                               );
                           },
-                      };
-                  })()
-                : undefined,
+                      }
+                    : undefined,
             shift: {
                 text: [
                     t("tempoMode.band.ask.add.shift", {
@@ -1321,16 +1291,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                     pageText,
                     drill("shift"),
                 ].join(" "),
-                run: () =>
-                    countEdit(what.done, () =>
-                        insertCounts({
-                            at,
-                            count,
-                            duration: len,
-                            drill: "adjust",
-                            measure: asMeasure,
-                        }),
-                    ),
+                run: () => countEdit(what.done, () => insertCounts(shiftArgs)),
             },
             hold:
                 count !== 1 || asMeasure
@@ -1365,21 +1326,20 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
     ) => {
         const whole = to - from > 1;
         const what = whole ? rangeLabel(from, to) : measureLabel(from);
-        const removed = to - from;
-        const span = whole ? null : keepSpan(from);
         const moves = await readMovesSafely();
         const done = t("tempoMode.band.ask.removed", { where: what });
         // Refused up front, with the ways out: a keyframe would end on the flag where the move
         // under it ends, and win there over that move's set
         const hidden = await readHiddenSets({ from, to }).catch(() => []);
-        if (hidden.length) {
+        const plan = planRemoveCounts({ data, from, to, moves, hidden });
+        if (plan.hidden.length) {
             const marchers = await queryClient
                 .fetchQuery(allMarchersQueryOptions())
                 .catch(() => []);
             const nameOf = new Map(marchers.map((m) => [m.id, m.drill_number]));
-            const names = [...new Set(hidden.flatMap((h) => h.marchers))].map(
-                (id) => nameOf.get(id) ?? `#${id}`,
-            );
+            const names = [
+                ...new Set(plan.hidden.flatMap((h) => h.marchers)),
+            ].map((id) => nameOf.get(id) ?? `#${id}`);
             const shown = names.slice(0, 4).join(", ");
             const who =
                 names.length > 4
@@ -1388,22 +1348,13 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                           count: names.length - 4,
                       })
                     : shown;
-            const under = moves.find((m) => m.id === hidden[0]!.underId);
+            const under = moves.find((m) => m.id === plan.hidden[0]!.underId);
             const move = under
                 ? moveName(under)
                 : t("tempoMode.band.ask.hidden.theMove");
             // Fewer: the most counts from `from` that hide nothing (one left after the keyframe)
-            let fewerTo: number | null = null;
-            for (let k = to - 1; k > from; k--) {
-                const still = await readHiddenSets({ from, to: k }).catch(
-                    () => hidden,
-                );
-                if (!still.length) {
-                    fewerTo = k;
-                    break;
-                }
-            }
-            const tooShort = hidden.some((h) => h.counts < 2);
+            const fewerTo = await findFewerSafeEnd(from, to);
+            const fixArgs = deleteArgsFor(plan, "shift", true)!;
             setAsk({
                 x: e.clientX,
                 y: e.clientY,
@@ -1417,7 +1368,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                         move,
                     }),
                     text: t("tempoMode.band.ask.hidden.text", { move }),
-                    fix: tooShort
+                    fix: plan.tooShort
                         ? {
                               text: "",
                               disabled: t(
@@ -1429,14 +1380,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                                   move,
                               }),
                               run: () =>
-                                  countEdit(done, () =>
-                                      deleteCounts({
-                                          from,
-                                          to,
-                                          drill: "adjust",
-                                          endEarly: true,
-                                      }),
-                                  ),
+                                  countEdit(done, () => deleteCounts(fixArgs)),
                           },
                     fewer:
                         fewerTo === null
@@ -1449,7 +1393,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                                       "tempoMode.band.ask.hidden.fewerHint",
                                   ),
                                   run: () => {
-                                      const k = fewerTo!;
+                                      const k = fewerTo;
                                       useTempoUi
                                           .getState()
                                           .setRange(
@@ -1464,19 +1408,10 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             });
             return;
         }
-        // A rehearsal mark that goes (as `carriedFacts` does): the measure left on the next count
-        // keeps its own mark and takes the first one of the measures that go only when it has none
-        const onSurvivor = data.measures.find((m) => m.start === to);
-        const moving = data.measures.filter(
-            (m) => m.start >= from && m.start < to,
-        );
-        const holder = onSurvivor ?? moving[0];
-        const goneMarked = moving.filter((m) => m !== holder && m.mark);
-        const lostMarks = holder?.mark ? goneMarked : goneMarked.slice(1);
-        const warning = lostMarks.length
+        const warning = plan.lostMarks.length
             ? t("tempoMode.band.ask.remove.marksGo", {
-                  count: lostMarks.length,
-                  marks: lostMarks.map((m) => m.mark).join(", "),
+                  count: plan.lostMarks.length,
+                  marks: plan.lostMarks.map((m) => m.mark).join(", "),
               })
             : undefined;
         const pagesHit = pages.filter((p) => {
@@ -1503,7 +1438,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                           );
                       })
                       .join(", ")
-                : t("tempoMode.band.ask.countsFewer", { count: removed }),
+                : t("tempoMode.band.ask.countsFewer", { count: plan.removed }),
         });
         const whose = (m: MoveSpan) =>
             whoseMove(
@@ -1511,8 +1446,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                 pagesHit.length === 1 &&
                     pageAt(m.start)?.name === pagesHit[0]!.name,
             );
-        // The moves that lose counts: the ones running over a removed count
-        const losing = moves.filter((m) => m.start < to && m.end > from);
+        const { losing } = plan;
         const drill = (choice: CountChoice) => {
             if (losing.length === 0)
                 return t("tempoMode.band.ask.remove.noMove");
@@ -1523,11 +1457,11 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                     ? t("tempoMode.band.ask.remove.oneKeep", {
                           move: whose(m),
                           moveCounts: n,
-                          count: removed,
+                          count: plan.removed,
                       })
                     : t("tempoMode.band.ask.remove.oneShift", {
                           move: whose(m),
-                          count: removed,
+                          count: plan.removed,
                       });
             }
             return choice === "keep"
@@ -1538,7 +1472,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                       moves: losing.length,
                   });
         };
-        const starts = startsOf(data.durations);
+        const keepArgs = deleteArgsFor(plan, "keep");
+        const shiftArgs = deleteArgsFor(plan, "shift")!;
         setAsk({
             x: e.clientX,
             y: e.clientY,
@@ -1547,40 +1482,24 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             warning,
             range: { from, to },
             keep:
-                span && span.e - span.a > removed
-                    ? (() => {
-                          const total = starts[span.e]! - starts[span.a]!;
-                          const n = span.e - span.a;
-                          const tempo = `${bpmText((n * 60) / total)} → ${bpmText(((n - removed) * 60) / total)}`;
-                          return {
-                              text: [
-                                  t("tempoMode.band.ask.remove.keep", {
-                                      where: measureOnlyLabel(span.a),
-                                      from: String(n),
-                                      to: n - removed,
-                                      tempo,
-                                  }),
-                                  t("tempoMode.band.ask.laterCountsStay"),
-                                  pageText,
-                                  drill("keep"),
-                              ].join(" "),
-                              run: () => {
-                                  countEdit(done, () =>
-                                      deleteCounts({
-                                          from,
-                                          to,
-                                          drill: "keep",
-                                          respaced: keepInPlaceLengths(
-                                              data.durations,
-                                              data.holds,
-                                              span,
-                                              { kind: "delete", from, to },
-                                          ),
-                                      }),
-                                  );
-                              },
-                          };
-                      })()
+                plan.keepTempo && keepArgs
+                    ? {
+                          text: [
+                              t("tempoMode.band.ask.remove.keep", {
+                                  where: measureOnlyLabel(
+                                      plan.keepTempo.span.a,
+                                  ),
+                                  from: String(plan.keepTempo.fromCount),
+                                  to: plan.keepTempo.toCount,
+                                  tempo: `${bpmText(plan.keepTempo.bpmFrom)} → ${bpmText(plan.keepTempo.bpmTo)}`,
+                              }),
+                              t("tempoMode.band.ask.laterCountsStay"),
+                              pageText,
+                              drill("keep"),
+                          ].join(" "),
+                          run: () =>
+                              countEdit(done, () => deleteCounts(keepArgs)),
+                      }
                     : undefined,
             shift: {
                 text: [
@@ -1588,10 +1507,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                     pageText,
                     drill("shift"),
                 ].join(" "),
-                run: () =>
-                    countEdit(done, () =>
-                        deleteCounts({ from, to, drill: "adjust" }),
-                    ),
+                run: () => countEdit(done, () => deleteCounts(shiftArgs)),
             },
         });
     };
@@ -1754,10 +1670,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         return x >= left - 2 && x <= left + 14 + 8 * m.mark.length ? m : null;
     };
     const toggleHold = (beat: number) => {
-        const next = new Set(data.holds);
-        const making = !next.has(beat);
-        if (making) next.add(beat);
-        else next.delete(beat);
+        const { holds: next, making } = planToggleHold(data.holds, beat);
         void run(t("tempoMode.band.action.hold"), async () => {
             await saveHolds(next);
             if (making)
@@ -1780,8 +1693,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             }),
             range: { from: b, to: b + 1 },
             onCommit: (value) => {
-                const seconds = Number(value.replace(/s$/i, "").trim());
-                if (!(seconds >= 0.05 && seconds <= 600)) {
+                const seconds = parseHoldSeconds(value);
+                if (seconds === null) {
                     toast.error(t("tempoMode.band.toast.holdInvalid"));
                     return;
                 }
@@ -1790,9 +1703,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                         where: measureLabel(b),
                         seconds: String(seconds),
                     }),
-                    retime(data.durations, b, b + 1, [seconds], {
-                        hold: true,
-                    }),
+                    planEditHold(data.durations, b, seconds),
                 );
             },
         });

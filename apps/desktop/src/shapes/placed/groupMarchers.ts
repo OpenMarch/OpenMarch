@@ -7,13 +7,39 @@ import {
 } from "@/timeline/timelineCoordinateWrites";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
-import { writePlacement } from "../tool/shapePlacement";
+import { writePlacement, type ShapePlacement } from "../tool/shapePlacement";
 import { groupRecipe } from "../group/groupGeometry";
 import { groupShape } from "../group/groupShape";
 import { placedBoxesRead } from "./placedBoxStore";
 
 /** Group takes at least this many marchers: one alone is no shape to keep */
 export const GROUP_MIN = 2;
+
+/**
+ * What grouping marchers standing at these positions writes (#603): a `group` recipe with each on
+ * its own spot, set where they stand even though nobody moves (`setAll`), so the page takes the
+ * change as it does a shape placed. Shared by the person's Group and the agents' `place_shape`.
+ */
+export const groupPlacement = (
+    standing: readonly {
+        readonly id: number;
+        readonly x: number;
+        readonly y: number;
+    }[],
+): ShapePlacement => {
+    const { params, members } = groupRecipe(standing);
+    return {
+        recipe: {
+            kind: groupShape.id,
+            kindVersion: groupShape.version,
+            params,
+            orderMode: "nearest",
+            reverse: false,
+        },
+        members,
+        setAll: true,
+    };
+};
 
 /**
  * **Group** the marchers `marcherIds` into a shape as they stand (#603), as one undo step. Nobody
@@ -47,20 +73,8 @@ export function groupMarchers(
                 marcherIds,
             ).map((c) => ({ id: c.marcher_id, x: c.x, y: c.y }));
             if (standing.length < GROUP_MIN) return;
-            const { params, members } = groupRecipe(standing);
             await writePlacement(
-                {
-                    recipe: {
-                        kind: groupShape.id,
-                        kindVersion: groupShape.version,
-                        params,
-                        orderMode: "nearest",
-                        reverse: false,
-                    },
-                    members,
-                    // Nobody moves, and the page still takes the change, as a shape placed does
-                    setAll: true,
-                },
+                groupPlacement(standing),
                 queryClient,
                 failure,
                 plan,

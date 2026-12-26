@@ -16,6 +16,7 @@ import {
 } from "../fieldEditor";
 import type { MarcherPosition, MoveTransform } from "../moveGesture";
 import { ruledMove, type MoveRules } from "../moveRules";
+import { rotateAbout } from "../selectionPivot";
 import { watchKeyListeners } from "@/shapes/__test__/keyListeners";
 import { useShapeEditorStore } from "@/shapes/frame/shapeEditorStore";
 
@@ -2824,6 +2825,25 @@ describe("FieldEditor a plain selection's pivot", () => {
 
 describe("FieldEditor rotation typed into the inspector (user story 54)", () => {
     const ALL = [1, 2, 3, 4];
+
+    it("saves what rotateAbout gives, the turn agents' Arrange rotate writes", () => {
+        const positions = [100, 100, 200, 140, 300, 90, 400, 180];
+        const starts = [1, 2, 3, 4].map((id, i) => ({
+            id,
+            x: positions[i * 2]!,
+            y: positions[i * 2 + 1]!,
+        }));
+        for (const key of ["c", "ne", "sw"] as const) {
+            const { editor, state } = setup({ selected: ALL, positions });
+            // The pivot grid's cell, as the Arrange section sets it
+            editor.setSelectionPivot(key);
+            editor.rotateSelection(-35);
+            editor.endRotation();
+            expect(state.drops[0].positions).toEqual(
+                rotateAbout(starts, { kind: "box", key }, -35),
+            );
+        }
+    });
 
     it("rotates the selection about its box's center while typed, and saves it once", () => {
         const { editor, state } = setup({ selected: ALL });

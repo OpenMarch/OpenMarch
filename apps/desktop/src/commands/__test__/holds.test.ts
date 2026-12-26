@@ -14,6 +14,7 @@ import { showRevision } from "@/agents/showRevision";
 import { readBasicRows } from "@/db-functions/basicRows";
 import {
     getCurrentUndoGroup,
+    performRedo,
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
@@ -25,6 +26,7 @@ import {
 import { createItems } from "@/db-functions/items";
 import { setLocked } from "@/db-functions/lockedItems";
 import { readHeldMarks } from "@/db-functions/timelineHeldMarks";
+import { setHoldEdge, splitHoldAt } from "@/db-functions/timelineHoldExtent";
 import { setHoldStyle } from "@/db-functions/timelineHoldStyle";
 import { createTimelineShapesInTransaction } from "@/db-functions/timelineShapes";
 import {
@@ -49,7 +51,9 @@ import { unsetHere, unsetHereAndFollowing } from "@/timeline/timelineUnset";
 import {
     defineAsShownCommand,
     setHoldCommand,
+    setHoldEndCommand,
     setHoldStyleCommand,
+    splitHoldCommand,
     unsetKeyframesCommand,
 } from "../holds";
 import { runCommand } from "../runCommand";
@@ -1343,6 +1347,117 @@ describeDbTests("hold commands in Basic", (it) => {
                 agent(db, setHoldCommand, {
                     performers: [1, 2],
                     when: { page: page2 },
+                }),
+        );
+    });
+});
+
+describeDbTests("set_hold_end and split_hold", (it) => {
+    it("change holds like the person, in Basic too", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page3 = await pageStarting(db, 17);
+        await agent(db, setHoldCommand, {
+            performers: [1, 2],
+            when: { pages: [await pageStarting(db, 9), page3] },
+        });
+        const initial = await timelineState(db, [1, 2]);
+
+        // Held over beats 9 to 25; page 3 count 4 is beat 21
+        useEditorModeStore.setState({ mode: "basic" });
+        await expectSameEdit(
+            db,
+            [1, 2],
+            () => setHoldEdge({ db, marcherIds: [1, 2], from: 25, to: 21 }),
+            () =>
+                agent(db, setHoldEndCommand, {
+                    performers: [1, 2],
+                    from: { page: page3, count: 8 },
+                    to: { page: page3, count: 4 },
+                }),
+        );
+        const shortened = await timelineState(db, [1, 2]);
+        for (const [step, state] of [
+            [performUndo, initial],
+            [performRedo, shortened],
+            [performUndo, initial],
+            [performRedo, shortened],
+        ] as const) {
+            await step(db);
+            expect(await timelineState(db, [1, 2])).toEqual(state);
+        }
+
+        // Its texts are whole: no placeholder is left unfilled
+        expect(setHoldEndCommand.stepLabel!({} as never)).toBe(
+            "Change hold end",
+        );
+        const extend = {
+            performers: [1, 2],
+            from: { page: page3, count: 4 },
+            to: { page: page3, count: 6 },
+        };
+        expect(
+            (await agent(db, setHoldEndCommand, extend, true)).result,
+        ).toEqual(
+            expect.objectContaining({
+                summary: "Would change the end of 2 marchers' holds.",
+            }),
+        );
+
+        const group = await getCurrentUndoGroup(db);
+        // A hold keeps at least one count, in the dry run too
+        const tooShort = {
+            performers: [1],
+            from: { beat: 21 },
+            to: { beat: 9 },
+        };
+        const dry = await agent(db, setHoldEndCommand, tooShort, true);
+        const wrote = await agent(db, setHoldEndCommand, tooShort);
+        expect(wrote.result).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "to",
+        });
+        expect(dry.result).toEqual(wrote.result);
+        // Its end where it is: nothing changes, and nobody is "not held"
+        const same = await agent(db, setHoldEndCommand, {
+            performers: [1, 2],
+            from: { beat: 21 },
+            to: { beat: 21 },
+        });
+        expect(same.result).toMatchObject({
+            ok: true,
+            changed: { marchers: [] },
+        });
+        expect(same.result).not.toHaveProperty("warnings");
+
+        // Page 2 count 6 is beat 15
+        expect(
+            (
+                await agent(
+                    db,
+                    splitHoldCommand,
+                    { performers: [1, 3], at: { beat: 15 } },
+                    true,
+                )
+            ).result,
+        ).toMatchObject({
+            ok: true,
+            dryRun: true,
+            changed: { marchers: [1] },
+            warnings: [{ code: "not_held", ids: [3] }],
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group);
+        await expectSameEdit(
+            db,
+            [1],
+            () => splitHoldAt({ db, marcherIds: [1], beat: 15 }),
+            () =>
+                agent(db, splitHoldCommand, {
+                    performers: [1],
+                    at: { beat: 15 },
                 }),
         );
     });

@@ -2,6 +2,8 @@ import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
 import { withShowParam } from "@/commands/registry";
+import { atSchema, moveAt, performerSchema } from "@/commands/moveEdits";
+import type { CommandRefusal } from "@/commands/result";
 import { refuse } from "@/commands/runCommand";
 import { offFieldAt } from "@/cues/offField";
 import { compileShowCues } from "@/cues/showCues";
@@ -40,6 +42,7 @@ import {
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { readShowTiming } from "@/timeline/showTiming";
+import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import {
     pageAtPlayhead,
     pageFlags,
@@ -53,6 +56,7 @@ import {
     toggleTimelineLoop,
     toggleTimelinePlayback,
 } from "@/timeline/timelineTransport";
+import { deselectDimmedMarchers } from "@/timeline/useTimelineDimming";
 import { isPropHidden } from "@/items/propViewSettings";
 import { setAgentHighlight } from "../agentHighlightStore";
 import { encodeId, encodeIds, idSchema } from "../agentIds";
@@ -165,6 +169,26 @@ export function readPlaybackState(): AgentPlaybackState {
 // ---------------------------------------------------------------------------------------------
 // control_playback
 
+const beatRangeSchema = z
+    .object({
+        start_beat: z
+            .number()
+            .int()
+            .min(0)
+            .describe("Where it starts: the start flag's whole count."),
+        end_beat: z
+            .number()
+            .int()
+            // Counts 0 and 1 are both the show's start (`normalizePlayheadBeat`): a range there is Home
+            .min(2)
+            .describe("Where it ends: the playhead's whole count, 2 or later."),
+    })
+    .strict()
+    .refine((r) => r.end_beat > r.start_beat, {
+        path: ["end_beat"],
+        message: "a count after start_beat",
+    });
+
 const controlPlaybackParams = z
     .object({
         action: z
@@ -174,10 +198,10 @@ const controlPlaybackParams = z
                 'Transport action: "play" triggers Play in the current mode (like Space: playing the current page/window or loop in Expert mode, or playing on from the start flag in Basic mode), "play_on" triggers Play on from the start flag, "pause" pauses where playback is and moves the playhead there, "stop" stops and returns to where playback started. Starting playback is refused if already playing.',
             ),
         loop: z
-            .boolean()
+            .union([z.boolean(), beatRangeSchema])
             .optional()
             .describe(
-                "Turn looping on over the current edit window (Expert mode only, when a page/range is selected and not in Tempo mode) or off.",
+                "true: loop the current time selection; false: stop looping; or the loop's ends, `{ start_beat, end_beat }`, which the time selection moves to as well (as dragging the loop's ends does). Expert mode only, not in Tempo mode or while a move is isolated; the ends not while playing. Setting the ends returns a fresh `context` token.",
             ),
         speed: z
             .number()
@@ -199,10 +223,18 @@ const controlPlaybackOutput = z.discriminatedUnion("ok", [
             show: showSchema,
             previous: playbackStateSchema,
             current: playbackStateSchema,
+            context: z
+                .string()
+                .optional()
+                .describe(
+                    "With the loop's ends set: a fresh `context` token for the time selection now.",
+                ),
         })
         .strict(),
     toolRefusalSchema,
 ]);
+
+type LoopParam = z.infer<typeof controlPlaybackParams>["loop"];
 
 function stopOrPausePlayback(kind: "pause" | "stop"): void {
     const state = useTimelineSelectionStore.getState();
@@ -215,9 +247,7 @@ function stopOrPausePlayback(kind: "pause" | "stop"): void {
     clearAgentPlaybackOwner();
 }
 
-function validateControlPlaybackLoop(
-    loop: boolean | undefined,
-): AgentToolOutput | null {
+function validateControlPlaybackLoop(loop: LoopParam): AgentToolOutput | null {
     if (loop === undefined) return null;
     if (useTempoModeStore.getState().on) {
         return {
@@ -247,7 +277,31 @@ function validateControlPlaybackLoop(
                 ),
             };
         }
-        if (!state.isolation && state.selection.kind !== "range") {
+        // Playing never moves the window (UI-26), so its ends wait until playback has ended
+        if (typeof loop === "object" && (getIsPlaying() || state.playback)) {
+            return {
+                result: refuse(
+                    "playing",
+                    tolgee.t("commands.refusals.playing"),
+                    { param: "loop" },
+                ),
+            };
+        }
+        // Its own ends need no time selection, and can't move an isolated move's
+        if (typeof loop === "object" && state.isolation) {
+            return {
+                result: refuse(
+                    "edit_refused",
+                    tolgee.t("agents.refusals.loopIsolated"),
+                    { param: "loop" },
+                ),
+            };
+        }
+        if (
+            loop === true &&
+            !state.isolation &&
+            state.selection.kind !== "range"
+        ) {
             return {
                 result: refuse(
                     "edit_refused",
@@ -268,15 +322,26 @@ function validateControlPlaybackLoop(
     return null;
 }
 
-function applyLoopSetting(loop: boolean): void {
+function applyLoopSetting(loop: NonNullable<LoopParam>): void {
     const state = useTimelineSelectionStore.getState();
+    if (typeof loop === "object") {
+        state.setLoop({ start: loop.start_beat, end: loop.end_beat });
+        return;
+    }
     const isOn = state.loop !== null;
     if (loop === isOn) return;
     toggleTimelineLoop();
 }
 
+/** The window a loop's ends moved (UI-26), for its Revert */
+interface MovedWindow {
+    readonly before: WindowBefore;
+    readonly prevPageId: number | null;
+}
+
 function restoreLoopFromRevert(
     prevLoop: { readonly start: number; readonly end: number } | null,
+    moved: MovedWindow | null,
 ): void {
     const state = useTimelineSelectionStore.getState();
     if (state.isolation) {
@@ -297,8 +362,13 @@ function restoreLoopFromRevert(
             tolgee.t("agents.revert.blocked.expertOnly"),
         );
     }
-    state.setLoop(prevLoop);
+    if (moved) restoreWindow(moved.before, moved.prevPageId, prevLoop);
+    else state.setLoop(prevLoop);
 }
+
+/** A loop's counts for the Revert drawer, "9–17" */
+const loopCounts = (loop: AgentPlaybackState["loop"]): string =>
+    loop ? `${loop.start_beat}–${loop.end_beat}` : "";
 
 /** Drops the ephemeral "Started playback" Revert row as soon as its playback run ends. */
 function dropWhenPlaybackRunEnds(entryId: string, runId: number): void {
@@ -319,6 +389,7 @@ function recordPlaybackReverts({
     prevBaseSpeed,
     nextBaseSpeed,
     prevLoop,
+    moved,
     startedRunId,
     agent,
     madeAt,
@@ -328,6 +399,7 @@ function recordPlaybackReverts({
     prevBaseSpeed: number;
     nextBaseSpeed: number;
     prevLoop: { readonly start: number; readonly end: number } | null;
+    moved: MovedWindow | null;
     startedRunId: number | null;
     agent: string;
     madeAt: number;
@@ -347,15 +419,25 @@ function recordPlaybackReverts({
     }
     const prevLoopOn = previous.loop !== null;
     const nextLoopOn = current.loop !== null;
-    if (prevLoopOn !== nextLoopOn) {
+    const sameEnds =
+        previous.loop?.start_beat === current.loop?.start_beat &&
+        previous.loop?.end_beat === current.loop?.end_beat;
+    const endsMoved = prevLoopOn && nextLoopOn;
+    // Its ends can move the window though they stay (Home with the loop where it was)
+    if (
+        !sameEnds ||
+        (moved &&
+            !sameWindow(moved.before, useTimelineSelectionStore.getState()))
+    ) {
         recordAgentRevertEntry({
             category: "playback",
             agent,
             madeAt,
             labelKey: "agents.revert.playbackLoop",
-            fromValue: prevLoopOn,
-            toValue: nextLoopOn,
-            revert: () => restoreLoopFromRevert(prevLoop),
+            // On or off; its counts when only its ends moved
+            fromValue: endsMoved ? loopCounts(previous.loop) : prevLoopOn,
+            toValue: endsMoved ? loopCounts(current.loop) : nextLoopOn,
+            revert: () => restoreLoopFromRevert(prevLoop, moved),
         });
     }
     if (!previous.playing && current.playing && startedRunId !== null) {
@@ -432,6 +514,9 @@ async function runControlPlayback(
     }
     const loopRefusal = validateControlPlaybackLoop(loop);
     if (loopRefusal) return loopRefusal;
+    // The loop's ends move the window, and the page with it
+    const pages =
+        typeof loop === "object" ? (await readShowTiming(db)).pages : null;
     if (signal.aborted) {
         return {
             result: refuse(
@@ -443,10 +528,18 @@ async function runControlPlayback(
 
     const previous = readPlaybackState();
     const prevBaseSpeed = usePlaybackSpeedStore.getState().speed;
-    const prevLoop = useTimelineSelectionStore.getState().loop;
+    const before = useTimelineSelectionStore.getState();
+    const moved = pages
+        ? {
+              before,
+              prevPageId:
+                  pageAtPlayhead(pages, before.playheadBeat)?.id ?? null,
+          }
+        : null;
 
     if (speed !== undefined) usePlaybackSpeedStore.getState().setSpeed(speed);
     if (loop !== undefined) applyLoopSetting(loop);
+    if (pages) selectPageAtPlayhead(pages);
     const startedRunId = applyPlaybackAction(action, previous.playing, agent);
 
     const nextBaseSpeed = usePlaybackSpeedStore.getState().speed;
@@ -456,7 +549,8 @@ async function runControlPlayback(
         current,
         prevBaseSpeed,
         nextBaseSpeed,
-        prevLoop,
+        prevLoop: before.loop,
+        moved,
         startedRunId,
         agent,
         madeAt: Date.now(),
@@ -471,6 +565,9 @@ async function runControlPlayback(
             summary: tolgee.t(summaryKey, { speed: current.speed }),
             previous,
             current,
+            ...(typeof loop === "object"
+                ? { context: issueContextToken(currentContextSnapshot()) }
+                : {}),
         },
     };
 }
@@ -500,7 +597,7 @@ const goToParams = z
     .object({
         page: idSchema(
             "pg",
-            "The page id to jump to, like pg_31 (from get_show_summary). Selects that page and moves the playhead to its end flag (or Home for the first page). Mutually exclusive with `beat`.",
+            "The page id to jump to, like pg_31 (from get_show_summary). Selects that page and moves the playhead to its end flag (or Home for the first page).",
         ).optional(),
         beat: z
             .number()
@@ -508,10 +605,27 @@ const goToParams = z
             .min(0)
             .optional()
             .describe(
-                "Whole count (beat index, 0 for Home) to move the playhead to. Mutually exclusive with `page`.",
+                "Whole count (beat index, 0 for Home) to move the playhead to.",
+            ),
+        range: beatRangeSchema
+            .optional()
+            .describe(
+                "Sets the time selection to these counts, as dragging a range on the timeline does: the start flag on start_beat, the playhead on end_beat. A loop that is on follows it. Expert mode only; ends any isolation.",
+            ),
+        isolate: z
+            .object({ performer: performerSchema, at: atSchema })
+            .strict()
+            .nullable()
+            .optional()
+            .describe(
+                "Isolates a move (the clip menu's Edit move): the move `performer` is in at `at`, its own before its page's. The window becomes the move, everyone else is dimmed, and position edits are refused until isolation ends. `null` leaves isolation (the isolation bar's Done). Expert mode only.",
             ),
     })
     .strict();
+
+type GoToParams = z.infer<typeof goToParams>;
+/** The targets go_to takes, one per call */
+const GO_TO_TARGETS = ["page", "beat", "range", "isolate"] as const;
 
 const goToPlaceSchema = z
     .object({
@@ -520,6 +634,7 @@ const goToPlaceSchema = z
         page_name: z.string().nullable(),
         count: z.number().nullable(),
         start_beat: z.number(),
+        isolated: z.boolean(),
     })
     .strict();
 
@@ -531,6 +646,11 @@ const goToOutput = z.discriminatedUnion("ok", [
             show: showSchema,
             previous: goToPlaceSchema,
             current: goToPlaceSchema,
+            context: z
+                .string()
+                .describe(
+                    "A fresh `context` token for the time selection now, for `when` on the next edit.",
+                ),
         })
         .strict(),
     toolRefusalSchema,
@@ -543,84 +663,71 @@ interface GoToTimingPage {
     readonly beats: readonly { readonly index: number }[];
 }
 
-function placeAtBeat(
-    beat: number,
-    startBeat: number,
+/** Where the playhead is, as go_to reports it */
+function placeNow(
     flags: readonly PageFlag<GoToTimingPage>[],
 ): z.infer<typeof goToPlaceSchema> {
+    const {
+        playheadBeat: beat,
+        startBeat,
+        isolation,
+    } = useTimelineSelectionStore.getState();
+    const base = { beat, start_beat: startBeat, isolated: isolation !== null };
     const first = flags[0];
     if (beat <= 0 && first) {
         return {
-            beat,
+            ...base,
             page_id: encodeId("pg", first.page.id),
             page_name: first.page.name,
             count: 0,
-            start_beat: startBeat,
         };
     }
     const flag = flags.find(
         (f) => f.range && f.range.start < beat && beat <= f.range.end,
     );
-    if (!flag?.range) {
-        return {
-            beat,
-            page_id: null,
-            page_name: null,
-            count: null,
-            start_beat: startBeat,
-        };
-    }
+    if (!flag?.range)
+        return { ...base, page_id: null, page_name: null, count: null };
     return {
-        beat,
+        ...base,
         page_id: encodeId("pg", flag.page.id),
         page_name: flag.page.name,
         count: beat - flag.range.start,
-        start_beat: startBeat,
     };
 }
 
+/** A go_to refusal as the agent reads it */
+const goToRefusal = (refusal: CommandRefusal): AgentToolOutput => ({
+    result: agentRefusal(refusal, goToParams),
+});
+
 function validateGoToArgs(
     args: Record<string, unknown>,
-):
-    | { readonly page?: number; readonly beat?: number }
-    | { readonly refusal: AgentToolOutput } {
+): { readonly params: GoToParams } | { readonly refusal: AgentToolOutput } {
     const parsed = checkAgentParams(goToParams, args);
     if ("refusal" in parsed) return { refusal: { result: parsed.refusal } };
-    const { page, beat } = parsed.data;
-    if (page === undefined && beat === undefined) {
-        return {
-            refusal: {
-                result: agentRefusal(
-                    refuse(
-                        "invalid_params",
-                        tolgee.t("agents.refusals.goToTargetRequired"),
-                        {
-                            param: "page",
-                            expected:
-                                "either page (like pg_31) or beat (an integer >= 0)",
-                        },
-                    ),
-                ),
-            },
-        };
-    }
-    if (page !== undefined && beat !== undefined) {
-        return {
-            refusal: {
-                result: agentRefusal(
-                    refuse(
-                        "invalid_params",
-                        tolgee.t("agents.refusals.goToTargetConflict"),
-                        {
-                            param: "beat",
-                            expected: "either page or beat, not both",
-                        },
-                    ),
-                ),
-            },
-        };
-    }
-    return { page, beat };
+    const given = GO_TO_TARGETS.filter((k) => parsed.data[k] !== undefined);
+    if (given.length === 1) return { params: parsed.data };
+    return {
+        refusal: goToRefusal(
+            given.length === 0
+                ? refuse(
+                      "invalid_params",
+                      tolgee.t("agents.refusals.goToTargetRequired"),
+                      {
+                          param: "page",
+                          expected: "one of page, beat, range or isolate",
+                      },
+                  )
+                : refuse(
+                      "invalid_params",
+                      tolgee.t("agents.refusals.goToTargetConflict"),
+                      {
+                          param: given[1],
+                          expected: "only one of page, beat, range or isolate",
+                      },
+                  ),
+        ),
+    };
 }
 
 function moveTimelineToPage(target: PageFlag<GoToTimingPage>): void {
@@ -629,44 +736,128 @@ function moveTimelineToPage(target: PageFlag<GoToTimingPage>): void {
     if (store.isolation) {
         store.seek(target.flag);
     } else if (target.range) {
-        store.selectRange(target.range.start, target.range.end);
-        if (store.loop && !isPreviewMode()) {
-            store.setLoop({
-                start: target.range.start,
-                end: target.range.end,
-            });
-        }
+        selectRangeAndLoop(target.range.start, target.range.end);
     } else {
         store.selectHome();
     }
     selectPage({ id: target.page.id });
 }
 
+/** The window on `[start, end)`, and the loop with it when it's on (UI-26) */
+function selectRangeAndLoop(start: number, end: number): void {
+    const store = useTimelineSelectionStore.getState();
+    store.selectRange(start, end);
+    if (store.loop && !isPreviewMode()) store.setLoop({ start, end });
+}
+
+/** Selects the page under the playhead, as the timeline's page bridge does */
+function selectPageAtPlayhead(pages: Parameters<typeof pageAtPlayhead>[0]) {
+    const page = pageAtPlayhead(
+        pages,
+        useTimelineSelectionStore.getState().playheadBeat,
+    );
+    if (page) selectPage({ id: page.id });
+}
+
+type TimelineState = ReturnType<typeof useTimelineSelectionStore.getState>;
+/** The window a Revert puts back */
+type WindowBefore = Pick<
+    TimelineState,
+    | "startBeat"
+    | "playheadBeat"
+    | "selection"
+    | "loop"
+    | "isolation"
+    | "windowTimelineId"
+>;
+
+/** Whether the window is where `before` had it: its lines, its kind and the move isolated */
+const sameWindow = (before: WindowBefore, now: WindowBefore): boolean =>
+    before.startBeat === now.startBeat &&
+    before.playheadBeat === now.playheadBeat &&
+    before.selection.kind === now.selection.kind &&
+    before.isolation?.timelineId === now.isolation?.timelineId;
+
+/**
+ * The isolated move's plan goes when isolation does: the editor clears it once React renders,
+ * and an agent's next edit must not wait on that (`isolationRefusal`, `editingPositionAt`)
+ */
+function dropEndedIsolationPlan(): void {
+    if (!useTimelineSelectionStore.getState().isolation)
+        useIsolationPlanStore.getState().set(null);
+}
+
+/**
+ * Puts the window back as `before` had it, with the page that was selected, and `loop` (`null`
+ * turns it off; left out, the loop stays). Refused where the person couldn't do it themselves.
+ */
+function restoreWindow(
+    before: WindowBefore,
+    prevPageId: number | null,
+    loop?: WindowBefore["loop"],
+): void {
+    if (getIsPlaying())
+        throw new RevertBlockedError(tolgee.t("agents.revert.blocked.playing"));
+    if (isMidDrag())
+        throw new RevertBlockedError(
+            tolgee.t("agents.revert.blocked.dragging"),
+        );
+    const store = useTimelineSelectionStore.getState;
+    const { selection, playheadBeat, isolation } = before;
+    // Isolation is Expert's, and Preview and Edit music don't show it
+    if (
+        isolation &&
+        (isBasicMode() || isPreviewMode() || useTempoModeStore.getState().on)
+    )
+        throw new RevertBlockedError(
+            tolgee.t("agents.revert.blocked.isolateMode"),
+        );
+    if (
+        isolation &&
+        !store().storedTimelines?.some((t) => t.id === isolation.timelineId)
+    )
+        throw new RevertBlockedError(
+            tolgee.t("agents.revert.blocked.moveGone"),
+        );
+    if (isolation) {
+        // Back into the move, with the window it leaves to
+        store().isolate(isolation.timelineId, isolation.restore);
+        store().seek(playheadBeat);
+    } else {
+        store().exitIsolation();
+        // The loop first: in Expert, setting it moves the window to it (UI-26)
+        if (loop !== undefined && !isPreviewMode() && !isBasicMode())
+            store().setLoop(loop);
+        if (selection.kind === "home") store().selectHome();
+        else if (selection.kind === "range")
+            store().selectRange(
+                selection.start,
+                selection.end,
+                before.windowTimelineId ?? undefined,
+            );
+        else {
+            store().seek(playheadBeat);
+            store().selectNothing();
+        }
+    }
+    dropEndedIsolationPlan();
+    if (prevPageId !== null) selectPage({ id: prevPageId });
+}
+
 function recordGoToRevert({
     previous,
     current,
-    prevPlayhead,
-    prevSelection,
-    prevLoop,
+    before,
     prevPageId,
     agent,
 }: {
     previous: z.infer<typeof goToPlaceSchema>;
     current: z.infer<typeof goToPlaceSchema>;
-    prevPlayhead: number;
-    prevSelection: ReturnType<
-        typeof useTimelineSelectionStore.getState
-    >["selection"];
-    prevLoop: ReturnType<typeof useTimelineSelectionStore.getState>["loop"];
+    before: WindowBefore;
     prevPageId: number | null;
     agent: string;
 }): void {
-    if (
-        previous.beat === current.beat &&
-        previous.start_beat === current.start_beat
-    ) {
-        return;
-    }
+    if (sameWindow(before, useTimelineSelectionStore.getState())) return;
     recordAgentRevertEntry({
         category: "view",
         agent,
@@ -674,33 +865,64 @@ function recordGoToRevert({
         labelKey: "agents.revert.goTo",
         fromValue: previous.beat,
         toValue: current.beat,
-        revert: () => {
-            if (getIsPlaying()) {
-                throw new RevertBlockedError(
-                    tolgee.t("agents.revert.blocked.playing"),
-                );
-            }
-            if (isMidDrag()) {
-                throw new RevertBlockedError(
-                    tolgee.t("agents.revert.blocked.dragging"),
-                );
-            }
-            const s = useTimelineSelectionStore.getState();
-            if (prevSelection.kind === "home") s.selectHome();
-            else if (prevSelection.kind === "range")
-                s.selectRange(prevSelection.start, prevSelection.end);
-            else s.seek(prevPlayhead);
-            if (
-                prevLoop &&
-                !s.isolation &&
-                !isPreviewMode() &&
-                !isBasicMode()
-            ) {
-                s.setLoop(prevLoop);
-            }
-            if (prevPageId !== null) selectPage({ id: prevPageId });
-        },
+        // A loop that was on followed the window (UI-26), so it goes back with it
+        revert: () =>
+            restoreWindow(before, prevPageId, before.loop ?? undefined),
     });
+}
+
+/** Isolates the move `isolate` names, or leaves isolation for `null`; a refusal if it can't */
+async function applyIsolate(
+    isolate: NonNullable<GoToParams["isolate"]> | null,
+): Promise<CommandRefusal | null> {
+    const store = useTimelineSelectionStore.getState();
+    if (isolate === null) {
+        store.exitIsolation();
+        return null;
+    }
+    const found = await moveAt(db, isolate.performer, isolate.at);
+    if ("refusal" in found) {
+        const { refusal } = found;
+        return refusal.param
+            ? { ...refusal, param: `isolate.${refusal.param}` }
+            : refusal;
+    }
+    store.isolate(found.id);
+    if (useTimelineSelectionStore.getState().isolation?.timelineId !== found.id)
+        return refuse("edit_refused", tolgee.t("timeline.errors.notReady"));
+    // Dimmed marchers leave the selection now, not when React next renders, so the `context`
+    // token go_to returns stays good
+    deselectDimmedMarchers();
+    return null;
+}
+
+/**
+ * Basic has no time selection of its own and no isolation (UI-19); Preview only plays; Edit music
+ * shows measures, with one playhead and no moves
+ */
+function goToModeRefusal(params: GoToParams): CommandRefusal | null {
+    // Leaving isolation is always fine
+    if (params.range === undefined && !params.isolate) return null;
+    if (isBasicMode())
+        return refuse(
+            "expert_only",
+            tolgee.t("commands.refusals.expertOnly", {
+                command: tolgee.t("agents.tools.goTo.title"),
+            }),
+            { param: params.range ? "range" : "isolate" },
+        );
+    if (isPreviewMode())
+        return refuse(
+            "read_only_view",
+            tolgee.t("commands.refusals.readOnlyView"),
+        );
+    if (useTempoModeStore.getState().on)
+        return refuse(
+            "edit_refused",
+            tolgee.t("agents.refusals.goToTempoMode"),
+            { param: params.range ? "range" : "isolate" },
+        );
+    return null;
 }
 
 async function runGoTo(
@@ -714,6 +936,9 @@ async function runGoTo(
     }
     const validated = validateGoToArgs(args);
     if ("refusal" in validated) return validated.refusal;
+    const { params } = validated;
+    const modeRefusal = goToModeRefusal(params);
+    if (modeRefusal) return goToRefusal(modeRefusal);
     if (signal.aborted) {
         return {
             result: refuse(
@@ -725,61 +950,51 @@ async function runGoTo(
 
     const { pages } = await readShowTiming(db);
     const flags = pageFlags(pages);
-    const store = useTimelineSelectionStore.getState();
-    const prevPlayhead = store.playheadBeat;
-    const prevSelection = store.selection;
-    const prevLoop = store.loop;
-    const prevPageId = pageAtPlayhead(pages, prevPlayhead)?.id ?? null;
-    const previous = placeAtBeat(prevPlayhead, store.startBeat, flags);
+    const before = useTimelineSelectionStore.getState();
+    const prevPageId = pageAtPlayhead(pages, before.playheadBeat)?.id ?? null;
+    const previous = placeNow(flags);
 
-    if (validated.page !== undefined) {
-        const target = flags.find((f) => f.page.id === validated.page);
+    if (params.page !== undefined) {
+        const target = flags.find((f) => f.page.id === params.page);
         if (!target) {
-            return {
-                result: agentRefusal(
-                    refuse(
-                        "not_found",
-                        tolgee.t("commands.refusals.notFound", {
-                            param: "page",
-                        }),
-                        { param: "page", ids: [validated.page] },
-                    ),
-                    goToParams,
+            return goToRefusal(
+                refuse(
+                    "not_found",
+                    tolgee.t("commands.refusals.notFound", { param: "page" }),
+                    { param: "page", ids: [params.page] },
                 ),
-            };
+            );
         }
         moveTimelineToPage(target);
-    } else if (validated.beat !== undefined) {
-        store.seek(validated.beat);
-        const afterSeek = useTimelineSelectionStore.getState();
-        const targetPage = pageAtPlayhead(pages, afterSeek.playheadBeat);
-        if (targetPage) selectPage({ id: targetPage.id });
+    } else {
+        if (params.beat !== undefined) before.seek(params.beat);
+        else if (params.range)
+            selectRangeAndLoop(params.range.start_beat, params.range.end_beat);
+        else {
+            const refusal = await applyIsolate(params.isolate ?? null);
+            if (refusal) return goToRefusal(refusal);
+        }
+        selectPageAtPlayhead(pages);
     }
+    dropEndedIsolationPlan();
 
-    const nextStore = useTimelineSelectionStore.getState();
-    const current = placeAtBeat(
-        nextStore.playheadBeat,
-        nextStore.startBeat,
-        flags,
-    );
-    recordGoToRevert({
-        previous,
-        current,
-        prevPlayhead,
-        prevSelection,
-        prevLoop,
-        prevPageId,
-        agent,
-    });
+    const current = placeNow(flags);
+    recordGoToRevert({ previous, current, before, prevPageId, agent });
 
     return {
         result: {
             ok: true,
-            summary: tolgee.t("agents.tools.goTo.summary", {
-                beat: current.beat,
-            }),
+            summary: tolgee.t(
+                params.isolate
+                    ? "agents.tools.goTo.summaryIsolated"
+                    : params.isolate === null && previous.isolated
+                      ? "agents.tools.goTo.summaryLeftIsolation"
+                      : "agents.tools.goTo.summary",
+                { beat: current.beat },
+            ),
             previous,
             current,
+            context: issueContextToken(currentContextSnapshot()),
         },
     };
 }

@@ -29,6 +29,14 @@ import {
 } from "@/db-functions/measures";
 import { readMeters, sameMeter, storedMeterOf } from "./meters";
 
+/** Run `edit` as its own undo step `name`, or inside `within`, an edit the caller opened */
+const stepOr = <R>(
+    within: DbTransaction | undefined,
+    name: string,
+    edit: (tx: DbTransaction) => Promise<R>,
+): Promise<R> =>
+    within ? edit(within) : transactionWithHistory(db, name, edit);
+
 /** Beat flags tempo mode writes, as sets of spec beats; a missing set is left as it is */
 export interface TempoMarks {
     holds?: ReadonlySet<number>;
@@ -272,11 +280,14 @@ export async function writeMarks(marks: TempoMarks): Promise<void> {
 export async function setMeasureNumber({
     measure,
     number,
+    within,
 }: {
     measure: MeasureRef;
     number: number | null;
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<void> {
-    await transactionWithHistory(db, "tempoMeasureNumber", async (tx) => {
+    await stepOr(within, "tempoMeasureNumber", async (tx) => {
         const id = await measureIdInTransaction(tx, measure);
         await updateMeasuresInTransaction({
             tx,
@@ -468,8 +479,10 @@ export interface MoveSpan {
 }
 
 /** Every move's range, for saying what a count edit does to the drill */
-export async function readMoves(): Promise<MoveSpan[]> {
-    const rows = await db
+export async function readMoves(
+    conn: DbConnection | DbTransaction = db,
+): Promise<MoveSpan[]> {
+    const rows = await conn
         .select({
             id: schema.timelines.id,
             start: schema.timelines.start_beat,
@@ -485,10 +498,13 @@ export async function readMoves(): Promise<MoveSpan[]> {
  */
 export async function endMovesEarly({
     timelineIds,
+    within,
 }: {
     timelineIds: readonly number[];
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<void> {
-    await transactionWithHistory(db, "tempoHoldDrill", async (tx) => {
+    await stepOr(within, "tempoHoldDrill", async (tx) => {
         for (const id of timelineIds) {
             const move = await tx
                 .select()
@@ -518,6 +534,7 @@ export async function insertCounts({
     drill,
     respaced,
     measure = false,
+    within,
 }: {
     at: number;
     count: number;
@@ -531,8 +548,10 @@ export async function insertCounts({
      * measure before
      */
     measure?: boolean;
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<CountEditResult> {
-    return await transactionWithHistory(db, "tempoInsertCounts", async (tx) => {
+    return await stepOr(within, "tempoInsertCounts", async (tx) => {
         await ensureCountsInTransaction({ tx, through: at });
         await ensureMeasuresInTransaction(tx);
         // A count added right after a move's last count lengthens it too (the page before a page
@@ -789,8 +808,8 @@ export interface HiddenSet {
     counts: number;
 }
 
-async function hiddenSetsIn(
-    q: DbTransaction,
+export async function hiddenSetsIn(
+    q: DbConnection | DbTransaction,
     from: number,
     to: number,
 ): Promise<HiddenSet[]> {
@@ -863,9 +882,11 @@ export async function readHiddenSets({
     from: number;
     to: number;
 }): Promise<HiddenSet[]> {
-    // a plain read, outside any edit: the connection reads like a transaction does
-    return await hiddenSetsIn(db as unknown as DbTransaction, from, to);
+    return await hiddenSetsIn(db, from, to);
 }
+
+/** Refused: removing the counts would remove a page, or the show's last count */
+export class CountEditRefusedError extends Error {}
 
 /** Refused: removing the counts would hide a set (the box offers the ways out) */
 export class HiddenSetError extends Error {
@@ -946,6 +967,7 @@ export async function deleteCounts({
     drill,
     respaced,
     endEarly = false,
+    within,
 }: {
     from: number;
     to: number;
@@ -957,8 +979,10 @@ export async function deleteCounts({
      * ({@link HiddenSetError}), writing nothing.
      */
     endEarly?: boolean;
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<CountEditResult> {
-    return await transactionWithHistory(db, "tempoDeleteCounts", async (tx) => {
+    return await stepOr(within, "tempoDeleteCounts", async (tx) => {
         await ensureCountsInTransaction({ tx, through: to + 1 });
         await ensureMeasuresInTransaction(tx);
         const hidden = await hiddenSetsIn(tx, from, to);
@@ -968,7 +992,9 @@ export async function deleteCounts({
         const doomed = ids.slice(Math.max(1, from), to);
         const survivor = ids[to];
         if (doomed.length === 0 || survivor === undefined)
-            throw new Error(tolgee.t("tempoMode.errors.cantRemoveLastCount"));
+            throw new CountEditRefusedError(
+                tolgee.t("tempoMode.errors.cantRemoveLastCount"),
+            );
         // Every move that loses counts, its first count included (as the dialog lists them)
         const around = new Map<number, typeof schema.timelines.$inferSelect>();
         for (const m of await tx
@@ -992,7 +1018,9 @@ export async function deleteCounts({
             ? mapped(last.end) - mapped(last.start)
             : undefined;
         if (last && lastLength! < 1)
-            throw new Error(tolgee.t("tempoMode.errors.wouldRemovePage"));
+            throw new CountEditRefusedError(
+                tolgee.t("tempoMode.errors.wouldRemovePage"),
+            );
         await withTimelinePageRipple(tx, async () => {
             // Measures and pages on the removed counts move to the next count left
             holderId = await moveMeasuresOffInTransaction(
@@ -1011,7 +1039,9 @@ export async function deleteCounts({
                 movingPages.length > 1 ||
                 (movingPages.length && pageOnSurvivor)
             )
-                throw new Error(tolgee.t("tempoMode.errors.wouldRemovePage"));
+                throw new CountEditRefusedError(
+                    tolgee.t("tempoMode.errors.wouldRemovePage"),
+                );
             for (const p of movingPages)
                 await tx
                     .update(schema.pages)
@@ -1075,12 +1105,15 @@ export async function moveRehearsalMark({
     fromId,
     to,
     mark,
+    within,
 }: {
     fromId: number;
     to: MeasureRef;
     mark: string;
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<void> {
-    await transactionWithHistory(db, "tempoMoveRehearsalMark", async (tx) => {
+    await stepOr(within, "tempoMoveRehearsalMark", async (tx) => {
         const toId = await measureIdInTransaction(tx, to);
         await updateMeasuresInTransaction({
             tx,
@@ -1096,11 +1129,14 @@ export async function moveRehearsalMark({
 export async function setRehearsalMark({
     measure,
     mark,
+    within,
 }: {
     measure: MeasureRef;
     mark: string | null;
+    /** An edit the caller opened, to run in instead of an undo step of its own */
+    within?: DbTransaction;
 }): Promise<void> {
-    await transactionWithHistory(db, "tempoRehearsalMark", async (tx) => {
+    await stepOr(within, "tempoRehearsalMark", async (tx) => {
         const id = await measureIdInTransaction(tx, measure);
         await updateMeasuresInTransaction({
             tx,

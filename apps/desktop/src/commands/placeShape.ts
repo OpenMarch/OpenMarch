@@ -7,6 +7,7 @@ import { idSchema } from "@/agents/agentIds";
 import { showRevision } from "@/agents/showRevision";
 import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import { readShapeRecipesOf } from "@/db-functions/shapeRecipes";
+import { rememberedOrderAt } from "@/db-functions/rememberedOrder";
 import { readTimelineEndBeats } from "@/db-functions/timelines";
 import { lockedItemMarcherIdsInTransaction } from "@/db-functions/lockedItems";
 import type { DbTransaction } from "@/db-functions/types";
@@ -35,14 +36,23 @@ import { boxTool } from "@/shapes/box/boxTool";
 import { filesBox, ranksOf } from "@/shapes/box/boxGeometry";
 import { circleTool } from "@/shapes/circle/circleTool";
 import { intervalFor, outlineCircle } from "@/shapes/circle/circleGeometry";
-import type { LineParams } from "@/shapes/line/lineGeometry";
+import { isClosed, type LineParams } from "@/shapes/line/lineGeometry";
 import { lineTool, pivoted } from "@/shapes/line/lineTool";
 import {
     assignMarchersOf,
     shapeContextAt,
 } from "@/shapes/field/shapeFieldContext";
+import {
+    choicesOn,
+    orderRefusal,
+    type AssignMarcher,
+    type MenuChoice,
+} from "@/shapes/assign";
+import { groupTool } from "@/shapes/group/groupTool";
+import { SMOOTH } from "@/shapes/line/lineGeometry";
+import { GROUP_MIN, groupPlacement } from "@/shapes/placed/groupMarchers";
 import { boxesAt } from "@/shapes/placed/placedBox";
-import { planShape } from "@/shapes/tool/headlessPlacement";
+import { planShape, type PlannedShape } from "@/shapes/tool/headlessPlacement";
 import {
     nobodyMovesIn,
     standsAsPlaced,
@@ -55,9 +65,14 @@ import type { XY } from "@/shapes/types";
 import { warningFor } from "./positionEdit";
 import { refuse, succeed } from "./runCommand";
 import {
+    agentOrderSchema,
     ChangedSinceRead,
     changedMarchers,
     exactToolEnv,
+    invalidParam,
+    linePointSchema,
+    orderChoiceOfAgent,
+    orderRefusalFor,
     readPlacedShapesAt,
     SHAPE_ISSUE_KEYS,
     stepPointSchema,
@@ -165,7 +180,11 @@ const box = z
 const line = z
     .object({
         kind: z.literal("line"),
-        start: stepPointSchema.describe("The first end of the line."),
+        start: stepPointSchema
+            .optional()
+            .describe(
+                "The first end of a straight line. Give start with end or direction_degrees, or points instead.",
+            ),
         end: stepPointSchema
             .optional()
             .describe(
@@ -187,10 +206,31 @@ const line = z
             .describe(
                 `Steps between neighbors along the line when direction_degrees is given (2 by default). Refused with end. ${N_TO_5_HINT}`,
             ),
+        points: z
+            .array(linePointSchema)
+            .min(2)
+            .max(200)
+            .optional()
+            .describe(
+                "A line through these points in order, each a corner or smooth, as the person's Line tool draws one by clicking points; the marchers spaced evenly along it. Refused with start, end or direction_degrees.",
+            ),
+        closed: z
+            .boolean()
+            .optional()
+            .describe(
+                "With points: true joins the last point back to the first (at least 3 points), as clicking the first point again does.",
+            ),
     })
     .strict()
     .describe(
-        "A straight line of marchers, given by its two ends (spaced evenly between them) or by a start, direction and spacing.",
+        "A line of marchers: a straight one by its two ends (spaced evenly between them) or by a start, direction and spacing; or one through points, with corners or curves, open or closed.",
+    );
+
+const group = z
+    .object({ kind: z.literal("group") })
+    .strict()
+    .describe(
+        "Group the performers into a shape where they stand at `when`, as the person's Group (Ctrl/Cmd+G) does: nobody moves, and the group can be listed and edited like any placed shape. At least 2 performers; order and keep_shape don't apply.",
     );
 
 const arc = z
@@ -283,24 +323,31 @@ const params = z
             "Where: a page (by id), or the person's time selection as you read it with get_context (its `context` token). The marchers arrive on their spots at the end of that page.",
         ),
         shape: z
-            .discriminatedUnion("kind", [circle, box, line, arc])
+            .discriminatedUnion("kind", [circle, box, line, arc, group])
             .describe(
                 "The shape and where it goes. Positions and sizes are in steps (8 to 5), from the field's center front.",
+            ),
+        order: agentOrderSchema
+            .exclude(["by_hand"])
+            .optional()
+            .describe(
+                "Who goes where, as the shape's Who goes where menu picks it: best_fit (the performers' form turned to face the shape, then least travel), least_travel, keep_order or reverse_order (their order along the placed line they all stand in), inside_out (that order with the middle going to the ends), zipper (two placed lines taking turns), or within_sections (each section takes a run of spots together). A box or circle takes best_fit or least_travel. Left out: keep_order for a line or arc on performers who all stand in one placed line, best_fit otherwise. Refused, saying why, when the performers don't fit it.",
+            ),
+        keep_shape: z
+            .boolean()
+            .optional()
+            .describe(
+                "false: the performers go to their spots and no shape is kept, as the person's Place without the shape (Shift+Enter) does, so they can't be edited as one afterwards. true by default.",
             ),
     })
     .strict();
 
 export type PlaceShapeParams = z.infer<typeof params>;
-type ShapeSpec = PlaceShapeParams["shape"];
+type ShapeSpec = Exclude<PlaceShapeParams["shape"], { kind: "group" }>;
 
 const shapeParam = (key: string) => `shape.${key}`;
 
-const invalid = (param: string, expected: string): CommandRefusal =>
-    refuse(
-        "invalid_params",
-        tolgee.t("commands.refusals.invalidParams", { param }),
-        { param, expected },
-    );
+const invalid = invalidParam;
 
 /** Build a Line's `LineParams` in field units from the agent's spec */
 function lineShapeOf(
@@ -311,6 +358,13 @@ function lineShapeOf(
     const step = field.pixelsPerStep;
     const hasEnd = spec.end !== undefined;
     const hasDir = spec.direction_degrees !== undefined;
+    if (spec.points !== undefined) return clickedLineOf(spec, n, field);
+    if (spec.closed !== undefined)
+        return {
+            refusal: invalid(shapeParam("closed"), "closed only with points"),
+        };
+    if (spec.start === undefined)
+        return { refusal: invalid(shapeParam("start"), "start, or points") };
     if (hasEnd && hasDir)
         return {
             refusal: invalid(
@@ -367,6 +421,62 @@ function lineShapeOf(
             refusal: invalid(
                 shapeParam(hasEnd ? "end" : "spacing_steps"),
                 "at least 0.5 steps from start",
+            ),
+        };
+    return { kind: lineTool, params: built };
+}
+
+/**
+ * A line through the agent's points, drawn as the person's Line tool draws clicked points
+ * (`clickPoints`), closed as clicking the first point again closes it
+ */
+function clickedLineOf(
+    spec: Extract<ShapeSpec, { kind: "line" }>,
+    n: number,
+    field: FieldProperties,
+): { kind: AnyToolKind; params: LineParams } | { refusal: CommandRefusal } {
+    const points = spec.points!;
+    if (
+        spec.start !== undefined ||
+        spec.end !== undefined ||
+        spec.direction_degrees !== undefined ||
+        spec.spacing_steps !== undefined
+    )
+        return {
+            refusal: invalid(
+                shapeParam("points"),
+                "points, or start with end or direction_degrees, not both",
+            ),
+        };
+    if (spec.closed && points.length < 3)
+        return {
+            refusal: invalid(
+                shapeParam("closed"),
+                "at least 3 points to close a line",
+            ),
+        };
+    const clicked = points.map((q) => ({
+        ...toFieldPoint(field, q),
+        tension: q.smooth ? SMOOTH : 0,
+    }));
+    const env = exactToolEnv(field);
+    const click = lineTool.clickPoints!;
+    const built = spec.closed
+        ? click.close!(clicked, n, env)
+        : click.draw(clicked, n, env);
+    if (!built)
+        return {
+            refusal: invalid(
+                shapeParam("points"),
+                "a line at least 0.5 steps long",
+            ),
+        };
+    // Repeated points count once, so a closed line needs 3 different ones
+    if (spec.closed && !isClosed(built as LineParams))
+        return {
+            refusal: invalid(
+                shapeParam("closed"),
+                "at least 3 different points to close a line",
             ),
         };
     return { kind: lineTool, params: built };
@@ -668,7 +778,7 @@ async function placesNothingFor(
 /** Builds the shape, checks it, and writes it as one undo step */
 // eslint-disable-next-line max-lines-per-function, complexity
 async function runPlaceShape(
-    { performers, when, shape }: PlaceShapeParams,
+    { performers, when, shape, order, keep_shape }: PlaceShapeParams,
     ctx: CommandContext,
 ): Promise<CommandResult> {
     const resolved = await resolveWhen(when, ctx.db);
@@ -679,9 +789,21 @@ async function runPlaceShape(
     const who = await performersOf(performers, ctx);
     if ("refusal" in who) return who.refusal;
     const { ids, rows } = who;
+    if (shape.kind === "group") {
+        if (order !== undefined || keep_shape !== undefined)
+            return invalid(
+                order !== undefined ? "order" : "keep_shape",
+                "nothing with a group: its performers stay where they stand",
+            );
+        if (ids.length < GROUP_MIN)
+            return invalid("performers", `at least ${GROUP_MIN} performers`);
+    }
 
     const field = await queryClient.fetchQuery(fieldPropertiesQueryOptions());
-    const made = shapeOf(shape, ids.length, field);
+    const made =
+        shape.kind === "group"
+            ? ({ kind: groupTool, params: null } as const)
+            : shapeOf(shape, ids.length, field);
     if ("refusal" in made) return made.refusal;
 
     // From before the command read anything (`runCommand`), so a change while it read is caught
@@ -716,27 +838,62 @@ async function runPlaceShape(
     const lines = made.kind.ordered
         ? await readPlacedShapesAt(ctx.db, plan.beat, resolver)
         : [];
-    const marchers = assignMarchersOf({
+    const assigned = assignMarchersOf({
         ids,
         marchers: rows.map(dbMarcherToMarcher),
         at,
         from,
         lines,
     });
+    // Marchers in no placed Line take the order set by hand where they start, as the person's
+    // Shape tool does (`useHandOrder`), so Keep order follows Set order
+    const marchers =
+        assigned.length > 1 && assigned.every((m) => m.along === undefined)
+            ? withHandOrder(
+                  assigned,
+                  await rememberedOrderAt(
+                      ctx.db,
+                      assigned.map((m) => m.id),
+                      start ?? plan.beat,
+                  ),
+              )
+            : assigned;
     const counts =
         selection.kind === "range" ? selection.end - selection.start : null;
-    const planned = planShape(
-        made.kind,
-        made.params,
-        marchers,
-        shapeContextAt(field, counts),
-    );
+    const choice = order === undefined ? undefined : orderChoiceOfAgent(order);
+    if (choice !== undefined) {
+        if (!choicesOn(made.kind).includes(choice as MenuChoice))
+            return orderRefusalFor("order", made.kind, null);
+        const why = orderRefusal(marchers, choice);
+        if (why) return orderRefusalFor("order", made.kind, why);
+    }
+    // Grouped where they stand (#603), or the shape as the tool places it
+    const planned: Pick<PlannedShape, "placement" | "issues"> | null =
+        made.params === null
+            ? {
+                  placement: groupPlacement(
+                      ids.map((id) => ({ id, ...at.get(id)! })),
+                  ),
+                  issues: [],
+              }
+            : planShape(
+                  made.kind,
+                  made.params,
+                  marchers,
+                  shapeContextAt(field, counts),
+                  choice,
+              );
     if (!planned)
         return refuse(
             "invalid_params",
             tolgee.t("commands.refusals.invalidParams", { param: "shape" }),
             { param: "shape" },
         );
+    // Place without the shape (Shift+Enter): no recipe, as Place then Ungroup would leave them
+    const placement =
+        keep_shape === false
+            ? { ...planned.placement, plain: true }
+            : planned.placement;
 
     // Basic leaves a marcher it can't edit on this page where it is (V-203)
     const basicLocked = withoutLockedMarchers(
@@ -773,15 +930,7 @@ async function runPlaceShape(
     const kindName = shape.kind;
     // They already stand in this shape: nothing is written, as for the person's Place. Asked
     // first, so a dry run says so too rather than what it would place
-    if (
-        await placesNothingFor(
-            planned.placement,
-            placing,
-            plan.beat,
-            resolver,
-            ctx,
-        )
-    )
+    if (await placesNothingFor(placement, placing, plan.beat, resolver, ctx))
         return succeed(tolgee.t("commands.placeShape.unchanged"), {
             target,
             changed: { marchers: [] },
@@ -802,7 +951,7 @@ async function runPlaceShape(
         );
     let written: PlacementWritten;
     try {
-        written = await writePlacementIn(planned.placement, {
+        written = await writePlacementIn(placement, {
             database: ctx.db,
             plan,
             // The person's playhead stays where they left it
@@ -845,7 +994,11 @@ async function runPlaceShape(
     return succeed(
         tolgee.t("commands.placeShape.summary", {
             kind: kindName,
-            count: changed.length,
+            // Grouped where they stand, nobody moves: the count is who's in the group
+            count:
+                kindName === "group"
+                    ? placing.length - written.leftOut.length
+                    : changed.length,
         }),
         {
             target,
@@ -876,3 +1029,15 @@ export const placeShapeCommand: CommandDefinition<PlaceShapeParams> = {
     stepPage: ({ when }) => ("page" in when ? when.page : null),
     run: runPlaceShape,
 };
+
+/** `marchers` placed along `order` (ids, first to last) when it is exactly them, as `takeHandOrder` */
+function withHandOrder(
+    marchers: AssignMarcher[],
+    order: readonly number[] | null,
+): AssignMarcher[] {
+    const place = new Map(order?.map((id, i) => [id, i]));
+    return place.size === marchers.length &&
+        marchers.every((m) => place.has(m.id))
+        ? marchers.map((m) => ({ ...m, along: place.get(m.id)! }))
+        : marchers;
+}

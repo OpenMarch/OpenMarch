@@ -13,6 +13,7 @@ import { parseWorkspaceSettings } from "@/settings/workspaceSettings";
 import { createCountGrid } from "@/timeline/countGrid";
 import { readShowTiming } from "@/timeline/showTiming";
 import { pageFlags } from "@/timeline/timelinePlayhead";
+import { readAudioOffsetSeconds } from "@/tempo/audioOffset";
 import { readMeters } from "@/tempo/meters";
 import { laneChangesOf, planSetTempo, unitsOf } from "@/tempo/setTempoPlan";
 import { tempoDataOf, type TempoData } from "@/tempo/useTempoData";
@@ -96,15 +97,20 @@ export async function readTempo(db: DbConnection | DbTransaction) {
         .select({ json: schema.workspace_settings.json_data })
         .from(schema.workspace_settings)
         .get();
+    const parsedSettings = settings
+        ? parseWorkspaceSettings(settings.json)
+        : undefined;
     const measures = fromDatabaseMeasures({
         databaseMeasures: (await db.query.measures.findMany()).map(
             realDatabaseMeasureToDatabaseMeasure,
         ),
         allBeats: [...beats],
-        measurementNumberOffset: settings
-            ? parseWorkspaceSettings(settings.json).measurementOffset
-            : 1,
+        measurementNumberOffset: parsedSettings?.measurementOffset ?? 1,
     });
+    const audioOffset = await readAudioOffsetSeconds(
+        db,
+        parsedSettings?.audioOffsetSeconds,
+    );
     const marks = await db
         .select({
             id: schema.beats.id,
@@ -132,7 +138,7 @@ export async function readTempo(db: DbConnection | DbTransaction) {
         // stored count, or the last page's last count when the page runs past them. The last
         // flag is the page's exclusive end, so its last count is the one before.
         beatCount: Math.max(beats.length - 1, lastFlag - 1, 0),
-        audioOffset: 0,
+        audioOffset,
     });
     return { data, flags };
 }
