@@ -2,9 +2,10 @@
  * The 3D View's scene drawn off screen, one frame at a time, for a video export (fork #1522).
  * It mounts the window's scene (`SceneContents`) in its own React Three Fiber root, on a canvas
  * that's never in the page, inside the editor window: it reads the editor's own query cache, as
- * the spike for camera work found it can (#1532). Show time comes from the export, not a clock:
- * `draw(ms)` sets it, runs every frame hook with a delta from the last frame, and renders, so the
- * canvas holds that moment's frame when it returns (`preserveDrawingBuffer`).
+ * the spike for camera work found it can (#1532), copied as the scene opens (`copyOfShow`). Show
+ * time comes from the export, not a clock: `draw(ms)` sets it, runs every frame hook with a delta
+ * from the last frame, and renders, so the canvas holds that moment's frame when it returns
+ * (`preserveDrawingBuffer`).
  *
  * - **Draft**: the scene draws as the live 3D View does, at the viewer's quality setting, without
  *   the automatic fallback.
@@ -23,7 +24,7 @@ import {
 import {
     QueryClientProvider,
     useQuery,
-    type QueryClient,
+    QueryClient,
 } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
@@ -121,7 +122,7 @@ class CatchRenderError extends Component<
 export interface OffscreenSceneArgs {
     width: number;
     height: number;
-    /** The editor's query client: the scene reads the show from its cache */
+    /** The editor's query client: the scene reads the show from a copy of its cache */
     queryClient: QueryClient;
     shot: ExportShot;
     quality: ExportQuality;
@@ -161,6 +162,30 @@ function ExportScene({ shot }: { shot: ExportShot }) {
             <TransitionDraw always />
         </>
     );
+}
+
+/**
+ * A copy of what the editor has loaded of the show, for one scene: an edit made while it's
+ * filmed, e.g. to its camera in the 3D View window, isn't in the video. What the editor hasn't
+ * loaded, or has to load again, the scene loads itself.
+ */
+export function copyOfShow(editor: QueryClient): QueryClient {
+    const defaults = editor.getDefaultOptions();
+    const copy = new QueryClient({
+        defaultOptions: {
+            ...defaults,
+            queries: {
+                ...defaults.queries,
+                staleTime: Infinity,
+                refetchOnWindowFocus: false,
+                refetchOnReconnect: false,
+            },
+        },
+    });
+    for (const { queryKey, state } of editor.getQueryCache().getAll())
+        if (state.status === "success" && !state.isInvalidated)
+            copy.setQueryData(queryKey, state.data);
+    return copy;
 }
 
 /** What has loaded and been built so far: loading that still changes this isn't stuck. */
@@ -268,6 +293,8 @@ async function openScene(
         }),
     ]);
 
+    const show = copyOfShow(queryClient);
+
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -287,6 +314,7 @@ async function openScene(
             useView3dSceneStore.setState(qualityBefore);
         }
         setPictureTransition(null);
+        show.clear();
     };
     try {
         await root.configure({
@@ -311,7 +339,7 @@ async function openScene(
             },
         });
         root.render(
-            <QueryClientProvider client={queryClient}>
+            <QueryClientProvider client={show}>
                 <TolgeeProvider tolgee={tolgee} fallback={null}>
                     <CatchRenderError
                         onError={(error) => (renderError = error)}
