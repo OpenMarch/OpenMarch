@@ -196,6 +196,11 @@ import {
 } from "./openShow";
 import { choosePreviousDotsFile } from "./services/previous-dots-import-service";
 import {
+    computeDefaultDirectoryToPersist,
+    resolveDefaultFilesDirectory,
+} from "./services/default-files-directory";
+import { resolveFinalizeTargetPath } from "./services/new-show-target-path";
+import {
     closeView3dWindow,
     getView3dWindow,
     initView3dWindow,
@@ -658,6 +663,32 @@ function getPlaywrightDefaultDocumentsPath(): string | undefined {
         return dirname(process.env.PLAYWRIGHT_NEW_FILE_PATH);
     }
     return undefined;
+}
+
+/** True when the path exists and is a directory. */
+function directoryExists(dir: string): boolean {
+    try {
+        return !!dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Persist the parent directory of a newly created file as the default files
+ * directory, honoring write-once semantics. No-op during Playwright sessions so
+ * e2e runs never write into the shared app store (which would leak the first
+ * test's output directory into every later test).
+ */
+function persistDefaultFilesDirectory(filePath: string) {
+    if (process.env.PLAYWRIGHT_SESSION) return;
+    const dirToPersist = computeDefaultDirectoryToPersist(
+        store.get("defaultFilesDirectory") as string | undefined,
+        filePath,
+    );
+    if (dirToPersist) {
+        store.set("defaultFilesDirectory", dirToPersist);
+    }
 }
 
 async function showSaveDialogHandler(options: Electron.SaveDialogOptions) {
@@ -1513,6 +1544,38 @@ ipcMain.handle("set-language", (event, language) => {
     setMainLanguage(language);
 });
 
+// Default files directory
+
+ipcMain.handle("settings:getDefaultFilesDirectory", () => {
+    return resolveDefaultFilesDirectory(
+        store.get("defaultFilesDirectory", "") as string,
+        getPlaywrightDefaultDocumentsPath(),
+        directoryExists,
+    );
+});
+
+ipcMain.handle("settings:setDefaultFilesDirectory", (_event, dir: string) => {
+    if (!directoryExists(dir)) {
+        return false;
+    }
+    store.set("defaultFilesDirectory", dir);
+    return true;
+});
+
+ipcMain.handle("dialog:selectDirectory", async () => {
+    if (!win) return null;
+    try {
+        const result = await dialog.showOpenDialog(win, {
+            properties: ["openDirectory", "createDirectory"],
+        });
+        if (result.canceled || result.filePaths.length === 0) return null;
+        return result.filePaths[0];
+    } catch (error) {
+        console.error("Failed to open the folder dialog:", error);
+        return null;
+    }
+});
+
 // file management
 
 ipcMain.handle("closeCurrentFile", () => {
@@ -1587,6 +1650,8 @@ async function createFileAtPath(filePath: string) {
 
     addRecentFile(filePath);
 
+    persistDefaultFilesDirectory(filePath);
+
     return 200;
 }
 
@@ -1652,32 +1717,6 @@ export async function createNewShowDraft(): Promise<{ path: string } | number> {
 
     currentNewShowDraftPath = draftPath;
     return { path: draftPath };
-}
-
-const sanitizeNewShowFilename = (name: string): string =>
-    name.trim().replace(/[<>:"/\\|?*]/g, "_");
-
-function resolveFinalizeTargetPath(
-    projectName: string,
-    targetPath: string,
-): string {
-    const trimmed = targetPath.trim();
-    const normalizedPath = trimmed.replace(/\\/g, "/");
-    const pathParts = normalizedPath.split("/");
-    const sanitized = sanitizeNewShowFilename(projectName) || "Untitled";
-    const lastPart = pathParts[pathParts.length - 1] || "";
-
-    if (!lastPart.endsWith(".dots")) {
-        pathParts[pathParts.length - 1] = `${sanitized}.dots`;
-        return pathParts.join("/");
-    }
-
-    if (!lastPart.startsWith(sanitizeNewShowFilename(projectName))) {
-        pathParts[pathParts.length - 1] = `${sanitized}.dots`;
-        return pathParts.join("/");
-    }
-
-    return trimmed;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -1787,6 +1826,8 @@ export async function finalizeNewShowDraft(
     if (resCode !== 200) return resCode;
     addRecentFile(finalPath);
 
+    persistDefaultFilesDirectory(finalPath);
+
     return 200;
 }
 
@@ -1883,9 +1924,16 @@ export async function newFile() {
     } else {
         const dialogResult = await dialog.showSaveDialog(win, {
             buttonLabel: t("fileDialog.newShow.button"),
-            defaultPath: dialogDefaultPath({
-                nearFile: DatabaseServices.getDbPath(),
-            }),
+            // The folder chosen for new shows, else where file dialogs open
+            defaultPath:
+                resolveDefaultFilesDirectory(
+                    store.get("defaultFilesDirectory", "") as string,
+                    undefined,
+                    directoryExists,
+                ) ||
+                dialogDefaultPath({
+                    nearFile: DatabaseServices.getDbPath(),
+                }),
             filters: [
                 {
                     name: t("fileDialog.filters.openMarchFile"),

@@ -666,6 +666,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // The wizard needs a location to be valid; the worker names the show
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");
+    // No folder to choose in a browser
+    handleInPage("settings:getDefaultFilesDirectory", () => "");
     handleInPage("file:exists", () => false);
     handleInPage("newShow:folderProblem", () => null);
     handleInPage(

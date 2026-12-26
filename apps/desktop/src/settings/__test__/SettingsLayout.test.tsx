@@ -57,6 +57,7 @@ describe("SettingsWindow header", () => {
                 getZoomFactor: () => 1,
                 getTheme: vi.fn().mockResolvedValue("dark"),
                 setTheme: vi.fn(),
+                getDefaultFilesDirectory: vi.fn().mockResolvedValue(""),
                 getLanguage: vi.fn().mockResolvedValue("en"),
                 setLanguage: vi.fn(),
                 onSettingsChanged: () => () => {},

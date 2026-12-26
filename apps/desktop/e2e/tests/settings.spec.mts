@@ -166,3 +166,17 @@ settingsMenus.forEach(({ name, navigate }) => {
         await expect(analytics).toBeChecked({ checked: was });
     });
 });
+
+test("Launch page - default files folder row is visible", async ({
+    electronApp,
+}) => {
+    const { app, page: mainPage } = electronApp;
+    const page = await navigateToLaunchPageSettings(app, mainPage);
+    await goToSection(page, "General");
+    await expect(
+        page.getByText("Default files folder", { exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Edit", exact: true }),
+    ).toBeVisible();
+});
