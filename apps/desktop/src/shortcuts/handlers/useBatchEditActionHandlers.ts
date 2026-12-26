@@ -18,13 +18,16 @@ import {
     clearPageScopedLabel,
     useClearPagePage,
 } from "@/timeline/timelineClearPage";
-import { holdActionOptions, useHoldCommands } from "@/timeline/useHoldCommands";
+import {
+    holdActionOptions,
+    useClearPageEntry,
+} from "@/timeline/useHoldCommands";
 import type { HoldEntryState } from "@/timeline/holdMenuState";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 
-/** Clear this page's partial result is a quiet message, not a warning (#573) */
+/** A partial result (Clear this page, Next page spots) is a quiet message, not a warning (#573) */
 const clearPageNotify = {
     success: (message: string) => toast.success(message),
     error: (message: string) => toast.error(message),
@@ -34,7 +37,8 @@ const clearPageNotify = {
 /**
  * "Set all or selected marchers to the previous or next page" (`setMarchersToNeighborPage`, P7.6).
  * Previous page is **Clear this page**: for the selection, it's off where every selected marcher
- * is already Not defined, when it shows checked, as the hold commands are (`useHoldCommands`). On
+ * who isn't locked is already Not defined, when it shows checked, as the hold commands are
+ * (`useClearPageEntry`). A selection that's all locked keeps it on, to say why nothing moved. On
  * the first page Clear this page is greyed out, and on the last page Next page spots is, each
  * saying why where it's shown (the palette, a menu's button) instead of a toast after a press.
  */
@@ -65,14 +69,9 @@ export function useBatchEditActionHandlers() {
                 : needsSelection && !hasSelection
                   ? t("actions.shape.noMarchersSelected")
                   : undefined;
-    const idsKey = selectedMarchers.map((m) => m.id).join(",");
-    const marcherIds = useMemo(
-        () => (idsKey === "" ? [] : idsKey.split(",").map(Number)),
-        [idsKey],
-    );
-    const clearEntry = useHoldCommands(pages, marcherIds, undefined).entriesOn(
-        selectedPage?.id,
-    )?.clearThisPage;
+    // Clear this page leaves locked marchers, so neither its state nor its labels count them
+    const { unlockedIds, entryOn } = useClearPageEntry(pages, selectedMarchers);
+    const clearEntry = entryOn(selectedPage?.id);
 
     const run = (
         direction: NeighborPageDirection,
@@ -99,7 +98,7 @@ export function useBatchEditActionHandlers() {
         reasonAll: reason("previous", false),
         reasonSelected: reason("previous", true),
         selectedPage,
-        selectedIds: marcherIds,
+        selectedIds: unlockedIds,
         performers,
         clearEntry,
     });
@@ -141,10 +140,10 @@ function useClearPageActionHandlers({
     reasonAll: string | undefined;
     reasonSelected: string | undefined;
     selectedPage: Parameters<typeof useClearPagePage>[0];
-    /** The selected marchers, stable while the selection is */
+    /** The selected marchers who aren't locked, stable while the selection is */
     selectedIds: readonly number[];
     performers: readonly { readonly id: number }[] | undefined;
-    /** Clear this page's entry for the selection on the selected page (`useHoldCommands`) */
+    /** Clear this page's entry for the unlocked selection on the page (`useClearPageEntry`) */
     clearEntry: HoldEntryState | undefined;
 }) {
     const performerIds = useMemo(

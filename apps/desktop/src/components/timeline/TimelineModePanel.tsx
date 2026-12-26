@@ -23,7 +23,7 @@ import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
 import { useTimingObjects } from "@/hooks";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { useUnlockedOnly } from "@/items/lockedItems";
+import { useLockedIds, useUnlockedOnly } from "@/items/lockedItems";
 import { db } from "@/global/database/db";
 import {
     displayedBeat,
@@ -93,7 +93,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import type { TimelineKeyframe } from "./TimelineKeyframes";
 import { useKeyframeUnsetMenu } from "@/timeline/timelineUnset";
 import { useMarcherNameOf } from "@/timeline/useKeepLaterPages";
-import { useHoldCommands } from "@/timeline/useHoldCommands";
+import { useClearPageEntry, useHoldCommands } from "@/timeline/useHoldCommands";
 import { clearPageMenu } from "@/timeline/timelineClearPage";
 import { describeMoveClips } from "./moveClipText";
 import { useClearLeftoverMoveSelection } from "./useMoveMemberSelection";
@@ -321,24 +321,30 @@ export default function TimelineModePanel() {
     const keyframeMenu = useKeyframeUnsetMenu(selectedIdList, isPlaying);
     // Holds: Define as shown (#466) and Hold from last keyframe (#472) on a page box, the same
     // commands the timelineDefineAsShown and timelineHoldFromPrevious actions run on the current page
-    const {
-        defineAsShown: setAsShown,
-        holdFromPrevious,
-        entriesOn,
-    } = useHoldCommands(pages, selectedIdList, keepNameOf);
+    const { defineAsShown: setAsShown, holdFromPrevious } = useHoldCommands(
+        pages,
+        selectedIdList,
+        keepNameOf,
+    );
     // #573: Clear Page N, for the selected marchers or every unlocked performer when none is selected;
-    // ticked when every selected marcher is already Not defined on the page (`entriesOn`)
+    // ticked when every selected marcher who isn't locked is already Not defined on the page
     const { data: allPerformers } = useQuery(allMarchersQueryOptions());
     const performers = useUnlockedOnly(allPerformers);
+    const lockedIds = useLockedIds();
+    const { entryOn: clearEntryOn } = useClearPageEntry(
+        pages,
+        selectedMarchers,
+    );
     const clearPage = useMemo(
         () =>
             clearPageMenu({
                 pages,
                 selectedIds: selectedIdList,
                 performerIds: performers.map((m) => m.id),
-                entryOn: (pageId) => entriesOn(pageId)?.clearThisPage,
+                entryOn: clearEntryOn,
+                lockedIds,
             }),
-        [pages, selectedIdList, performers, entriesOn],
+        [pages, selectedIdList, performers, clearEntryOn, lockedIds],
     );
     const { tracks: timelines, current: tracksCurrent } =
         useTimelineTracksState({
