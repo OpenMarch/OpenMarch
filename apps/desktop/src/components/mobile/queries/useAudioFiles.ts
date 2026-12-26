@@ -26,6 +26,9 @@ import {
     patchApiEditorV1ProductionsId,
     getGetApiEditorV1ProductionsIdQueryKey,
 } from "@/api/generated/productions/productions";
+import { editorApiStatus } from "@/api/editor-client";
+import tolgee from "@/global/singletons/Tolgee";
+import { conToastError } from "@/utilities/utils";
 import type { GetApiEditorV1ProductionsProductionIdAudioFiles200AudioFilesItem } from "@/api/generated/model";
 
 /** Normalized audio file shape for UI (camelCase, parsed Date). */
@@ -80,6 +83,16 @@ export function useAudioFiles(productionId: number | undefined) {
 }
 
 /**
+ * Says why an audio file action failed: the server's reason, or `offline` when it never answered.
+ * For a mutation's own options, which still run once the dialog it started from has closed.
+ */
+export const toastAudioFileError = (error: Error, offline: string) =>
+    conToastError(
+        editorApiStatus(error) === undefined ? offline : error.message,
+        error,
+    );
+
+/**
  * Sets an audio file as the default (active) for the production.
  * Requires a type cast because `default_audio_file_id` is not in the
  * generated PATCH body type.
@@ -100,6 +113,11 @@ export const setActiveAudioFileMutationOptions = ({
             patchApiEditorV1ProductionsId(productionId, {
                 default_audio_file_id: audioFileId,
             } as Parameters<typeof patchApiEditorV1ProductionsId>[1]),
+        onError: (error) =>
+            toastAudioFileError(
+                error,
+                tolgee.t("mobileExport.audio.setActiveFailed"),
+            ),
         onSuccess: (_, { productionId }) => {
             void queryClient.invalidateQueries({
                 queryKey: getGetApiEditorV1ProductionsIdQueryKey(productionId),

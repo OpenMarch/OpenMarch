@@ -4,9 +4,10 @@
  * Cut, as lines and cubic Bezier curves, so the Artwork template's shape mask, the
  * "content outside cut" check and the 3D silk all come from one outline.
  *
- * Figures come from `research/silk-cuts.md` (2026-10-12), which traced the
- * vendors' shape images at the catalog size. Outlines are in inches at the
- * catalog size; `silkCutPath` returns one in meters at any header × fly.
+ * Figures come from `docs/research/silk-cuts/silk-cuts.md` (2026-10-12),
+ * which traced the vendors' shape images at the catalog size. Outlines are in
+ * inches at the catalog size; `silkCutPath` returns one in meters at any
+ * header × fly.
  *
  * Coordinates: the origin is the top of the pole edge, x runs along the fly
  * (away from the pole, which is on the left) and y runs down the header. A
@@ -48,8 +49,9 @@ export interface CutPath {
 }
 
 /**
- * The research's shape families (research/silk-cuts.md "The six families"),
- * then the owner's chart's shapes that fit none of them (fork #973).
+ * The research's shape families (docs/research/silk-cuts/silk-cuts.md
+ * "The six families"), then the owner's chart's shapes that fit none of them
+ * (fork #973).
  */
 export type SilkCutFamily =
     | "curve"
@@ -465,9 +467,10 @@ export function silkCutShape(
 // ---------------------------------------------------------------- paths
 
 /**
- * The curve family's outline (research/silk-cuts.md "Curve"): top edge the
- * parabola y = sag·(x / fly)², bottom edge the same shifted down by the
- * header, fly edge vertical. A sag of 0 gives the true rectangle.
+ * The curve family's outline (docs/research/silk-cuts/silk-cuts.md
+ * "Curve"): top edge the parabola y = sag·(x / fly)², bottom edge the same
+ * shifted down by the header, fly edge vertical. A sag of 0 gives the true
+ * rectangle.
  */
 export function curveCutPath(header: number, fly: number, sag = 0): CutPath {
     if (!(sag > 0)) return path(L(fly, 0), L(fly, header), L(0, header));

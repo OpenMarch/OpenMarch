@@ -58,7 +58,7 @@ const cueSchema = z
         type: z.string(),
         /**
          * Equipment: a catalog key, usual, none or a flag's `library:` value; Facing: front, back,
-         * side1, side2, turn_left, turn_right or degrees; Visible: true or false; else stored
+         * side1, side2, travel, turn_left, turn_right or degrees; Visible: true or false; else stored
          */
         value: z.union([z.string(), z.number(), z.boolean()]),
         lasting: z.boolean(),

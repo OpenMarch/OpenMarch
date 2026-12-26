@@ -1,15 +1,12 @@
-import { app, BrowserWindow, dialog, type WebContents } from "electron";
-import Store from "electron-store";
+import { dialog, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import * as fs from "fs";
-import * as path from "path";
 import { t } from "../i18n";
+import { defaultExportPath } from "./exportFileName";
 import {
     keepExportRunning,
     type ExportingWindow,
 } from "./video-export-keep-awake";
-
-const store = new Store();
 
 type VideoExportSession = {
     fileHandle: fs.promises.FileHandle;
@@ -57,25 +54,9 @@ export class VideoExportService {
         ) {
             filePath = process.env.PLAYWRIGHT_VIDEO_EXPORT_PATH;
         } else {
-            const date = new Date().toISOString().split("T")[0];
-            const win = BrowserWindow.getFocusedWindow();
-            const currentFileName = win
-                ? win
-                      .getTitle()
-                      .replace(/^OpenMarch - /, "")
-                      .replace(/\.[^/.]+$/, "")
-                : "untitled";
-            const currentFilePath = store.get("databasePath") as string;
-            const baseDir = currentFilePath
-                ? path.dirname(currentFilePath)
-                : app.getPath("documents");
-
             const result = await dialog.showSaveDialog({
                 title: t("exportCoordinates.saveDialog.videoTitle"),
-                defaultPath: path.join(
-                    baseDir,
-                    `${currentFileName}-${date}.${fileExtension}`,
-                ),
+                defaultPath: defaultExportPath(`.${fileExtension}`),
                 filters: [
                     {
                         name: t("fileDialog.filters.video"),

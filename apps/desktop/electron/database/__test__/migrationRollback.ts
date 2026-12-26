@@ -276,6 +276,11 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
     30: (db) => dropTables(db, ["performer_figures"]),
     // Camera sequences and their shots (ADR 0021): shots first, they name the sequences
     31: (db) => dropTables(db, ["cinema_shots", "cinema_sequences"]),
+    // A marcher's lock: the column goes. The history triggers name it
+    32: (db) => {
+        dropTriggers(db);
+        db.exec("ALTER TABLE marchers DROP COLUMN locked");
+    },
 };
 
 /**

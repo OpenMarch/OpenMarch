@@ -59,6 +59,7 @@ export const FACING_ACTIONS: Readonly<Record<FacingPick, ActionId>> = {
     back: "facingBack",
     side1: "facingSide1",
     side2: "facingSide2",
+    travel: "facingTravel",
     turnLeft: "facingTurnLeft",
     turnRight: "facingTurnRight",
 };
@@ -376,6 +377,7 @@ export function useCueActionHandlers() {
     useSetFacing("back", commands, isPlaying, undefined);
     useSetFacing("side1", commands, isPlaying, sides?.verboseLeft);
     useSetFacing("side2", commands, isPlaying, sides?.verboseRight);
+    useSetFacing("travel", commands, isPlaying, undefined);
     useSetFacing("turnLeft", commands, isPlaying, undefined);
     useSetFacing("turnRight", commands, isPlaying, undefined);
     useActionHandler(
