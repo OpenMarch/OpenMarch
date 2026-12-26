@@ -10,10 +10,8 @@ import {
     actionDisabledReason,
     hasActionHandler,
     isActionEnabled,
-    notifyRefusedPress,
     runAction,
 } from "@/shortcuts/registry";
-import { REFUSED_PRESS_MS } from "@/shortcuts/ActionButton";
 import { usePreviewModeStore } from "@/stores/PreviewModeStore";
 import { TIP_DATA } from "@/components/ui/Tip";
 import { TolgeeProvider } from "@tolgee/react";
@@ -128,12 +126,12 @@ describe("CanvasZoomControls commands (#1500)", () => {
         return { canvas, centerAtBaseZoom };
     };
 
-    it("the buttons are named for their commands", () => {
+    it("the buttons keep their names", () => {
         show(1);
-        expect(screen.getByRole("button", { name: "Zoom the field in" })).toBe(
+        expect(screen.getByRole("button", { name: "Zoom in" })).toBe(
             screen.getByTestId("field-zoom-in"),
         );
-        expect(screen.getByRole("button", { name: "Zoom the field out" })).toBe(
+        expect(screen.getByRole("button", { name: "Zoom out" })).toBe(
             screen.getByTestId("field-zoom-out"),
         );
         expect(
@@ -177,10 +175,7 @@ describe("CanvasZoomControls commands (#1500)", () => {
 
     it("is off, with a reason, while its button is", () => {
         const { canvas } = show(25);
-        expect(screen.getByTestId("field-zoom-in")).toHaveAttribute(
-            "aria-disabled",
-            "true",
-        );
+        expect(screen.getByTestId("field-zoom-in")).toBeDisabled();
         expect(isActionEnabled("fieldZoomIn")).toBe(false);
         expect(actionDisabledReason("fieldZoomIn")).toBe(
             "The field is zoomed all the way in",
@@ -191,10 +186,7 @@ describe("CanvasZoomControls commands (#1500)", () => {
         cleanup();
 
         show(0.2);
-        expect(screen.getByTestId("field-zoom-out")).toHaveAttribute(
-            "aria-disabled",
-            "true",
-        );
+        expect(screen.getByTestId("field-zoom-out")).toBeDisabled();
         expect(isActionEnabled("fieldZoomOut")).toBe(false);
         expect(actionDisabledReason("fieldZoomOut")).toBe(
             "The field is zoomed all the way out",
@@ -202,39 +194,18 @@ describe("CanvasZoomControls commands (#1500)", () => {
         expect(isActionEnabled("fieldZoomIn")).toBe(true);
     });
 
-    it("tooltips use the palette names, and the reason at a limit", () => {
+    it("keeps the tooltip on a button at its limit, with the reason", () => {
         show(25);
-        const zoomIn = screen.getByTestId("field-zoom-in");
-        // A button with a reason stays hoverable, so the tooltip can say why
-        expect(zoomIn.getAttribute(TIP_DATA.label)).toBe("Zoom the field in");
-        expect(zoomIn.getAttribute(TIP_DATA.action)).toBe("fieldZoomIn");
-        expect(zoomIn.getAttribute(TIP_DATA.hint)).toBe(
+        // A disabled button gets no hover: the tooltip is on the element around it
+        const around = screen.getByTestId("field-zoom-in").parentElement!;
+        expect(around.getAttribute(TIP_DATA.label)).toBe("Zoom in");
+        expect(around.getAttribute(TIP_DATA.action)).toBe("fieldZoomIn");
+        expect(around.getAttribute(TIP_DATA.hint)).toBe(
             "The field is zoomed all the way in",
         );
-        const out = screen.getByTestId("field-zoom-out");
-        expect(out.getAttribute(TIP_DATA.label)).toBe("Zoom the field out");
+        const out = screen.getByTestId("field-zoom-out").parentElement!;
+        expect(out.getAttribute(TIP_DATA.label)).toBe("Zoom out");
         expect(out.hasAttribute(TIP_DATA.hint)).toBe(false);
-        expect(
-            screen.getByTestId("field-zoom-reset").getAttribute(TIP_DATA.label),
-        ).toBe("Reset field zoom and center");
-    });
-
-    it("a refused key at the zoom limit lights the button up", () => {
-        vi.useFakeTimers();
-        try {
-            show(25);
-            const zoomIn = screen.getByTestId("field-zoom-in");
-            act(() => {
-                notifyRefusedPress("fieldZoomIn");
-            });
-            expect(zoomIn.className).toContain("ring-2");
-            act(() => {
-                vi.advanceTimersByTime(REFUSED_PRESS_MS);
-            });
-            expect(zoomIn.className).not.toContain("ring-2");
-        } finally {
-            vi.useRealTimers();
-        }
     });
 
     it("still zooms in Preview, where the zoom box stays", () => {

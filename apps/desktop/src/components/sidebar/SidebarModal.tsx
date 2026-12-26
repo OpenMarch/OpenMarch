@@ -1,4 +1,3 @@
-import { useTranslate } from "@tolgee/react";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import clsx from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
@@ -6,7 +5,6 @@ import { twMerge } from "tailwind-merge";
 import { FIELD_EDIT_PANEL_ID } from "@/field/editMode/fieldEditPanelId";
 import { Tip } from "@/components/ui/Tip";
 import type { ActionId } from "@/shortcuts/definitions";
-import { getActionLabel } from "@/shortcuts/labels";
 import { runAction } from "@/shortcuts/registry";
 import { useActionHandlerGroup } from "@/shortcuts/useActionHandler";
 import { useRecordModeLock } from "@/pathways/recordModeLock";
@@ -92,9 +90,6 @@ export function SidebarModalLauncher({
     action?: ActionId;
 }) {
     const { isOpen, contentId } = useSidebarModalStore();
-    const { t } = useTranslate();
-    const translate = (key: string, params?: Record<string, string | number>) =>
-        t(key, params as never);
     const toggle = () => {
         const { toggleOpen, setContent, isOpen, contentId } =
             useSidebarModalStore.getState();
@@ -133,13 +128,9 @@ export function SidebarModalLauncher({
             {buttonLabel}
         </button>
     );
-    // The app's own tooltip, never a browser title: the command's palette name ("Marchers panel"),
-    // then its key
+    // The app's own tooltip, never a browser title: the button's name, then its command's key
     return (
-        <Tip
-            label={action ? getActionLabel(action, translate) : name}
-            action={action}
-        >
+        <Tip label={name} action={action}>
             {button}
         </Tip>
     );

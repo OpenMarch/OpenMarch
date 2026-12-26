@@ -82,6 +82,7 @@ import {
 } from "./useTimelineCommands";
 import { useTimelineClipResize } from "./useTimelineClipResize";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
+import { usePageDeleteCommands } from "./usePageDeleteCommands";
 import { useSplitMergeActions, useSplitMergeMoves } from "./useSplitMergeMoves";
 import { useTimelinePlayback } from "./useTimelinePlayback";
 import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
@@ -528,6 +529,32 @@ export default function TimelineModePanel() {
         if (after.kind === "home") store.selectHome();
         else store.selectRange(after.start, after.end);
     };
+    const deletePageFlag = (pageId: number) => {
+        const after = selectionAfterFlagDelete(
+            pages,
+            pageId,
+            useTimelineSelectionStore.getState().selection,
+        );
+        deletePageFlags(new Set([pageId]), {
+            onSuccess: () => selectAfterDelete(after),
+        });
+    };
+    const deletePageWithMoves = (pageId: number) => {
+        const after = selectionAfterDeleteWithMoves(
+            pages,
+            pageId,
+            useTimelineSelectionStore.getState().selection,
+        );
+        deletePagesWithMoves(new Set([pageId]), {
+            onSuccess: () => selectAfterDelete(after),
+        });
+    };
+    // #1500: the page box menu's two deletes are commands too, on the selected page
+    usePageDeleteCommands({
+        isPlaying,
+        onDeleteFlag: deletePageFlag,
+        onDeleteWithMoves: deletePageWithMoves,
+    });
     // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
     const changeSelection = (next: TimelineSelection) => {
         // Playing, nothing is selected: home and a page only move playback there
@@ -688,26 +715,8 @@ export default function TimelineModePanel() {
                             ],
                         })
                     }
-                    onDeletePageFlag={(pageId) => {
-                        const after = selectionAfterFlagDelete(
-                            pages,
-                            pageId,
-                            useTimelineSelectionStore.getState().selection,
-                        );
-                        deletePageFlags(new Set([pageId]), {
-                            onSuccess: () => selectAfterDelete(after),
-                        });
-                    }}
-                    onDeletePageWithMoves={(pageId) => {
-                        const after = selectionAfterDeleteWithMoves(
-                            pages,
-                            pageId,
-                            useTimelineSelectionStore.getState().selection,
-                        );
-                        deletePagesWithMoves(new Set([pageId]), {
-                            onSuccess: () => selectAfterDelete(after),
-                        });
-                    }}
+                    onDeletePageFlag={deletePageFlag}
+                    onDeletePageWithMoves={deletePageWithMoves}
                 />
             </TimelineWaveformProvider>
         </div>

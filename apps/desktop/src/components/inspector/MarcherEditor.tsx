@@ -130,6 +130,30 @@ const evenlyDistributeVertically = ({
     });
 };
 
+/**
+ * The marchers at `coordinates` spaced `steps` apart along `axis`, in their order along it
+ * ({@link inLineOrder}), from the lowest spot: what a Distribute button does with steps typed
+ * beside it, and what its command does with the steps it asked for (#1500).
+ */
+export const distributeAtInterval = (
+    coordinates: MarcherCoordinate[],
+    axis: "x" | "y",
+    steps: number,
+    pixelsPerStep: number,
+): MarcherCoordinate[] => {
+    const inOrder = inLineOrder(
+        coordinates,
+        axis,
+        pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
+    );
+    if (inOrder.length === 0) return coordinates;
+    const start = Math.min(...inOrder.map((c) => c[axis]));
+    return inOrder.map((coordinate, index) => ({
+        ...coordinate,
+        [axis]: start + index * steps * pixelsPerStep,
+    }));
+};
+
 /** In touch mode the caption stacks under the icon and the button grows to fit. */
 const alignButtonClassName =
     "flex flex-1 items-center justify-center touch:h-auto touch:min-h-44 touch:flex-col touch:gap-2 touch:py-4";
@@ -155,33 +179,26 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
         return parsed;
     }, []);
 
+    // With steps typed beside it, a button spaces the marchers that far apart, as its "at an
+    // interval" command does (#1500, `distributeAtInterval`); with none, evenly. Either way it
+    // writes the positions itself, as before, so a held preview frame stays where it is: a
+    // command run would put it back on the playhead (`useTimelineActionEffects`)
     const handleHorizontalDistribute = useCallback(() => {
         updateSelectedMarchers(({ currentCoordinates }) => {
             if (currentCoordinates.length === 0) return currentCoordinates;
             const stepValue = parseStepInterval(horizontalStepInterval);
-
             if (!fieldProperties) return currentCoordinates;
-
-            if (!stepValue) {
+            if (!stepValue)
                 return evenlyDistributeHorizontally({
                     coordinates: currentCoordinates,
                     fieldProperties,
                 });
-            }
-
-            const interval = stepValue * fieldProperties.pixelsPerStep;
-            const leftToRightMarchers = inLineOrder(
+            return distributeAtInterval(
                 currentCoordinates,
                 "x",
-                fieldProperties.pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
+                stepValue,
+                fieldProperties.pixelsPerStep,
             );
-            if (leftToRightMarchers.length === 0) return currentCoordinates;
-
-            const startingX = Math.min(...leftToRightMarchers.map((c) => c.x));
-            return leftToRightMarchers.map((coordinate, index) => ({
-                ...coordinate,
-                x: startingX + index * interval,
-            }));
         });
     }, [
         fieldProperties,
@@ -194,29 +211,18 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
         updateSelectedMarchers(({ currentCoordinates }) => {
             if (currentCoordinates.length === 0) return currentCoordinates;
             const stepValue = parseStepInterval(verticalStepInterval);
-
             if (!fieldProperties) return currentCoordinates;
-
-            if (!stepValue) {
+            if (!stepValue)
                 return evenlyDistributeVertically({
                     coordinates: currentCoordinates,
                     fieldProperties,
                 });
-            }
-
-            const interval = stepValue * fieldProperties.pixelsPerStep;
-            const topToBottomMarchers = inLineOrder(
+            return distributeAtInterval(
                 currentCoordinates,
                 "y",
-                fieldProperties.pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
+                stepValue,
+                fieldProperties.pixelsPerStep,
             );
-            if (topToBottomMarchers.length === 0) return currentCoordinates;
-
-            const startingY = Math.min(...topToBottomMarchers.map((c) => c.y));
-            return topToBottomMarchers.map((coordinate, index) => ({
-                ...coordinate,
-                y: startingY + index * interval,
-            }));
         });
     }, [
         fieldProperties,

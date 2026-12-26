@@ -213,7 +213,7 @@ describe("the toolbar tabs' commands (#1500)", () => {
                 overrides: { toolbarTabSelect: ["Alt+Shift+S"] },
             });
         });
-        expect(tab("Select").getAttribute(TIP_DATA.label)).toBe("Select tab");
+        expect(tab("Select").getAttribute(TIP_DATA.label)).toBe("Select");
         expect(tab("Select").getAttribute(TIP_DATA.action)).toBe(
             "toolbarTabSelect",
         );
@@ -277,7 +277,7 @@ describe("the toolbar tabs' commands (#1500)", () => {
             expect(tab("Alignment")).toHaveAttribute("data-state", "active");
             expect(tab("Select")).toHaveAttribute("data-state", "inactive");
             expect(tab("Alignment").getAttribute(TIP_DATA.label)).toBe(
-                "Alignment tab",
+                "Alignment",
             );
             expect(
                 document.querySelector('[role="tab"][data-state="active"]'),

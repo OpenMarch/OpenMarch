@@ -56,10 +56,8 @@ describe("the sidebar's panel commands (#1500)", () => {
         (action, name, panel) => {
             renderButtons();
             expect(button(panel).getAttribute("aria-label")).toBe(name);
-            // The tooltip is the command's palette name, with its key once it has one
-            expect(button(panel).getAttribute(TIP_DATA.label)).toBe(
-                `${name} panel`,
-            );
+            // The tooltip is the button's name, with its command's key once it has one
+            expect(button(panel).getAttribute(TIP_DATA.label)).toBe(name);
             expect(button(panel).getAttribute(TIP_DATA.action)).toBe(action);
             expect(button(panel).hasAttribute("title")).toBe(false);
 
