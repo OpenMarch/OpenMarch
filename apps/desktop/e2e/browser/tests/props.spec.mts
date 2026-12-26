@@ -589,7 +589,7 @@ test("places a marimba from the Front ensemble panel with one click, locked, at 
     ).toBeNull();
     expect(
         await show.query(
-            "SELECT kind, model, locked, name, outline_type, width, depth, beat_id FROM items JOIN item_geometry ON item_geometry.item_id = items.id JOIN marchers ON marchers.id = items.marcher_id WHERE items.id != 1",
+            "SELECT kind, model, items.locked, name, outline_type, width, depth, beat_id FROM items JOIN item_geometry ON item_geometry.item_id = items.id JOIN marchers ON marchers.id = items.marcher_id WHERE items.id != 1",
         ),
     ).toEqual([
         {

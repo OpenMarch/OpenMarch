@@ -26,6 +26,7 @@ import {
     type View3dPublishChannel,
 } from "../../src/view3d/sync/protocol";
 import type { View3dApi } from "../../electron/preload/view3d";
+import { runningBuild } from "../offline/runningBuild";
 import { storageKey } from "./channel";
 import {
     emit,
@@ -41,7 +42,7 @@ type FromEditor =
     | { type: "sql-result"; id: number; ok: true; value: unknown }
     | { type: "sql-result"; id: number; ok: false; error: string }
     /** The editor tab (re)started with this show open, or none. */
-    | { type: "started"; show: string | null }
+    | { type: "started"; show: string | null; build: string | null }
     /** The editor tab is unloading: closing, or reloading into another show. */
     | { type: "gone" };
 
@@ -270,7 +271,9 @@ export function registerView3dHost() {
     window.addEventListener("pagehide", () => post({ type: "gone" }));
     // A 3D window left open from before a reload says hello again, or
     // closes if the show is gone.
-    void openShowName().then((show) => post({ type: "started", show }));
+    void openShowName().then((show) =>
+        post({ type: "started", show, build: runningBuild()?.id ?? null }),
+    );
 }
 
 /**
@@ -342,6 +345,14 @@ export function installView3dApi() {
                     if (message.show === null) {
                         // Electron closes the window with the show.
                         window.close();
+                    } else if (
+                        message.build !== undefined &&
+                        message.build !== (runningBuild()?.id ?? null)
+                    ) {
+                        // The editor updated: this window follows, so the two are one version
+                        query.set("show", message.show);
+                        window.history.replaceState(null, "", `?${query}`);
+                        window.location.reload();
                     } else if (message.show !== query.get("show")) {
                         query.set("show", message.show);
                         window.location.search = query.toString();

@@ -20,6 +20,7 @@ import {
 } from "@openmarch/ui";
 import AppVersion from "@/updates/AppVersion";
 import UpdatePill from "@/updates/UpdatePill";
+import OfflinePill from "@/updates/OfflinePill";
 import AgentIndicator from "@/agents/AgentIndicator";
 import FileControls from "./FileControls";
 import { T, useTranslate } from "@tolgee/react";
@@ -254,7 +255,8 @@ function EditorTitleBar({
                                         {t("titlebar.webBadge")}
                                     </button>
                                 )}
-                                {!isWebBuild && <UpdatePill />}
+                                <UpdatePill />
+                                {isWebBuild && <OfflinePill />}
                                 {!isWebBuild && <AgentIndicator />}
                                 {showControls && <FileControls />}
                             </>

@@ -423,6 +423,8 @@ function DrawButtons({ clicking }: { clicking: boolean }) {
                 className={button("secondary")}
                 onPointerDown={keepFocus}
                 data-testid="shape-tool-discard"
+                // Never blocked by a number typed wrong: it drops it
+                data-drops-typed
             >
                 {tolgee.t("shapes.edit.discard", "Discard")}
             </ActionButton>
@@ -1708,6 +1710,8 @@ const CommitControls = memo(function CommitControls({
                     })} text-body`}
                     onPointerDown={keepFocus}
                     data-testid="shape-editor-discard"
+                    // Never blocked by a number typed wrong: it drops it
+                    data-drops-typed
                 >
                     {tolgee.t("shapes.edit.discard", "Discard")}
                 </ActionButton>

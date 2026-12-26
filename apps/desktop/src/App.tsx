@@ -56,7 +56,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./global/queryClient";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { createAllUndoTriggers, resetTimelineChangeLog } from "./db-functions";
+import { resetTimelineChangeLog, setUpUndoTriggers } from "./db-functions";
 import { resetHistorySteps } from "./db-functions/historySteps";
 import { startAgentBridge } from "./agents/agentBridge";
 import {
@@ -85,7 +85,7 @@ import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
 import { canSendReports } from "./feedback/openReport";
 import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
 import WebVersionsDialog from "./components/web/WebVersionsDialog";
-import { isWebBuild } from "./utilities/webBuild";
+import { hasUpdater, isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
 import CheckForUpdatesHandler from "@/updates/CheckForUpdatesHandler";
 import WhatsNewHandler from "@/updates/WhatsNewHandler";
@@ -233,7 +233,7 @@ function App() {
 
     useEffect(() => {
         if (databaseIsReady)
-            createAllUndoTriggers(db).catch((error) => {
+            setUpUndoTriggers(db).catch((error) => {
                 console.error("Error creating undo triggers:", error);
             });
     }, [databaseIsReady]);
@@ -340,7 +340,7 @@ function App() {
                     {isWebBuild && <WebHomeScreenPrompt />}
                     {isWebBuild && <WebVersionsDialog />}
                     <ShortcutDispatcher />
-                    {!isWebBuild && <CheckForUpdatesHandler />}
+                    {hasUpdater && <CheckForUpdatesHandler />}
                     <WhatsNewHandler />
                     <CommandPalette />
                     <ShortcutsDialog />
