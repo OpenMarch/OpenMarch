@@ -166,30 +166,33 @@ const HASH_WIDTH = 20;
 export const textCenterY = (text: FieldPlanText) =>
     text.y - BASELINE_BELOW_CENTER * text.fontSize;
 
-/** Where the y grid starts (as in `createFieldGrid`) */
-const gridStartY = (fieldProperties: FieldProperties): number => {
-    const { yCheckpoints, centerFrontPoint, pixelsPerStep } = fieldProperties;
-    if (yCheckpoints.length === 0) return centerFrontPoint.yPixels;
-    const sorted = [...yCheckpoints].sort(
+/**
+ * The line the step grid starts from, front to back: the front line, or the first drawn line when
+ * that's a fraction of a step from the front edge. With no line drawn in front of the back one, as
+ * when they're all hidden, it's the front line. Coordinate Rounding counts from here too.
+ */
+export const gridStartLine = (
+    yCheckpoints: readonly Checkpoint[],
+): Checkpoint | undefined => {
+    const [front, ...behind] = [...yCheckpoints].sort(
         (a, b) => b.stepsFromCenterFront - a.stepsFromCenterFront,
     );
-    const firstVisible = yCheckpoints.reduce(
-        (prev, curr) =>
-            curr.visible &&
-            curr.stepsFromCenterFront > prev.stepsFromCenterFront
-                ? curr
-                : prev,
-        sorted[sorted.length - 1]!,
-    );
-    const start =
-        firstVisible.stepsFromCenterFront !== 0 &&
-        firstVisible.stepsFromCenterFront % 1 !== 0
-            ? firstVisible
-            : sorted[0]!;
-    return (
-        centerFrontPoint.yPixels + start.stepsFromCenterFront * pixelsPerStep
-    );
+    if (!front || front.visible) return front;
+    const first = behind.slice(0, -1).find((line) => line.visible);
+    return first && first.stepsFromCenterFront % 1 !== 0 ? first : front;
 };
+
+/** Where the y grid starts, in field units (`gridStartLine`) */
+export const gridStartY = ({
+    yCheckpoints,
+    centerFrontPoint,
+    pixelsPerStep,
+}: Pick<
+    FieldProperties,
+    "yCheckpoints" | "centerFrontPoint" | "pixelsPerStep"
+>): number =>
+    centerFrontPoint.yPixels +
+    (gridStartLine(yCheckpoints)?.stepsFromCenterFront ?? 0) * pixelsPerStep;
 
 const checkpointX = (fp: FieldProperties, c: Checkpoint) =>
     fp.centerFrontPoint.xPixels + c.stepsFromCenterFront * fp.pixelsPerStep;

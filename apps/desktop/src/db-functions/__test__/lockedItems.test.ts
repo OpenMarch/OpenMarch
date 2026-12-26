@@ -5,6 +5,8 @@ import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { moveMarchersInTarget } from "../timelineMoves";
 import { createItems, updateItems } from "../items";
+import { setLocked } from "../lockedItems";
+import { performRedo, performUndo } from "../history";
 
 /**
  * Locked items (props epic step 2, fork #1239): a lock keeps an item from being edited. A canvas
@@ -175,5 +177,80 @@ describeDbTests("locked items", (it) => {
         const unlocked = await resolverOf(db);
         expect(unlocked.positionAt(item.marcher_id, 17)).toEqual([300, 200]);
         expect(unlocked.positionAt(item.marcher_id, 25)).toEqual([50, 60]);
+    });
+});
+
+describeDbTests("locked marchers", (it) => {
+    const lockedOf = async (db: DbConnection, id: number) =>
+        (await db
+            .select({ locked: schema.marchers.locked })
+            .from(schema.marchers)
+            .where(eq(schema.marchers.id, id))
+            .get())!.locked;
+
+    it("a canvas edit leaves a locked marcher where they are, and moves the others", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        const [still, moving] = marchersAndPages.expectedMarchers;
+        await setLocked({ db, marcherIds: [still!.id], locked: true });
+        const before = await assignmentsOf(db, still!.id);
+
+        await moveMarchersInTarget({
+            db,
+            target: { kind: "range", start: 1, end: 17 },
+            moves: [
+                { marcherId: still!.id, x: 300, y: 200 },
+                { marcherId: moving!.id, x: 40, y: 40 },
+            ],
+        });
+        expect(await assignmentsOf(db, still!.id)).toEqual(before);
+        expect((await resolverOf(db)).positionAt(moving!.id, 17)).toEqual([
+            40, 40,
+        ]);
+
+        await setLocked({ db, marcherIds: [still!.id], locked: false });
+        expect(await assignmentsOf(db, still!.id)).toEqual(before);
+        await moveMarchersInTarget({
+            db,
+            target: { kind: "range", start: 1, end: 17 },
+            moves: [{ marcherId: still!.id, x: 300, y: 200 }],
+        });
+        expect((await resolverOf(db)).positionAt(still!.id, 17)).toEqual([
+            300, 200,
+        ]);
+    });
+
+    it("locks marchers and items in one undo step", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        const marcher = marchersAndPages.expectedMarchers[0]!.id;
+        const item = await newItem(db, "prop");
+        const itemLocked = async () =>
+            (await db
+                .select({ locked: schema.items.locked })
+                .from(schema.items)
+                .where(eq(schema.items.id, item.id))
+                .get())!.locked;
+        const both = async () => [
+            await lockedOf(db, marcher),
+            await itemLocked(),
+        ];
+
+        await setLocked({
+            db,
+            marcherIds: [marcher, item.marcher_id],
+            locked: true,
+        });
+        expect(await both()).toEqual([true, true]);
+        // An item's lock is its own row's, never its marchers row's
+        expect(await lockedOf(db, item.marcher_id)).toBe(false);
+
+        if (process.env.VITEST_ENABLE_HISTORY !== "true") return;
+        await performUndo(db);
+        expect(await both()).toEqual([false, false]);
+        await performRedo(db);
+        expect(await both()).toEqual([true, true]);
     });
 });
