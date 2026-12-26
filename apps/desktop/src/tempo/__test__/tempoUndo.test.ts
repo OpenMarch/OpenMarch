@@ -32,6 +32,67 @@ const flagged = async (db: DbConnection, column: "tempo_hold") =>
 const lengths = async (db: DbConnection) =>
     (await beats(db)).map((b) => b.duration);
 
+/** 4/4 to the end of the stored counts, with `facts` on the measures starting at those counts */
+async function fourFour(
+    db: DbConnection,
+    facts: Record<number, Partial<typeof schema.measures.$inferInsert>>,
+) {
+    const rows = await beats(db);
+    await db.delete(schema.measures).run();
+    for (let b = 1; b < rows.length; b += 4)
+        await db
+            .insert(schema.measures)
+            .values({
+                start_beat: rows[b]!.id,
+                ...(b === 1 ? { meter: "4/4", grouping: "2+2+2+2" } : {}),
+                ...facts[b],
+            })
+            .run();
+}
+
+/** The stored measures, each with its first count, in order */
+async function measuresOf(db: DbConnection) {
+    const ordinalOf = new Map((await beats(db)).map((r, i) => [r.id, i]));
+    return (await db.select().from(schema.measures).all())
+        .map((m) => ({ ...m, start: ordinalOf.get(m.start_beat)! }))
+        .sort((a, b) => a.start - b.start);
+}
+
+/** The rehearsal marks and hand-set numbers, by the first count of their measure */
+const written = async (db: DbConnection) =>
+    Object.fromEntries(
+        (await measuresOf(db))
+            .filter((m) => m.rehearsal_mark || m.number_override !== null)
+            .map((m) => [
+                m.start,
+                {
+                    ...(m.rehearsal_mark ? { mark: m.rehearsal_mark } : {}),
+                    number: m.number_override,
+                },
+            ]),
+    );
+
+/** Set `meter` from the measure starting at count `start` */
+async function setMeter(
+    db: DbConnection,
+    start: number,
+    meter: string,
+    only = false,
+) {
+    const durations = await lengths(db);
+    return writeMeter({
+        plan: planMeter({
+            durations,
+            measures: await measuresOf(db),
+            beatCount: durations.length,
+            start,
+            meter: parseMeter(meter)!,
+            only,
+        }),
+        before: durations,
+    });
+}
+
 describeDbTests("tempo mode undo and redo", (it) => {
     it("a hold undoes with the length it was given", async ({
         db,
@@ -268,6 +329,109 @@ describeDbTests("tempo mode undo and redo", (it) => {
         await set("4/4");
         expect(await measuresNow()).toEqual(before);
         expect(await lengths(db)).toEqual(durations);
+    });
+
+    it("a measure numbered by hand keeps its number when an earlier time signature regroups it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            17: { rehearsal_mark: "C", number_override: 101 },
+        });
+        await setMeter(db, 1, "3/4");
+        // Count 17 is in the 3/4 bar starting at 16 now: it takes the mark, and so the number
+        expect(await written(db)).toEqual({ 16: { mark: "C", number: 101 } });
+    });
+
+    it("a time signature set on a later measure leaves the numbers before it alone", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            5: { number_override: 50 },
+            17: { number_override: 101 },
+        });
+        await setMeter(db, 9, "3/4");
+        expect(await written(db)).toEqual({
+            5: { number: 50 },
+            15: { number: 101 },
+        });
+    });
+
+    it("a time signature on one measure only moves the numbers after with their measures", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            5: { number_override: 50 },
+            17: { number_override: 101 },
+        });
+        await setMeter(db, 9, "3/4", true);
+        expect(await written(db)).toEqual({
+            5: { number: 50 },
+            16: { number: 101 },
+        });
+    });
+
+    it("measures regrouped into one keep its own number, else the latest", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            17: { number_override: 101 },
+            21: { number_override: 200 },
+            37: { number_override: 300 },
+            41: { number_override: 400 },
+        });
+        // bars of 16 counts: 1, 17 and 33
+        await setMeter(db, 1, "16/4");
+        expect(await written(db)).toEqual({
+            17: { number: 101 },
+            33: { number: 400 },
+        });
+    });
+
+    it("back to the old time signature, the number stays with its rehearsal mark", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            13: { rehearsal_mark: "B", number_override: 101 },
+            29: { rehearsal_mark: "D", number_override: 201 },
+        });
+        await setMeter(db, 1, "3/4");
+        expect(await written(db)).toEqual({
+            13: { mark: "B", number: 101 },
+            28: { mark: "D", number: 201 },
+        });
+        await setMeter(db, 1, "4/4");
+        // 13 starts a bar both ways; the bar from 28 goes into the one holding count 28
+        expect(await written(db)).toEqual({
+            13: { mark: "B", number: 101 },
+            25: { mark: "D", number: 201 },
+        });
+    });
+
+    it("a regrouped number undoes and redoes exactly", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await fourFour(db, {
+            17: { rehearsal_mark: "C", number_override: 101, notes: "hit" },
+            21: { number_override: 200 },
+        });
+        const stored = async () =>
+            (await db.select().from(schema.measures).all())
+                .map(({ updated_at, ...m }) => m)
+                .sort((a, b) => a.id - b.id);
+        const before = await stored();
+        await setMeter(db, 1, "3/4");
+        expect((await written(db))[16]).toEqual({ mark: "C", number: 101 });
+        const after = await stored();
+        await performUndo(db);
+        expect(await stored()).toEqual(before);
+        await performRedo(db);
+        expect(await stored()).toEqual(after);
     });
 
     it("the music offset undoes, alone and with the counts it lined up", async ({
