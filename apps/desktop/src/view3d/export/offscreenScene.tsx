@@ -207,9 +207,34 @@ function setExportClock(showMs: number, playing: boolean) {
     });
 }
 
-// eslint-disable-next-line max-lines-per-function
+/** Settles once the last scene asked for is gone and has put back what it changed. */
+let lastSceneGone: Promise<void> = Promise.resolve();
+
+/**
+ * Opens the scene once any earlier one is gone: they share the 3D View's stores, so a video's
+ * scene waits for the dialog's preview to go (a cancelled one goes at its next loading step).
+ */
 export async function createOffscreenScene(
     args: OffscreenSceneArgs,
+): Promise<OffscreenScene> {
+    const earlierGone = lastSceneGone;
+    let gone = () => {};
+    lastSceneGone = new Promise((resolve) => (gone = resolve));
+    try {
+        await earlierGone;
+        if (args.isCancelled?.()) throw new ExportCancelledError();
+        return await openScene(args, gone);
+    } catch (error) {
+        gone();
+        throw error;
+    }
+}
+
+/** `onGone` is called once the scene is disposed of and the stores are as they were. */
+// eslint-disable-next-line max-lines-per-function
+async function openScene(
+    args: OffscreenSceneArgs,
+    onGone: () => void,
 ): Promise<OffscreenScene> {
     const { width, height, queryClient } = args;
     const scene = useView3dSceneStore.getState();
@@ -363,6 +388,7 @@ export async function createOffscreenScene(
                 if (restored) return;
                 restored = true;
                 restore();
+                onGone();
             };
             unmountComponentAtNode(canvas, restoreOnce);
             window.setTimeout(restoreOnce, RESTORE_FALLBACK_MS);

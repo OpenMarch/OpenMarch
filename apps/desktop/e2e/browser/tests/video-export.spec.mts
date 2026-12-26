@@ -5,7 +5,12 @@ import type { Page } from "@playwright/test";
 import { FieldProperties } from "@openmarch/core";
 import { test, expect, type Show } from "../fixtures.mjs";
 import { seedShowSql } from "../seed.mjs";
-import { drawnMarchers, goTo, waitForField } from "../app.mjs";
+import {
+    chooseVideoCamera,
+    drawnMarchers,
+    goTo,
+    waitForField,
+} from "../app.mjs";
 
 /**
  * The video export (#207) draws its frames through the field off screen.
@@ -113,6 +118,16 @@ function frameAt(file: string, seconds: number) {
         const i = (at.y * FRAME.width + at.x) * 3;
         return [rgb[i], rgb[i + 1], rgb[i + 2]];
     };
+}
+
+/** The darkest and brightest of a frame's pixels at `seconds`, 0 to 255, drawn small. */
+function brightnessRange(file: string, seconds: number): [number, number] {
+    const gray = execFileSync("ffmpeg", [
+        ...["-v", "error", "-ss", String(seconds), "-i", file],
+        ...["-frames:v", "1", "-vf", "scale=64:36", "-f", "rawvideo"],
+        ...["-pix_fmt", "gray", "-"],
+    ]);
+    return [Math.min(...gray), Math.max(...gray)];
 }
 
 /** Within video compression's error of each other. */
@@ -462,6 +477,113 @@ test.describe("with props at their size, seen from the performers' side (#1265)"
     });
 });
 
+test.describe("filming the 3D View with one camera", () => {
+    test("offers the venue's cameras, without the Director cameras still being built", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        const picture = page.getByTestId("video-picture");
+        await expect(picture).toHaveText("2D field");
+        // Quality is a 3D picture's, and the background a 2D one's
+        const background = page.getByText("Video background");
+        await expect(page.getByTestId("video-quality")).toHaveCount(0);
+        await expect(background).toBeVisible();
+        await picture.click();
+        // The cameras are listed once their venue is built
+        await expect(
+            page.getByRole("option", { name: "Press box", exact: true }),
+        ).toBeVisible({ timeout: 60_000 });
+        await expect(
+            page.getByRole("option", { name: /Director cameras/ }),
+        ).toHaveCount(0);
+        await page
+            .getByRole("option", { name: "Press box", exact: true })
+            .click();
+        await expect(page.getByTestId("video-quality")).toBeVisible();
+        await expect(background).toHaveCount(0);
+    });
+
+    test("previews what the chosen camera films", async ({ show }) => {
+        test.setTimeout(240_000);
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        const preview = page.getByTestId("video-3d-preview");
+        await expect(preview).toHaveCount(0);
+        const pixels = () =>
+            preview.locator("canvas").evaluate((canvas) => {
+                const small = document.createElement("canvas");
+                [small.width, small.height] = [32, 18];
+                const ctx = small.getContext("2d")!;
+                ctx.drawImage(canvas as HTMLCanvasElement, 0, 0, 32, 18);
+                return [...ctx.getImageData(0, 0, 32, 18).data];
+            });
+
+        await chooseVideoCamera(page, "Press box");
+        await expect(preview).toHaveText("Loading preview…");
+        await expect(preview).toHaveAttribute("data-drawn", "true", {
+            timeout: 90_000,
+        });
+        await expect(preview).toHaveText("");
+        const pressBox = await pixels();
+        // A picture, not a blank frame
+        expect(
+            Math.max(...pressBox.filter((_, i) => i % 4 === 0)),
+        ).toBeGreaterThan(
+            Math.min(...pressBox.filter((_, i) => i % 4 === 0)) + 60,
+        );
+
+        // Another camera films something else
+        await chooseVideoCamera(page, "End zone");
+        await expect(preview).toHaveAttribute("data-drawn", "false");
+        await expect(preview).toHaveAttribute("data-drawn", "true", {
+            timeout: 90_000,
+        });
+        const endZone = await pixels();
+        const apart =
+            endZone.reduce((sum, v, i) => sum + Math.abs(v - pressBox[i]), 0) /
+            endZone.length;
+        expect(apart).toBeGreaterThan(8);
+    });
+});
+
+test.describe("a short show filmed by one camera", () => {
+    // Without a graphics card a 3D frame takes seconds to draw: half a second of show
+    test.use({
+        seedSql: seedShowSql({
+            beats: 8,
+            beatSeconds: 0.0625,
+            pageStarts: [1],
+            marchers: [{ id: 1, section: "Trumpet", prefix: "T", order: 1 }],
+            positions: [[[1, 700, 300]], [[1, 720, 300]]],
+        }),
+    });
+
+    test("saves a video filmed by the camera", async ({ show }) => {
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        await chooseVideoCamera(page, "Press box");
+        await page.getByTestId("video-quality").click();
+        await page.getByRole("option", { name: "Draft" }).click();
+        // It starts on 1080p, or 720p on a touch screen
+        await page.getByRole("combobox", { name: /^(1080p|720p)$/ }).click();
+        await page.getByRole("option", { name: "720p" }).click();
+        await exportVideo(page);
+
+        const video = probe(show.videoExportPath);
+        expect(video.width).toBe(1280);
+        expect(video.height).toBe(720);
+        expect(video.duration).toBeGreaterThan(0.4);
+        expect(video.duration).toBeLessThan(0.7);
+        // A picture, not a blank frame: grass, stands and sky differ in brightness
+        const [low, high] = brightnessRange(show.videoExportPath, 0.2);
+        expect(high - low).toBeGreaterThan(60);
+    });
+});
+
 test.describe("losing WebGL mid-export", () => {
     test.use({
         // A 32 s show, so the export is still drawing when its context goes
@@ -569,5 +691,74 @@ test.describe("with music the app can't decode", () => {
             ...["-of", "csv=p=0", file],
         ]);
         expect(streams.toString().trim()).toBe("video");
+    });
+});
+
+// cspell:ignore Efmt aresample
+/** Seconds into the show's music where it clicks. */
+const CLICKS = [1, 2.5];
+
+/** A WAV of the show's length, silent but for a short click at each of `CLICKS`, as hex. */
+function clickTrackHex() {
+    const rate = 8000;
+    const samples = new Int16Array(SHOW_SECONDS * rate);
+    for (const at of CLICKS)
+        samples.fill(20_000, at * rate, at * rate + rate / 100);
+    const header = Buffer.alloc(44);
+    header.write("RIFF", 0);
+    header.writeUInt32LE(36 + samples.byteLength, 4);
+    header.write("WAVEfmt ", 8);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20); // PCM
+    header.writeUInt16LE(1, 22); // mono
+    header.writeUInt32LE(rate, 24);
+    header.writeUInt32LE(rate * 2, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write("data", 36);
+    header.writeUInt32LE(samples.byteLength, 40);
+    return Buffer.concat([header, Buffer.from(samples.buffer)]).toString("hex");
+}
+
+/** Seconds into a video where each click starts, as a player hears it. */
+function clicksIn(file: string) {
+    const rate = 48_000;
+    const pcm = execFileSync(
+        "ffmpeg",
+        [
+            ...["-v", "error", "-i", file, "-ac", "1", "-ar", String(rate)],
+            ...["-af", "aresample=async=1:first_pts=0", "-f", "s16le", "-"],
+        ],
+        { maxBuffer: rate * 2 * (SHOW_SECONDS + 2) },
+    );
+    const clicks: number[] = [];
+    for (let i = 0; i < pcm.length / 2; i++) {
+        const at = i / rate;
+        if (Math.abs(pcm.readInt16LE(i * 2)) < 6000) continue;
+        if (at - (clicks.at(-1) ?? -1) > 0.3) clicks.push(at);
+    }
+    return clicks;
+}
+
+test.describe("with music that clicks", () => {
+    test.use({
+        seedSql: [
+            ...seed,
+            `INSERT INTO audio_files (path, nickname, data, selected) VALUES ('/music/clicks.wav', 'clicks.wav', x'${clickTrackHex()}', 1)`,
+        ],
+    });
+
+    test("the sound starts with the picture, without the encoder's lead-in", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await openVideoExport(page);
+        await exportVideo(page);
+        const heard = clicksIn(show.videoExportPath);
+        expect(heard).toHaveLength(CLICKS.length);
+        // An encoder's lead-in is 21 ms or more
+        heard.forEach((at, i) =>
+            expect(Math.abs(at - CLICKS[i])).toBeLessThan(0.008),
+        );
     });
 });

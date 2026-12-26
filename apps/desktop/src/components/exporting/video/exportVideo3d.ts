@@ -17,24 +17,29 @@ export type Picture3d =
     | { readonly kind: "director" }
     | { readonly kind: "camera"; readonly cameraId: string };
 
-export interface Video3dExportArgs {
+/** What a 3D picture is drawn from, for the video and for its preview. */
+interface Picture3dArgs {
     picture: Picture3d;
     /** As the live 3D View draws it, or everything at full detail */
     quality: "draft" | "full";
-    /** All pages of the show, sorted by order */
-    sortedPages: Page[];
     /** The show's counts, which the cuts are placed on */
     beats: readonly { id: number; timestamp: number }[];
     /** The editor's: the scene reads the show from its cache */
     queryClient: QueryClient;
+    width: number;
+    height: number;
+    /** For the corner branding, as on the 2D export */
+    videoTheme: VideoTheme;
+    isCancelled?: () => boolean;
+}
+
+export interface Video3dExportArgs extends Picture3dArgs {
+    /** All pages of the show, sorted by order */
+    sortedPages: Page[];
     /** Raw bytes of the selected audio file */
     audioData: ArrayBuffer;
     audioOffsetSeconds: number;
-    width: number;
-    height: number;
     fps: number;
-    /** For the corner branding, as on the 2D export */
-    videoTheme: VideoTheme;
     onProgress?: (fraction: number) => void;
     /** The scene starts loading (true), then is ready and frames are drawn (false) */
     onLoading?: (loading: boolean) => void;
@@ -43,7 +48,6 @@ export interface Video3dExportArgs {
      * this video: `count` of the `total` the show plays, so far. Called as the count grows.
      */
     onNoRoom?: (count: number, total: number) => void;
-    isCancelled?: () => boolean;
 }
 
 /** The lane's cuts with their show times. */
@@ -53,6 +57,55 @@ async function directorShot(
 ): Promise<ExportShot> {
     const cuts = await queryClient.fetchQuery(cameraCutsQueryOptions());
     return { kind: "cuts", cuts: timedCuts(cuts, beats) };
+}
+
+/** Opens the scene that films `picture`. Its `ready` says when it can be drawn. */
+async function openPicture(args: Picture3dArgs): Promise<OffscreenScene> {
+    const shot: ExportShot =
+        args.picture.kind === "director"
+            ? await directorShot(args.queryClient, args.beats)
+            : { kind: "camera", cameraId: args.picture.cameraId };
+    // The 3D View's code loads only when a 3D picture is drawn
+    const { createOffscreenScene } =
+        await import("@/view3d/export/offscreenScene");
+    return createOffscreenScene({
+        width: args.width,
+        height: args.height,
+        queryClient: args.queryClient,
+        shot,
+        isCancelled: args.isCancelled,
+        quality: args.quality,
+        hiddenItemIds: new Set(
+            hiddenPropsOf(
+                useUiSettingsStore.getState().uiSettings.hiddenPropIds,
+                await args.queryClient.fetchQuery(allItemsQueryOptions()),
+            ).hiddenItemIds,
+        ),
+    });
+}
+
+/**
+ * Draws the first frame of the video `exportVideo3d` would make onto `canvas`, at its size. The
+ * scene goes away again afterwards: a big show's takes graphics memory the export needs.
+ */
+export async function drawVideo3dPreview(
+    canvas: HTMLCanvasElement,
+    args: Omit<Picture3dArgs, "width" | "height">,
+): Promise<void> {
+    const { width, height } = canvas;
+    const scene = await openPicture({ ...args, width, height });
+    try {
+        await scene.ready;
+        await scene.prepare(0);
+        const logo = await loadBrandingLogo(args.videoTheme);
+        const ctx = canvas.getContext("2d");
+        if (!ctx || args.isCancelled?.()) return;
+        scene.draw(0);
+        ctx.drawImage(scene.canvas, 0, 0, width, height);
+        drawBranding(ctx, logo, width, height, args.videoTheme);
+    } finally {
+        scene.dispose();
+    }
 }
 
 /**
@@ -65,7 +118,7 @@ async function directorShot(
 export async function exportVideo3d(
     args: Video3dExportArgs,
 ): Promise<VideoExportResult> {
-    const { width, height, fps, queryClient } = args;
+    const { width, height, fps } = args;
     const durationSeconds = showDurationSeconds(args.sortedPages);
     let scene: OffscreenScene | null = null;
     let brandingLogo: HTMLImageElement | null = null;
@@ -93,30 +146,7 @@ export async function exportVideo3d(
             prepare: async () => {
                 args.onLoading?.(true);
                 timing.started = performance.now();
-                const shot: ExportShot =
-                    args.picture.kind === "director"
-                        ? await directorShot(queryClient, args.beats)
-                        : { kind: "camera", cameraId: args.picture.cameraId };
-                // The 3D View's code loads only when a 3D export starts
-                const { createOffscreenScene } =
-                    await import("@/view3d/export/offscreenScene");
-                scene = await createOffscreenScene({
-                    width,
-                    height,
-                    queryClient,
-                    shot,
-                    isCancelled: args.isCancelled,
-                    quality: args.quality,
-                    hiddenItemIds: new Set(
-                        hiddenPropsOf(
-                            useUiSettingsStore.getState().uiSettings
-                                .hiddenPropIds,
-                            await queryClient.fetchQuery(
-                                allItemsQueryOptions(),
-                            ),
-                        ).hiddenItemIds,
-                    ),
-                });
+                scene = await openPicture(args);
                 await scene.ready;
                 brandingLogo = await loadBrandingLogo(args.videoTheme);
                 args.onLoading?.(false);

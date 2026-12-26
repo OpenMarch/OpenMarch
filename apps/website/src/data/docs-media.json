@@ -326,6 +326,12 @@
         "width": 992,
         "height": 604
     },
+    "files-video-3d": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 1552,
+        "height": 1168
+    },
     "files-video-overlay": {
         "chapter": "files",
         "kind": "clip",
@@ -337,7 +343,7 @@
         "chapter": "files",
         "kind": "still",
         "width": 1552,
-        "height": 708
+        "height": 836
     },
     "marchers-add-form": {
         "chapter": "marchers",
