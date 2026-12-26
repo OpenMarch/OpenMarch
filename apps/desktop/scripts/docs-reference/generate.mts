@@ -18,8 +18,8 @@ import { getActionLabel, type Translate } from "@/shortcuts/labels";
 import { holdTerms } from "@/timeline/holdTerms";
 import { ALL_SETTINGS_SECTIONS } from "@/settings/sections";
 import {
-    HELP_MENU_ACTIONS,
-    PLAYBACK_MENU_ACTIONS,
+    SHORTCUT_MENU_ACTIONS,
+    menuItemAccelerator,
     type MenuAction,
 } from "@/global/menuActions";
 import { applicationMenuTemplate } from "@om-electron/main/application-menu";
@@ -150,23 +150,10 @@ type MenuEntry =
       };
 
 function menus(isMac: boolean) {
-    const menuActions = [...PLAYBACK_MENU_ACTIONS, ...HELP_MENU_ACTIONS];
-    // On macOS a renderer action's shortcut is written into its label: find the action back
-    const byLabel = new Map<string, MenuAction>(
-        menuActions.flatMap((a): [string, MenuAction][] => [
-            [mainT(a.labelKey), a],
-            ...(a.accelerator
-                ? [
-                      [
-                          mainT("menu.withShortcut", {
-                              label: mainT(a.labelKey),
-                              shortcut: a.accelerator.replace("Shift+/", "?"),
-                          }),
-                          a,
-                      ] as [string, MenuAction],
-                  ]
-                : []),
-        ]),
+    // On macOS an action's shortcut is written into its label: find the action back by the
+    // item's id, and show its default key (the menu follows the user's own)
+    const byId = new Map<string, MenuAction>(
+        SHORTCUT_MENU_ACTIONS.map((a) => [a.action, a]),
     );
     const entries = (items: MenuItemConstructorOptions[]): MenuEntry[] => {
         const out: MenuEntry[] = [];
@@ -177,9 +164,9 @@ function menus(isMac: boolean) {
                     out.push({ separator: true });
                 continue;
             }
-            const action = byLabel.get(item.label ?? "");
+            const action = item.id ? byId.get(item.id) : undefined;
             const accelerator =
-                action?.accelerator ??
+                (action && menuItemAccelerator(action)) ??
                 (item.accelerator as string | undefined) ??
                 (item.role
                     ? ROLE_ACCELERATORS[item.role]?.[isMac ? "mac" : "other"]
@@ -204,6 +191,8 @@ function menus(isMac: boolean) {
     return entries(
         applicationMenuTemplate({
             basic: false,
+            // As the menu is while the editor is in front: every key the registry's, only shown
+            editorHasKeys: true,
             isMacOS: isMac,
             isWindows: !isMac,
         }),

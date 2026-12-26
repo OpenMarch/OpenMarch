@@ -1,6 +1,7 @@
 # 0003: App menu items run renderer actions over one IPC channel
 
-- Status: accepted
+- Status: accepted. Amended on 2026-11-25 (ticked items) and on 2026-12-11 (menu keys follow
+  the user's, and Open and New become registry keys; see the amendments at the end).
 - Date: 2026-10-09
 
 ## Context
@@ -51,9 +52,105 @@ Venue) are ticked items. The main process can't read the renderer's settings, so
   tick, the panel's switch and the palette's Show/Hide name always agree.
 - Clicking an item still sends `menu:action`; the tick changes when the renderer reports back.
 
+## Amendment: menu keys follow the user's (2026-12-11, fork #1494)
+
+Users can change every registry key in Settings, but the menu showed the keys in `menuActions.ts`,
+so after Play moved off Space, Playback › Play / Stop still said Space. Open (⌘O) and New (⌘N)
+were native menu items with registered accelerators that main ran, so Settings listed them with no
+key and nobody could change them. This amendment changes the Consequences line "The menu's shortcut
+text is maintained in that list": the list now holds only each item's default.
+
+### Decision
+
+- **A third channel, `menu:shortcuts`** (renderer to main), carries the binding table,
+  `{ [action]: accelerator }`: each menu item's action with its first key as the user has it
+  (defaults and overrides together, `getEffectiveBindings`), in Electron's accelerator form, or
+  `""` for no key. The renderer converts registry bindings (`$mod+Shift+S`, `ArrowLeft`,
+  `Shift+Slash`) to accelerators (`CmdOrCtrl+Shift+S`, `Left`, `Shift+/`); a binding Electron
+  can't write is sent as `""` (`shortcuts/menuShortcuts.ts`). The preload exposes
+  `setMenuShortcuts(shortcuts)`.
+- **Main treats it as untrusted.** `parseMenuShortcuts` takes only a plain object of at most 256
+  entries, keeps only the actions in `SHORTCUT_MENU_ACTIONS`, and only values that are `""` or an
+  accelerator of known modifiers in order and one known key (`isWellFormedAccelerator`, at most 40
+  characters). Main accepts it only from the editor window. The table chooses nothing but the
+  text and accelerator an item shows: never which items exist, what they run, or a role.
+- **Main shows each item's key from the table, and the item's default until the table arrives.**
+  The defaults stay in `menuActions.ts` (`accelerator`), and a test checks them against the
+  registry. On macOS the key is still written into the label (`macShortcutText`: "⇧⌘S", "⌥Space",
+  "?"); on Windows and Linux it is still `registerAccelerator: false`. The menu is built again
+  when the table changes, as for the other channels, and on a language change from the table it
+  holds.
+- **When the editor sends it:** once when it loads, and after the overrides change, debounced
+  (150 ms) so a burst of edits rebuilds the menu once, and not at all if the table is unchanged.
+  The Settings window's edits reach the editor's overrides store through the storage event, so
+  they update the menu the same way. The web build sends nothing; it has no native menu.
+- **Open and New are registry actions on desktop** (`launchLoadFileDialogue`,
+  `launchNewFileDialogue`, defaults `$mod+O` and `$mod+N`), listed and changed like any other.
+  Their keys work while editing music, and in text fields and over dialogs as the menu's did, as
+  long as the key can't type text (the rule below). The web keeps New unbound, since a browser
+  keeps Cmd/Ctrl+N. **File › Save Now** follows the table the
+  same way (`saveNow`).
+- **Who runs Open's and New's keys.** Clicking either item always runs it in main, as before. The
+  key is run by exactly one party:
+  - **The editor window is focused** (launch page, welcome flow or open show): the editor's
+    registry runs the key (`ShowFileActionHandlers`, mounted for the whole window), and the menu
+    only shows it, as for the renderer's items.
+  - **Any other time** (the Settings or 3D View window in front, which run no registry for these
+    actions, or no window at all on macOS): the menu registers the user's key for Open and New, so
+    main runs it, as it did for ⌘O and ⌘N before. Main follows `browser-window-focus` and
+    `browser-window-blur` and builds the menu again when the editor gains or loses focus. A key
+    that can type text is never registered, so it works only in the editor window.
+  - The renderer's own items and Save Now stay display-only in every state, as before.
+- **One rule for a key that can type text** (`keyTypesText` in `menuActions.ts`): a function key,
+  or a key with Cmd, the Windows or Super key, or Ctrl, can't; any other key can, and so can Ctrl
+  with Alt (and no Cmd or Windows key), which is AltGr on Windows and types characters on many
+  layouts. Main uses it to decide what it registers (`canRegisterAccelerator`), and the registry
+  uses it for every action's `allowInInputs` and `allowInModals`: those hold only for a key that
+  can't type text (`bindingTypesText`), so Open moved onto plain O doesn't open a file each time
+  someone types an "o".
+
+### Consequences
+
+- A changed key shows in the menu within a moment of the change, in every window. An action with
+  no key, or whose default yielded to a key the user gave another action, shows no key.
+- On macOS, Open and New show their key in the label while the editor is focused and as a native
+  accelerator otherwise, since a registered accelerator always shows natively.
+- Main can't compute keys itself, so until the editor first sends its table (startup, and the
+  moment a page reload takes) the menu shows the defaults.
+- New menu items that show an action's key are added to `SHORTCUT_MENU_ACTIONS` with their default
+  `accelerator`, and get the user's key with no other change.
+
+### Known gaps
+
+Registering Open's and New's keys all the time would close these, but on macOS a menu key
+equivalent runs before the page sees the key, which is why this ADR keeps the keys display-only
+while the editor has them. So while the editor window is focused, Open's and New's keys reach no
+handler when:
+
+- the editor page is reloading (every open and close of a show reloads it);
+- the error screen (`ErrorBoundary`'s fallback) has replaced the editor;
+- docked developer tools have the keyboard;
+- an input method is composing text.
+
+Choosing File › Open File or File › Create New works in all of them.
+
 ## Verification
 
 - `apps/desktop/src/components/timeline/__test__/transportShortcuts.test.ts`: every menu action
   exists in `RegisteredActionsEnum` and its accelerator matches the registry's shortcut.
 - Manual: in the built app, open the menu (☰), choose Playback → Play / Stop and Help →
   Keyboard Shortcuts, and type a space in a text field to check it still types.
+- `src/shortcuts/__test__/menuShortcuts.test.ts`: the binding to accelerator table, and the table
+  sent for defaults, an override, a removed key and a yielded default; the debounce.
+- `src/global/__test__/menuShortcuts.test.ts`: `parseMenuShortcuts` drops unknown actions,
+  malformed accelerators and oversized or non-plain payloads.
+- `electron/main/__test__/applicationMenu.test.ts`: the template shows the sent keys, stays
+  display-only where it was, and registers Open's and New's keys only when the editor isn't
+  focused.
+- `src/shortcuts/__test__/showFileKeys.test.tsx`: Cmd/Ctrl+O runs Open once in the editor.
+- `e2e/tests/menu-keys.spec.mts` (Electron): a key changed in the Settings window shows in the
+  Playback menu; with Settings in front the menu registers Open's key and its click runs Open in
+  main; in the editor one press of Open's key opens one dialog.
+- Manual (each system): change Play / Stop's key in Settings and check the Playback menu; press
+  ⌘O / Ctrl+O once in the editor, the Settings window and the 3D View window and check that one
+  Open dialog appears each time.

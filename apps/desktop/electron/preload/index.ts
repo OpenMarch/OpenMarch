@@ -37,6 +37,7 @@ import { AUTH_IPC_CHANNELS } from "../../src/global/auth/constants";
 import {
     MENU_ACTION_CHANNEL,
     MENU_CHECKED_CHANNEL,
+    MENU_SHORTCUTS_CHANNEL,
 } from "../../src/global/menuActions";
 import {
     AGENTS_CALL_CHANNEL,
@@ -688,6 +689,12 @@ const APP_API = {
      */
     setMenuChecked: (checked: Record<string, boolean>) =>
         ipcRenderer.send(MENU_CHECKED_CHANNEL, checked),
+    /**
+     * Each app menu item's key as the user has it, by action, "" for none (fork #1494): the menu
+     * shows these keys; the renderer still runs them (docs/adr/0003-menu-actions-ipc.md)
+     */
+    setMenuShortcuts: (shortcuts: Readonly<Record<string, string>>) =>
+        ipcRenderer.send(MENU_SHORTCUTS_CHANNEL, shortcuts),
     /** An app menu item chose a renderer action (docs/adr/0003-menu-actions-ipc.md) */
     onMenuAction: (callback: (action: unknown) => void) => {
         const listener = (_event: unknown, action: unknown) => callback(action);

@@ -3,9 +3,12 @@ import {
     MENU_ACTION_CHANNEL,
     MENU_CHECKED_CHANNEL,
     MENU_HISTORY_CHANNEL,
+    MENU_SHORTCUTS_CHANNEL,
     parseMenuChecked,
     parseMenuHistory,
+    parseMenuShortcuts,
     type MenuHistoryLabels,
+    type MenuShortcuts,
 } from "../../src/global/menuActions";
 import {
     app,
@@ -1311,6 +1314,8 @@ app.on("window-all-closed", async () => {
     if (startingUp) return;
     win = null;
     if (process.platform !== "darwin") app.quit();
+    // No editor to run Open's and New's keys: the menu registers them
+    else followKeyFocus();
 });
 
 /** Opens a show asked for from outside the app: a double-click on its file */
@@ -1436,6 +1441,14 @@ let applicationMenu: Menu | null = null;
 let menuChecked: Record<string, boolean> = {};
 /** What Undo and Redo would do, as the editor last said (`MENU_HISTORY_CHANNEL`) */
 let menuHistory: MenuHistoryLabels = { undo: null, redo: null };
+/** Each menu item's key as the user has it, as the editor last said (`MENU_SHORTCUTS_CHANNEL`) */
+let menuShortcuts: MenuShortcuts = {};
+/**
+ * The editor window is the focused one, so its shortcut registry runs Open's and New's keys and
+ * the menu only shows them. Any other time (the Settings or 3D View window in front, or no window
+ * at all) the menu registers them, so they fire once wherever they work (ADR 0003, fork #1494).
+ */
+let editorHasKeys = false;
 /**
  * File ▸ Open Recent's shows, read again only when the list changes: the menu is built after every
  * edit (Undo's name), and reading the list checks each file on disk.
@@ -1448,12 +1461,37 @@ function showApplicationMenu() {
         saveNow: showsSaveNow(workingCopies),
         checked: menuChecked,
         history: menuHistory,
+        shortcuts: menuShortcuts,
+        editorHasKeys,
         recentFiles: (menuRecentFiles ??= getRecentFiles()),
         closeEnabled: () =>
             closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
     });
     Menu.setApplicationMenu(applicationMenu);
 }
+
+/** Builds the menu again when the editor window gains or loses the keys (`editorHasKeys`) */
+function followKeyFocus() {
+    const next =
+        !!win && !win.isDestroyed() && BrowserWindow.getFocusedWindow() === win;
+    if (next === editorHasKeys) return;
+    editorHasKeys = next;
+    showApplicationMenu();
+}
+app.on("browser-window-focus", followKeyFocus);
+app.on("browser-window-blur", followKeyFocus);
+
+// The editor sends each menu item's key as the user has it (fork #1494); the menu is built again
+// when one changes. Only the label follows it: the keys are still the registry's.
+ipcMain.on(MENU_SHORTCUTS_CHANNEL, (event, payload: unknown) => {
+    if (!win || event.sender !== win.webContents) return;
+    const next = parseMenuShortcuts(payload);
+    if (!next) return;
+    const merged = { ...menuShortcuts, ...next };
+    if (JSON.stringify(merged) === JSON.stringify(menuShortcuts)) return;
+    menuShortcuts = merged;
+    showApplicationMenu();
+});
 
 // File ▸ Open Recent follows the recent shows
 onRecentFilesChange(() => {

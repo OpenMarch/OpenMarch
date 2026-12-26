@@ -59,8 +59,8 @@ The toolbar's <Ui k="inspector.shape.fileTab" plain /> tab has the commands for 
 
 | File tab | File menu | Does |
 | --- | --- | --- |
-| <Ui k="fileTab.openFile" plain /> | <Ui k="menu.file.open" plain /> (<Kbd keys="Mod+O" />) | [Opens a show](#open-a-show) |
-| <Ui k="fileTab.newFile" plain /> | <Ui k="menu.file.createNew" plain /> (<Kbd keys="Mod+N" />) | [Starts a new show](#start-a-new-show) |
+| <Ui k="fileTab.openFile" plain /> | <Ui k="menu.file.open" plain /> (<Kbd action="launchLoadFileDialogue" />) | [Opens a show](#open-a-show) |
+| <Ui k="fileTab.newFile" plain /> | <Ui k="menu.file.createNew" plain /> (<Kbd action="launchNewFileDialogue" />) | [Starts a new show](#start-a-new-show) |
 | <Ui k="fileTab.saveFile" plain /> | <Ui k="menu.file.saveAsCopy" plain /> | [Saves a copy](#save-a-copy-or-close-the-show) |
 | <Ui k="fileTab.exitFile" plain /> | <Ui k="menu.file.closeFile" plain /> | [Closes the show](#save-a-copy-or-close-the-show) |
 | <Ui k="exportCoordinates.exportButton" plain /> | | Opens the Export dialog: [coordinate sheets and drill charts](/guides/files/print-charts/), [video](/guides/files/export-video/) and [On the Move](/guides/files/on-the-move/) |
@@ -87,7 +87,7 @@ The menu is the menu bar on a Mac, or the <Ui k="titlebar.menu" plain /> button 
 
 ## Open a show
 
-Select <Ui k="fileTab.openFile" /> in the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, or <Ui k="launchpage.files.openFile" /> on the start page, and choose a `.dots` file. In the desktop app, **File › Open File** in the app menu (<Kbd keys="Mod+O" />) does the same, and **File › <Ui k="menu.file.openRecent" plain />** lists the shows you opened last, as the start page does.
+Select <Ui k="fileTab.openFile" /> in the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, or <Ui k="launchpage.files.openFile" /> on the start page, and choose a `.dots` file. In the desktop app, **File › Open File** in the app menu (<Kbd action="launchLoadFileDialogue" />) does the same, and **File › <Ui k="menu.file.openRecent" plain />** lists the shows you opened last, as the start page does.
 
 A show made in OpenMarch 0.1 opens after you confirm that it can be converted to timelines; see [Coming from OpenMarch 0.1](/guides/start/coming-from-0-1/). If a show won't open, see [File errors](/troubleshooting/file-errors/).
 
