@@ -19,6 +19,13 @@
  */
 import type { AnimationClip } from "three";
 import type { MarcherPlan } from "@/view3d/core/marchers/planner";
+import {
+    countAt,
+    msAtCount,
+    type CountClock,
+} from "@/view3d/core/marchers/countClock";
+import { SILK_MEMORY_S } from "@/view3d/core/instruments/silkSprings";
+import { STEP_AHEAD } from "./marcherMotion";
 import type { LiveProgress } from "../liveProgressStore";
 
 /** What `window.view3dLiveChanges` reads: the pool and the changes, for scripted measures. */
@@ -61,6 +68,12 @@ export interface SiteRef {
     row: string;
     from: number;
     to: number;
+    /**
+     * The plan count until which its performer is drawn from it: its end, or
+     * for a performer with a flag as long after as the silk still swings
+     * from it (`silkMemory`).
+     */
+    until: number;
 }
 
 /** Every performer's changes, by where they start and by the row they play. */
@@ -69,14 +82,25 @@ export class LiveSiteIndex {
     readonly refs: readonly SiteRef[];
     readonly byRow = new Map<string, SiteRef[]>();
     private readonly starts: Float64Array;
-    /** The longest a change's span is, in counts. */
+    /** The longest a change is drawn from, in counts. */
     private readonly longest: number;
 
-    constructor(plans: readonly (MarcherPlan | null)[]) {
+    constructor(
+        plans: readonly (MarcherPlan | null)[],
+        /** Until when slot `slot` is drawn from a change ending at `to` ({@link SiteRef.until}); `to` when omitted. */
+        until: (slot: number, to: number) => number = (_, to) => to,
+    ) {
         const refs: SiteRef[] = [];
         plans.forEach((plan, slot) =>
             plan?.sites?.forEach((s, site) =>
-                refs.push({ slot, site, row: s.row, from: s.from, to: s.to }),
+                refs.push({
+                    slot,
+                    site,
+                    row: s.row,
+                    from: s.from,
+                    to: s.to,
+                    until: Math.max(s.to, until(slot, s.to)),
+                }),
             ),
         );
         refs.sort((a, b) => a.from - b.from);
@@ -84,7 +108,7 @@ export class LiveSiteIndex {
         this.starts = Float64Array.from(refs, (r) => r.from);
         let longest = 0;
         for (const r of refs) {
-            longest = Math.max(longest, r.to - r.from);
+            longest = Math.max(longest, r.until - r.from);
             let list = this.byRow.get(r.row);
             if (!list) this.byRow.set(r.row, (list = []));
             list.push(r);
@@ -109,7 +133,7 @@ export class LiveSiteIndex {
         return lo;
     }
 
-    /** Calls `visit` for every change whose span meets [lo, hi). */
+    /** Calls `visit` for every change whose performer is drawn from it in [lo, hi). */
     touching(lo: number, hi: number, visit: (ref: SiteRef) => void): void {
         for (
             let i = this.lowerBound(lo - this.longest);
@@ -117,7 +141,7 @@ export class LiveSiteIndex {
             i++
         ) {
             const r = this.refs[i];
-            if (r.to > lo) visit(r);
+            if (r.until > lo) visit(r);
         }
     }
 
@@ -138,19 +162,19 @@ export class LiveSiteIndex {
         // reaches its end, so the most it meets is just before one leaves:
         // windows starting a hair before each change's end cover every
         // maximum.
-        const byTo = [...this.refs].sort((a, b) => a.to - b.to);
+        const byEnd = [...this.refs].sort((a, b) => a.until - b.until);
         const inWindow = new Map<string, number>();
         let most = 0;
         let i = 0;
         let j = 0;
-        for (const ref of byTo) {
-            const s = ref.to - PEAK_EPSILON;
+        for (const ref of byEnd) {
+            const s = ref.until - PEAK_EPSILON;
             for (; i < this.refs.length && this.refs[i].from < s + span; i++) {
                 const row = this.refs[i].row;
                 inWindow.set(row, (inWindow.get(row) ?? 0) + 1);
             }
-            for (; j < byTo.length && byTo[j].to <= s; j++) {
-                const row = byTo[j].row;
+            for (; j < byEnd.length && byEnd[j].until <= s; j++) {
+                const row = byEnd[j].row;
                 const n = (inWindow.get(row) ?? 0) - 1;
                 if (n <= 0) inWindow.delete(row);
                 else inWindow.set(row, n);
@@ -175,6 +199,28 @@ export function siteDistance(
     if (playing) return ref.from > planC + 1 ? ref.from - planC : Infinity;
     if (ref.to <= planC) return (planC - ref.to + 1) * BEHIND_WEIGHT;
     return Math.max(0, ref.from - planC);
+}
+
+/**
+ * Until which plan count the performers with a flag (`slots`) are drawn
+ * from a change that ends at plan count `to`, for `LiveSiteIndex`: their
+ * silks read where their poles were over the last {@link SILK_MEMORY_S}, so
+ * the change has to stay as it was played that much longer, and has to be
+ * built for a frame that soon after it.
+ */
+export function silkMemory(
+    clock: CountClock,
+    slots: ReadonlySet<number>,
+): (slot: number, to: number) => number {
+    // (past the show's last count nothing is drawn: a count more is for good)
+    const end = clock.counts + 2 * STEP_AHEAD;
+    return (slot, to) => {
+        if (!slots.has(slot)) return to;
+        const ms = msAtCount(clock, to - STEP_AHEAD) + SILK_MEMORY_S * 1000;
+        return ms >= msAtCount(clock, clock.counts)
+            ? end
+            : countAt(clock, ms) + STEP_AHEAD;
+    };
 }
 
 /** What the scheduler builds into: the bake's pool (`LivePool`). */

@@ -543,8 +543,9 @@ from the planner.
   unless the CPU composes (no float render targets), which needs them all.
   CPU readers otherwise read an excerpt of 4 bones (`excerptBones`: the neck
   and head, the chest and the leg turn's data), enough for the
-  performer's-eye camera and the upper body's sway, float for float. A
-  restored WebGL context bakes again from the clips.
+  performer's-eye camera and the upper body's sway, float for float. A show
+  with a flag keeps 5 more for its silks (`SILK_BONES`: the prop, and each
+  upper arm and hand). A restored WebGL context bakes again from the clips.
 - **The bake is a per-session cache.** It is never saved: it is rebuilt from
   the GLB clips each time the 3D View opens, so changing the format needs no
   file migration.

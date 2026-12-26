@@ -335,7 +335,7 @@ const NO_BAKE_OPTIONS: WindowBakeOptions = {};
  */
 export function bakeOptionsFor(
     gl: Pick<WebGLRenderer, "capabilities" | "extensions">,
-): Required<Omit<ChannelBakeOptions, "pool">> {
+): Required<Omit<ChannelBakeOptions, "pool" | "keep">> {
     return {
         limits: bakeLimits(
             gl.capabilities.maxTextureSize,

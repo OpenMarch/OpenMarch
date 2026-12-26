@@ -446,6 +446,8 @@ interface SilkSize {
     cut?: SilkShapeId;
 }
 
+/** The 6 ft flag's pole: its radius, meters. */
+export const FLAG6_POLE_RADIUS = 0.012;
 /** The 6 ft flag's silk: 36 × 54 in. */
 export const FLAG6_SILK: SilkSize = { fly: 1.37, header: 0.9 };
 
@@ -489,6 +491,8 @@ function flag(
             {
                 fly: silk.fly,
                 header: silk.header,
+                bare: bottom - butt,
+                ...(sleeve ? { loose: true } : {}),
                 ...(silk.cut ? { cut: silk.cut } : {}),
                 basis: [...SILK_BASIS],
                 origin: [radius, 0, tip],
@@ -575,7 +579,7 @@ function flag6(
     options: ModelOptions,
 ): Omit<InstrumentModel, "id"> {
     return {
-        ...flag(-0.6, 1.23, 0.012, flag6Silk(options.silkShape), s),
+        ...flag(-0.6, 1.23, FLAG6_POLE_RADIUS, flag6Silk(options.silkShape), s),
         leftGrip: [0, 0, -0.25],
         mouthpiece: [0, 0, 0],
     };

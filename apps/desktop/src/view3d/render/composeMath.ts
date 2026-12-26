@@ -355,7 +355,8 @@ const S = {
 /**
  * Composes slot `slot`'s bones at count clock `count` into `out` from
  * `outOffset`: `setup.bones` column-major matrices, one after another.
- * With `only`, just those bones are written (each where it goes), and only
+ * With `only`, just those bones are written, each where it goes or, `packed`,
+ * one after another, and only
  * what they need is read: an excerpt holding {@link excerptBones} composes
  * the neck and head.
  */
@@ -369,6 +370,7 @@ export function composeSlot(
     out: Float32Array,
     outOffset: number,
     only?: readonly number[],
+    packed = false,
 ): void {
     const nb = setup.bones;
     const sample = (bone: number, p: At, into: Float32Array) =>
@@ -543,7 +545,7 @@ export function composeSlot(
                 res[14] += thz - hz;
             }
         }
-        out.set(res, outOffset + bone * 16);
+        out.set(res, outOffset + (packed ? i : bone) * 16);
     }
 }
 
@@ -553,14 +555,16 @@ export function composeSlot(
  * compose the neck and head (the performer's-eye camera, `eyeInto`), which
  * are the neck and head themselves, the chest (also the upper body's sway,
  * `feetBoneOrigin`), the waist when the bake has Body rows, and the bone
- * carrying the leg turn's data. Names a skeleton lacks are skipped.
+ * carrying the leg turn's data; and `more`, by name (`ChannelBakeOptions.keep`).
+ * Names a skeleton lacks are skipped.
  */
 export function excerptBones(
     boneNames: readonly string[],
     turnRoot: number | null,
     withBody: boolean,
+    more: readonly string[] = [],
 ): number[] {
-    const names = [...HEAD_BONES, "DEF-spine003"];
+    const names = [...HEAD_BONES, "DEF-spine003", ...more];
     if (withBody) names.push("DEF-spine002");
     const keep = new Set(names.map((n) => boneNames.indexOf(n)));
     if (turnRoot !== null) keep.add(turnRoot);

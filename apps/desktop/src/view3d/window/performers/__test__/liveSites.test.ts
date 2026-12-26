@@ -6,12 +6,16 @@
 import { describe, expect, it } from "vitest";
 import type { AnimationClip } from "three";
 import type { LiveSite, MarcherPlan } from "@/view3d/core/marchers/planner";
+import { buildCountClock } from "@/view3d/core/marchers/countClock";
+import { SILK_MEMORY_S } from "@/view3d/core/instruments/silkSprings";
+import { STEP_AHEAD } from "../marchers/marcherMotion";
 import {
     AHEAD_PLAYING,
     LiveScheduler,
     LiveSiteIndex,
     NO_POOL,
     siteDistance,
+    silkMemory,
     type LivePoolLike,
 } from "../marchers/liveSites";
 
@@ -122,6 +126,46 @@ describe("the changes' index", () => {
         ]);
         expect(two.peak(6)).toBe(2);
         expect(two.peak(5.4)).toBe(1);
+    });
+});
+
+describe("the changes a flag's silk still shows", () => {
+    /** 24 counts at 120, then 24 at 160. */
+    const clock = buildCountClock(
+        Array.from({ length: 48 }, (_, k) => ({
+            timestamp: k < 24 ? k * 0.5 : 12 + (k - 24) * 0.375,
+            duration: k < 24 ? 0.5 : 0.375,
+        })),
+    );
+    const until = silkMemory(clock, new Set([1]));
+
+    it("last as long after their end as the silk reads back, at any tempo", () => {
+        expect(until(0, 10)).toBe(10);
+        expect(until(1, 10)).toBeCloseTo(10 + SILK_MEMORY_S / 0.5, 6);
+        expect(until(1, 30)).toBeCloseTo(30 + SILK_MEMORY_S / 0.375, 6);
+        // to the show's end and past it
+        expect(until(1, 46)).toBeGreaterThan(clock.counts + STEP_AHEAD);
+    });
+
+    it("are built for an export frame, counted in its room, and kept", () => {
+        const plans = [
+            planWith([
+                ["gone", 3],
+                ["ahead", 11],
+            ]),
+            planWith([
+                ["shown", 5],
+                ["next", 11],
+            ]),
+        ];
+        const index = new LiveSiteIndex(plans, until);
+        expect([...index.rowsTouching(9, 13)].sort()).toEqual([
+            "ahead",
+            "next",
+            "shown",
+        ]);
+        expect(index.peak(4)).toBe(3);
+        expect(new LiveSiteIndex(plans).peak(4)).toBe(2);
     });
 });
 

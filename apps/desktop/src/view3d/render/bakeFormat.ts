@@ -70,7 +70,8 @@ const MiB = 1024 * 1024;
  *   whole system there, and Safari reloads a page that takes too much.
  *   Before the CPU copy was dropped, the web build held a 129 MB texture
  *   and a 129 MB copy of it for a big show; 160 MiB and a 32 MB excerpt
- *   stay under that. Not yet measured on an iPad.
+ *   (60 MiB for a show with a flag, whose silks read 5 more bones) stay
+ *   under that. Not yet measured on an iPad.
  */
 export const BAKE_MEMORY_BUDGET = {
     desktop: 256 * MiB,

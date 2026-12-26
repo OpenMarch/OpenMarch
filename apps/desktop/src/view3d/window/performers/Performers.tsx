@@ -90,6 +90,7 @@ import {
     EXPORT_AHEAD,
     LiveScheduler,
     LiveSiteIndex,
+    silkMemory,
     NO_POOL,
 } from "./marchers/liveSites";
 import {
@@ -181,6 +182,8 @@ import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
 import { useFlagArtworkAtlas } from "./marchers/flagArtworkAtlas";
 import { SilkMotion } from "./marchers/silkMotion";
+import { SILK_BONES } from "./marchers/silkNets";
+import { silkCarriers } from "./marchers/silkSet";
 import {
     installPlaybackProbe,
     probeFrame,
@@ -597,11 +600,17 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     useEffect(() => {
         if (showPlans?.needsTurns && !wantsTurns) setWantsTurns(true);
     }, [showPlans?.needsTurns, wantsTurns]);
-    // Every performer's direction changes, by where they start and the row they play
-    const liveIndex = useMemo(
-        () => (showPlans ? new LiveSiteIndex(showPlans.plans) : null),
-        [showPlans],
+    // Who carries a flag: their silks read where their poles were
+    const silkKey = useMemo(
+        () => silkCarriers(slotLooks ?? []).join(","),
+        [slotLooks],
     );
+    // Every performer's direction changes, by where they start and the row they play
+    const liveIndex = useMemo(() => {
+        if (!showPlans) return null;
+        const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
+        return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
+    }, [showPlans, silkKey, clock]);
     const clipNames = useMemo(() => {
         const names = plannedClips(
             (showPlans?.plans ?? []).filter((p) => p !== null),
@@ -679,10 +688,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         () => roundUp(liveIndex?.peak(EXPORT_AHEAD + 3) ?? 0, POOL_NEED_STEP),
         [liveIndex],
     );
+    const hasSilks = silkKey !== "";
     const bakeOptions = useMemo(
         () => ({
             ...deviceBake,
             restores,
+            keep: hasSilks ? SILK_BONES : undefined,
             pool:
                 poolChanges > 0
                     ? {
@@ -693,7 +704,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                       }
                     : undefined,
         }),
-        [deviceBake, restores, poolChanges, poolNeed],
+        [deviceBake, restores, hasSilks, poolChanges, poolNeed],
     );
     const marcherBodies = useMarcherBodies(
         marcherAssets,
@@ -958,9 +969,14 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const silkMotion = useMemo(
         () =>
             marcherBodies && showPlans && marcherBodies.silkSlots.length > 0
-                ? new SilkMotion(showPlans, clock, marcherBodies.silkSlots)
+                ? new SilkMotion(
+                      showPlans,
+                      clock,
+                      marcherBodies.silkSlots,
+                      motion,
+                  )
                 : null,
-        [marcherBodies, showPlans, clock],
+        [marcherBodies, showPlans, clock, motion],
     );
     const headings = useMemo(
         () => new Float32Array(count).fill(FRONT_HEADING),
@@ -1410,7 +1426,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 motion?.writeHeads(headings, players);
                 // what the players' hands hold: mallets, sticks or nothing
                 marcherBodies.setGear(spots, players);
-                const silks = silkMotion?.update(c, closed) ?? null;
+                const silks = silkMotion?.update(c) ?? null;
                 withoutHidden(() =>
                     marcherBodies.writeFrame(
                         xz,

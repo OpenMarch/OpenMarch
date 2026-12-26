@@ -7,14 +7,17 @@ import {
     defaultPerformerBody,
     sectionUniform,
 } from "@/view3d/core/marchers/looks";
-import { buildCountClock } from "@/view3d/core/marchers/countClock";
+import { buildCountClock, msAtCount } from "@/view3d/core/marchers/countClock";
 import type { MarcherPlan } from "@/view3d/core/marchers/planner";
-import { SILK_GRID, silkPoint } from "@/view3d/core/instruments/silkWave";
+import { SILK_GRID } from "@/view3d/core/instruments/silkSheet";
+import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
 import type { Composer } from "@/view3d/render/composer";
+import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import {
     SILK_PATTERN_IDS,
     SILK_PATTERN_SIZE,
     SilkSet,
+    type SilkBones,
     flagArtworkPattern,
     silkGrid,
     silkMaterial,
@@ -23,6 +26,7 @@ import {
 import { UNIFORM_PRESETS } from "@/view3d/core/marchers/uniformPresets";
 import { guardCarry } from "@/view3d/core/instruments/catalog";
 import { SilkMotion } from "../marchers/silkMotion";
+import type { SilkHistory } from "../marchers/silkNets";
 import type { ShowPlans } from "../marchers/marcherMotion";
 import type { MarcherSlotLook } from "../marchers/marcherBodies";
 import { flagArtworkTiles, type FlagTiles } from "../marchers/flagDesigns";
@@ -124,35 +128,32 @@ function snapshot(set: SilkSet) {
 
 /**
  * The silks' vertices in their bones' bind pose, from what the shader
- * reads: the wave (`silkPoint`) at each grid point, then the silk frame.
+ * reads: the surface (`silkNetPoint`) at each grid point, then the silk frame.
  */
 function vertices(set: SilkSet) {
     const out: number[] = [];
     const p = [0, 0, 0];
+    const n = [0, 0, 0];
+    const { data, floats, springs } = set.nets!;
     for (const m of set.meshes) {
         const g = m.geometry;
         const pos = g.attributes.position;
         const a = (k: string) => g.attributes[k].array as Float32Array;
         for (let i = 0; i < m.count; i++) {
-            const silk = a("aSilk").subarray(i * 4, i * 4 + 4);
-            const mo = a("aMotion").subarray(i * 4, i * 4 + 4);
+            const [fly, header, mirror] = a("aSilk").subarray(i * 4);
             const rows = [a("aFrame0"), a("aFrame1"), a("aFrame2")].map((r) =>
                 r.subarray(i * 4, i * 4 + 4),
             );
             for (let v = 0; v < pos.count; v++) {
-                silkPoint(
+                silkNetPoint(
                     pos.getX(v),
                     pos.getY(v),
-                    {
-                        fly: silk[0],
-                        header: silk[1],
-                        mirror: silk[2],
-                        wavePhase: mo[0],
-                        bellyPhase: mo[1],
-                        speed: mo[2],
-                        turn: mo[3],
-                    },
+                    { fly, header, mirror },
+                    data,
+                    a("aSilkAt")[i] * floats,
+                    springs.net,
                     p,
+                    n,
                 );
                 for (const r of rows)
                     out.push(r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
@@ -190,16 +191,16 @@ describe("silkGrid", () => {
 });
 
 describe("silkMaterial", () => {
-    it("is cloth: not metal, double-sided", () => {
+    const composer = () => {
         const uniform = { value: null };
-        const m = silkMaterial({
+        return {
             uniform,
             bindUniforms: (u: Record<string, unknown>) => {
                 u.uComposed = uniform;
             },
-        } as unknown as Composer);
-        expect(m.metalness).toBe(0);
-        expect(m.side).toBe(THREE.DoubleSide);
+        } as unknown as Composer;
+    };
+    const compiled = (m: THREE.MeshStandardMaterial) => {
         const shader = {
             uniforms: {} as Record<string, unknown>,
             vertexShader: THREE.ShaderLib.standard.vertexShader,
@@ -209,18 +210,54 @@ describe("silkMaterial", () => {
             shader as unknown as THREE.WebGLProgramParametersWithUniforms,
             {} as THREE.WebGLRenderer,
         );
-        // the wave and the silk frame go in before skinning
-        const vs = shader.vertexShader;
-        expect(vs.indexOf("silkPoint(position.x")).toBeLessThan(
-            vs.indexOf("transformed = (bakeSkin * (silkFrame"),
+        return shader;
+    };
+
+    it.each(["high", "low"] as const)(
+        "is cloth: not metal, double-sided, at %s quality",
+        (quality) => {
+            const m = silkMaterial(composer(), quality);
+            expect(m.metalness).toBe(0);
+            expect(m.side).toBe(THREE.DoubleSide);
+            const shader = compiled(m);
+            // the cloth's shape and the silk frame go in before skinning
+            const vs = shader.vertexShader;
+            expect(vs.indexOf("silkNetPoint(position.x")).toBeGreaterThan(0);
+            expect(vs.indexOf("silkNetPoint(position.x")).toBeLessThan(
+                vs.indexOf("transformed = (bakeSkin * (silkFrame"),
+            );
+            expect(vs).not.toContain("#include <skinning_vertex>");
+            expect(shader.uniforms.uComposed).toBeDefined();
+            // how it lies comes from a texture: the compiled program uses 14
+            // of WebGL2's 16 guaranteed attribute slots (position, the
+            // instance matrix's four, and these nine)
+            expect(shader.uniforms.uSilks).toBeDefined();
+            expect(vs).toContain("silkNetLoad(uSilks, int(aSilkAt + 0.5))");
+            const own = vs.match(/^attribute \w+ a\w+;$/gm) ?? [];
+            expect(own).toHaveLength(9);
+            // a patterned silk samples its preset's band of the pattern texture
+            expect(
+                (shader.uniforms.uSilkPatterns as { value: unknown }).value,
+            ).toBe(silkPatternTexture());
+            expect(shader.fragmentShader).toContain("silkPatternColor(vSilkUv");
+        },
+    );
+
+    it("is another program for each net, and for a figure's, which stops at the ground", () => {
+        const all = [
+            silkMaterial(composer(), "high"),
+            silkMaterial(composer(), "low"),
+            silkMaterial(composer(), "low", true),
+        ];
+        expect(new Set(all.map((m) => m.customProgramCacheKey())).size).toBe(3);
+        const [high, , figure] = all.map((m) => compiled(m).vertexShader);
+        expect(figure).toMatch(
+            /transformed = \(bakeSkin[^;]+;\s+transformed\.y = max\(transformed\.y, 0\.020000\);/,
         );
-        expect(vs).not.toContain("#include <skinning_vertex>");
-        expect(shader.uniforms.uComposed).toBeDefined();
-        // a patterned silk samples its preset's band of the pattern texture
-        expect(
-            (shader.uniforms.uSilkPatterns as { value: unknown }).value,
-        ).toBe(silkPatternTexture());
-        expect(shader.fragmentShader).toContain("silkPatternColor(vSilkUv");
+        expect(figure).toContain("silkFigurePoint(uSilks");
+        // the 3D View's silk already lies on it
+        expect(high).not.toContain("transformed.y = max");
+        expect(high).not.toContain("silkFigurePoint");
     });
 });
 
@@ -465,10 +502,21 @@ describe("SilkSet", () => {
         const motion = new SilkMotion(showPlans, clock, set.slots);
         const f = frame(n);
         const camera: [number, number, number] = [5, 3, -10];
+        const bones = swinging();
         const at = (count: number) => {
-            set.writeMotion(motion.update(count));
+            set.writeMotion(
+                motion.update(count),
+                bones,
+                count,
+                f.heading,
+                f.scale,
+            );
             set.writeFrame(f.xz, f.heading, f.placed, f.scale, camera);
-            return { snap: snapshot(set), vertices: vertices(set) };
+            return {
+                snap: snapshot(set),
+                nets: Array.from(set.nets!.data),
+                vertices: vertices(set),
+            };
         };
         const first = at(12.37);
         // play on, scrub back past it, jump ahead, then return
@@ -477,13 +525,88 @@ describe("SilkSet", () => {
         at(44.1);
         const again = at(12.37);
         expect(again.snap).toEqual(first.snap);
+        expect(again.nets).toEqual(first.nets);
         expect(again.vertices).toEqual(first.vertices);
         // and the silks did move in between: not a frozen frame
         expect(at(30.5).vertices).not.toEqual(first.vertices);
         set.dispose();
     });
 
-    it("hangs at rest and lifts on the move", async () => {
+    it("feels the ground a smaller performer covers as more of their own lengths", async () => {
+        const sk = await skeleton();
+        /** The silk's springs for a performer at `scale` traveling at `speed` m/s. */
+        const at = (scale: number, speed: number) => {
+            const set = new SilkSet(
+                sk,
+                [look(1, "Color Guard")],
+                "low",
+                new THREE.MeshStandardMaterial(),
+            );
+            const history: SilkHistory = {
+                countAt: (seconds) => seconds * 2,
+                motionAt: (_slot, _count, out) => out.set([0, 0, speed]),
+            };
+            set.writeMotion(
+                { seconds: 5, distance: [0], history },
+                STILL,
+                10,
+                [0],
+                [scale],
+            );
+            const out = Array.from(set.nets!.data);
+            set.dispose();
+            return out;
+        };
+        expect(at(0.5, 0.6)).toEqual(at(1, 1.2));
+        expect(at(0.5, 0.6)).not.toEqual(at(1, 0.6));
+        // and without a history their poles have always been where they are
+        expect(at(1, 0)).toEqual(at(0.5, 0));
+    });
+
+    it("reads the show's past in time, whatever the tempo does between", () => {
+        // 8 counts at 180 bpm, then 90 bpm
+        const beats = Array.from({ length: 24 }, (_, k) => ({
+            id: k + 1,
+            timestamp: k < 8 ? k / 3 : 8 / 3 + ((k - 8) * 2) / 3,
+            duration: k < 8 ? 1 / 3 : 2 / 3,
+        }));
+        const clock = buildCountClock(beats);
+        const { showPlans } = show(1, 24);
+        const motion = new SilkMotion(showPlans, clock, [0]);
+        for (const c of [3, 7.9, 8, 8.05, 8.2, 8.44, 9, 15]) {
+            const { seconds, history } = motion.update(c);
+            for (const ago of [0, 0.12, 0.36, 0.9])
+                expect(
+                    msAtCount(clock, history!.countAt(seconds - ago)),
+                ).toBeCloseTo((seconds - ago) * 1000, 6);
+        }
+        // just after the change the past is still in the fast counts: 0.36 s is 1.03 counts back, not 0.54
+        const { seconds, history } = motion.update(8.05);
+        expect(8.05 - history!.countAt(seconds - 0.36)).toBeGreaterThan(1);
+    });
+
+    it("knows how its performer faced and traveled then", () => {
+        // marching from count 4 to 36, wheeling from 20 to 28
+        const { clock, showPlans } = show(1);
+        const { history, distance } = new SilkMotion(
+            showPlans,
+            clock,
+            [0],
+        ).update(40);
+        const at = (count: number) => {
+            const out = new Float64Array(3);
+            history!.motionAt(0, count, out);
+            return Array.from(out);
+        };
+        // 0.3 m a count at 120 bpm
+        expect(at(10)).toEqual([0, 0, expect.closeTo(0.6, 4)]);
+        expect(at(1)).toEqual([0, 0, 0]);
+        expect(at(40)).toEqual([expect.closeTo(Math.PI / 2, 9), 0, 0]);
+        expect(at(24)[0]).toBeGreaterThan(0.3);
+        expect(distance[0]).toBeCloseTo(32 * 0.3, 4);
+    });
+
+    it("reads what the hands and feet played then, not what they play now", async () => {
         const sk = await skeleton();
         const set = new SilkSet(
             sk,
@@ -491,19 +614,143 @@ describe("SilkSet", () => {
             "low",
             new THREE.MeshStandardMaterial(),
         );
-        const { clock, showPlans } = show(1);
-        const motion = new SilkMotion(showPlans, clock, set.slots);
-        const f = frame(1);
-        set.writeMotion(motion.update(1)); // standing
-        set.writeFrame(f.xz, f.heading, f.placed, f.scale, null);
-        const aMotion = set.meshes[0].geometry.attributes.aMotion.array;
-        expect(aMotion[2]).toBe(0);
-        set.writeMotion(motion.update(10)); // marching 0.3 m a count
-        set.writeFrame(f.xz, f.heading, f.placed, f.scale, null);
-        expect(aMotion[2]).toBeCloseTo(0.6, 5);
-        set.writeMotion(motion.update(23)); // wheeling
-        set.writeFrame(f.xz, f.heading, f.placed, f.scale, null);
-        expect(aMotion[3]).toBeCloseTo(Math.PI / 16 / 0.5, 4);
+        const asked: [number, unknown, unknown][] = [];
+        const bones: SilkBones = {
+            boneInto: (slot, count, bone, out, horn, feet) => {
+                asked.push([count, horn, feet]);
+                STILL.boneInto(slot, count, bone, out);
+            },
+        };
+        const before = { row: 7 } as ChannelPlay;
+        const stood = { row: 3 } as unknown as FeetPlay;
+        set.writeMotion(
+            {
+                seconds: 10,
+                distance: [0],
+                history: {
+                    countAt: (seconds) => seconds * 2,
+                    motionAt: (_slot, _count, out) => out.fill(0),
+                    hornAt: (_slot, count) =>
+                        count < 19.5 ? before : undefined,
+                    feetAt: (_slot, count) => (count < 18 ? stood : undefined),
+                },
+            },
+            bones,
+            20,
+            [0],
+            [1],
+        );
+        expect(asked.some(([c]) => c === 20)).toBe(true);
+        // back over two seconds of the show, and none of it ahead of now
+        const counts = asked.map(([c]) => c);
+        expect(Math.min(...counts)).toBeLessThanOrEqual(16);
+        expect(Math.max(...counts)).toBe(20);
+        for (const [c, horn, feet] of asked) {
+            expect(horn, `${c}`).toBe(c < 19.5 ? before : undefined);
+            expect(feet, `${c}`).toBe(c < 18 ? stood : undefined);
+        }
+        set.dispose();
+    });
+
+    it("works out only the silks it draws", async () => {
+        const sk = await skeleton();
+        const set = new SilkSet(
+            sk,
+            [0, 1, 2].map((i) => look(i, "Color Guard")),
+            "low",
+            new THREE.MeshStandardMaterial(),
+        );
+        const asked = new Set<number>();
+        const bones: SilkBones = {
+            boneInto: (slot, ...rest) => {
+                asked.add(slot);
+                STILL.boneInto(slot, ...rest);
+            },
+        };
+        set.writeMotion(
+            { seconds: 0, distance: [0, 0, 0] },
+            bones,
+            0,
+            [0, 0, 0],
+            [1, 1, 1],
+            // the second holds another piece, the third isn't on the field
+            [0, 1, 0],
+            [1, 1, 0],
+        );
+        expect([...asked]).toEqual([0]);
+        set.dispose();
+    });
+
+    it("draws finite silks on a bone it can't read", async () => {
+        const sk = await skeleton();
+        const set = new SilkSet(
+            sk,
+            [look(1, "Color Guard")],
+            "low",
+            new THREE.MeshStandardMaterial(),
+        );
+        // squashed flat: a frame with no inverse
+        const flat: SilkBones = {
+            boneInto: (_slot, _count, _bone, out) => {
+                out.fill(0);
+                out[15] = 1;
+            },
+        };
+        set.writeMotion({ seconds: 3, distance: [0] }, flat, 6, [0], [1]);
+        expect(set.nets!.data.every(Number.isFinite)).toBe(true);
+        set.dispose();
+    });
+
+    it("draws the silks of 2D figures as symbols, with nothing of the show in them", async () => {
+        const sk = await skeleton();
+        const set = new SilkSet(
+            sk,
+            [look(1, "Color Guard")],
+            "high",
+            new THREE.MeshStandardMaterial(),
+            undefined,
+            true,
+        );
+        expect(set.nets).toBeNull();
+        const write = (seconds: number, distance: number) => {
+            set.writeMotion(
+                { seconds, distance: [distance] },
+                STILL,
+                4,
+                [0],
+                [1],
+            );
+            return Array.from(set.figures!.data);
+        };
+        const first = write(0, 0);
+        expect(first.some((x) => x !== 0)).toBe(true);
+        expect(write(9, 30)).toEqual(first);
         set.dispose();
     });
 });
+
+/** Every bone where the body's bind pose has it, at every count. */
+const STILL: SilkBones = {
+    boneInto: (_slot, _count, _bone, out) => {
+        out.fill(0);
+        out[0] = out[5] = out[10] = out[15] = 1;
+    },
+};
+
+/** Bones that swing with the count, each slot at its own pace: something for the silks to trail. */
+function swinging(): SilkBones {
+    return {
+        boneInto: (slot, count, bone, out) => {
+            const a = Math.sin(count * (0.9 + 0.07 * slot) + bone);
+            const c = Math.cos(a),
+                s = Math.sin(a);
+            out.fill(0);
+            out[0] = c;
+            out[1] = s;
+            out[4] = -s;
+            out[5] = c;
+            out[10] = out[15] = 1;
+            out[13] = 0.1 * Math.sin(count * 2);
+        },
+    };
+}

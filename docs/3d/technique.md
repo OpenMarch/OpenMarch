@@ -536,6 +536,14 @@ per height class, loaded only for a show with percussion.
   need geometry but don't march. Whoever stands on an instrument's playing
   spot plays it, on the field side facing the audience (owner, 2026-11-11;
   instruments.md §6).
+- **A flag's silk has momentum** (owner, 2026-12-15): it "needs some
+  movement and should have some physics". It carries on past a stop, swings
+  back and settles, and it isn't to look "a bit stiff". "If it ever hits the
+  body it adjusts appropriately to it (it shouldn't but if it does)." It
+  goes around the pole and doesn't flip over it. "The flag can't go into the
+  ground", though some silk lying on it is fine. Standing still in carry it
+  falls most of the way down its pole, 55 degrees below level. How it is
+  done: [props-spec.md](props-spec.md) section 7.
 
 ## What the models can't do yet
 
