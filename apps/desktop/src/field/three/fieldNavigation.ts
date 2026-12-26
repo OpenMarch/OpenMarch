@@ -352,6 +352,9 @@ export function glideToFit() {
  * for `isGliding`, or null when it jumped.
  */
 export function glideTo(next: FieldView): number | null {
+    // Stopped first: a turn under way lands here, so the glide starts from the view as landed
+    // (Zoom to selection mid-turn, #443)
+    stopGlide();
     const current = view();
     const to = clampPan(
         { ...next, zoom: clampZoom(next.zoom) },
@@ -377,7 +380,6 @@ export function glideTo(next: FieldView): number | null {
             t,
         );
     };
-    stopGlide();
     rebaseOnResize = false;
     const id = ++glides;
     gliding = id;
@@ -538,6 +540,15 @@ export const onControl = (event: Event) =>
     event.target.closest(
         "button, a, input, select, textarea, [role='button'], [role='menu'], [role='dialog'], [data-field-control]",
     ) !== null;
+
+/**
+ * Presses on the floating shape editor: a finger there is the editor's, even off its buttons
+ * (#878), unless a second finger makes it a pinch (`fieldGestures.ts`). Not a control: the
+ * wheel, a trackpad, pan drags and the press that stops a glide still reach the field over it.
+ */
+export const onShapeEditor = (event: Event) =>
+    event.target instanceof Element &&
+    event.target.closest("[data-shape-editor]") !== null;
 
 type Local = (clientX: number, clientY: number) => ElementPoint;
 

@@ -9,7 +9,13 @@
  * window controls do nothing. Everything else goes to the worker.
  */
 import { WEB_CHANNELS, type FlushResult } from "../protocol";
-import { leaveDecision, leaveQuestion } from "./leave";
+import type { UnsavedChanges } from "./appUpdates";
+import {
+    alreadyAgreed,
+    flushOnceSettled,
+    leaveDecision,
+    leaveQuestion,
+} from "./leave";
 import { workerErrorText } from "./workerErrors";
 import { emit, handleInPage, invokeWorker, listenInPage } from "./ipc";
 import { STORAGE_NAMESPACE, storageKey } from "./channel";
@@ -115,6 +121,22 @@ function leavePage(url: string) {
 window.addEventListener("pageshow", (event) => {
     if (event.persisted) reloading = false;
 });
+
+/**
+ * Before Update now reloads the page: a stored show's latest changes are stored (asking if they
+ * can't be), and a memory-only tab's show is handed to the next page.
+ */
+export async function prepareReload(
+    agreed?: UnsavedChanges,
+): Promise<{ go: boolean; losing?: UnsavedChanges }> {
+    if (storedInBrowser) return confirmLeave(flushOnceSettled, agreed);
+    const go =
+        !(await invokeWorker<boolean>("database:isReady")) ||
+        (await keepAcrossReload(changedInPage, !changedInPage));
+    return { go };
+}
+
+const flushShow = () => invokeWorker<FlushResult>(WEB_CHANNELS.flush);
 
 /** Whether the page is reloading itself, so leaving loses nothing. */
 export const isReloadingOnPurpose = () => reloading;
@@ -377,22 +399,28 @@ const errorText = (error: unknown) =>
 /**
  * Before the open show is closed or replaced: stores its latest changes,
  * and asks if that isn't possible (or, in a memory-only tab, if it has
- * changes since the last download). `go`: whether to go ahead; `force`:
- * the person chose to go on without the latest changes.
+ * changes since the last download), unless they `agreed` to lose exactly
+ * those. `go`: whether to go ahead; `losing`: the changes the person chose
+ * to go on without.
  */
-async function confirmLeave(): Promise<{ go: boolean; force: boolean }> {
+async function confirmLeave(
+    store: (flush: typeof flushShow) => Promise<FlushResult> = (flush) =>
+        flush(),
+    agreed?: UnsavedChanges,
+): Promise<{ go: boolean; losing?: UnsavedChanges }> {
     let flush: FlushResult | null = null;
     try {
-        flush = await invokeWorker<FlushResult>(WEB_CHANNELS.flush);
+        flush = await store(flushShow);
     } catch (error) {
         console.error("Couldn't store the show's latest changes:", error);
     }
     const question = leaveQuestion(
         leaveDecision({ storedInBrowser, changedInPage, flush }),
     );
-    if (!question) return { go: true, force: false };
-    const go = window.confirm(question);
-    return { go, force: go };
+    if (!question) return { go: true };
+    if (!alreadyAgreed(agreed, flush) && !window.confirm(question))
+        return { go: false };
+    return { go: true, losing: { count: flush?.changes ?? null } };
 }
 
 /**
@@ -433,7 +461,7 @@ function registerAuthHandlers(isSettingsTab: boolean) {
 }
 
 async function closeShow() {
-    const { go, force } = await confirmLeave();
+    const { go, losing } = await confirmLeave();
     if (!go) {
         // "New file" in the editor asks for the new-show dialog after the
         // reload (see src/utilities/openNewShowDialog.ts); there is none.
@@ -441,7 +469,7 @@ async function closeShow() {
         return 0;
     }
     try {
-        await invokeWorker(WEB_CHANNELS.closeShow, force);
+        await invokeWorker(WEB_CHANNELS.closeShow, !!losing);
     } catch (error) {
         sessionStorage.removeItem("openmarch:openNewShowDialog");
         window.alert(
@@ -590,8 +618,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         // The picker first: Safari opens it only right after the tap.
         const file = await pickShowFile();
         if (!file) return 0;
-        const { go, force } = await confirmLeave();
-        return go ? openShowFile(file, force) : 0;
+        const { go, losing } = await confirmLeave();
+        return go ? openShowFile(file, !!losing) : 0;
     });
     // Saving is a backup: the show is already saved in the browser.
     handleInPage("database:save", async () => {
@@ -639,6 +667,7 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");
     handleInPage("file:exists", () => false);
+    handleInPage("newShow:folderProblem", () => null);
     handleInPage(
         "dialog:showSaveDialog",
         (options: { defaultPath?: string }) => ({

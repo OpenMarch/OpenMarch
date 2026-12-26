@@ -1,7 +1,8 @@
 /**
  * The size standards catalog (docs/3d/props-spec.md §3 "Catalog", ADR 0010
  * D-16): the default size for every kind, with custom sizes as the escape
- * hatch. Figures come from `research/size-standards.md` (2026-10-11).
+ * hatch. Figures come from `docs/research/size-standards.md`
+ * (2026-10-11).
  *
  * Every size is stored in its source unit and converted to meters on read, so
  * a 36 × 54 in silk stays exactly 36 × 54 in. Every entry names its sources.
@@ -22,9 +23,10 @@ export interface SourcedLength {
 }
 
 /**
- * How firmly a figure is sourced (research/size-standards.md "How to read
- * this"): read on the vendor's or rule-maker's own page, read from a search
- * engine's copy of a page that refused direct fetches, or general practice.
+ * How firmly a figure is sourced (docs/research/size-standards.md "How to
+ * read this"): read on the vendor's or rule-maker's own page, read from a
+ * search engine's copy of a page that refused direct fetches, or general
+ * practice.
  */
 export type SourceConfidence = "verified" | "snippet" | "unverified";
 
@@ -178,11 +180,11 @@ const DPG_FLOORS: CatalogSource = {
 };
 /**
  * Overall depths (and two fly widths) measured from vendors' shape images where the
- * vendor states only header and one other figure (research/silk-cuts.md,
- * 2026-10-12), rounded to the catalog's ⅛ in.
+ * vendor states only header and one other figure
+ * (docs/research/silk-cuts/silk-cuts.md, 2026-10-12), rounded to the catalog's ⅛ in.
  */
 const SILK_CUT_TRACING: CatalogSource = {
-    name: "Traced from vendor shape images (research/silk-cuts.md)",
+    name: "Traced from vendor shape images (docs/research/silk-cuts/silk-cuts.md)",
     url: "https://fjminc.com/pages/custom-flag-designs",
     confidence: "unverified",
 };
@@ -307,8 +309,9 @@ const CURVE_ALIASES = [
 
 /**
  * Header × fly as the vendors write them, except the hanging Cuts, whose
- * second figure is their overall depth (owner Q39, research/silk-cuts.md
- * "How the second number is measured"). Ids keep the vendors' figures.
+ * second figure is their overall depth (owner Q39,
+ * docs/research/silk-cuts/silk-cuts.md "How the second number is
+ * measured"). Ids keep the vendors' figures.
  */
 const silks: CatalogEntryOf<"silk">[] = [
     silk(

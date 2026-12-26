@@ -30,7 +30,8 @@ function kindOf(status: WorkingCopyStatus): Kind {
 /**
  * The open show's save state in the title bar while working-copy saves are on (ADR 0018):
  * "Saved", "Saving…", "Edited" (published a few seconds after editing stops) or "Not in your
- * folder yet". Click it for what that means and Save Now, or Save As for a read-only show.
+ * folder yet". Click it for what that means and Save Now, or Save As for a read-only show. A
+ * show whose folder refuses new files gets both: Save As first, since only that helps for now.
  */
 export default function WorkingCopySaveStatus({
     status,
@@ -53,12 +54,14 @@ export default function WorkingCopySaveStatus({
             : status.state === "conflict"
               ? t("workingCopy.detail.conflict", { name })
               : status.state === "deferred"
-                ? status.syncService
-                    ? t("workingCopy.detail.deferredSync", {
-                          name,
-                          service: status.syncService,
-                      })
-                    : t("workingCopy.detail.deferred", { name })
+                ? status.folderProblem
+                    ? t(`workingCopy.detail.${status.folderProblem}`, { name })
+                    : status.syncService
+                      ? t("workingCopy.detail.deferredSync", {
+                            name,
+                            service: status.syncService,
+                        })
+                      : t("workingCopy.detail.deferred", { name })
                 : kind === "saved"
                   ? t("workingCopy.detail.saved", { name })
                   : t("workingCopy.detail.pending", { name });
@@ -113,7 +116,8 @@ export default function WorkingCopySaveStatus({
                         {detail}
                     </p>
                     <div className="flex flex-wrap gap-8">
-                        {status.state === "readOnly" ? (
+                        {(status.state === "readOnly" ||
+                            status.folderProblem) && (
                             <Popover.Close asChild>
                                 <Button
                                     className="touch:h-44 gap-6"
@@ -125,10 +129,16 @@ export default function WorkingCopySaveStatus({
                                     {t("workingCopy.saveAs")}
                                 </Button>
                             </Popover.Close>
-                        ) : (
+                        )}
+                        {status.state !== "readOnly" &&
                             status.state !== "conflict" && (
                                 <Popover.Close asChild>
                                     <Button
+                                        variant={
+                                            status.folderProblem
+                                                ? "secondary"
+                                                : "primary"
+                                        }
                                         className="touch:h-44 gap-6"
                                         disabled={kind === "saved"}
                                         title={
@@ -144,8 +154,7 @@ export default function WorkingCopySaveStatus({
                                         {t("workingCopy.saveNow")}
                                     </Button>
                                 </Popover.Close>
-                            )
-                        )}
+                            )}
                     </div>
                 </Popover.Content>
             </Popover.Portal>

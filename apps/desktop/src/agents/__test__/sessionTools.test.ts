@@ -9,6 +9,7 @@ import {
     listHistorySteps,
     resetHistorySteps,
 } from "@/db-functions/historySteps";
+import { setLocked } from "@/db-functions/lockedItems";
 import { createItems } from "@/db-functions/items";
 import { getMarchers } from "@/db-functions/marcher";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
@@ -53,6 +54,7 @@ import {
     resetContextTokens,
     resolveContextToken,
 } from "../contextToken";
+import { propViewKey } from "@/items/propViewSettings";
 import { showClosed, showOpened } from "../openShow";
 import type { AgentCall } from "../protocol";
 import { runAgentCall } from "../runAgentCall";
@@ -527,7 +529,12 @@ describeDbTests("session and visibility agent tools", (it) => {
         const show = showOpened("Fall 2027");
         const { beats } = await readShowTiming(db);
         const marchers = await sortedMarchers(db);
-        const [m1, m2, m3] = marchers;
+        const [m1, m2, m3, lockedMarcher] = marchers;
+        await setLocked({
+            db,
+            marcherIds: [lockedMarcher!.id],
+            locked: true,
+        });
 
         // Create one locked equipment item and one user-hidden prop item
         const [lockedItem, hiddenProp] = await createItems({
@@ -554,7 +561,7 @@ describeDbTests("session and visibility agent tools", (it) => {
         useUiSettingsStore.setState({
             uiSettings: {
                 ...defaultSettings,
-                hiddenPropIds: { [String(hiddenProp!.id)]: true },
+                hiddenPropIds: { [propViewKey(hiddenProp!)]: true },
             },
         });
         // Hide m3 via a Visible cue on the first timed beat (count 0 / Home)
@@ -587,6 +594,7 @@ describeDbTests("session and visibility agent tools", (it) => {
                 performers: [
                     encodeId("m", m2!.id),
                     encodeId("m", lockedItem!.marcher_id),
+                    encodeId("m", lockedMarcher!.id),
                     encodeId("m", hiddenProp!.marcher_id),
                     encodeId("m", m3!.id),
                 ],
@@ -601,7 +609,10 @@ describeDbTests("session and visibility agent tools", (it) => {
             performers: [encodeId("m", m2!.id)],
             previous: [encodeId("m", m1!.id)],
             pruned: {
-                locked: [encodeId("m", lockedItem!.marcher_id)],
+                locked: [
+                    encodeId("m", lockedItem!.marcher_id),
+                    encodeId("m", lockedMarcher!.id),
+                ],
                 hidden: [
                     encodeId("m", hiddenProp!.marcher_id),
                     encodeId("m", m3!.id),

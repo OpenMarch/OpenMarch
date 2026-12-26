@@ -84,7 +84,8 @@ import {
  *
  * - **Edit <name>**, first, while one item (a prop, front ensemble equipment, a podium) is
  *   selected, as right-clicking one does: it opens the item's edit view. Then **Resize and
- *   turn**, which shows its handles, and **Lock <name>** (props epic step 2). A locked item isn't
+ *   turn**, which shows its handles. **Lock <name>** (props epic step 2) is there for marchers and
+ *   items alike; with more selected, "Lock 4 selected". A locked one isn't
  *   selected by a click: its right-click opens a menu of its own, **Unlock <name>** and **Edit
  *   <name>** (`LOCKED_ITEM_MENU`).
  * - **Copy**, **Paste**, **Paste exactly** (#961) and **Paste mirrored**: the selection's
@@ -191,7 +192,8 @@ type MenuEntry = ActionId | typeof SELECT_MENU;
 const isAction = (id: MenuEntry): id is ActionId => id !== SELECT_MENU;
 
 const GROUPS: readonly (readonly MenuEntry[])[] = [
-    // An item right-clicked: its edit view, its handles and its lock (props epic step 2). A
+    // An item right-clicked: its edit view, its handles and its lock (props epic step 2), which
+    // marchers have too. A
     // locked one's right-click offers Unlock and Edit alone (`LOCKED_ITEM_MENU`)
     ["editSelectedItem", "resizeSelectedItem", "lockSelectedItem"],
     // #961: a formation copied, and pasted onto the marchers selected
@@ -293,6 +295,7 @@ const FACING_DIRECTIONS: readonly ActionId[] = [
     "facingBack",
     "facingSide1",
     "facingSide2",
+    "facingTravel",
 ];
 const FACING_TURNS: readonly ActionId[] = [
     "facingTurnLeft",
@@ -548,9 +551,11 @@ export default function FieldContextMenu({
             : id === "facingSide2"
               ? (sides.side2 ?? t("cues.facing.side2"))
               : t(
-                    id === "facingBack"
-                        ? "cues.facing.back"
-                        : "cues.facing.front",
+                    id === "facingTravel"
+                        ? "cues.facing.travel"
+                        : id === "facingBack"
+                          ? "cues.facing.back"
+                          : "cues.facing.front",
                 );
     const cueEdits = equipment ? CUE_EDITS.filter((id) => enabled(id)) : [];
     const recent = recentEquipment

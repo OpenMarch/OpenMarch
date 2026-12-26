@@ -107,7 +107,13 @@ export const WEB_CHANNELS = {
     reportCopy: "web:reportCopy",
 } as const;
 
-export type FlushResult = { safe: boolean; memoryOnly?: true; error?: string };
+export type FlushResult = {
+    safe: boolean;
+    memoryOnly?: true;
+    error?: string;
+    /** If not safe: the show's change count, to tell whether it changed again since */
+    changes?: number;
+};
 
 /** The library as the page sees it. */
 export type LibraryState = {

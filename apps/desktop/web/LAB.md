@@ -1,6 +1,12 @@
-# Lab test builds (fork-only, do not merge to OpenMarch's `main`)
+# Lab test builds
 
-> **Do not merge the lab pieces into OpenMarch's `main` branch:** this file,
+> **Publishing runs only on the fork for now.** `lab-deploy.yaml` checks for
+> `AlexDumo/OpenMarch-timeline` and uses that repository's settings, so pull
+> requests on `OpenMarch/OpenMarch` can't publish a lab test until
+> OpenMarch/OpenMarch#1101 moves it.
+>
+> The lab pieces were meant to stay off OpenMarch's `main` but reached it with
+> 0.2.0: this file,
 > the `lab` channel in `vite.web.config.mts` (with `LAB_TEST_ID`,
 > `LAB_MANIFEST` and the `VITE_PUBLIC_LAB_*` values) and its wording in the
 > app (`webChannel === "lab"`), `renderer/lab.ts` and its calls in
@@ -8,8 +14,7 @@
 > example shows (`demos.ts`, `public/demos/`, which the fork's `examples`
 > channel uses too), `lab/` and
 > `.github/workflows/lab-deploy.yaml`. They exist so testers can try features
-> that are still in development, in a browser, and give feedback. They live
-> on the fork.
+> that are still in development, in a browser, and give feedback.
 
 A lab test build is the production web editor (`README.md`) built on its
 `lab` channel. There is one browser build: the lab publishes the same
@@ -84,7 +89,7 @@ mode: basic # the editor mode: basic or expert (default: expert)
 
 A value that isn't one of these fails the build. To publish one:
 
-1. Open a pull request on the fork that adds or changes exactly one
+1. Open a pull request on the fork (until OpenMarch/OpenMarch#1101) that adds or changes exactly one
    `lab/<id>/experiment.md`.
 2. Add the **`lab`** label.
 

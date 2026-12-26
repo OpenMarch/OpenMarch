@@ -422,6 +422,25 @@ describe("buildCrowd", () => {
         expect(p.away[0]).toBe(0xc23b3b);
     });
 
+    it("setLevel dims every style from its own colors, and back", () => {
+        for (const style of ["blocks", "people"] as const) {
+            const crowd = buildCrowd(straightRows(3, 20), {
+                density: 1,
+                style,
+            });
+            const colors = [crowd.mesh, crowd.near]
+                .filter((m) => m !== null)
+                .map((m) => (m.material as MeshStandardMaterial).color);
+            const full = colors.map((c) => c.r);
+            crowd.setLevel(0.5);
+            crowd.setLevel(0.5);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i] / 2, 6));
+            crowd.setLevel(1);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i], 6));
+            crowd.dispose();
+        }
+    });
+
     it("clearAround hides people in range and the latest call wins", () => {
         const crowd = buildCrowd(straightRows(10, 60), { density: 1 });
         const total = crowd.count;
@@ -502,6 +521,29 @@ describe("buildCrowd", () => {
         const mean = shader.uniforms.uCrowdMean.value as Color;
         expect(mean.r).toBeCloseTo(1, 5);
         expect(mean.g).toBeCloseTo(0, 5);
+        crowd.dispose();
+    });
+
+    it("dims a card's legs, hair and skin with its shirt", () => {
+        const crowd = buildCrowd(straightRows(2, 10), {
+            density: 1,
+            style: "people",
+        });
+        const material = crowd.mesh.material as MeshStandardMaterial;
+        const shader = {
+            uniforms: {},
+            vertexShader: "",
+            fragmentShader: "#include <color_fragment>",
+        } as unknown as Parameters<typeof material.onBeforeCompile>[0];
+        material.onBeforeCompile(shader, undefined as never);
+        const body = shader.fragmentShader.split(
+            "#include <color_fragment>",
+        )[1];
+        for (const part of ["vCardLegs", "vCardHair", "vCardSkin"]) {
+            const uses = body.split(part).slice(1);
+            expect(uses.length).toBeGreaterThan(0);
+            for (const after of uses) expect(after).toMatch(/^ \* diffuse\b/);
+        }
         crowd.dispose();
     });
 
