@@ -4,7 +4,7 @@
 ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/OpenMarch/OpenMarch)
 ![GitHub License](https://img.shields.io/github/license/OpenMarch/OpenMarch)
 
-![Banner](/.github/assets/githubbanner.png)
+![OpenMarch: Limitless by Design](/.github/assets/githubbanner.jpg)
 
 **Limitless by design.** OpenMarch is free, open-source drill writing software for anyone who designs performers in a rectangle: small marching bands, large drum corps, squad-style HBCU bands, indoor programs, and ensembles anywhere in the world. We're building the best drill writing software there is, for as many people as possible.
 
