@@ -13,6 +13,11 @@ const NOTICES = [
         from: "src/field/fieldNumeralGlyphs.LICENSE.txt",
         to: "licenses/Inter-OFL-1.1.txt",
     },
+    {
+        // The arrows and symbols in the app's text (packages/ui/src/text-symbols.css)
+        from: "../../packages/ui/src/fonts/OFL.txt",
+        to: "licenses/Noto-Sans-symbols-OFL-1.1.txt",
+    },
 ];
 
 /** @returns {import("vite").Plugin} */
@@ -73,6 +78,16 @@ function licenseEntry(dir) {
         .concat("\n");
 }
 
+/** FFmpeg's AAC encoder, which @mediabunny/aac-encoder carries and names only in its README */
+const FFMPEG_ENTRY = `## FFmpeg, in @mediabunny/aac-encoder (LGPL-2.1-or-later)
+
+Copyright the FFmpeg developers. https://ffmpeg.org
+Licensed under the GNU Lesser General Public License, version 2.1 or later:
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+Source: https://github.com/FFmpeg/FFmpeg
+How the encoder is built from it: https://github.com/Vanilagy/mediabunny
+`;
+
 /** Google's Draco decoder, which three carries without its license (`vite.modelImport.mjs`) */
 const DRACO_ENTRY = `## Draco decoder (Apache-2.0)
 
@@ -81,13 +96,14 @@ Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/L
 `;
 
 /**
- * Lists the licenses of the packages a web worker's bundle contains, in
- * `licenses/<worker>-packages.md`. Vite's own `build.license` leaves workers out.
+ * Lists the licenses of the packages a bundle contains, with every license and notice file they
+ * have. Vite's own `build.license` copies one file for each package and leaves workers out.
  *
+ * @param {(entry: string) => string} fileName - where the list goes, from the entry's name
  * @returns {import("vite").Plugin}
  */
-export const workerNotices = () => ({
-    name: "openmarch-worker-notices",
+export const packageNotices = (fileName) => ({
+    name: "openmarch-package-notices",
     apply: "build",
     generateBundle(_options, bundle) {
         const chunks = Object.values(bundle).filter(
@@ -96,14 +112,20 @@ export const workerNotices = () => ({
         const modules = chunks.flatMap((chunk) => Object.keys(chunk.modules));
         const folders = new Set(modules.map(packageFolderOf).filter(Boolean));
         const entries = [...folders].map(licenseEntry).sort();
+        if (modules.some((id) => id.includes("@mediabunny/aac-encoder")))
+            entries.push(FFMPEG_ENTRY);
         if (modules.some((id) => id.includes("openmarch-draco-decoder")))
             entries.push(DRACO_ENTRY);
         if (entries.length === 0) return;
-        const worker = chunks.find((chunk) => chunk.isEntry).name;
+        const entry = chunks.find((chunk) => chunk.isEntry).name;
         this.emitFile({
             type: "asset",
-            fileName: `licenses/${worker}-packages.md`,
-            source: `# Licenses of the packages in ${worker}\n\n${entries.join("\n")}`,
+            fileName: fileName(entry),
+            source: `# Licenses of the packages in ${entry}\n\n${entries.join("\n")}`,
         });
     },
 });
+
+/** The web workers' lists, in `licenses/<worker>-packages.md` */
+export const workerNotices = () =>
+    packageNotices((worker) => `licenses/${worker}-packages.md`);

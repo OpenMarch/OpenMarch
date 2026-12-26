@@ -5,6 +5,7 @@
  * and its workers load from `node_modules` belongs there; everything else is a devDependency.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import * as fs from "fs";
 import * as path from "path";
 import { build, type Rollup } from "vite";
 import pkg from "../../../package.json";
@@ -17,6 +18,24 @@ const ENTRIES = [
     "electron/main/start.ts",
     "electron/database/convertOnOpenWorker.ts",
     "electron/database/reportCopyWorker.ts",
+];
+
+/**
+ * Ways a package finds files. Looked for in its own source, as the build rewrites some of them
+ * (`import.meta.url` becomes `__filename` here, and `{}.url` in the app).
+ */
+const OWN_FILES =
+    /\b__(?:dirname|filename)\b|\bimport\.meta\.(?:url|dirname|filename)\b|\brequire\.resolve\b/;
+
+/**
+ * Crash reporting's files that match and still work bundled: they look up other packages, or have
+ * a fallback for not finding a file
+ */
+const WORKS_BUNDLED = [
+    "@opentelemetry/instrumentation/build/esm/platform/node/instrumentation.js",
+    "@sentry/electron/esm/main/integrations/preload-injection.js",
+    "@sentry/node/build/esm/sdk/initOtel.js",
+    "require-in-the-middle/index.js",
 ];
 
 const COMMENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
@@ -72,15 +91,19 @@ describe("package.json dependencies", () => {
     // A devDependency is bundled into the main process's files, away from its own folder
     it("lists every package that reads its own files, as pdfkit does its fonts", () => {
         const readers = chunks
-            .flatMap((c) => Object.entries(c.modules))
+            .flatMap((c) => Object.keys(c.modules))
+            // Vite adds `\0` and `?…` to the ids of modules it wraps
+            .map((id) => id.replace(/^\0/, "").split("?")[0]!)
             .filter(
-                ([id, module]) =>
-                    id.includes("node_modules") &&
-                    /__dirname|import\.meta\.(url|dirname)/.test(
-                        (module.code ?? "").replace(COMMENTS, ""),
+                (file) =>
+                    file.includes("node_modules") &&
+                    fs.existsSync(file) &&
+                    OWN_FILES.test(
+                        fs.readFileSync(file, "utf8").replace(COMMENTS, ""),
                     ),
             )
-            .map(([id]) => id.split("node_modules/").at(-1));
+            .map((file) => file.split("node_modules/").at(-1)!)
+            .filter((file) => !WORKS_BUNDLED.includes(file));
         expect(
             readers,
             "move the packages these files are from to dependencies: bundled, they can't find their own files",

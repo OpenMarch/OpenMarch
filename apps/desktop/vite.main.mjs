@@ -1,4 +1,5 @@
 import path from "node:path";
+import { packageNotices } from "./vite.notices.mjs";
 
 /**
  * The main process's build. Its entry, `start.ts`, checks for the agents relay (`--mcp-stdio`)
@@ -70,12 +71,14 @@ export const mainBuild = ({ outDir, external, sourcemap, minify, alias }) => ({
     },
     vite: {
         resolve: { alias },
-        plugins: [mainEntryAlone()],
+        plugins: [
+            mainEntryAlone(),
+            // The installed app has no other copy of what is bundled into the main process
+            packageNotices(() => "licenses.md"),
+        ],
         build: {
             sourcemap,
             minify,
-            // For the notices file (`vite.notices.mjs`): the packages bundled into the main process
-            license: { fileName: "licenses.md" },
             outDir,
             rollupOptions: { external },
         },
