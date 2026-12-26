@@ -179,7 +179,7 @@ function syntheticShow(): DrillShow {
                 counts: 8,
                 isSubset: false,
                 tempo: 120,
-                notes: "Ms 1-2",
+                notes: "Ms 1-2\nHorns up <fast>",
                 coordinates: set2,
                 paths: { ...ftlPaths, c1: curve },
                 followTheLeader: followGroups(ftlPaths, start),
@@ -537,7 +537,8 @@ describeDbTests("drill import", (it) => {
         // 1, 2, 2A, and 2B: the 4-count closing hold
         expect(pages).toHaveLength(4);
         expect(pages.map((p) => p.is_subset)).toEqual([0, 0, 1, 1]);
-        expect(pages[1]!.notes).toBe("Ms 1-2");
+        // Stored as the notes editor's HTML: lines stay apart, and "<fast>" stays text
+        expect(pages[1]!.notes).toBe("<p>Ms 1-2<br>Horns up &lt;fast&gt;</p>");
         const beats = await db.select().from(schema.beats).all();
         expect(beats).toHaveLength(17); // beat 0 + 16 counts, trailing hold included
 
@@ -1032,7 +1033,7 @@ describeDbTests("drill import", (it) => {
             ["Trumpet", "rgba(0, 128, 255, 1)"],
         ]);
         const pages = await db.select().from(schema.pages).all();
-        expect(pages[1]!.notes).toBe("T1, T2: Forward march");
+        expect(pages[1]!.notes).toBe("<p>T1, T2: Forward march</p>");
         const marchers = await db.select().from(schema.marchers).all();
         expect(
             marchers.find((m) => m.id === result.marcherIds.get("3"))!.notes,
@@ -1336,6 +1337,31 @@ describeDbTests("drill import into an existing show", (it) => {
         // one undo step back to the first show
         expect((await performUndo(db)).success).toBe(true);
         expect(await db.select().from(schema.pages).all()).toEqual(before);
+    });
+
+    it("keeps the lines of a page's notes, the first set's too", async ({
+        db,
+    }) => {
+        const noted = (drill: DrillShow): DrillShow => {
+            const [first, ...later] = drill.sets;
+            const notes = "Halt\nHorns <up>";
+            return { ...drill, sets: [{ ...first!, notes }, ...later] };
+        };
+        await importShow(db, noted(syntheticShow()));
+        await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, noted(secondShow()), {
+                leadInCounts: 8,
+            }),
+        );
+        const pages = await db.select().from(schema.pages).all();
+        expect(pages[0]!.notes).toBe("<p>Halt<br>Horns &lt;up&gt;</p>");
+        // the added drill's pages; each starts with its set's own name
+        expect(pages.slice(4).map((page) => page.notes)).toEqual([
+            "<p>1<br>Halt<br>Horns &lt;up&gt;</p>",
+            "<p>2<br>Ms 1-2<br>Horns up &lt;fast&gt;</p>",
+            "<p>2A</p>",
+            null,
+        ]);
     });
 
     it("keeps a matched marcher's section, and gives a marcher it adds its instrument's", async ({

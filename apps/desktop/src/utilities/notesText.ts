@@ -1,8 +1,37 @@
 import DOMPurify from "dompurify";
 
+const LINE_TAGS = new Set([
+    "P",
+    "DIV",
+    "LI",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+]);
+
+/** A place in the notes: before `node`, or `offset` characters into it when it is text */
+type Cut = { node: Node; offset?: number };
+
+/** Removes everything from the cut on, and the parents that removing `node` leaves empty */
+function cutNotes(root: Node, { node, offset }: Cut) {
+    let emptied = offset === undefined;
+    if (!emptied) node.textContent = node.textContent!.slice(0, offset);
+    for (let at = node; at !== root; ) {
+        const parent = at.parentNode!;
+        while (at.nextSibling) parent.removeChild(at.nextSibling);
+        if (emptied) parent.removeChild(at);
+        emptied &&= !parent.hasChildNodes();
+        at = parent;
+    }
+}
+
 /**
- * Truncates HTML content while preserving formatting tags.
- * Limits by both line count and character count (of plain text).
+ * Notes cut to `maxLines` lines and `maxChars` characters of text, with "..." after a cut. The
+ * formatting stays. Only lines with text count: a paragraph, a list item, a heading or a line break
+ * starts one, and a line that wraps on the page is still one.
  */
 export function truncateHtmlNotes(
     html: string,
@@ -10,9 +39,7 @@ export function truncateHtmlNotes(
     maxChars: number,
 ): string {
     if (!html) return "";
-
-    // Sanitize HTML first to remove unsafe tags like script/style
-    html = DOMPurify.sanitize(html, {
+    const root = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: [
             "h1",
             "h2",
@@ -32,203 +59,48 @@ export function truncateHtmlNotes(
             "li",
         ],
         ALLOWED_ATTR: [],
+        RETURN_DOM: true,
     });
+    if (!root) return "";
 
-    const plainText = notesHtmlToPlainText(html);
-    const lines = plainText.split(/\r?\n/);
-    const limitedLines = lines.slice(0, maxLines);
-    let truncatedPlainText = limitedLines.join("\n");
+    let lines = 0;
+    let chars = 0;
+    // No text on this line yet, and the first break since the last text: where a cut goes
+    let blank = true;
+    let firstBreak: Cut | undefined;
+    const breakLine = (at: Cut) => {
+        blank = true;
+        firstBreak ??= at;
+    };
 
-    if (truncatedPlainText.length > maxChars) {
-        truncatedPlainText = truncatedPlainText.slice(0, maxChars);
-    }
-
-    if (
-        truncatedPlainText.length < plainText.length ||
-        limitedLines.length < lines.length
-    ) {
-        const targetLength = truncatedPlainText.length;
-        let currentLength = 0;
-        let result = "";
-        let inTag = false;
-        let inComment = false;
-        let tagBuffer = "";
-        let entityBuffer = "";
-        let inEntity = false;
-        const openTags: string[] = [];
-
-        for (let i = 0; i < html.length; i++) {
-            const char = html[i];
-
-            // Handle HTML comments
-            if (!inTag && html.substring(i, i + 4) === "<!--") {
-                inComment = true;
-                if (currentLength <= targetLength) {
-                    result += html.substring(i, i + 4);
-                }
-                i += 3;
-                continue;
+    /** The cut to make, once text passes a limit */
+    const findCut = (node: Node): Cut | undefined => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            const text = node.textContent!;
+            for (let offset = 0; offset < text.length; offset++, chars++) {
+                // Notes imported before they were stored as HTML have line breaks of their own
+                if (text[offset] === "\n") breakLine({ node, offset });
+                if (!text[offset]!.trim()) continue;
+                if (chars >= maxChars || (blank && lines === maxLines))
+                    return firstBreak ?? { node, offset };
+                if (blank) lines++;
+                blank = false;
+                firstBreak = undefined;
             }
-            if (inComment) {
-                if (html.substring(i, i + 3) === "-->") {
-                    inComment = false;
-                    if (currentLength <= targetLength) {
-                        result += "-->";
-                    }
-                    i += 2;
-                } else if (currentLength <= targetLength) {
-                    result += char;
-                }
-                continue;
-            }
-
-            // Handle HTML entities
-            if (!inTag && char === "&") {
-                inEntity = true;
-                entityBuffer = "&";
-                continue;
-            }
-            if (inEntity) {
-                entityBuffer += char;
-                if (char === ";") {
-                    inEntity = false;
-                    const decoded = entityBuffer
-                        .replace(/&lt;/g, "<")
-                        .replace(/&gt;/g, ">")
-                        .replace(/&quot;/g, '"')
-                        .replace(/&#39;/g, "'")
-                        .replace(/&apos;/g, "'")
-                        .replace(/&amp;/g, "&")
-                        .replace(/&#(\d{1,6});/g, (match, num) => {
-                            const code = parseInt(num, 10);
-                            return code >= 0 && code <= 0x10ffff
-                                ? String.fromCodePoint(code)
-                                : match;
-                        })
-                        .replace(/&#x([0-9a-fA-F]{1,6});/gi, (match, hex) => {
-                            const code = parseInt(hex, 16);
-                            return code >= 0 && code <= 0x10ffff
-                                ? String.fromCodePoint(code)
-                                : match;
-                        });
-
-                    if (currentLength < targetLength) {
-                        result += entityBuffer;
-                        currentLength += decoded.length;
-                    } else {
-                        break;
-                    }
-                    entityBuffer = "";
-                } else if (!/[a-zA-Z0-9#]/.test(char)) {
-                    // Invalid entity character, treat accumulated buffer as regular text
-                    inEntity = false;
-                    if (currentLength < targetLength) {
-                        result += entityBuffer;
-                        currentLength += entityBuffer.length;
-                    } else {
-                        break;
-                    }
-                    entityBuffer = "";
-                    // Process this character normally
-                    if (currentLength < targetLength) {
-                        result += char;
-                        currentLength++;
-                    } else {
-                        break;
-                    }
-                }
-                continue;
-            }
-
-            if (char === "<") {
-                inTag = true;
-                tagBuffer = "<";
-            } else if (char === ">") {
-                inTag = false;
-                tagBuffer += ">";
-
-                const tagMatch = tagBuffer.match(/<\/?(\w+)/);
-                if (tagMatch) {
-                    const tagName = tagMatch[1].toLowerCase();
-                    const isClosing = tagBuffer.startsWith("</");
-                    const isSelfClosing = /\/\s*>$/.test(tagBuffer);
-
-                    if (isClosing) {
-                        const lastOpen = openTags.lastIndexOf(tagName);
-                        if (lastOpen !== -1) {
-                            openTags.splice(lastOpen, 1);
-                        }
-                        if (currentLength <= targetLength) {
-                            result += tagBuffer;
-                        }
-                    } else if (isSelfClosing) {
-                        // Self-closing tags don't need to be tracked
-                        if (currentLength <= targetLength) {
-                            result += tagBuffer;
-                        }
-                    } else {
-                        if (
-                            [
-                                "strong",
-                                "b",
-                                "em",
-                                "i",
-                                "p",
-                                "div",
-                                "br",
-                                "h1",
-                                "h2",
-                                "h3",
-                                "h4",
-                                "h5",
-                                "h6",
-                                "ul",
-                                "ol",
-                                "li",
-                            ].includes(tagName)
-                        ) {
-                            openTags.push(tagName);
-                            if (currentLength <= targetLength) {
-                                result += tagBuffer;
-                            }
-                        } else if (currentLength <= targetLength) {
-                            result += tagBuffer;
-                        }
-                    }
-                } else if (currentLength <= targetLength) {
-                    result += tagBuffer;
-                }
-
-                tagBuffer = "";
-            } else if (inTag) {
-                tagBuffer += char;
-            } else {
-                if (currentLength < targetLength) {
-                    result += char;
-                    currentLength++;
-                } else {
-                    break;
-                }
-            }
+            return undefined;
         }
-
-        // Close any remaining open tags
-        while (openTags.length > 0) {
-            const tag = openTags.pop()!;
-            result += `</${tag}>`;
+        const startsLine = LINE_TAGS.has(node.nodeName);
+        if (startsLine || node.nodeName === "BR") breakLine({ node });
+        for (const child of node.childNodes) {
+            const cut = findCut(child);
+            if (cut) return cut;
         }
-
-        if (
-            truncatedPlainText.length < plainText.length ||
-            limitedLines.length < lines.length
-        ) {
-            result += "...";
-        }
-
-        return result;
-    }
-
-    return html;
+        if (startsLine) blank = true;
+        return undefined;
+    };
+    const cut = findCut(root);
+    if (cut) cutNotes(root, cut);
+    return cut ? `${root.innerHTML}...` : root.innerHTML;
 }
 
 export function notesHtmlToPlainText(html: string): string {

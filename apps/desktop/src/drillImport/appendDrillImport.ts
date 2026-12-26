@@ -50,6 +50,7 @@ import {
     type XY,
 } from "./planDrillImport";
 import {
+    pageNotesHtml,
     writeCastInTransaction,
     writeCuesInTransaction,
     writeItemTurnsInTransaction,
@@ -337,7 +338,7 @@ export async function appendDrillInTransaction(
             newPages: plan.pages.map((p) => ({
                 start_beat: ordered[p.startBeat]!.id,
                 is_subset: p.isSubset,
-                notes: p.notes,
+                notes: pageNotesHtml(p.notes),
             })),
         });
         await updateLastPageCounts({ tx, lastPageCounts: plan.lastPageCounts });
