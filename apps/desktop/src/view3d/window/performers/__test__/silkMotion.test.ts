@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildCountClock } from "@/view3d/core/marchers/countClock";
-import { SILK_BODY, SILK_GRID } from "@/view3d/core/instruments/silkSheet";
+import { SILK_GRID } from "@/view3d/core/instruments/silkSheet";
 import {
     SilkStage,
     flagLook,
