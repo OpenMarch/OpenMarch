@@ -4,7 +4,7 @@ import {
 } from "@/stores/UiSettingsStore";
 import { useShallow } from "zustand/react/shallow";
 import { Input } from "@openmarch/ui";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import clsx from "clsx";
 import { ToggleGroup, ToggleGroupItem, UnitInput } from "@openmarch/ui";
 import * as Popover from "@radix-ui/react-popover";
@@ -12,9 +12,15 @@ import ToolbarSection from "../toolbar/ToolbarSection";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
 import InfoTip from "@/components/ui/InfoTip";
+import { useBlurOnPressOutside } from "@/hooks/useBlurOnPressOutside";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 
 const STEP_OPTIONS = [0.25, 0.5, 1, 2];
+/** A step size typed, or null when it isn't one */
+const stepsIn = (text: string): number | null => {
+    const steps = parseFloat(text);
+    return Number.isFinite(steps) && steps >= 0 ? steps : null;
+};
 /** Rounding onto the field's lines (checkpoints and half lines), not a step size */
 const LINES = "lines";
 // "None" (0) first, the field's lines last: what the toolbar chips step through
@@ -86,9 +92,8 @@ function AxisSettings({
                             onLinesChange();
                         } else if (value === "custom") {
                             setCustomIsSelected(true);
-                            if (customSteps) {
-                                onStepsChange(parseFloat(customSteps));
-                            }
+                            const steps = stepsIn(customSteps);
+                            if (steps !== null) onStepsChange(steps);
                         } else if (value) {
                             onStepsChange(parseFloat(value));
                         }
@@ -161,11 +166,9 @@ function AxisSettings({
                     }}
                     step={1}
                     onBlur={() => {
-                        if (customSteps === "") {
-                            setCustomSteps(nearestSteps?.toString() ?? "0");
-                        } else {
-                            onStepsChange(parseFloat(customSteps));
-                        }
+                        const steps = stepsIn(customSteps);
+                        if (steps !== null) onStepsChange(steps);
+                        else setCustomSteps(nearestSteps?.toString() ?? "0");
                     }}
                     placeholder={t("coordinateRoundingSettings.unit")}
                 />
@@ -216,6 +219,8 @@ export default function CoordinateRoundingSettings() {
 
     const { t } = useTranslate();
     const isTouch = useIsTouchMode();
+    const content = useRef<HTMLDivElement>(null);
+    useBlurOnPressOutside(content);
 
     // The rounding step commands set it the same way (#1500)
     const handleStepChange = setCoordinateRoundingStep;
@@ -302,7 +307,10 @@ export default function CoordinateRoundingSettings() {
                     <CaretDownIcon size={18} />
                 </Popover.Trigger>
                 <Popover.Portal>
-                    <Popover.Content className="bg-modal text-text rounded-6 shadow-modal backdrop-blur-32 border-stroke z-50 m-8 flex flex-col items-start gap-0 border p-8">
+                    <Popover.Content
+                        ref={content}
+                        className="bg-modal text-text rounded-6 shadow-modal backdrop-blur-32 border-stroke z-50 m-8 flex flex-col items-start gap-0 border p-8"
+                    >
                         <div className="flex flex-col gap-16">
                             <div className="flex items-center gap-4">
                                 <h4 className="text-h5 leading-none">

@@ -11,7 +11,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinearFilter, LinearMipmapLinearFilter, Texture } from "three";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
-import { allSectionAppearancesQueryOptions } from "@/hooks/queries/useSectionAppearances";
 import type { PerformerFigureRow } from "@om-electron/database/performerFigures";
 import { UNITS_PER_METER, type Figure, type FigureAtlas } from "./figureAtlas";
 import {
@@ -49,7 +48,7 @@ import {
 import { useFlatsWear } from "@/view3d/window/uniformPack/useFlatsWear";
 import { uniformPackQueryOptions } from "@/hooks/queries/useUniformPack";
 import FigureBakeWorker from "./figureBake.worker.ts?worker";
-import { fillToNumber, type UniformLook } from "@/view3d/core/marchers/looks";
+import { type UniformLook } from "@/view3d/core/marchers/looks";
 
 /** A figure as the show file keeps it. */
 interface StoredFigure {
@@ -471,30 +470,17 @@ export function useShowFigures(
     // a custom uniform still being read: wait for it, so nothing bakes in the preset first. One
     // that can't be read leaves the band in its preset, as in the 3D View
     const artworkReady = !packValue || !!artwork || packStatus !== "pending";
-    // a section's fill colors its drum shells and flag silks, as in the 3D View
-    const { data: sectionAppearances } = useQuery(
-        allSectionAppearancesQueryOptions(),
-    );
-    const performersKey = useMemo(() => {
-        const fillOf = new Map(
-            (sectionAppearances ?? []).flatMap((a) =>
-                a.fill_color
-                    ? [[a.section, fillToNumber(a.fill_color)] as const]
-                    : [],
+    // a section's 2D fill reaches no figure, as in the 3D View (ADR 0015, amendment 2026-12-08)
+    const performersKey = useMemo(
+        () =>
+            JSON.stringify(
+                (performers ?? []).map((p) => [p.id, p.section ?? ""]),
             ),
-        );
-        return JSON.stringify(
-            (performers ?? []).map((p) => [
-                p.id,
-                p.section ?? "",
-                fillOf.get(p.section ?? "") ?? null,
-            ]),
-        );
-    }, [performers, sectionAppearances]);
+        [performers],
+    );
     // each count's length, for snaps keyed in fixed time
     const beats = useTimingObjects()?.beats;
-    const ready =
-        hasVenue && artworkReady && !!sectionAppearances && !!cues && !!beats;
+    const ready = hasVenue && artworkReady && !!cues && !!beats;
     const computed = useMemo(() => {
         if (!ready) return null;
         const duration = new Map(beats.map((b) => [b.id, b.duration]));
@@ -503,9 +489,9 @@ export function useShowFigures(
             0.5;
         const flagOf = showFlagOf(cues.flags);
         return showFigureLooks(
-            (
-                JSON.parse(performersKey) as [number, string, number | null][]
-            ).map(([id, section, fill]) => ({ id, section, fill })),
+            (JSON.parse(performersKey) as [number, string][]).map(
+                ([id, section]) => ({ id, section }),
+            ),
             { uniforms, guardUniforms, brassFinish, tuba, artwork },
             (id, base) =>
                 performerLook(cues.compiled, id, base, {

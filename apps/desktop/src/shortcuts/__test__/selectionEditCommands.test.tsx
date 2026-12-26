@@ -280,7 +280,7 @@ describeDbTests("distribute at an interval as a command", (it) => {
         ] as const) {
             expect(isActionEnabled(id), id).toBe(false);
             expect(actionDisabledReason(id), id).toBe(
-                "Only locked items are selected: locked items aren't lined up or spaced",
+                "Everything selected is locked: locked marchers and props aren't lined up or spaced",
             );
         }
     });

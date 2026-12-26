@@ -1,6 +1,6 @@
 ---
 title: Move around the field
-description: Pan and zoom the field with a mouse, trackpad or touch screen, fit the whole field back in view, and turn it to see it from the performers' side.
+description: Pan and zoom the field with a mouse, trackpad or touch screen, zoom to what's selected, fit the whole field back in view, and turn it to see it from the performers' side.
 type: how-to
 covers:
   - apps/desktop/src/field/three/fieldNavigation.ts
@@ -11,10 +11,13 @@ covers:
   - apps/desktop/src/components/canvas/RotateViewButton.tsx
   - apps/desktop/src/field/fieldViewTurns.ts
   - apps/desktop/src/field/three/AudienceMark.tsx
+  - apps/desktop/src/field/zoomToSelection.ts
   - action:rotateFieldViewClockwise
   - action:rotateFieldViewCounterclockwise
   - action:toggleFieldViewFrom
+  - action:fieldZoomToSelection
   - i18n:canvas.zoom
+  - i18n:actions.navigation.zoomToSelection
   - i18n:fieldDisplay.rotateView
   - i18n:fieldDisplay.seenFrom
   - i18n:field.audienceMark
@@ -58,7 +61,7 @@ The zoom controls float at the bottom of the field.
 
 <Media
   id="workspace-zoom-controls"
-  alt="The zoom controls: a slider with the rotate button at its right end, above a minus button, the zoom percentage and a plus button."
+  alt="The zoom controls: a slider with the rotate button and the Zoom to selection button at its right end, above a minus button, the zoom percentage and a plus button."
   maxWidth={260}
 />
 
@@ -67,13 +70,19 @@ The zoom controls float at the bottom of the field.
 
 When the window or the timeline changes size, the field keeps its zoom and stays where you left it; select the percentage to fit it to the new size.
 
+## Zoom to what's selected
+
+Select <Ui k="actions.navigation.zoomToSelection" />, the frame button after the rotate arrow beside the zoom slider, or press <Kbd action="fieldZoomToSelection" />, to glide the view so the selected marchers and props fill it, with some room around them. A big prop is framed whole, and it works the same with the field turned. One marcher or a tight group zooms in close, but not all the way. With nothing selected, it fits the whole field, as selecting the percentage does. It's in the command palette too.
+
+The view moves only when you ask: selecting marchers never zooms on its own. <Ui k="actions.navigation.zoomToSelection" /> does nothing while you [edit the field](/guides/field/edit-the-field/), which holds the view still; the button and the palette say why.
+
 ## See the field from the performers' side
 
-Select <Ui k="fieldDisplay.rotateView" />, the arrow at the right end of the zoom slider, to turn the field a quarter turn clockwise. Select it twice to see the field the way marchers see it when they face the front: the front sideline is at the top and <Term id="side-1-and-side-2">side 1</Term> is on the right. <Kbd keys="Shift" gesture="click" /> turns it back a quarter turn the other way. The button is lit while the field is turned, and pointing at it says where you're looking from: the audience, the performers, or the side 1 or side 2 end.
+Select <Ui k="fieldDisplay.rotateView" />, the arrow beside the zoom slider, to turn the field a quarter turn clockwise. Select it twice to see the field the way marchers see it when they face the front: the front sideline is at the top and <Term id="side-1-and-side-2">side 1</Term> is on the right. <Kbd keys="Shift" gesture="click" /> turns it back a quarter turn the other way. The button is lit while the field is turned, and pointing at it says where you're looking from: the audience, the performers, or the side 1 or side 2 end.
 
 <Media
   id="workspace-rotate-view"
-  alt="The rotate button at the end of the zoom slider is selected twice. The first time the field turns a quarter turn and fits the window standing up; the second time it shows the field from the performers' side, front sideline at the top."
+  alt="The rotate button beside the zoom slider is selected twice. The first time the field turns a quarter turn and fits the window standing up; the second time it shows the field from the performers' side, front sideline at the top."
   caption="One quarter turn shows the field from an end; two show it from the performers' side."
 />
 

@@ -104,7 +104,7 @@ function useArrangeCommands(
         (isPlaying
             ? t("inspector.marcher.playing")
             : !shown
-              ? // Locked items stay put: only locked ones, or too few of the others
+              ? // Locked ones stay put: only locked ones, or too few of the others
                 selectedCount > 0 && editableCount === 0
                   ? t("actions.alignment.lockedOnly")
                   : selectedCount >= 2
@@ -140,9 +140,13 @@ function useArrangeCommands(
                 return;
             }
             if (!fieldProperties || steps <= 0) return;
-            const interval = steps * fieldProperties.pixelsPerStep;
             updateSelectedMarchers(({ currentCoordinates }) =>
-                distributeAtInterval(currentCoordinates, axis, interval),
+                distributeAtInterval(
+                    currentCoordinates,
+                    axis,
+                    steps,
+                    fieldProperties.pixelsPerStep,
+                ),
             );
         };
     const distributeOptions = {

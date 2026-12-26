@@ -26,7 +26,6 @@ import { useTimelineStepSizes } from "@/timeline/useTimelineStepSizes";
 import { useTimingObjects } from "@/hooks";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { openItemEditor } from "@/components/items/openItemEditor";
-import type { ItemWithMarcher } from "@/components/items/ItemRows";
 import { PropListContents } from "@/components/items/PropsModal";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import {
@@ -44,6 +43,7 @@ import { PathBigStepsLine } from "@/pathways/pathBigSteps";
 import MovePad from "./marcher/MovePad";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { formatList } from "@/utilities/formatList";
+import { inLineOrder } from "@/utilities/CoordinateActions";
 
 const DEFAULT_SORTING_THRESHOLD = 0.1;
 
@@ -68,24 +68,8 @@ const evenlyDistributeHorizontally = ({
     const threshold = fieldProperties.pixelsPerStep * sortingThreshold;
     const getX = (coordinate: MarcherCoordinate) =>
         getNumericValue(coordinate.x);
-    const getY = (coordinate: MarcherCoordinate) =>
-        getNumericValue(coordinate.y);
 
-    const marcherWithSmallestX = coordinates.reduce((min, coordinate) =>
-        getX(coordinate) < getX(min) ? coordinate : min,
-    );
-    const marcherWithLargestX = coordinates.reduce((max, coordinate) =>
-        getX(coordinate) > getX(max) ? coordinate : max,
-    );
-    const slopeDirection =
-        getY(marcherWithSmallestX) < getY(marcherWithLargestX) ? 1 : -1;
-
-    const sorted = [...coordinates].sort((a, b) => {
-        const xDiff = Math.abs(getX(a) - getX(b));
-        if (xDiff < threshold)
-            return slopeDirection > 0 ? getY(a) - getY(b) : getY(b) - getY(a);
-        return getX(a) - getX(b);
-    });
+    const sorted = inLineOrder(coordinates, "x", threshold);
 
     const firstX = getX(sorted[0]);
     const lastX = getX(sorted[sorted.length - 1]);
@@ -120,26 +104,10 @@ const evenlyDistributeVertically = ({
     if (coordinates.length === 0) return coordinates;
 
     const threshold = fieldProperties.pixelsPerStep * sortingThreshold;
-    const getX = (coordinate: MarcherCoordinate) =>
-        getNumericValue(coordinate.x);
     const getY = (coordinate: MarcherCoordinate) =>
         getNumericValue(coordinate.y);
 
-    const marcherWithSmallestY = coordinates.reduce((min, coordinate) =>
-        getY(coordinate) < getY(min) ? coordinate : min,
-    );
-    const marcherWithLargestY = coordinates.reduce((max, coordinate) =>
-        getY(coordinate) > getY(max) ? coordinate : max,
-    );
-    const slopeDirection =
-        getX(marcherWithSmallestY) < getX(marcherWithLargestY) ? 1 : -1;
-
-    const sorted = [...coordinates].sort((a, b) => {
-        const yDiff = Math.abs(getY(a) - getY(b));
-        if (yDiff < threshold)
-            return slopeDirection > 0 ? getX(a) - getX(b) : getX(b) - getX(a);
-        return getY(a) - getY(b);
-    });
+    const sorted = inLineOrder(coordinates, "y", threshold);
 
     const firstY = getY(sorted[0]);
     const lastY = getY(sorted[sorted.length - 1]);
@@ -163,21 +131,26 @@ const evenlyDistributeVertically = ({
 };
 
 /**
- * The marchers at `coordinates` spaced `interval` pixels apart along `axis`, in their order along
- * it, from the first one's spot: what a Distribute button does with steps typed beside it, and
- * what its command does with the steps it asked for (#1500).
+ * The marchers at `coordinates` spaced `steps` apart along `axis`, in their order along it
+ * ({@link inLineOrder}), from the lowest spot: what a Distribute button does with steps typed
+ * beside it, and what its command does with the steps it asked for (#1500).
  */
 export const distributeAtInterval = (
     coordinates: MarcherCoordinate[],
     axis: "x" | "y",
-    interval: number,
+    steps: number,
+    pixelsPerStep: number,
 ): MarcherCoordinate[] => {
-    const inOrder = coordinates.sort((a, b) => a[axis] - b[axis]);
+    const inOrder = inLineOrder(
+        coordinates,
+        axis,
+        pixelsPerStep * DEFAULT_SORTING_THRESHOLD,
+    );
     if (inOrder.length === 0) return coordinates;
-    const start = Number(inOrder[0][axis]);
+    const start = Math.min(...inOrder.map((c) => c[axis]));
     return inOrder.map((coordinate, index) => ({
         ...coordinate,
-        [axis]: start + index * interval,
+        [axis]: start + index * steps * pixelsPerStep,
     }));
 };
 
@@ -223,7 +196,8 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
             return distributeAtInterval(
                 currentCoordinates,
                 "x",
-                stepValue * fieldProperties.pixelsPerStep,
+                stepValue,
+                fieldProperties.pixelsPerStep,
             );
         });
     }, [
@@ -246,7 +220,8 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
             return distributeAtInterval(
                 currentCoordinates,
                 "y",
-                stepValue * fieldProperties.pixelsPerStep,
+                stepValue,
+                fieldProperties.pixelsPerStep,
             );
         });
     }, [
@@ -450,35 +425,19 @@ function MarcherEditor() {
     const { t } = useTranslate();
     const { selectedMarchers: selection, setSelectedMarchers } =
         useSelectedMarchers()!;
-    // Marchers and props alike (props epic, fork #1239); a locked item keeps its place and is
+    // Marchers and props alike (props epic, fork #1239); a locked one keeps its place and is
     // edited from its right-click menu
     const selectedMarchers = useUnlockedOnly(selection);
     const { data: items } = useQuery(allItemsQueryOptions());
     // The notes over the section: where a prop's size and look are edited, and why a locked
-    // item isn't in the section
-    const { selectedPropCount, selectedLockedCount, firstProp } =
-        useMemo(() => {
-            const kinds = new Map(
-                (items ?? []).map((item) => [item.marcher_id, item]),
-            );
-            let props = 0;
-            let locked = 0;
-            let first: ItemWithMarcher | null = null;
-            for (const m of selection) {
-                const item = kinds.get(m.id);
-                if (!item) continue;
-                if (item.locked) locked++;
-                else if (item.kind === "prop") {
-                    props++;
-                    first ??= item;
-                }
-            }
-            return {
-                selectedPropCount: props,
-                selectedLockedCount: locked,
-                firstProp: first,
-            };
-        }, [items, selection]);
+    // marcher or item isn't in the section
+    const selectedLockedCount = selection.length - selectedMarchers.length;
+    const selectedProps = useMemo(() => {
+        const ids = new Set(selectedMarchers.map((m) => m.id));
+        return (items ?? []).filter(
+            (item) => item.kind === "prop" && ids.has(item.marcher_id),
+        );
+    }, [items, selectedMarchers]);
     const { selectedPage } = useSelectedPage()!;
     /**
      * Playback (UI-19 review): the section keeps its place and shows a note instead of the
@@ -493,7 +452,8 @@ function MarcherEditor() {
         !playing && selectedMarchers.length === 1 ? selectedMarchers[0].id : -1,
         isolationEnd ?? (selectedPage ? pageEndBeat(selectedPage) : 0),
     );
-    // P7.2: show where the canvas draws the marcher
+    // P7.2: show where the canvas draws the marcher. `ReadableCoords` reads the field itself, so a
+    // field change (or its undo) works the text out again
     const rCoords = useMemo(() => {
         if (selectedMarchers.length !== 1 || !timelinePosition)
             return undefined;
@@ -501,7 +461,8 @@ function MarcherEditor() {
             x: timelinePosition[0],
             y: timelinePosition[1],
         });
-    }, [selectedMarchers, timelinePosition]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMarchers, timelinePosition, fieldProperties]);
 
     // P7.10: step sizes from the resolver between page end beats, along the path
     const { pages } = useTimingObjects()!;
@@ -556,15 +517,15 @@ function MarcherEditor() {
 
     return (
         <>
-            {selectedPropCount > 0 && (
+            {selectedProps.length > 0 && (
                 // Opens the one prop's settings, or the Props panel for several
                 <button
                     type="button"
                     className="text-sub text-text/60 hover:text-text px-6 text-left underline-offset-2 hover:underline"
                     data-testid="inspector-items-selected"
                     onClick={() => {
-                        if (selectedPropCount === 1 && firstProp)
-                            openItemEditor(firstProp);
+                        if (selectedProps.length === 1)
+                            openItemEditor(selectedProps[0]);
                         else {
                             const { setContent, setOpen } =
                                 useSidebarModalStore.getState();
@@ -595,15 +556,15 @@ function MarcherEditor() {
                             defaultOpen
                             translatableTitle={{
                                 keyName:
-                                    selectedPropCount > 0
+                                    selectedProps.length > 0
                                         ? "inspector.marcher.titleWithProps"
                                         : "inspector.marcher.title",
                                 parameters: {
                                     count: selectedMarchers.length,
                                     marchers:
                                         selectedMarchers.length -
-                                        selectedPropCount,
-                                    props: selectedPropCount,
+                                        selectedProps.length,
+                                    props: selectedProps.length,
                                 },
                             }}
                             className="mt-12 flex flex-col gap-16"
