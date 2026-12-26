@@ -75,6 +75,7 @@ import {
     piecesGeometry,
 } from "./instrumentGeometry";
 import { poseArms } from "./armPose";
+import { SelectionOutline } from "./selectionOutline";
 import { WornSet, hairMaterial } from "./wornSet";
 import { HornSet, heldLooks } from "./hornSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
@@ -380,6 +381,8 @@ export class MarcherBodies {
     private readonly malletsShown: Uint8Array;
     private readonly sticksShown: Uint8Array;
     private readonly blockSource: THREE.BufferGeometry | null = null;
+    /** The outline round the selected performers (`selectionOutline.ts`, `setOutlined`). */
+    private readonly outline: SelectionOutline;
     /** Blob shadows at the feet (`blobShadows.ts`). */
     private readonly contact: BlobShadows;
     /** Mesh entry and instance index per slot. */
@@ -522,6 +525,42 @@ export class MarcherBodies {
         const onBody = bodyFrames(skeleton, poseArms(skeleton, PIT_PLAYING));
         [this.mallets, this.sticks] = this.buildGear(onBody, looks.length);
         this.hair = quality === "high" ? this.buildHair(onBody, looks) : [];
+        this.outline = this.buildOutline(looks.length, quality);
+    }
+
+    /** The outline round the selected performers, with all they wear and carry. */
+    private buildOutline(
+        count: number,
+        quality: MarcherQuality,
+    ): SelectionOutline {
+        const skinned = [
+            ...this.entries,
+            ...this.hair,
+            this.mallets,
+            this.sticks,
+        ].map((part) => part.mesh);
+        const parts = [
+            {
+                meshes: [...skinned, ...(this.horns?.meshes ?? [])],
+                material: composedSkinning(
+                    new THREE.MeshDepthMaterial(),
+                    this.composer,
+                ) as THREE.Material,
+            },
+        ];
+        if (this.plumes)
+            parts.push({
+                meshes: [this.plumes.mesh],
+                material: plumeMaterial(this.composer, quality),
+            });
+        if (this.silks)
+            parts.push({
+                meshes: this.silks.meshes,
+                material: silkMaterial(this.composer),
+            });
+        const outline = new SelectionOutline(count, parts);
+        this.group.add(outline.mesh);
+        return outline;
     }
 
     /** The mallets and the sticks, one per hand, for any slot that may play: drawn only while it does. */
@@ -782,6 +821,15 @@ export class MarcherBodies {
         this.composer.setHeadless(slot, head, this.headAt);
     }
 
+    /** Outlines the slots `marked` is 1 for, standing at (x, z), `lift` up; null outlines nobody. */
+    setOutlined(
+        marked: Uint8Array | null,
+        xz: Float32Array,
+        lift: Float32Array | null,
+    ): void {
+        this.outline.mark(marked, xz, lift);
+    }
+
     /**
      * Where slot `slot`'s eyes are as last drawn, in world meters, into
      * `out`: the eye point of the body at rest (`EYE_AT_REST`) carried by the
@@ -899,6 +947,7 @@ export class MarcherBodies {
     }
 
     dispose(): void {
+        this.outline.dispose();
         for (const { mesh, own } of this.entries) {
             disposeMarcherGeometry(mesh.geometry, own);
             mesh.dispose();
