@@ -49,6 +49,9 @@ const PAGE_3: SeedPosition[] = [
     [3, 600, 420],
 ];
 
+/** T1 and T2 halfway along their page 2 moves */
+const HALFWAY = { T1: "400,360", T2: "500,360" };
+
 const SHOW = {
     beats: 32,
     measureStarts: [1, 5, 9, 13, 17, 21, 25, 29],
@@ -115,6 +118,14 @@ const allSpots = async (show: Show) => {
     const out: Record<string, Record<string, string>> = {};
     for (const { id } of pages) out[`page ${id}`] = await spots(show, id);
     return out;
+};
+
+/** The page Split page adds to page 2: its first half, from page 2's old start */
+const newPageId = async (show: Show) => {
+    const [row] = await show.query<{ id: number }>(
+        "SELECT id FROM pages WHERE start_beat = 9",
+    );
+    return row.id;
 };
 
 /** One marcher's stored moves, as "start-end" in show beats. */
@@ -375,21 +386,15 @@ test("Split page splits each move at the new flag, keeping every flag's spots; o
     expect(await moves(show, 3)).toEqual(["1-9"]);
     // No move crosses the new flag, so nobody is locked
     await expect(page.getByTestId("basic-expert-mark")).toHaveCount(0);
-    // The old flags keep their spots: page 2 (id 2) now ends on the new
-    // flag, halfway along its old move, and the new page (from beat 13)
-    // ends on page 2's old flag
-    const [split] = await show.query<{ id: number }>(
-        "SELECT id FROM pages WHERE start_beat = 13",
-    );
+    // The old flags keep their spots: page 2 (id 2) still ends on its flag,
+    // and the new page (from beat 9) ends on the new one, halfway along the
+    // old move
+    const half = await newPageId(show);
     const after = await allSpots(show);
     expect(after["page 1"]).toEqual(before["page 1"]);
-    expect(after[`page ${split.id}`]).toEqual(before["page 2"]);
+    expect(after["page 2"]).toEqual(before["page 2"]);
     expect(after["page 3"]).toEqual(before["page 3"]);
-    expect(after["page 2"]).toEqual({
-        T1: "400,360",
-        T2: "500,360",
-        T3: "600,340",
-    });
+    expect(after[`page ${half}`]).toEqual({ ...HALFWAY, T3: "600,340" });
 
     await undo(page);
     await expect.poll(() => pageStarts(show)).toEqual([0, 1, 9, 17]);
@@ -478,12 +483,12 @@ test.describe("Basic mode, a marcher with a move across a page flag", () => {
             .toEqual(["1-9", "9-13", "13-17", "17-25"]);
         // T3's Expert move isn't Basic's to change
         expect(await moves(show, 3)).toEqual(["1-9", "9-25"]);
-        const [split] = await show.query<{ id: number }>(
-            "SELECT id FROM pages WHERE start_beat = 13",
-        );
+        const half = await newPageId(show);
         const after = await allSpots(show);
-        expect(after[`page ${split.id}`]).toEqual(before["page 2"]);
+        expect(after["page 2"]).toEqual(before["page 2"]);
         expect(after["page 3"]).toEqual(before["page 3"]);
+        // The simple marchers are halfway on the new page's flag
+        expect(after[`page ${half}`]).toMatchObject(HALFWAY);
 
         await undo(page);
         await expect.poll(() => pageStarts(show)).toEqual([0, 1, 9, 17]);
