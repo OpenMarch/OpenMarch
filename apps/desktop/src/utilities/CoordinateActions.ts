@@ -13,6 +13,7 @@ import {
     nearestLine,
     type FieldLines,
 } from "@/field/editor/linePull";
+import { gridStartY } from "@/field/fieldPlan";
 
 /**
  * Any type that contains an x and y coordinate, primarily used for MarcherPages
@@ -61,6 +62,27 @@ export const roundToThousandths = (value: number): number =>
     Math.round(value * EPSILON) / EPSILON;
 
 /**
+ * The point rounding counts steps from, in field units: where the field's drawn step grid starts, so
+ * a rounded marcher stands on it. Side to side that's the center. Front to back it's the front, or
+ * the first drawn line when that's a fraction of a step from the front, as on a 50 ft deep indoor
+ * floor. A bare grid (no checkpoints) counts from its center front point.
+ */
+function roundingOriginOf({
+    centerFrontPoint,
+    pixelsPerStep,
+    yCheckpoints = [],
+}: Pick<FieldProperties, "centerFrontPoint" | "pixelsPerStep"> &
+    Partial<Pick<FieldProperties, "yCheckpoints">>): {
+    xPixels: number;
+    yPixels: number;
+} {
+    return {
+        xPixels: centerFrontPoint.xPixels,
+        yPixels: gridStartY({ centerFrontPoint, pixelsPerStep, yCheckpoints }),
+    };
+}
+
+/**
  * Creates an array of rounded coordinates of the marcherPages with the given marcher_id and page_id
  * to the nearest multiple of the denominator.
  *
@@ -91,32 +113,26 @@ export function getRoundCoordinates({
 }): ModifiedMarcherPageArgs[] {
     const changes: ModifiedMarcherPageArgs[] = [];
     const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;
+    const origin = roundingOriginOf(fieldProperties);
     for (const marcherPage of marcherPages) {
         let newX = marcherPage.x as number;
         let newY = marcherPage.y as number;
 
+        // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
         if (xAxis && denominatorX > 0) {
             const xStepsFromOrigin =
-                stepsPerPixel *
-                (fieldProperties.centerFrontPoint.xPixels -
-                    (marcherPage.x as number));
+                stepsPerPixel * ((marcherPage.x as number) - origin.xPixels);
             const roundedXSteps =
                 Math.round(xStepsFromOrigin * denominatorX) / denominatorX;
-            newX =
-                fieldProperties.centerFrontPoint.xPixels -
-                roundedXSteps / stepsPerPixel;
+            newX = origin.xPixels + roundedXSteps / stepsPerPixel;
             newX = Math.round(newX * EPSILON) / EPSILON;
         }
         if (yAxis && denominatorY > 0) {
             const yStepsFromOrigin =
-                stepsPerPixel *
-                (fieldProperties.centerFrontPoint.yPixels -
-                    (marcherPage.y as number));
+                stepsPerPixel * ((marcherPage.y as number) - origin.yPixels);
             const roundedYSteps =
                 Math.round(yStepsFromOrigin * denominatorY) / denominatorY;
-            newY =
-                fieldProperties.centerFrontPoint.yPixels -
-                roundedYSteps / stepsPerPixel;
+            newY = origin.yPixels + roundedYSteps / stepsPerPixel;
             newY = Math.round(newY * EPSILON) / EPSILON;
         }
         changes.push({
@@ -168,7 +184,7 @@ export function getRoundCoordinates2({
     customOrigin?: { xPixels: number; yPixels: number };
 }) {
     const output = { ...coordinate };
-    const origin = customOrigin ?? fieldProperties.centerFrontPoint;
+    const origin = customOrigin ?? roundingOriginOf(fieldProperties);
 
     if (uiSettings.coordinateRounding) {
         const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;
@@ -293,6 +309,38 @@ export function alignHorizontally({
 }
 
 /**
+ * `points` in the order they stand along `axis`. Points less than `threshold` apart along it count
+ * as level, so tiny differences don't shuffle a line: they go in their order along the other axis,
+ * the way the whole group slopes. With no slope (a column, a row or an even block), they always go the
+ * same way: from the front, or from side 2.
+ */
+export function inLineOrder<
+    T extends { x: number | string; y: number | string },
+>(points: readonly T[], axis: "x" | "y", threshold: number): T[] {
+    const other = axis === "x" ? "y" : "x";
+    const levels: T[][] = [];
+    for (const point of [...points].sort(
+        (a, b) => Number(a[axis]) - Number(b[axis]),
+    )) {
+        const level = levels.at(-1);
+        if (level && Number(point[axis]) - Number(level[0][axis]) < threshold)
+            level.push(point);
+        else levels.push([point]);
+    }
+    if (levels.length === 0) return [];
+    // Between the middles of the first and last levels, not two of their members, which are
+    // whichever came first
+    const middle = (level: T[]) =>
+        level.reduce((sum, point) => sum + Number(point[other]), 0) /
+        level.length;
+    const slope =
+        middle(levels.at(-1)!) - middle(levels[0]) >= threshold ? 1 : -1;
+    return levels.flatMap((level) =>
+        level.sort((a, b) => slope * (Number(a[other]) - Number(b[other]))),
+    );
+}
+
+/**
  * Evenly distributes the given marcherPages horizontally.
  *
  * @param marcherPages - The marcherPages to evenly distribute horizontally.
@@ -315,30 +363,11 @@ export function evenlyDistributeHorizontally({
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
 
-    // Find the direction of the slope of the marchers
-    const marcherWithSmallestX = marcherPages.reduce((min, marcherPage) =>
-        (marcherPage.x as number) < (min.x as number) ? marcherPage : min,
+    const sortedMarcherPages = inLineOrder(
+        marcherPages,
+        "x",
+        fieldProperties.pixelsPerStep * sortingThreshold,
     );
-    const marcherWithLargestX = marcherPages.reduce((max, marcherPage) =>
-        (marcherPage.x as number) > (max.x as number) ? marcherPage : max,
-    );
-    const slopeDirection =
-        (marcherWithSmallestX.y as number) < (marcherWithLargestX.y as number)
-            ? 1
-            : -1;
-
-    const sortedMarcherPages = marcherPages.sort((a, b) => {
-        // If the X difference is less than the threshold, sort by Y coordinate. Otherwise, sort by X coordinate.
-        if (
-            Math.abs((a.x as number) - (b.x as number)) <
-            fieldProperties.pixelsPerStep * sortingThreshold
-        )
-            // If the slope is positive, sort by Y coordinate in ascending order. Otherwise, sort by Y coordinate in descending order.
-            return slopeDirection > 0
-                ? (a.y as number) - (b.y as number)
-                : (b.y as number) - (a.y as number);
-        else return (a.x as number) - (b.x as number);
-    });
     // Find the even distribution of the marchers
     const firstX = sortedMarcherPages[0].x as number;
     const lastX = sortedMarcherPages[sortedMarcherPages.length - 1].x as number;
@@ -382,31 +411,11 @@ export function evenlyDistributeVertically({
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
 
-    // Find the direction of the slope of the marchers
-    const marcherWithSmallestY = marcherPages.reduce((min, marcherPage) =>
-        (marcherPage.y as number) < (min.y as number) ? marcherPage : min,
+    const sortedMarcherPages = inLineOrder(
+        marcherPages,
+        "y",
+        fieldProperties.pixelsPerStep * sortingThreshold,
     );
-    const marcherWithLargestY = marcherPages.reduce((max, marcherPage) =>
-        (marcherPage.y as number) > (max.y as number) ? marcherPage : max,
-    );
-    const slopeDirection =
-        (marcherWithSmallestY.x as number) < (marcherWithLargestY.x as number)
-            ? 1
-            : -1;
-
-    const sortedMarcherPages = marcherPages.sort((a, b) => {
-        // If the Y difference is less than the threshold, sort by X coordinate. Otherwise, sort by Y coordinate.
-        if (
-            Math.abs((a.y as number) - (b.y as number)) <
-            fieldProperties.pixelsPerStep * sortingThreshold
-        )
-            // If the slope is positive, sort by X coordinate in ascending order. Otherwise, sort by X coordinate in descending order.
-            return slopeDirection > 0
-                ? (a.x as number) - (b.x as number)
-                : (b.x as number) - (a.x as number);
-        else return (a.y as number) - (b.y as number);
-    });
-
     // Find the even distribution of the marchers
     const firstY = sortedMarcherPages[0].y as number;
     const lastY = sortedMarcherPages[sortedMarcherPages.length - 1].y as number;
@@ -437,16 +446,22 @@ export function distributeAtInterval({
     axis,
     steps,
     fieldProperties,
+    sortingThreshold = 0.1,
 }: {
     marcherPages: readonly CoordinateRecord[];
     axis: "x" | "y";
     steps: number;
     fieldProperties: FieldProperties;
+    sortingThreshold?: number;
 }): ModifiedMarcherPageArgs[] {
     if (marcherPages.length === 0) return [];
     const interval = steps * fieldProperties.pixelsPerStep;
-    const sorted = [...marcherPages].sort((a, b) => a[axis] - b[axis]);
-    const first = sorted[0][axis];
+    const sorted = inLineOrder(
+        marcherPages,
+        axis,
+        fieldProperties.pixelsPerStep * sortingThreshold,
+    );
+    const first = Math.min(...sorted.map((m) => m[axis]));
     return sorted.map((marcherPage, index) => ({
         marcher_id: marcherPage.marcher_id,
         page_id: marcherPage.page_id,

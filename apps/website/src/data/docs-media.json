@@ -51,7 +51,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 972,
-        "height": 1116
+        "height": 1320
     },
     "3d-front-ensemble-summary": {
         "chapter": "3d-view",
@@ -418,7 +418,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1668
+        "height": 1868
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -449,7 +449,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1104,
-        "height": 1608
+        "height": 1808
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -468,7 +468,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 396
+        "height": 468
     },
     "marchers-facing-setting": {
         "chapter": "marchers",
@@ -546,7 +546,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1100,
-        "height": 1328
+        "height": 1528
     },
     "marchers-select-tab": {
         "chapter": "marchers",

@@ -32,7 +32,10 @@ const METERS_PER_INCH = 0.0254;
  * ascending, as `@openmarch/core`'s resolver returns them (`PositionSource`):
  * {@link PositionBuffer} finds marchers by binary search.
  */
-export type PositionResolver = Pick<Resolver, "marcherIds" | "positionsAt">;
+export type PositionResolver = Pick<
+    Resolver,
+    "marcherIds" | "positionAt" | "positionsAt"
+>;
 
 /**
  * Every marcher's position at any show time, from one resolver and the show's
@@ -49,7 +52,7 @@ export class ShowPositions {
     private sampledMs = Number.NaN;
 
     constructor(
-        resolver: PositionResolver,
+        private readonly resolver: PositionResolver,
         /** The show's counts, going on past the stored ones (endless counts) */
         private readonly clock: CountClock,
     ) {
@@ -100,14 +103,39 @@ export class ShowPositions {
         const i = this.sampled.indexOf(marcherId);
         if (i < 0) return false;
         const buffer = this.sampled.buffer;
-        // As `pixelsToWorld`.
+        this.toWorld(buffer[i * 2], buffer[i * 2 + 1], fieldProperties, out);
+        return true;
+    }
+
+    /**
+     * {@link positionInto} for one marcher at many times: reads only them, and
+     * keeps the last sampled time, so following a path costs nothing per other
+     * marcher.
+     */
+    pathPointInto(
+        marcherId: number,
+        ms: number,
+        fieldProperties: FieldProperties,
+        out: WorldPoint,
+    ): boolean {
+        if (!this.known.has(marcherId) || Number.isNaN(ms)) return false;
+        const p = this.resolver.positionAt(marcherId, this.beatAt(ms));
+        this.toWorld(p[0], p[1], fieldProperties, out);
+        return true;
+    }
+
+    /** Field pixels to world meters, as `pixelsToWorld`, into `out`. */
+    private toWorld(
+        x: number,
+        y: number,
+        fieldProperties: FieldProperties,
+        out: WorldPoint,
+    ): void {
         const k =
             (fieldProperties.stepSizeInches * METERS_PER_INCH) /
             fieldProperties.pixelsPerStep;
-        out.x = (buffer[i * 2] - fieldProperties.centerFrontPoint.xPixels) * k;
-        out.z =
-            (buffer[i * 2 + 1] - fieldProperties.centerFrontPoint.yPixels) * k;
-        return true;
+        out.x = (x - fieldProperties.centerFrontPoint.xPixels) * k;
+        out.z = (y - fieldProperties.centerFrontPoint.yPixels) * k;
     }
 
     /** {@link positionInto} returning a new point, or null. */

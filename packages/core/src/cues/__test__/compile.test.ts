@@ -103,9 +103,9 @@ describe("defaults (ADR 0015 D-2)", () => {
                     label: "Flag",
                     holds: "flag",
                 },
-                color: "#00ff00",
             },
         ],
+        showDefaults: { uniformColor: "#6442ff" },
         equipmentFallback: {
             SNARE: { id: "app:snare", name: "Snare drum", holds: "battery" },
         },
@@ -143,10 +143,14 @@ describe("defaults (ADR 0015 D-2)", () => {
         expect(only(4, "equipment").value).toBe("builtin:equipment.rifle");
     });
 
-    it("shows a plain silk in the section's color", () => {
+    it("shows a plain silk in the uniform's color, not the section's 2D color", () => {
         expect(only(5, "silk")).toMatchObject({
             value: "builtin:silk.plain",
-            settings: { color: "#00ff00" },
+            settings: { color: "#6442ff" },
+        });
+        expect(compile([]).segments(5, "silk")[0]).toMatchObject({
+            value: "builtin:silk.plain",
+            settings: { color: null },
         });
     });
 

@@ -214,7 +214,6 @@ describe("figures follow what the cues do to how a performer looks (#1368)", () 
                     undefined,
                     undefined,
                     undefined,
-                    undefined,
                     { ...dressOptions(dress) },
                 ),
             ),

@@ -226,7 +226,7 @@ async function tryMark(
 }
 
 test.describe("every kind of box, cut every way", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);

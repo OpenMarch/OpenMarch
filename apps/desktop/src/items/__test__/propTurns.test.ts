@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { GeometryChange } from "@openmarch/core";
+import { travelHeadings, type GeometryChange } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
 import {
+    handTurnDegrees,
     itemGeometryWithTurn,
     planPropTurn,
     propTurns,
@@ -184,6 +185,101 @@ describe("a prop's turn is its Facing (ADR 0015, 2026-12-05)", () => {
 
         it("has nowhere to go past the stored beats", () => {
             expect(propTurnTarget(beats, 40, 5)).toBeNull();
+        });
+    });
+
+    describe("handTurnDegrees", () => {
+        /** A circle at `perCount` degrees a count, from the count the prop starts following it */
+        const setup = (perCount: number, count = 64) => {
+            const long = [
+                { id: 100, duration: 0 },
+                ...Array.from({ length: count }, (_, i) => ({
+                    id: 101 + i,
+                    duration: 0.5,
+                })),
+            ];
+            const path = travelHeadings(
+                count,
+                (c) => {
+                    const a = (c * perCount * Math.PI) / 180;
+                    return [100 * Math.cos(a), 100 * Math.sin(a)] as const;
+                },
+                0.1,
+            );
+            const travel = {
+                ...cue(1, 101, 0, [PROP]),
+                value: "builtin:facing.travel",
+                settings: {},
+            } as DatabaseCue;
+            return { beats: long, travel, travelHeadings: () => path };
+        };
+
+        for (const perCount of [22.5, -22.5, 9])
+            for (const at of [12, 20, 40, 60])
+                for (const transition of [null, 4, 8])
+                    for (const added of [15, -15, 0])
+                        it(`turns ${added}° on a ${perCount}° a count circle at ${at}, over ${transition}, without spinning`, () => {
+                            const s = setup(perCount);
+                            const before = propTurns(
+                                s.beats,
+                                [s.travel],
+                                [PROP],
+                                s.travelHeadings,
+                            ).get(PROP)!;
+                            const shown = -before(at);
+                            const beatId = s.beats[at]!.id;
+                            const degrees = handTurnDegrees({
+                                beats: s.beats,
+                                cues: [s.travel],
+                                travelHeadings: s.travelHeadings,
+                                marcherId: PROP,
+                                playhead: at,
+                                beatId,
+                                transition,
+                                degrees: shown + added,
+                            });
+                            // It lands where the hand put it
+                            const off = (degrees - shown - added) / 360;
+                            expect(off).toBeCloseTo(Math.round(off), 6);
+                            const after = propTurns(
+                                s.beats,
+                                [
+                                    s.travel,
+                                    cue(2, beatId, degrees, [PROP], transition),
+                                ],
+                                [PROP],
+                                s.travelHeadings,
+                            ).get(PROP)!;
+                            const turned = Math.abs(
+                                after(at) - after(at - (transition ?? 1) + 1),
+                            );
+                            expect(turned).toBeLessThanOrEqual(195 + 1e-6);
+                        });
+
+        it("keeps the spins of a prop that isn't following its path", () => {
+            const s = setup(22.5);
+            const args = {
+                beats: s.beats,
+                travelHeadings: s.travelHeadings,
+                marcherId: PROP,
+                playhead: 40,
+                beatId: 140,
+                transition: 4,
+                degrees: 735,
+            };
+            expect(
+                handTurnDegrees({
+                    ...args,
+                    cues: [s.travel, cue(2, 130, 720, [PROP], 8)],
+                }),
+            ).toBe(735);
+            expect(
+                handTurnDegrees({
+                    ...args,
+                    cues: [],
+                    travelHeadings: undefined,
+                }),
+            ).toBe(735);
         });
     });
 

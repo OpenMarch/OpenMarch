@@ -74,11 +74,6 @@
         "category": "file",
         "bindings": []
     },
-    "launchImportMusicXmlFileDialogue": {
-        "label": "Import MusicXML…",
-        "category": "file",
-        "bindings": []
-    },
     "performUndo": {
         "label": "Undo",
         "category": "edit",
@@ -787,6 +782,11 @@
             }
         ]
     },
+    "facingTravel": {
+        "label": "Facing: Direction of travel",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "facingTurnLeft": {
         "label": "Facing: Turn left 45°",
         "category": "batchEdit",
@@ -1239,6 +1239,21 @@
         "category": "ui",
         "bindings": []
     },
+    "fieldZoomIn": {
+        "label": "Zoom the field in",
+        "category": "ui",
+        "bindings": []
+    },
+    "fieldZoomOut": {
+        "label": "Zoom the field out",
+        "category": "ui",
+        "bindings": []
+    },
+    "fieldZoomReset": {
+        "label": "Reset field zoom and center",
+        "category": "ui",
+        "bindings": []
+    },
     "toggleView3dCameraOnField": {
         "label": "Show or hide 3D View camera on field",
         "category": "ui",
@@ -1339,18 +1354,73 @@
         "category": "ui",
         "bindings": []
     },
+    "sidebarMarchers": {
+        "label": "Marchers panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarMetronome": {
+        "label": "Metronome panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarAppearance": {
+        "label": "Appearance panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarProps": {
+        "label": "Props panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarShowSettings": {
+        "label": "Show settings panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleInspector": {
+        "label": "Show or hide inspector",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabFile": {
+        "label": "File tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabAlignment": {
+        "label": "Alignment tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabShapes": {
+        "label": "Shapes tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabPaths": {
+        "label": "Paths tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabSelect": {
+        "label": "Select tab",
+        "category": "ui",
+        "bindings": []
+    },
     "editSelectedItem": {
-        "label": "Edit selected prop or equipment",
+        "label": "Edit selected prop, equipment or locked marcher",
         "category": "edit",
         "bindings": []
     },
     "unlockSelectedItem": {
-        "label": "Unlock selected prop or equipment",
+        "label": "Unlock selected marchers, props or equipment",
         "category": "edit",
         "bindings": []
     },
     "lockSelectedItem": {
-        "label": "Lock selected prop or equipment",
+        "label": "Lock selected marchers, props or equipment",
         "category": "edit",
         "bindings": []
     },
@@ -2425,6 +2495,26 @@
                     "keys": [
                         "Shift",
                         "Z"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldZoomToSelection": {
+        "label": "Zoom to selection",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "2"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "2"
                     ]
                 }
             }

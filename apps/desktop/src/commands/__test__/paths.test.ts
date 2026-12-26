@@ -421,6 +421,29 @@ const penPoints = async (points: typeof POINTS) =>
     );
 
 describeDbTests("path tools for agents", (it) => {
+    it("the Follow tool doesn't open once it's no longer wanted", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        resetHistorySteps();
+        await startTimelineResolver(db);
+        await registerField(db);
+        personOnPage2();
+        const open = async (wanted: boolean) =>
+            openFollowTool(
+                resolver(),
+                [1, 2, 3],
+                await drills(db),
+                17,
+                () => wanted,
+            );
+        usePathPenStore.setState({ session: null });
+        expect(await open(false)).toBeNull();
+        expect(usePathPenStore.getState().session).toBeNull();
+        expect(await open(true)).toBeNull();
+        expect(usePathPenStore.getState().session?.phase).toBe("drawing");
+    });
+
     it("set_path gives one marcher the path the Path pen draws, as one undo step", async ({
         db,
         marchersAndPages: _,

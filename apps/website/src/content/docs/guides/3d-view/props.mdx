@@ -209,6 +209,22 @@ The flags are listed with the show's other assets ([The show's imported models](
 - <Ui k="props.width" />, <Ui k="props.depth" /> and <Ui k="props.height" />, in feet and inches (or meters when the field is metric), and <Ui k="props.rotation" /> in degrees clockwise. Type a length in any unit: `4'6"`, `4.5 ft`, `54 in` or `1.4 m`; a plain number is in the unit the box shows (inches when the box shows less than a foot). Text that isn't a length leaves the size as it was and says so under the box.
 - <Ui k="props.rollOut.label" /> (floor props only): which edge a tarp rolls out from. It's saved with the prop, but in this version it doesn't change how the prop is drawn.
 
+### Change a prop's 3D model
+
+A prop can change from a plain block to an imported model, or from one model to another, and keep its moves, name, color and settings.
+
+<Steps>
+
+1. In the prop's <Ui k="props.editTitle" plain /> panel, select <Ui k="props.model.change" /> beside <Ui k="props.model.label" plain />. To change several props at once, select them on the field and use the same button in the Props panel.
+
+2. Choose one of the show's models, or import one.
+
+3. Select <Ui k="props.changeModel.confirm" />.
+
+</Steps>
+
+The prop is drawn as the new model on every count, resized to be as tall as the prop was. A prop with no height, such as a floor tarp, takes the model's real size. The change is one step to undo.
+
 ### Grow, shrink or turn a prop during the show
 
 The size and turn are set at a count. The heading <Ui k="props.outlineFrom" values={{ count: "N" }} plain /> names the count the playhead is on, and a change you make goes on that count. The prop keeps its earlier size and turn until then; if it already has a change on that count, yours replaces it.
@@ -260,7 +276,7 @@ Lock a prop that should stay where it is while you work around it, such as a tar
 
 A locked prop can't be clicked, boxed, lassoed or selected with <Ui k="actions.select.selectAll" plain />, and no tool moves it, so you can select and move the marchers on and around it. It keeps any moves it has, and still moves during the show where they say. Clicking it shows a <Ui k="field.lockedItem.tag" plain /> tag beside the pointer for a few seconds; click the tag for the same menu a right-click opens. The Props panel marks a locked prop with a lock.
 
-To change it again, right-click it and choose <Ui k="actions.items.unlockNamed" values={{ name: "Tarp" }} />, or <Ui k="actions.items.editNamed" values={{ name: "Tarp" }} /> to open its settings. The pit's equipment starts locked ([Set up the front ensemble](/guides/3d-view/front-ensemble/)).
+To change it again, right-click it and choose <Ui k="actions.items.unlockNamed" values={{ name: "Tarp" }} />, or <Ui k="actions.items.editNamed" values={{ name: "Tarp" }} /> to open its settings. The pit's equipment starts locked ([Set up the front ensemble](/guides/3d-view/front-ensemble/)). Marchers lock the same way ([Lock marchers](/guides/marchers/select-marchers/#lock-marchers)).
 
 ## Hide or delete a prop
 

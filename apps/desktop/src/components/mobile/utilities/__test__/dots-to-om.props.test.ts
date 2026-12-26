@@ -15,6 +15,7 @@ import { createCues } from "@/db-functions/cues";
 import type { DB } from "@/global/database/db";
 import { FieldPropertiesSchema } from "@/components/field/fieldPropertiesSchema";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
+import { TRAVEL_TOLERANCE } from "../track-keys";
 import { exportOpenMarchShow } from "../dots-to-om";
 import { stepAxesOf } from "../exact-paths-export";
 import { compareWithApp, type ParityReport } from "./showParity";
@@ -123,6 +124,60 @@ describeDbTests("dots-to-om props, Facing and Visible", (it) => {
             }
         }, 300_000);
     }
+
+    it("Direction of travel: performers and props turn on a reader as in the app", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await SAMPLE_SHOWS["props-lines"](db);
+        const items = await db.query.items.findMany();
+        const props = items
+            .filter((i) => i.kind === "prop")
+            .map((i) => i.marcher_id);
+        const performers = (await db.query.marchers.findMany())
+            .map((m) => m.id)
+            .filter((id) => !items.some((i) => i.marcher_id === id));
+        await db.delete(schema.cues);
+        const beats = await db
+            .select()
+            .from(schema.beats)
+            .orderBy(asc(schema.beats.position));
+        const cue = (at: number, value: string, transition: number | null) => ({
+            type: "facing",
+            beatId: beats[at]!.id,
+            value: `builtin:facing.${value}`,
+            settings: {},
+            length: null,
+            transition,
+            marcherIds: [...performers, ...props],
+        });
+        await createCues({
+            db,
+            newCues: [cue(1, "travel", null), cue(40, "turnLeft", 3)] as never,
+        });
+        const { show, simplified } = await exportOpenMarchShow(
+            db as unknown as DB,
+        );
+        expect(simplified).toEqual([]);
+        const read = await asPhoneReadsIt(show);
+        // more than the one key the turn left alone would write
+        expect(
+            Math.max(...read.data.facing!.map((f) => f.keys.length)),
+        ).toBeGreaterThan(2);
+        const report = await compareWithApp({
+            db,
+            show: read.data,
+            axes: await axesOf(db),
+            step: 10,
+        });
+        expect(
+            report.performerFacing.value,
+            report.performerFacing.at,
+        ).toBeLessThan(TRAVEL_TOLERANCE + 0.01);
+        expect(report.propFacing.value, report.propFacing.at).toBeLessThan(
+            TRAVEL_TOLERANCE + 0.01,
+        );
+    }, 300_000);
 
     it("props-stage: the tracks say what the cues say", async ({
         db,
