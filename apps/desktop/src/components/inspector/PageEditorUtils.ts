@@ -14,11 +14,8 @@ import { splitMovesAtBeatInTransaction } from "@/db-functions/timelinePointMoves
 import { isBasicMode } from "@/stores/EditorModeStore";
 import { db } from "@/global/database/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-    allDatabasePagesQueryOptions,
-    allDatabaseMeasuresQueryOptions,
-    allDatabaseBeatsQueryOptions,
-} from "@/hooks/queries";
+import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries";
+import { invalidatePageQueries } from "@/hooks/queries/usePages";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import { splitPage } from "@/global/classes/Page";
@@ -116,13 +113,8 @@ const useSplitPageMutation = <TArgs>(
     return useMutation({
         mutationFn,
         onSuccess: async () => {
-            // Invalidate all timing object queries
-            await queryClient.invalidateQueries({
-                queryKey: allDatabaseBeatsQueryOptions().queryKey,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: allDatabasePagesQueryOptions().queryKey,
-            });
+            // The last page's counts too, which splitting it changes
+            await invalidatePageQueries(queryClient);
             void queryClient.invalidateQueries({
                 queryKey: allDatabaseMeasuresQueryOptions().queryKey,
             });

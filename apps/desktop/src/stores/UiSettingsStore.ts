@@ -2,6 +2,7 @@ import type { QuarterTurns } from "@/field/three/fieldView";
 import { create } from "zustand";
 import type { EquipmentIconPlace, EquipmentIcons } from "@/cues/equipmentIcons";
 import { parseTimelineHeight } from "@/components/timeline/timelineSplit";
+import { isPropViewKey } from "@/items/propViewSettings";
 import { syncFromStorage } from "@/stores/syncFromStorage";
 import {
     clampStartFlagPositions,
@@ -81,7 +82,7 @@ export interface UiSettings {
         referencePointX?: number;
         /** In steps, the closest step to round to on the Y-axis, offset on the nearestYSteps */
         nearestYSteps?: number;
-        /** In steps, the offset from the center-front point to round to on the Y-axis */
+        /** In steps, the offset from where the drawn step grid starts to round to on the Y-axis */
         referencePointY?: number;
         /**
          * Round X onto the field's lines instead of a step size: the yard lines and the half lines
@@ -190,9 +191,9 @@ export interface UiSettings {
     fieldShowLast?: FieldShowLast;
     /** Whether props show their names on the canvas, unless `propNameOverrides` says otherwise */
     showPropNames: boolean;
-    /** Per prop: whether its name shows. Key is the item id. */
+    /** Per prop: whether its name shows. Key is `propViewKey`. */
     propNameOverrides: Record<string, boolean>;
-    /** Per prop: true hides it on the canvas wherever the timeline has it. Key is the item id. */
+    /** Per prop: true hides it on the canvas wherever the timeline has it. Key is `propViewKey`. */
     hiddenPropIds: Record<string, boolean>;
     /** Whether to enable Tolgee In-Context Translating */
     tolgeeDevTools?: boolean;
@@ -325,6 +326,12 @@ const booleanMap = (value: unknown): Record<string, boolean> =>
           )
         : {};
 
+/** A saved map by prop. A bare row id, from before `propViewKey`, could be any show's: dropped. */
+const propViewMap = (value: unknown): Record<string, boolean> =>
+    Object.fromEntries(
+        Object.entries(booleanMap(value)).filter(([key]) => isPropViewKey(key)),
+    );
+
 /** A saved list of strings, or an empty one for anything else. */
 const stringList = (value: unknown): string[] =>
     Array.isArray(value)
@@ -381,6 +388,8 @@ export const parseSettings = (raw: string): UiSettings => {
         timelineWaveformStyle: parseWaveformStyle(parsed.timelineWaveformStyle),
         timelineLanes: booleanMap(parsed.timelineLanes),
         timelineFoldedCueLanes: stringList(parsed.timelineFoldedCueLanes),
+        propNameOverrides: propViewMap(parsed.propNameOverrides),
+        hiddenPropIds: propViewMap(parsed.hiddenPropIds),
         recentEquipment: stringList(parsed.recentEquipment).slice(0, 4),
         marcherLabels: labels.form,
         // Auto labels drew at the chosen size before Auto was a size: a Small or Large pick

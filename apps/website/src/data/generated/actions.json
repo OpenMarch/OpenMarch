@@ -782,6 +782,11 @@
             }
         ]
     },
+    "facingTravel": {
+        "label": "Facing: Direction of travel",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "facingTurnLeft": {
         "label": "Facing: Turn left 45°",
         "category": "batchEdit",
@@ -1405,17 +1410,17 @@
         "bindings": []
     },
     "editSelectedItem": {
-        "label": "Edit selected prop or equipment",
+        "label": "Edit selected prop, equipment or locked marcher",
         "category": "edit",
         "bindings": []
     },
     "unlockSelectedItem": {
-        "label": "Unlock selected prop or equipment",
+        "label": "Unlock selected marchers, props or equipment",
         "category": "edit",
         "bindings": []
     },
     "lockSelectedItem": {
-        "label": "Lock selected prop or equipment",
+        "label": "Lock selected marchers, props or equipment",
         "category": "edit",
         "bindings": []
     },

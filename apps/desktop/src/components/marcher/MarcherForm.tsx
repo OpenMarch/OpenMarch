@@ -16,9 +16,9 @@ import {
     SelectContent,
     SelectItem,
     SelectTriggerButton,
-    InfoNote,
     Button,
     Input,
+    Switch,
     TextArea,
     Tabs,
     TabsList,
@@ -37,13 +37,14 @@ import {
     updateMarchersMutationOptions,
 } from "@/hooks/queries";
 import { ModifiedMarcherArgs, NewMarcherArgs } from "@/db-functions";
-import { FileCsvIcon } from "@phosphor-icons/react";
+import { FileCsvIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import MarcherCsvImportForm from "./csv/MarcherCsvImportForm";
 
 export type MarcherAddMethod = "manual" | "csv";
 
 export interface MarcherFormProps {
     disabledProp?: boolean;
+    /** Leaves out the CSV tab's note on undoing an import */
     hideInfoNote?: boolean;
     skipSidebarContent?: boolean;
     onMarchersCreate?: (newMarchers: NewMarcherArgs[]) => void;
@@ -106,6 +107,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     const [drillPrefix, setDrillPrefix] = useState<string>(defaultDrillPrefix);
     const [drillOrder, setDrillOrder] = useState<number>(defaultDrillOrder);
     const [notes, setNotes] = useState<string>("");
+    const [locked, setLocked] = useState<boolean>(false);
     const [sectionError, setSectionError] = useState<string>("");
     const [drillPrefixError, setDrillPrefixError] = useState<string>("");
     const [drillPrefixTouched, setDrillPrefixTouched] =
@@ -186,6 +188,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                     drill_prefix: drillPrefix,
                     drill_order: drillOrder,
                     notes,
+                    // Only when the switch was used, so saving a name never undoes a lock made
+                    // on the field or by an agent since the form opened
+                    ...(locked !== existingMarcher.locked && { locked }),
                 };
 
                 updateMarchers([updatedMarcher]);
@@ -332,6 +337,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setDrillPrefix(existingMarcher.drill_prefix);
             setDrillOrder(existingMarcher.drill_order);
             setNotes(existingMarcher.notes || "");
+            setLocked(existingMarcher.locked);
         }
     }, [existingMarcher]);
 
@@ -477,6 +483,24 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         />
                     </FormField>
                 )}
+                {isEditMode && existingMarcher && (
+                    <label className="text-body flex items-center justify-between gap-12 px-12">
+                        <span className="flex flex-col gap-2">
+                            <span className="text-text/80 flex items-center gap-4">
+                                <LockSimpleIcon size={12} aria-hidden />
+                                <T keyName="props.lockLabel" />
+                            </span>
+                            <span className="text-text/50">
+                                <T keyName="props.lockHint" />
+                            </span>
+                        </span>
+                        <Switch
+                            aria-label={t("props.lockLabel")}
+                            checked={locked}
+                            onCheckedChange={setLocked}
+                        />
+                    </label>
+                )}
             </div>
 
             <div className="flex flex-col gap-8">
@@ -491,11 +515,6 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         getTranslatedSectionName(section || "Other", t),
                     )}
                 </Button>
-                {!hideInfoNote && (
-                    <InfoNote>
-                        <T keyName="marchers.createInfo" />
-                    </InfoNote>
-                )}
             </div>
         </Form.Root>
     );

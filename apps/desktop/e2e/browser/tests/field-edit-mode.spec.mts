@@ -388,6 +388,48 @@ test("the Field panel's tabs hold the field's settings, each change one undo ste
     await expect(yard).not.toHaveValue("12");
 });
 
+test("an imported field shows at once, without reloading the app, and undo brings the old one back", async ({
+    show,
+}) => {
+    const { page } = show;
+    await enterFromSidebar(page);
+    const before = await savedXSteps(show);
+    expect(await xSteps(page)).toHaveLength(before.length);
+    await page.getByTestId("field-tab-setup").click();
+
+    // A mark a reload would wipe
+    await page.evaluate(() => Object.assign(window, { sameWindow: true }));
+    const [row] = await show.query<{ json_data: string }>(
+        "SELECT json_data FROM field_properties",
+    );
+    const field = JSON.parse(row!.json_data);
+    field.xCheckpoints = field.xCheckpoints.filter(
+        (c: { stepsFromCenterFront: number }) =>
+            c.stepsFromCenterFront % 16 === 0,
+    );
+    const kept = field.xCheckpoints.length;
+    expect(kept).toBeLessThan(before.length);
+    await page
+        .getByTestId("field-template")
+        .locator('input[type="file"]')
+        .setInputFiles({
+            name: "wide.fieldots",
+            mimeType: "application/json",
+            buffer: Buffer.from(JSON.stringify(field)),
+        });
+
+    await expect.poll(async () => (await savedXSteps(show)).length).toBe(kept);
+    await editLines(page);
+    await expect.poll(async () => (await xSteps(page)).length).toBe(kept);
+    expect(await page.evaluate(() => "sameWindow" in window)).toBe(true);
+
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect
+        .poll(async () => (await xSteps(page)).length)
+        .toBe(before.length);
+    expect(await savedXSteps(show)).toEqual(before);
+});
+
 /** The saved X checkpoints, with what H and R change */
 async function savedXLines(show: {
     query: <T>(sql: string) => Promise<T[]>;
