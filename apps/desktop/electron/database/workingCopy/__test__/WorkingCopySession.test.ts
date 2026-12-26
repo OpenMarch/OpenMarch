@@ -111,7 +111,8 @@ describe("WorkingCopySession", () => {
     }
 
     beforeEach(() => {
-        root = fs.mkdtempSync(join(tmpdir(), "openmarch-wc-"));
+        // Resolved, since the app resolves show paths and macOS's temp folder is a symlink
+        root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "openmarch-wc-")));
         showDir = join(root, "OneDrive", "Band");
         fs.mkdirSync(showDir, { recursive: true });
         workingRoot = join(root, "userData", "working-copies");
@@ -486,6 +487,28 @@ describe("WorkingCopySession", () => {
         );
         expect(entry?.manifest.showPath).toBe(showPath);
     });
+
+    it.skipIf(process.platform === "win32")(
+        "saves through symbolic links to the real show, and leaves the links in place",
+        async () => {
+            const realShow = showPath;
+            const linkedDir = join(root, "linked");
+            fs.symlinkSync(showDir, linkedDir, "dir");
+            // A link to the show, itself reached through the linked folder
+            showPath = join(root, "Alias.dots");
+            fs.symlinkSync(join(linkedDir, basename(realShow)), showPath);
+            const { session } = await openStarted();
+            edit(session, "second");
+
+            const outcome = await session.flush("test");
+
+            expect(outcome.ok).toBe(true);
+            expect(readValues(realShow)).toEqual(["first", "second"]);
+            expect(strayFilesBeside(realShow)).toEqual([]);
+            expect(fs.lstatSync(showPath).isSymbolicLink()).toBe(true);
+            expect(fs.lstatSync(linkedDir).isSymbolicLink()).toBe(true);
+        },
+    );
 
     it("records unsaved changes once a failed manifest write can go through", async () => {
         const { session } = await openStarted();
