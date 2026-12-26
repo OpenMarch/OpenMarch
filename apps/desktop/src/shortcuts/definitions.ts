@@ -496,6 +496,7 @@ const STATIC_ACTIONS = {
         category: "playback",
         scope: "canvas",
         defaultBindings: ["Space"],
+        ignoreRepeat: true,
     },
     // Shift+Space plays on from the playhead (timeline mode); Space plays from the start flag
     playPage: {
@@ -870,6 +871,14 @@ const STATIC_ACTIONS = {
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+2"],
+    },
+    facingTravel: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.travel",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
     },
     facingTurnLeft: {
         labelKey: "actions.cues.facingTurnLeft",
@@ -2282,6 +2291,15 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: ["Shift+Z"],
         ignoreRepeat: true,
+    },
+    // #443: frame the selected marchers on the field, or fit the field with nothing selected.
+    // Shift+2 as in Figma; also the zoom box's button and the palette. Never automatic
+    fieldZoomToSelection: {
+        labelKey: "actions.navigation.zoomToSelection",
+        keywordsKey: "actions.navigation.zoomToSelectionKeywords",
+        category: "navigation",
+        scope: "global",
+        defaultBindings: ["Shift+2"],
     },
     // Tablet 3.5 (#888): tempo mode ("Edit music") on or off, for the touch transport's "…", the
     // palette and Shift+T (#1493). Its key does nothing while a dialog or menu has the keys

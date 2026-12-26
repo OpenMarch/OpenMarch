@@ -21,7 +21,6 @@ import {
     type FacingChoice,
     type FacingDirection,
 } from "@/cues/facing";
-import { facingTargetDegrees } from "@openmarch/core";
 import { usePendingEdit } from "@/hooks/usePendingEdit";
 import { transitionForTurn, turnCounts } from "@/cues/cueEdges";
 
@@ -80,6 +79,7 @@ export function TurnPopover({
     dialNames,
     rowName,
     fromDegrees,
+    to,
     whereOf,
     anchor,
     onClose,
@@ -93,6 +93,7 @@ export function TurnPopover({
     rowName: string;
     /** Where that row faces when the turn starts */
     fromDegrees: number;
+    to: number;
     /** Where a count is, as the timeline says it ("Page 2 count 8") */
     whereOf: (count: number) => string;
     /** Where it opens, in the lane's own pixels: under the turn's start */
@@ -106,14 +107,11 @@ export function TurnPopover({
     const at = cue ? (show.countOfBeat.get(cue.beatId) ?? 0) : 0;
     const counts = turnCounts(cue?.transition ?? null);
     const start = at - counts;
-    const to = cue
-        ? facingTargetDegrees(cue.value, cue.settings, fromDegrees)
-        : fromDegrees;
     // What the dial and fields show while they're being changed, before the write lands
     const [draft, setDraft] = useState<number | null>(null);
-    const [toText, setToText] = useState(String(to));
-    const [countsText, setCountsText] = useState(String(counts));
     const storedTo = String(Math.round(to * 10) / 10);
+    const [toText, setToText] = useState(storedTo);
+    const [countsText, setCountsText] = useState(String(counts));
     // The commands act on the picked cue: once it isn't this one, the popover goes
     const picked = commands.cue?.id === cueId;
     useEffect(() => {
@@ -202,7 +200,10 @@ export function TurnPopover({
     };
     const dot = pointAt(shown);
     const fromPoint = pointAt(fromDegrees, R - 6);
-    const toDirection = directionOf(shown);
+    const toDirection =
+        cue?.value === "builtin:facing.travel" && draft === null && shown === to
+            ? "travel"
+            : directionOf(shown);
     if (!cue) return null;
     return (
         <Popover.Root
@@ -393,7 +394,12 @@ export function TurnPopover({
                     </label>
                     <div className="flex flex-wrap gap-4">
                         {(
-                            Object.keys(DIRECTION_DEGREES) as FacingDirection[]
+                            [
+                                ...(Object.keys(
+                                    DIRECTION_DEGREES,
+                                ) as FacingDirection[]),
+                                "travel",
+                            ] as const
                         ).map((key) => (
                             <button
                                 key={key}
@@ -408,7 +414,9 @@ export function TurnPopover({
                                         : "border-stroke bg-fg-2 hover:border-accent",
                                 )}
                             >
-                                {names[key]}
+                                {key === "travel"
+                                    ? t("cues.facing.travel")
+                                    : names[key]}
                             </button>
                         ))}
                     </div>

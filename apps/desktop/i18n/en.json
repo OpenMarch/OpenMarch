@@ -154,7 +154,11 @@
             "nextBeat": "Next beat",
             "nextPage": "Next page",
             "previousBeat": "Previous beat",
-            "previousPage": "Previous page"
+            "previousPage": "Previous page",
+            "zoomToSelection": "Zoom to selection",
+            "zoomToSelectionEditFieldReason": "The view stays put while you edit the field. Click Done to zoom to the selection",
+            "zoomToSelectionKeywords": "frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "Zoom to selection moves the 2D field, which isn't on screen"
         },
         "playback": {
             "pause": "Pause",
@@ -5686,6 +5690,7 @@
             "back": "Back",
             "side1": "Side 1",
             "side2": "Side 2",
+            "travel": "Direction of travel",
             "turnLeft": "Turn left 45°",
             "turnRight": "Turn right 45°",
             "angle": "Angle…"

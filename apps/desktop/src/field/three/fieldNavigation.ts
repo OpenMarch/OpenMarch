@@ -352,6 +352,9 @@ export function glideToFit() {
  * for `isGliding`, or null when it jumped.
  */
 export function glideTo(next: FieldView): number | null {
+    // Stopped first: a turn under way lands here, so the glide starts from the view as landed
+    // (Zoom to selection mid-turn, #443)
+    stopGlide();
     const current = view();
     const to = clampPan(
         { ...next, zoom: clampZoom(next.zoom) },
@@ -377,7 +380,6 @@ export function glideTo(next: FieldView): number | null {
             t,
         );
     };
-    stopGlide();
     rebaseOnResize = false;
     const id = ++glides;
     gliding = id;
