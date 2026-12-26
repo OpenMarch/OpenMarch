@@ -44,6 +44,7 @@ import {
     type UniformPresetId,
 } from "./uniformPresets";
 import type { FlatsArtworkKey, FlatsWear } from "./uniformArtwork";
+import { hairFor, type Hair } from "./hair/styles";
 
 const withOptions = (
     carry: Carry | null,
@@ -143,6 +144,11 @@ export interface PerformerBody {
     /** sRGB as a number, as `writeMarcher` takes it. */
     skinTone: number;
     heightClass: HeightClass;
+    /**
+     * Their hair, where no hat covers it. Drawn from the marcher ID like the
+     * rest (`hairFor`); a show's or a performer's own choice would go here.
+     */
+    hair?: Hair;
 }
 
 /** The class nearest a performer's height in meters. */
@@ -192,14 +198,17 @@ export function defaultPerformerBody(
     const a = hash32(marcherId);
     const b = hash32(a ^ 0x9e3779b9);
     const c = hash32(b ^ 0x85ebca6b);
+    // frame from the top bit, build from the bits below it
+    const frame = BODY_FRAMES[a >>> 31];
+    const tone = b % SKIN_TONES.length;
     return {
-        // frame from the top bit, build from the bits below it
-        bodyType: `${BODY_FRAMES[a >>> 31]}-${buildFor(a >>> 8)}`,
-        skinTone: SKIN_TONES[b % SKIN_TONES.length],
+        bodyType: `${frame}-${buildFor(a >>> 8)}`,
+        skinTone: SKIN_TONES[tone],
         // high bits: this chained hash's low two bits are uneven
         heightClass: varyHeight
             ? VARIED_HEIGHTS[(c >>> 16) % VARIED_HEIGHTS.length]
             : 1,
+        hair: hairFor(marcherId, frame, tone),
     };
 }
 

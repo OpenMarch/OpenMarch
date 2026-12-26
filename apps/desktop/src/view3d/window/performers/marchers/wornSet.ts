@@ -1,20 +1,13 @@
 /**
- * Small pieces some performers wear or hold, apart from their instruments: the
- * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`) and short
- * hair on a bare head (`core/marchers/hair.ts`). One instanced mesh per piece
- * for the whole band, skinned from the composer's bones like the
- * instruments, each instance riding its slot. A slot draws its piece only
- * while `show` says so; each instance can take its own color (hair) through
- * the composer's per-instance tone.
+ * Small pieces some performers hold, apart from their instruments: the
+ * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`).
+ * One instanced mesh per piece for the whole band, skinned from the composer's
+ * bones like the instruments, each instance riding its slot. A slot draws its
+ * piece only while `show` says so.
  */
 import * as THREE from "three";
 import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
-import {
-    composedGeometry,
-    composedSkinning,
-    writeInstance,
-    type Composer,
-} from "@/view3d/render/composer";
+import { composedGeometry, writeInstance } from "@/view3d/render/composer";
 import { STAND_Y } from "../performerData";
 
 export class WornSet {
@@ -22,17 +15,12 @@ export class WornSet {
     /** Slots in instance order this frame. */
     private drawn: number[] = [];
 
-    /**
-     * @param slots the slots that may wear it, in order
-     * @param colors sRGB per slot of `slots`, for a material that reads the
-     *   instance tone (`hairMaterial`); none leaves the piece's own colors
-     */
+    /** @param slots the slots that may wear it, in order */
     constructor(
         source: THREE.BufferGeometry,
         private readonly slots: readonly number[],
         material: THREE.Material,
         name: string,
-        private readonly colors: readonly number[] | null = null,
     ) {
         this.mesh = new THREE.InstancedMesh(
             composedGeometry(source, slots.length),
@@ -61,12 +49,8 @@ export class WornSet {
         show: Uint8Array | null,
     ): void {
         const list: number[] = [];
-        const colorOf: number[] = [];
-        this.slots.forEach((slot, n) => {
-            if (!placed[slot] || (show && !show[slot])) return;
-            list.push(slot);
-            colorOf.push(n);
-        });
+        for (const slot of this.slots)
+            if (placed[slot] && (!show || show[slot])) list.push(slot);
         const changed =
             list.length !== this.drawn.length ||
             list.some((s, i) => s !== this.drawn[i]);
@@ -81,13 +65,7 @@ export class WornSet {
                 scale[slot],
                 STAND_Y + (lift?.[slot] ?? 0),
             );
-            if (changed)
-                writeInstance(
-                    this.mesh,
-                    i,
-                    slot,
-                    this.colors ? this.colors[colorOf[i]] : undefined,
-                );
+            if (changed) writeInstance(this.mesh, i, slot);
         });
         this.mesh.count = list.length;
         this.mesh.instanceMatrix.needsUpdate = true;
@@ -99,30 +77,4 @@ export class WornSet {
         this.mesh.geometry.dispose();
         this.mesh.dispose();
     }
-}
-
-/** How rough hair is: a soft sheen, no mirror. */
-const HAIR_ROUGHNESS = 0.8;
-
-/**
- * Hair's material: matte, skinned from the composed bones, each instance in
- * its own color (written as its tone by `WornSet`).
- */
-export function hairMaterial(composer: Composer): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        metalness: 0,
-        roughness: HAIR_ROUGHNESS,
-        // the shell is open at the hairline: its inside must not show through
-        side: THREE.DoubleSide,
-    });
-    // composedSkinning chains onto this and declares vSkinTone, the instance's color
-    material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-            "#include <color_fragment>",
-            "#include <color_fragment>\n  diffuseColor.rgb = vSkinTone;",
-        );
-    };
-    material.customProgramCacheKey = () => "hair";
-    return composedSkinning(material, composer);
 }
