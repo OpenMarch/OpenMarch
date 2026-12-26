@@ -27,7 +27,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 270
+        "height": 350
     },
     "3d-front-ensemble-3d": {
         "chapter": "3d-view",
@@ -269,8 +269,8 @@
     "figures-guard": {
         "chapter": "3d-view",
         "kind": "still",
-        "width": 1512,
-        "height": 524
+        "width": 1600,
+        "height": 504
     },
     "figures-holding-equipment": {
         "chapter": "3d-view",
