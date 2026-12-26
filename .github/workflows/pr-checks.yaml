@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+# A checkout that stops receiving data gives up and tries again after 30 seconds. One hung for 20
+# minutes before this
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   # Detect which files changed to conditionally skip jobs
   check-changes:
@@ -80,14 +86,33 @@ jobs:
         run: sudo install -m 755 .github/scripts/apt-get-with-limits.sh /usr/local/sbin/apt-get
 
       - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps
+        run: pnpm exec playwright install --with-deps chromium
 
+      # Also the type check of the desktop app: the other jobs build it without one
       - name: Build project
         run: pnpm run build
 
       # Desktop's unit tests run in the desktop-test and desktop-history jobs
       - name: Test other packages
         run: pnpm turbo run test --filter='!@openmarch/desktop'
+
+      # The web editor (editor.openmarch.com) shares the desktop app's code.
+      - name: Build web editor
+        working-directory: apps/desktop
+        run: pnpm run web:build
+
+      # Without it, browsers keep the version they stored and never update (ADR 0028)
+      - name: Check the web editor has a service worker
+        run: test -s apps/desktop/dist-web/sw.js
+
+      # Nightly's, the one that keeps the editor on the device, must list the editor's files
+      - name: Check the nightly web editor works offline
+        working-directory: apps/desktop
+        env:
+          WEB_CHANNEL: nightly
+        run: |
+          pnpm run web:build
+          grep -Eq 'assets/index-[^"]+\.js' dist-web/sw.js
 
   # Desktop unit tests, split in four so they run side by side
   desktop-test:
@@ -109,7 +134,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
@@ -119,6 +143,8 @@ jobs:
 
       - name: Test desktop
         working-directory: apps/desktop
+        env:
+          TMPDIR: /dev/shm # The test databases, in memory instead of on disk
         run: pnpm exec vitest run --silent --shard=${{ matrix.shard }}/4
 
   # The undo/redo checks (src/test/history.ts) on the files that use them, next to the
@@ -137,7 +163,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
@@ -147,6 +172,8 @@ jobs:
 
       - name: Test desktop with history
         working-directory: apps/desktop
+        env:
+          TMPDIR: /dev/shm
         run: pnpm run test:history $(find . -type f -name "*.test.*" -not -path "*/node_modules/*" -exec grep -l "getTestWithHistory" {} +) --silent
 
   # The packaged app under Xvfb. Linux runners start right away; macOS ones queued for
@@ -166,7 +193,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
@@ -185,20 +211,27 @@ jobs:
       - name: Allow the Chromium sandbox
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # cspell:disable-line
 
-      - name: Build monorepo
-        run: pnpm run build
+      # Only what the app needs, without the type check: the test job builds everything
+      - name: Build workspace packages
+        run: pnpm turbo run build --filter=@openmarch/desktop^...
 
-      # The web editor (editor.openmarch.com) shares the desktop app's code.
-      - name: Build web editor
+      - name: Build desktop app
         working-directory: apps/desktop
-        run: pnpm run web:build
+        run: pnpm run apply-styles && pnpm exec vite build
 
       - name: Ensure Electron binary is installed
         run: node node_modules/electron/install.js
 
       - name: Run E2E tests
         working-directory: apps/desktop
-        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" pnpm run e2e
+        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" pnpm run e2e --workers=3 --grep-invert "3D View"
+
+      # One at a time: drawing 3D without a graphics card takes every core, and these tests
+      # measure how smoothly it runs
+      - name: Run 3D View E2E tests
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" pnpm run e2e --grep "3D View" --output=playwright-report/view3d
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -212,14 +245,14 @@ jobs:
     needs: check-changes
     if: needs.check-changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
-    # Two shards of the scenarios (#316): the 345 tests that ran here before took about 16
-    # minutes, and all of them would take about 25
+    # The slowest check, so it decides how long a pull request waits. Each shard spends about two
+    # minutes getting ready, so more shards than this mostly cost runners
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    name: desktop-browser-e2e (${{ matrix.shard }}/2)
-    # Each shard's scenarios take about 13 minutes, and installing system packages from apt
+        shard: [1, 2, 3, 4, 5]
+    name: desktop-browser-e2e (${{ matrix.shard }}/5)
+    # Each shard's scenarios take about 6 minutes, and installing system packages from apt
     # (FFmpeg, Chromium's libraries) usually under a minute. A slow mirror has taken 15, so
     # apt-get-with-limits.sh switches mirrors after one
     timeout-minutes: 30
@@ -233,7 +266,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
@@ -284,7 +316,7 @@ jobs:
         working-directory: apps/desktop
         run: pnpm run build:browser
 
-      # Every scenario, split across the two shards. render-compare.spec only runs with
+      # Every scenario, split across the shards. render-compare.spec only runs with
       # RENDER_COMPARE set; the render project (e2e/browser/render) writes images for a person to
       # compare, so only its pixel checks run here (below).
       - name: Run browser scenarios
@@ -294,9 +326,9 @@ jobs:
           echo "Specs: $specs"
           start=$(date +%s)
           status=0
-          pnpm run e2e:browser --shard=${{ matrix.shard }}/2 $specs || status=$?
+          pnpm run e2e:browser --shard=${{ matrix.shard }}/5 $specs || status=$?
           elapsed=$(( $(date +%s) - start ))
-          echo "Browser scenarios (shard ${{ matrix.shard }}/2) took $(( elapsed / 60 ))m $(( elapsed % 60 ))s"
+          echo "Browser scenarios (shard ${{ matrix.shard }}/5) took $(( elapsed / 60 ))m $(( elapsed % 60 ))s"
           exit $status
 
       # The render project's one pass/fail check (#316): the Not defined look's pixels, counted on
