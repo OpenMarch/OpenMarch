@@ -16,9 +16,9 @@ import {
     SelectContent,
     SelectItem,
     SelectTriggerButton,
-    InfoNote,
     Button,
     Input,
+    Switch,
     TextArea,
     Tabs,
     TabsList,
@@ -37,13 +37,14 @@ import {
     updateMarchersMutationOptions,
 } from "@/hooks/queries";
 import { ModifiedMarcherArgs, NewMarcherArgs } from "@/db-functions";
-import { FileCsvIcon } from "@phosphor-icons/react";
+import { FileCsvIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import MarcherCsvImportForm from "./csv/MarcherCsvImportForm";
 
 export type MarcherAddMethod = "manual" | "csv";
 
 export interface MarcherFormProps {
     disabledProp?: boolean;
+    /** Leaves out the CSV tab's note on undoing an import */
     hideInfoNote?: boolean;
     skipSidebarContent?: boolean;
     onMarchersCreate?: (newMarchers: NewMarcherArgs[]) => void;
@@ -60,6 +61,22 @@ const defaultSection = () => SECTIONS.Other.name;
 const defaultDrillPrefix = "-";
 const defaultDrillOrder = 1;
 const defaultQuantity = 1;
+
+/** Ties an input to its {@link FieldError} while there's something wrong with it */
+const errorProps = (id: string, message: string) =>
+    message ? { "aria-invalid": true, "aria-describedby": id } : {};
+
+/** What's wrong with the field above it, which keeps the button disabled */
+const FieldError = ({ id, message }: { id: string; message: string }) =>
+    message && (
+        <p
+            id={id}
+            role="alert"
+            className="text-sub text-red -mt-8 px-12 text-right"
+        >
+            {message}
+        </p>
+    );
 
 // eslint-disable-next-line react/prop-types, max-lines-per-function
 const MarcherForm: React.FC<MarcherFormProps> = ({
@@ -90,6 +107,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     const [drillPrefix, setDrillPrefix] = useState<string>(defaultDrillPrefix);
     const [drillOrder, setDrillOrder] = useState<number>(defaultDrillOrder);
     const [notes, setNotes] = useState<string>("");
+    const [locked, setLocked] = useState<boolean>(false);
     const [sectionError, setSectionError] = useState<string>("");
     const [drillPrefixError, setDrillPrefixError] = useState<string>("");
     const [drillPrefixTouched, setDrillPrefixTouched] =
@@ -170,6 +188,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                     drill_prefix: drillPrefix,
                     drill_order: drillOrder,
                     notes,
+                    // Only when the switch was used, so saving a name never undoes a lock made
+                    // on the field or by an agent since the form opened
+                    ...(locked !== existingMarcher.locked && { locked }),
                 };
 
                 updateMarchers([updatedMarcher]);
@@ -194,6 +215,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     };
 
     const handleSectionChange = (value: string) => {
+        // The Select reports "" when its section is set before its options are there, as when a
+        // marcher already loaded is opened: nobody chose anything
+        if (!value) return;
         const selectedSectionObject = getSectionObjectByName(value);
         if (selectedSectionObject) {
             const prevSection = section;
@@ -296,9 +320,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
         if (drillPrefix && drillPrefix.length > 0) {
             setDrillPrefixError("");
         } else if (drillPrefixTouched) {
-            setDrillPrefixError("Please enter a drill prefix");
+            setDrillPrefixError(t("formField.valueMissing"));
         }
-    }, [drillPrefix, drillPrefixTouched, resetDrillOrder]);
+    }, [drillPrefix, drillPrefixTouched, resetDrillOrder, t]);
 
     useEffect(() => {
         validateDrillOrder(resetDrillOrder());
@@ -313,13 +337,14 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setDrillPrefix(existingMarcher.drill_prefix);
             setDrillOrder(existingMarcher.drill_order);
             setNotes(existingMarcher.notes || "");
+            setLocked(existingMarcher.locked);
         }
     }, [existingMarcher]);
 
     useEffect(() => {
         setSubmitIsDisabled(
             section === undefined ||
-                drillPrefix === undefined ||
+                !drillPrefix ||
                 drillOrder === undefined ||
                 sectionError !== "" ||
                 drillPrefixError !== "" ||
@@ -423,10 +448,16 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         placeholder="-"
                         onChange={handlePrefixChange}
                         value={drillPrefix}
-                        required
+                        // Not `required`: FormField would say it's missing a second time
+                        aria-required
                         maxLength={3}
+                        {...errorProps("drill-prefix-error", drillPrefixError)}
                     />
                 </FormField>
+                <FieldError
+                    id="drill-prefix-error"
+                    message={drillPrefixError}
+                />
                 <FormField label={t("marchers.drillOrder")}>
                     <Input
                         type="number"
@@ -435,8 +466,10 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         value={drillOrder}
                         required
                         maxLength={3}
+                        {...errorProps("drill-order-error", drillOrderError)}
                     />
                 </FormField>
+                <FieldError id="drill-order-error" message={drillOrderError} />
                 {isEditMode && existingMarcher && (
                     <FormField label={t("marchers.notes")}>
                         <TextArea
@@ -449,6 +482,24 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                             value={notes}
                         />
                     </FormField>
+                )}
+                {isEditMode && existingMarcher && (
+                    <label className="text-body flex items-center justify-between gap-12 px-12">
+                        <span className="flex flex-col gap-2">
+                            <span className="text-text/80 flex items-center gap-4">
+                                <LockSimpleIcon size={12} aria-hidden />
+                                <T keyName="props.lockLabel" />
+                            </span>
+                            <span className="text-text/50">
+                                <T keyName="props.lockHint" />
+                            </span>
+                        </span>
+                        <Switch
+                            aria-label={t("props.lockLabel")}
+                            checked={locked}
+                            onCheckedChange={setLocked}
+                        />
+                    </label>
                 )}
             </div>
 
@@ -464,11 +515,6 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         getTranslatedSectionName(section || "Other", t),
                     )}
                 </Button>
-                {!hideInfoNote && (
-                    <InfoNote>
-                        <T keyName="marchers.createInfo" />
-                    </InfoNote>
-                )}
             </div>
         </Form.Root>
     );

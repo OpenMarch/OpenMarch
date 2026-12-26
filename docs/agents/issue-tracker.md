@@ -1,10 +1,12 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues on the fork **`AlexDumo/OpenMarch-timeline`** (the `timeline` remote), not on upstream `OpenMarch/OpenMarch` (`origin`). Use the `gh` CLI for all operations.
+Issues and specs for this repo live as GitHub issues on **`OpenMarch/OpenMarch`** (the `origin` remote). Use the `gh` CLI for all operations.
+
+Until 0.2.0 shipped (December 2026), issues were filed on the fork `AlexDumo/OpenMarch-timeline`. Its issues stay there as history. Read them with `-R AlexDumo/OpenMarch-timeline`, and always write them as `AlexDumo/OpenMarch-timeline#n`: a bare `#n` here is a different issue.
 
 ## Conventions
 
-- **Work tracking (fork only)**: when creating, starting, pausing or finishing an issue, also follow [work-tracking.md](work-tracking.md): project board, `scripts/om-claim`, `area:` labels, epics and milestones.
+- **Work tracking**: when creating, starting, pausing or finishing an issue, also follow [work-tracking.md](work-tracking.md).
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
@@ -13,7 +15,7 @@ Issues and specs for this repo live as GitHub issues on the fork **`AlexDumo/Ope
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
-Always pass `-R AlexDumo/OpenMarch-timeline` to `gh issue` and `gh pr` commands. Without it, `gh` defaults to `origin`, which is upstream. For `gh api` paths, `<owner>/<repo>` is `AlexDumo/OpenMarch-timeline`.
+Pass `-R OpenMarch/OpenMarch` to `gh issue` and `gh pr` commands: a checkout can have the fork set as `gh`'s default repository. For `gh api` paths, `<owner>/<repo>` is `OpenMarch/OpenMarch`.
 
 ## Pull requests as a triage surface
 

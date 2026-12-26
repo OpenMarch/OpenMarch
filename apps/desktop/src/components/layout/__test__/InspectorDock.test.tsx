@@ -1,10 +1,24 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+} from "@testing-library/react";
 import { TolgeeProvider } from "@tolgee/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import type { InspectorPresentation } from "@/utilities/inspectorLayout";
 import InspectorDock from "../InspectorDock";
+import { useRecordPathStore } from "@/pathways/recordPathStore";
+import {
+    actionDisabledReason,
+    actionLabelNow,
+    hasActionHandler,
+    isActionEnabled,
+    runAction,
+} from "@/shortcuts/registry";
 
 function Harness({
     presentation,
@@ -111,5 +125,76 @@ describe("InspectorDock dimming", () => {
             ).toBe(true);
             cleanup();
         }
+    });
+});
+
+describe("the Inspector's command (#1500)", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    afterEach(cleanup);
+
+    it("shows and hides the Inspector as the tab does, named for what it would do", () => {
+        render(<Harness presentation="side" initiallyOpen />);
+        expect(isActionEnabled("toggleInspector")).toBe(true);
+        expect(actionLabelNow("toggleInspector")).toBe("Hide inspector");
+
+        act(() => {
+            expect(runAction("toggleInspector")).toBe(true);
+        });
+        expect(isShown()).toBe(false);
+        expect(actionLabelNow("toggleInspector")).toBe("Show inspector");
+
+        fireEvent.click(screen.getByRole("button", { name: "Show inspector" }));
+        expect(isShown()).toBe(true);
+        act(() => {
+            runAction("toggleInspector");
+        });
+        expect(isShown()).toBe(false);
+    });
+
+    it("opens and closes the drawer", () => {
+        render(<Harness presentation="drawer" initiallyOpen={false} />);
+        act(() => {
+            runAction("toggleInspector");
+        });
+        expect(isShown()).toBe(true);
+        expect(screen.getByTestId("inspector-scrim")).toBeTruthy();
+        act(() => {
+            runAction("toggleInspector");
+        });
+        expect(isShown()).toBe(false);
+    });
+
+    it("is not registered in the desktop layout, which has no tab", () => {
+        render(<Harness presentation="fixed" initiallyOpen />);
+        expect(hasActionHandler("toggleInspector")).toBe(false);
+        expect(isActionEnabled("toggleInspector")).toBe(false);
+        act(() => {
+            expect(runAction("toggleInspector")).toBe(false);
+        });
+        expect(isShown()).toBe(true);
+    });
+
+    it("is off in Record mode, which makes the Inspector inert, and says why", () => {
+        render(<Harness presentation="side" initiallyOpen />);
+        act(() => {
+            useRecordPathStore.setState({ phase: "armed" });
+        });
+        try {
+            expect(isActionEnabled("toggleInspector")).toBe(false);
+            expect(actionDisabledReason("toggleInspector")).toBe(
+                "Not in Record mode — select Done to go back",
+            );
+            act(() => {
+                expect(runAction("toggleInspector")).toBe(false);
+            });
+            expect(isShown()).toBe(true);
+        } finally {
+            act(() => {
+                useRecordPathStore.setState({ phase: "idle" });
+            });
+        }
+        expect(isActionEnabled("toggleInspector")).toBe(true);
     });
 });

@@ -61,6 +61,7 @@ import {
 import { snapEdgeBeat } from "@/components/timeline/timelineEdgeSnap";
 import { clipHandleWidth } from "@/components/timeline/TimelineClipResize";
 import { TouchHitArea } from "@/components/timeline/TouchHitArea";
+import { useLaneBeats } from "./useLaneBeats";
 import {
     clipEdgeHitInside,
     TOUCH_HIT_SIZE,
@@ -301,7 +302,7 @@ export function EquipmentLaneView({
     geometry,
     lane,
     show,
-    beats,
+    beats: storedBeats,
     folded,
 }: {
     kind?: ValueLaneKind;
@@ -311,6 +312,8 @@ export function EquipmentLaneView({
     beats: readonly { id: number; duration: number; position: number }[];
     folded: boolean;
 }) {
+    // Past the stored counts too, as far as the timeline draws (#338)
+    const beats = useLaneBeats(storedBeats, geometry.beatCount);
     const { t } = useTranslate();
     const queryClient = useQueryClient();
     // Like move clips, cues don't drag or resize while the show plays
@@ -588,7 +591,8 @@ export function EquipmentLaneView({
             // scrubs as on the audio lane; the lane's name and buttons keep theirs (cues stop
             // their own)
             onPointerDown={(e) => {
-                if (e.target === e.currentTarget) pick(null);
+                // The middle button pans the timeline, and changes nothing
+                if (e.target === e.currentTarget && e.button !== 1) pick(null);
                 // A press in the lane's menus and popovers (drawn elsewhere in the page, but
                 // inside the lane for React) is theirs, not the timeline's
                 if (
@@ -1068,7 +1072,7 @@ function SummaryMarkButton({
             {...longPress.handlers}
             onPointerDown={(e) => {
                 e.stopPropagation();
-                onPick();
+                if (e.button !== 1) onPick();
                 longPress.start(e);
             }}
         >

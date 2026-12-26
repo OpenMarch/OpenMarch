@@ -8,6 +8,7 @@ import {
     type PointerEvent,
 } from "react";
 import { create } from "zustand";
+import { useBlurOnPressOutside } from "@/hooks/useBlurOnPressOutside";
 import { keepFocus } from "./keepFocus";
 
 /**
@@ -43,11 +44,27 @@ export function useEditorMenu(): [boolean, (open: boolean) => void] {
     return [shared, setOpen];
 }
 
+/** A button of the floating editor's, but not a number: a press on one of those can start a drag */
+const isEditorButton = (pressed: Element) =>
+    pressed.closest("[data-shape-editor] button") !== null &&
+    pressed.closest("[data-scrub-number]") === null;
+
+/**
+ * Marks the popover of a menu of the floating editor's: drawn in a portal, outside the editor's
+ * element, but part of the editor all the same
+ */
+const EDITOR_MENU = "data-shape-editor-menu";
+
+/** The floating editor or one of its open menus, whichever `el` is in; null outside them */
+export const editorPartOf = (el: Element) =>
+    el.closest(`[data-shape-editor], [${EDITOR_MENU}]`);
+
 /**
  * Focus for the floating editor's small menus (the pivot, Leftover and the layout, #435). Opened
  * with a press, the menu doesn't take focus, so Enter still places the open shape and the editor
  * can fade (#426). Opened from the keyboard, focus goes into the menu, onto what's picked now
- * (`focusTarget`), and Escape or a pick hands it back to the button.
+ * (`focusTarget`), and Escape or a pick hands it back to the button. A press outside saves a field
+ * that saves as it loses focus.
  */
 export function useMenuFocus(
     focusTarget: (content: HTMLElement) => HTMLElement | null,
@@ -64,6 +81,7 @@ export function useMenuFocus(
     const keyboard = useRef(false);
     const content = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
+    useBlurOnPressOutside(content, isEditorButton);
     return {
         trigger: {
             ref: button,
@@ -78,6 +96,7 @@ export function useMenuFocus(
             },
         },
         content: {
+            [EDITOR_MENU]: "",
             ref: content,
             onOpenAutoFocus: (e: Event) => {
                 e.preventDefault();

@@ -65,6 +65,12 @@ import {
 } from "../../src/agents/settingsProtocol";
 import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import {
+    SHORTCUTS_OPEN_FILE_CHANNEL,
+    SHORTCUTS_SAVE_FILE_CHANNEL,
+    type ShortcutsOpenResult,
+    type ShortcutsSaveResult,
+} from "../../src/shortcuts/shortcutsFileProtocol";
+import {
     UPDATE_IPC_CHANNELS,
     type UpdateState,
 } from "../../src/global/updates";
@@ -73,6 +79,7 @@ import { MACOS_12_NOTICE_CHANNEL } from "../main/macOS12Notice";
 import type { HistoryResponse } from "@/db-functions";
 import type { PendingConversion } from "@om-electron/database/convertOnOpenGate";
 import type { CloudSyncService } from "@om-electron/main/cloudSyncFolder";
+import type { FolderProblem } from "@om-electron/database/atomicFile";
 import type {
     SqlBatchQuery,
     SqlReadBatchResult,
@@ -660,6 +667,18 @@ const APP_API = {
     showSaveDialog: (options: SaveDialogOptions) =>
         ipcRenderer.invoke("dialog:showSaveDialog", options),
 
+    /** Saves a shortcuts file's text where the person chooses (ADR 0024) */
+    saveShortcutsFile: (text: string) =>
+        ipcRenderer.invoke(
+            SHORTCUTS_SAVE_FILE_CHANNEL,
+            text,
+        ) as Promise<ShortcutsSaveResult>,
+    /** Asks for a shortcuts file and answers with its text, unchecked (ADR 0024) */
+    openShortcutsFile: () =>
+        ipcRenderer.invoke(
+            SHORTCUTS_OPEN_FILE_CHANNEL,
+        ) as Promise<ShortcutsOpenResult>,
+
     getPendingNewShowDialog: () =>
         ipcRenderer.invoke("newShow:getPending") as Promise<boolean>,
     clearPendingNewShowDialog: () =>
@@ -691,6 +710,12 @@ const APP_API = {
             ipcRenderer.removeListener("new-show:open", listener);
         };
     },
+    /** Why a new show can't be saved in a folder, or null when it can, found by trying */
+    getNewShowFolderProblem: (folder: string) =>
+        ipcRenderer.invoke(
+            "newShow:folderProblem",
+            folder,
+        ) as Promise<FolderProblem | null>,
     createNewShowDraft: () =>
         ipcRenderer.invoke("newShow:createDraft") as Promise<
             { path: string } | number

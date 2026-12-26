@@ -1,4 +1,4 @@
-import { cleanup, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, vi } from "vitest";
 import { describeDbTests } from "@/test/base";
 import {
@@ -13,7 +13,7 @@ import { moveMarchersOnPage } from "@/db-functions/timelineMoves";
 import { createMarchers } from "@/db-functions/marcher";
 import { createLastPage, getPages } from "@/db-functions/page";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
-import MarcherEditor from "../MarcherEditor";
+import MarcherEditor, { ArrangeButtons } from "../MarcherEditor";
 
 /**
  * The inspector on the `base.tsx` fixtures (docs/timeline/phases/07-page-parity.md P7.18): the
@@ -67,6 +67,49 @@ describeDbTests("the marcher inspector", (it) => {
             expect(result.getByTestId("inspector-marcher-y").textContent).toBe(
                 expected.toVerboseStringY({ includeStepsString: true }),
             );
+        });
+    });
+
+    it("keeps a column's order when a typed interval spreads it sideways", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        // Front to back in id order, on one yard line but for rounding, which leans both ways
+        const ids = marchersAndPages.expectedMarchers
+            .slice(0, 4)
+            .map((m) => m.id);
+        const { page, result } = await setUpFeature(
+            <ArrangeButtons rotate={null} />,
+            PAGE,
+            ids,
+        );
+        await moveMarchersOnPage({
+            db,
+            page,
+            moves: ids.map((marcherId, i) => ({
+                marcherId,
+                x: 500 + [0.02, 0, 0.03, 0.01][i]!,
+                y: 500 - i * 40,
+            })),
+        });
+
+        const button = await result.findByRole("button", {
+            name: tolgee.t("actions.alignment.distributeHorizontally"),
+        });
+        fireEvent.change(
+            within(button.parentElement!).getByRole("spinbutton"),
+            { target: { value: "2" } },
+        );
+        await waitFor(() => expect(button).toBeEnabled());
+        fireEvent.click(button);
+
+        await waitFor(async () => {
+            const x = await Promise.all(
+                ids.map(async (id) => (await positionOn(db, page, id))[0]),
+            );
+            expect(x[0]).toBeCloseTo(500, 3);
+            expect(x[3]! - x[0]!).toBeGreaterThan(1);
+            expect(x).toEqual([...x].sort((a, b) => a - b));
         });
     });
 
