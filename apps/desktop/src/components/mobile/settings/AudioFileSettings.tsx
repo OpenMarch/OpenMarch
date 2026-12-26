@@ -26,6 +26,7 @@ import {
     Input,
 } from "@openmarch/ui";
 import {
+    toastAudioFileError,
     useAudioFiles,
     useSetActiveAudioFileMutation,
     useAddAudioFileMutation,
@@ -313,6 +314,11 @@ export function AudioFileSettings({
     const deleteMutation =
         useDeleteApiEditorV1ProductionsProductionIdAudioFilesId({
             mutation: {
+                onError: (error) =>
+                    toastAudioFileError(
+                        error,
+                        tolgee.t("mobileExport.audio.deleteFailed"),
+                    ),
                 onSuccess: (_, { productionId: pid }) => {
                     void queryClient.invalidateQueries({
                         queryKey: getGetApiEditorV1ProductionsIdQueryKey(pid),

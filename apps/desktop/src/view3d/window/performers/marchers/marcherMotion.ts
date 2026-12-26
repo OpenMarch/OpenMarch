@@ -26,6 +26,7 @@ import {
 import type { Manifest } from "@/view3d/render/step-blend.js";
 import type { ShowPositions } from "@/view3d/positions";
 import {
+    msAtCount,
     secondsPerCount as countSeconds,
     type CountClock,
 } from "@/view3d/core/marchers/countClock";
@@ -331,12 +332,39 @@ export function planShow(
         clock.counts + 1 === (prev.positions.find((p) => p)?.length ?? 0) / 2;
     const prevIndex = new Map((prev?.ids ?? []).map((id, i) => [id, i]));
     const secondsPerCount = (k: number) => countSeconds(clock, k);
+    const point = { x: 0, z: 0 };
+    /** Marcher `id`'s drill position at a count clock, in world meters */
+    const drillPointAt =
+        (id: number) =>
+        (count: number): [number, number] => {
+            const at = positions?.pathPointInto(
+                id,
+                msAtCount(clock, count),
+                fieldProperties,
+                point,
+            );
+            return at ? [point.x, point.z] : [0, 0];
+        };
     let replanned = 0;
     let needsTurns = false;
     const plans = sampled.map((positions, i) => {
         if (!positions) return null;
         const h = heightClasses[i] ?? 1;
         const j = prevIndex.get(ids[i]);
+        const inputsFromCues = () =>
+            cues
+                ? marcherCueInputs(cues.compiled, ids[i], positions, {
+                      // a Facing point is in field coordinates, like the dots
+                      pointToWorld: (x, y) => {
+                          const w = pixelsToWorld(fieldProperties, { x, y });
+                          return [w.x, w.z];
+                      },
+                      pointAt: drillPointAt(ids[i]),
+                      secondsPerCount,
+                      stepOffFoot: cues.stepOffFoot,
+                  })
+                : null;
+        let fromCues: ReturnType<typeof inputsFromCues> | undefined;
         if (
             reuseAll &&
             j !== undefined &&
@@ -345,26 +373,25 @@ export function planShow(
             sameArray(prev!.positions[j], positions) &&
             previous!.plans[j]
         ) {
-            if (previous!.plans[j]!.needsTurns) needsTurns = true;
-            return previous!.plans[j];
+            const kept = previous!.plans[j]!;
+            // Facing the direction of travel also follows the path between
+            // the counts, which `positions` doesn't show
+            const bent = !!kept.travel && !reuseSampled;
+            if (bent) fromCues = inputsFromCues();
+            if (!bent || sameArray(kept.headings, fromCues!.heading)) {
+                if (bent) kept.travel = fromCues!.travel;
+                if (kept.needsTurns) needsTurns = true;
+                return kept;
+            }
         }
         replanned++;
-        const fromCues = cues
-            ? marcherCueInputs(cues.compiled, ids[i], positions, {
-                  // a Facing point is in field coordinates, like the dots
-                  pointToWorld: (x, y) => {
-                      const w = pixelsToWorld(fieldProperties, { x, y });
-                      return [w.x, w.z];
-                  },
-                  secondsPerCount,
-                  stepOffFoot: cues.stepOffFoot,
-              })
-            : null;
+        fromCues ??= inputsFromCues();
         const plan = planMarcher({
             manifest,
             heightClass: h,
             heading: fromCues?.heading ?? 0,
             turnSpan: fromCues?.turnSpan,
+            travel: fromCues?.travel,
             feet: fromCues?.feet,
             dotMode: dotMode ?? undefined,
             directionChange: directionChange ?? undefined,
@@ -411,6 +438,12 @@ export function planShow(
  * half a step ahead of the 2D dot. `CUE_LEAD` in `cueInputs.ts` must match.
  */
 export const STEP_AHEAD = 1;
+
+/**
+ * While they face their direction of travel, performers read their paths a
+ * count ahead, a share of them each frame: not all in the frame a count starts.
+ */
+const TRAVEL_READ_FRAMES = 8;
 
 /** A slot's cursor while it stands in the closed position (`updateClosed`). */
 const CLOSED = -2;
@@ -460,6 +493,8 @@ export class MarcherMotion {
     private readonly chosen: (Uint8Array | null)[];
     /** The plan count the last `update` played. */
     private lastPlanC = Number.NaN;
+    /** Frames drawn, to share out the reading of paths (`TRAVEL_READ_FRAMES`). */
+    private frames = 0;
     /** The next `update` may switch anywhere (after `updateClosed`). */
     private freeNext = true;
     private seenVersion = -1;
@@ -705,6 +740,7 @@ export class MarcherMotion {
         this.pickChanges(planCount, paused || this.freeNext);
         this.freeNext = false;
         this.updateHorns(count);
+        this.frames++;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
@@ -728,6 +764,8 @@ export class MarcherMotion {
             }
             this.glide(i, podium ? null : plan, planCount);
             if (headings) headings[i] = headingAt(plan, planCount);
+            if ((i + this.frames) % TRAVEL_READ_FRAMES === 0)
+                plan.travel?.at(planCount + 1);
             if (!placed[i]) continue;
             bodyAt(
                 this.manifest,

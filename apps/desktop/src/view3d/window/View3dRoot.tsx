@@ -61,10 +61,13 @@ const params = readView3dWindowParams(window.location.search);
 // this window composes the uniform it reads, which decodes its art: its reads needn't
 composeChecksUniformPacks();
 
-// Same defaults as the editor's client in App.tsx.
+// Same defaults as the editor's client (`global/queryClient.ts`).
 const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
+            networkMode: "always",
+        },
+        mutations: {
             networkMode: "always",
         },
     },

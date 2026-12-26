@@ -268,12 +268,14 @@ describe("page flag grips", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 1, endBeatIndex: 9 },
+            via: "page",
         });
         pointer(target, "pointerdown", 82);
         pointer(target, "pointerup", 82);
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 9, endBeatIndex: 17 },
+            via: "page",
         });
         expect(commit).not.toHaveBeenCalled();
     });

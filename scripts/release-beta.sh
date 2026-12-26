@@ -3,7 +3,7 @@
 #
 #   scripts/release-beta.sh 0.2.0-beta.2 [commit]
 #
-# commit defaults to the tip of fork main. Before running, that commit must have
+# commit defaults to the tip of main on OpenMarch/OpenMarch. Before running, that commit must have
 # the version in apps/desktop/package.json, and an open pull request from it into
 # prerelease/<major>.<minor> on OpenMarch/OpenMarch must have every check green.
 #
@@ -16,7 +16,6 @@
 set -euo pipefail
 
 UPSTREAM_REPO="OpenMarch/OpenMarch"
-FORK_REPO="AlexDumo/OpenMarch-timeline"
 
 die() { echo "error: $*" >&2; exit 1; }
 confirm() {
@@ -33,18 +32,15 @@ TAG="v$VERSION"
 
 command -v gh >/dev/null 2>&1 || die "gh isn't installed (https://cli.github.com)"
 
-# Find the remotes by URL, whatever they're called locally.
+# Find the remote by URL, whatever it's called locally.
 remote_for() {
     git remote -v | awk -v repo="$1" '$3 == "(push)" && $2 ~ ("[:/]" repo "(\\.git)?$") { print $1; exit }'
 }
 UPSTREAM=$(remote_for "$UPSTREAM_REPO")
-FORK=$(remote_for "$FORK_REPO")
 [[ -n "$UPSTREAM" ]] || die "no remote points at $UPSTREAM_REPO"
-[[ -n "$FORK" ]] || die "no remote points at $FORK_REPO (git remote add timeline https://github.com/$FORK_REPO.git)"
 
 echo "Fetching..."
-git fetch --quiet "$FORK" main
-git fetch --quiet --tags "$UPSTREAM"
+git fetch --quiet --tags "$UPSTREAM" main
 current=$(git ls-remote "$UPSTREAM" "refs/heads/$BRANCH" | cut -f1)
 [[ -n "$current" ]] || die "$UPSTREAM_REPO has no $BRANCH branch. The first beta of a version creates it; see docs/releases/beta.md."
 git fetch --quiet "$UPSTREAM" "$BRANCH"
@@ -52,13 +48,13 @@ git fetch --quiet "$UPSTREAM" "$BRANCH"
 if [[ $# -eq 2 ]]; then
     TARGET=$(git rev-parse --verify "$2^{commit}") || die "can't find commit $2"
 else
-    TARGET=$(git rev-parse "$FORK/main")
+    TARGET=$(git rev-parse "$UPSTREAM/main")
 fi
-git merge-base --is-ancestor "$TARGET" "$FORK/main" || die "${TARGET:0:9} isn't on fork main"
+git merge-base --is-ancestor "$TARGET" "$UPSTREAM/main" || die "${TARGET:0:9} isn't on main"
 
 pkg_version=$(git show "$TARGET:apps/desktop/package.json" | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)
 [[ "$pkg_version" == "$VERSION" ]] \
-    || die "apps/desktop/package.json at ${TARGET:0:9} is $pkg_version, not $VERSION. Bump it on fork main first."
+    || die "apps/desktop/package.json at ${TARGET:0:9} is $pkg_version, not $VERSION. Bump it on main first."
 
 # The commit the tag points at (the ^{} line for annotated tags, else the plain one).
 tag_lines=$(git ls-remote --tags "$UPSTREAM" "refs/tags/$TAG")
@@ -80,7 +76,7 @@ if [[ "$current" == "$TARGET" ]]; then
     echo "$BRANCH is already at ${TARGET:0:9}. Skipping step 1."
 else
     git merge-base --is-ancestor "$current" "$TARGET" \
-        || die "${TARGET:0:9} doesn't contain ${current:0:9}, so $BRANCH can't fast-forward. Was a fork PR squash-merged? See docs/releases/beta.md."
+        || die "${TARGET:0:9} doesn't contain ${current:0:9}, so $BRANCH can't fast-forward. See docs/releases/beta.md."
 
     pr=$(gh pr list -R "$UPSTREAM_REPO" --base "$BRANCH" --state open --json number,headRefOid \
         -q ".[] | select(.headRefOid == \"$TARGET\") | .number" | head -1)

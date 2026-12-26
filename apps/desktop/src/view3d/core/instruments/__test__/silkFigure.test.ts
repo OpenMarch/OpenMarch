@@ -195,7 +195,7 @@ describe("a figure's silk", () => {
     });
 
     it("lies where the baked figures have it", () => {
-        expect(FIGURE_VERSION).toBe(9);
+        expect(FIGURE_VERSION).toBe(10);
         const seen = [
             ...POSES.map(([, pose]) => at(0.77, 0.26, pose)),
             at(0.52, 0.81, POSES[1][1], SWING),

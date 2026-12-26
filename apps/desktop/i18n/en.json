@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Snap to grid",
             "toggleSnap": "Toggle Snap",
             "toggleSnapKeywords": "snap magnet grid free",
-            "lockedOnly": "Only locked items are selected: locked items aren't lined up or spaced"
+            "lockedOnly": "Everything selected is locked: locked marchers and props aren't lined up or spaced"
         },
         "batchEdit": {
             "clearPage": "Clear Page {page}",
@@ -154,7 +154,11 @@
             "nextBeat": "Next beat",
             "nextPage": "Next page",
             "previousBeat": "Previous beat",
-            "previousPage": "Previous page"
+            "previousPage": "Previous page",
+            "zoomToSelection": "Zoom to selection",
+            "zoomToSelectionEditFieldReason": "The view stays put while you edit the field. Click Done to zoom to the selection",
+            "zoomToSelectionKeywords": "frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "Zoom to selection moves the 2D field, which isn't on screen"
         },
         "playback": {
             "pause": "Pause",
@@ -342,14 +346,16 @@
             "toolbarTabKeywords": "toolbar tab switch tools open"
         },
         "items": {
-            "edit": "Edit selected prop or equipment",
+            "edit": "Edit selected prop, equipment or locked marcher",
             "editNamed": "Edit {name}",
-            "editKeywords": "edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "Unlock selected prop or equipment",
+            "editKeywords": "edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "Unlock selected marchers, props or equipment",
             "unlockNamed": "Unlock {name}",
-            "lock": "Lock selected prop or equipment",
+            "unlockCount": "Unlock {count} selected",
+            "lock": "Lock selected marchers, props or equipment",
             "lockNamed": "Lock {name}",
-            "lockKeywords": "lock unlock prop equipment pit protect keep select move",
+            "lockCount": "Lock {count} selected",
+            "lockKeywords": "lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "Resize and turn",
             "resizeKeywords": "resize turn rotate size scale handles prop equipment",
             "importModel": "Import a 3D model…",
@@ -586,7 +592,7 @@
             "internalError": "Something went wrong, so nothing was changed. Try again, and tell the person if it keeps happening.",
             "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
             "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
-            "locked": "A locked item can't be moved. Ask the person to unlock it, or choose another.",
+            "locked": "A locked marcher, prop or piece of equipment can't be moved. Ask the person to unlock it, or choose another.",
             "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
             "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
             "playing": "The show is playing. Try again once playback stops.",
@@ -621,7 +627,7 @@
             "title": "Add marchers"
         },
         "editMarchers": {
-            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year, notes, and `locked` (a locked marcher can't be selected or moved on the field until it's unlocked). Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
             "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
             "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
             "nothing": "Nothing changed: those marchers already have those values.",
@@ -1186,6 +1192,7 @@
         "videoFieldScale": "Scale",
         "videoFrameRate": "Frame rate",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "It has no sound, because OpenMarch couldn't load the show's music.",
         "videoNoAudio": "No audio file selected. The video will use a silent audio track.",
         "videoNoPages": "The show has no pages to export",
         "videoNoDuration": "The show has no duration to export",
@@ -1385,6 +1392,7 @@
         "customFieldName": "Custom",
         "errors": {
             "notDefined": "FieldProperties is not defined. This should never happen, please reach out to support.",
+            "importFailed": "The field couldn't be imported.",
             "invalidJson": "Invalid JSON file.\n\nPlease ensure the file contains valid JSON syntax.",
             "invalidFile": "Invalid field properties file.\n\n{details}\n\nPlease ensure the file contains all required fields with correct values.",
             "fieldsHaveErrors": "The following fields have errors:\n{issues}",
@@ -1402,6 +1410,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "High school football field (with end zones)",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "College football field (with end zones)",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Pro football field (with end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "Six-man football field (no end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "Six-man football field (with end zones)",
                 "INDOOR_40x60_8to5": "Indoor 40x60 - 24-inch steps",
                 "INDOOR_45x90_8to5": "Indoor 45x90 - 24-inch steps",
                 "INDOOR_50x70_8to5": "Indoor 50x70 - 24-inch steps",
@@ -1596,7 +1606,7 @@
             "drillNumber": "Drill Number",
             "errorLoadingCoords": "Error loading coordinates",
             "propsLook": "Prop size and look: Props panel",
-            "lockedSelected": "{count, plural, one {# locked item selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked items selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
+            "lockedSelected": "{count, plural, one {# locked marcher or prop selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked marchers and props selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
             "playing": "Playing. Pause to see and edit the selected marchers.",
             "maxStepSize": "Largest step size",
             "minStepSize": "Smallest step size",
@@ -1754,6 +1764,7 @@
                 "activity": "Choose an activity first",
                 "field": "Choose a field first",
                 "fileLocation": "Choose where to save the show first",
+                "folder": "Choose another folder first",
                 "floorSize": "Fix the floor's size first",
                 "showName": "Name the show first",
                 "start": "Choose how to start first",
@@ -1771,6 +1782,9 @@
                 "filePathRequired": "File path is required",
                 "importFailed": "Couldn't import the .dots file",
                 "drillImportFailed": "Couldn't read that drill file",
+                "blockedByWindows": "Windows blocked OpenMarch from saving in {folder}. Go back to Project details and choose another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Go back to Project details and choose another folder.",
+                "targetInUse": "Couldn't replace {path}. Another program may be using it. Close that program and try again, or go back to Project details and rename the show.",
                 "saveFailed": "Failed to save show at {path}",
                 "xmlNotImported": "MusicXML may not have been imported. You can import it later in the editor."
             },
@@ -1779,6 +1793,10 @@
                 "confirm": "Discard",
                 "description": "You have unsaved changes in this setup flow. If you leave now, your draft will be deleted and nothing will be saved.",
                 "title": "Discard new show?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Windows is blocking OpenMarch from saving in {folder}. Choose another folder. Or allow OpenMarch in Windows Security under Controlled folder access. If it's still blocked, restart OpenMarch.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Choose another folder."
             },
             "fileExistsWarning": "A file with this name already exists at this location. It will be replaced when you finish creating the show.",
             "next": "Next",
@@ -1871,7 +1889,6 @@
         },
         "cancelDeleteButton": "Cancel",
         "createButtonWithSection": "{quantity, plural, =1 {Create {section} Marcher} other {Create {quantity} {section} Marchers}}",
-        "createInfo": "New marchers may not show up until a refresh",
         "csv": {
             "chooseFile": "Choose CSV file",
             "copySections": "Copy",
@@ -2013,6 +2030,7 @@
             "addHelp": "Performers and instructors will be able to select this audio file in the mobile app.",
             "cancel": "Cancel",
             "delete": "Delete",
+            "deleteFailed": "Couldn't delete the audio file. Check your internet connection and try again.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "Edit Nickname",
             "loadFailed": "Failed to load audio files",
@@ -2025,6 +2043,7 @@
             "save": "Save",
             "saving": "Saving…",
             "setActive": "Set as active",
+            "setActiveFailed": "Couldn't change the active audio file. Check your internet connection and try again.",
             "sizeMb": "{size} MB",
             "title": "Audio Files",
             "uploading": "Uploading…"
@@ -3045,6 +3064,8 @@
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
             "snapLabel": "{label}: snap to the nearest half step",
+            "typedEmpty": "{label}: type a number",
+            "typedRefused": "{label}: can't use “{text}”",
             "aboutValue": "{label}: about {value}",
             "seed": {
                 "copied": "Copied",
@@ -4968,10 +4989,10 @@
         "homeScreen.step1": "Tap the Share button in Safari's toolbar",
         "homeScreen.step2": "Choose “Add to Home Screen”, then tap Add.",
         "homeScreen.step3": "From now on, open OpenMarch from your Home Screen.",
-        "homeScreen.title": "Welcome to OpenMarch on iPad",
+        "homeScreen.titleDevice": "Welcome to OpenMarch on {device}",
         "homeScreen.why": "Before you start, add OpenMarch to your Home Screen. That's where your shows are kept safely.",
         "homeScreen.whyTitle": "Why the Home Screen?",
-        "homeScreen.why1": "Your shows are saved on this iPad, not online.",
+        "homeScreen.why1Device": "Your shows are saved on this {device}, not online.",
         "homeScreen.why2": "In a Safari tab, Safari can delete them if you don't visit for about a week. The Home Screen app keeps them.",
         "homeScreen.why3": "It opens full screen, like any other app.",
         "homeScreen.howTitle": "How to add it",
@@ -5001,7 +5022,7 @@
         "library.save": "Save",
         "library.tab": "Your shows",
         "library.titleBrowser": "Shows in this browser",
-        "library.titleIpad": "Shows on this iPad",
+        "library.titleDevice": "Shows on this {device}",
         "memoryNote": "This tab doesn't keep shows (for example, in Private Browsing, or while another tab has OpenMarch open). Download your work before you close it.",
         "neverBackedUp": "Never backed up",
         "notAudioFile": "\"{name}\" isn't an audio file. Choose an MP3, WAV, M4A or similar.",
@@ -5017,7 +5038,7 @@
         "restore": "Restore",
         "restored": "Restored the version from {when}. The state before it is kept in Versions.",
         "savedInBrowser": "Saved in this browser",
-        "savedOnIpad": "Saved on this iPad",
+        "savedOnDevice": "Saved on this {device}",
         "saving": "Saving…",
         "saveStatusLabel": "{status}. {backup}",
         "showStaysOpen": "The show stays open: {message}",
@@ -5477,6 +5498,8 @@
             "message": "Your latest changes to “{name}” aren't in its file yet.",
             "conflictDetail": "“{name}” was changed by another program or computer, so OpenMarch didn't write over it.",
             "readOnlyDetail": "“{name}” is read-only, so OpenMarch can't write your changes to it.",
+            "blockedByWindowsDetail": "Windows is blocking OpenMarch from saving in the folder of “{name}”. Save the show in another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+            "folderNotWritableDetail": "You don't have permission to save in the folder of “{name}”. Save the show in another folder.",
             "busyDetail": "“{name}” couldn't be updated: another program may be using it, or its folder can't be written to.",
             "busySyncDetail": "“{name}” couldn't be updated: {service} may be using it.",
             "keptDetail": "If you close anyway, OpenMarch keeps your changes and offers to recover them the next time you open the show.",
@@ -5654,6 +5677,7 @@
             "back": "Back",
             "side1": "Side 1",
             "side2": "Side 2",
+            "travel": "Direction of travel",
             "turnLeft": "Turn left 45°",
             "turnRight": "Turn right 45°",
             "angle": "Angle…"
@@ -6660,6 +6684,8 @@
             "pending": "Your changes are kept safe in OpenMarch and written to “{name}” a few seconds after you stop editing, when you switch to another app, and when you close the show.",
             "deferred": "“{name}” couldn't be updated yet: another program may be using it, or its folder can't be written to. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
             "deferredSync": "“{name}” couldn't be updated yet: {service} may be using it. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
+            "blockedByWindows": "Windows is blocking OpenMarch from saving in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder. Or allow OpenMarch in Windows Security under Controlled folder access, then try again. If it's still blocked, restart OpenMarch.",
+            "folderNotWritable": "You don't have permission to save in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder.",
             "readOnly": "“{name}” is read-only, so OpenMarch can't write your changes to it. Save them as a new file to keep them.",
             "conflict": "“{name}” was changed by another program or computer. Choose which version to keep."
         },
@@ -7023,7 +7049,7 @@
                 "title": "Run the checks"
             },
             "listMarchers": {
-                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes, tags and whether it is locked (not selected or moved on the field), and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
                 "summary": "{count, plural, one {# marcher} other {# marchers}}.",
                 "title": "List the marchers"
             },

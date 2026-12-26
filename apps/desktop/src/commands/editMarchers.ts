@@ -25,7 +25,7 @@ import type { CommandDefinition } from "./types";
 /**
  * **Edit marchers** (`edit_marchers`, fork #357): what the Edit marcher form (`MarcherForm` with
  * `marcherIdToEdit`) changes, for many performers in one undo step: name, section, drill prefix
- * and number, year and notes. As in the form, a new section brings its drill prefix and the next
+ * and number, year, notes and the lock. As in the form, a new section brings its drill prefix and the next
  * free number with it unless the call gives them, and a drill number someone else has is refused
  * (`drillNumberClashes`, which the form uses too). Props are edited with `edit_props`.
  */
@@ -61,6 +61,12 @@ const entrySchema = z
             ),
         year: text(100, 'The new class or year; "" clears it.'),
         notes: text(1000, 'The new notes; "" clears them.'),
+        locked: z
+            .boolean()
+            .optional()
+            .describe(
+                "true locks the marcher, so nothing selects or moves it on the field; false unlocks it.",
+            ),
     })
     .strict();
 
@@ -168,6 +174,8 @@ export function planMarcherEdits(
                 change[key] = edit[key];
         if (edit.section !== undefined && edit.section !== row.section)
             change.section = edit.section;
+        if (edit.locked !== undefined && edit.locked !== row.locked)
+            change.locked = edit.locked;
         const { drill_prefix, drill_order } = numbers[i]!;
         // Both, always: a renumbered marcher is parked on a free number first (below)
         if (
