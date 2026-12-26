@@ -9,7 +9,11 @@ import {
     type CueValueLookup,
 } from "./library";
 import { holdStyles, isItem } from "./holdStyle";
-import { facingDegreesAt, facingTargetDegrees } from "./facing";
+import {
+    facingDegreesAt,
+    facingTargetDegrees,
+    withFacingDegrees,
+} from "./facing";
 import {
     CUE_TYPES,
     isCueType,
@@ -200,29 +204,6 @@ function lastingTimeline(
     }
     out.push(current);
     return out;
-}
-
-/**
- * Adds each performer's angle to their Facing segments (fork #993), which come from the same
- * lasting timeline as every type's (`lastingTimeline`): `start`, their default, until their first
- * cue (front, 0°, unless the section gives another: bass drums, side 2, 90°); a cue's turn leads
- * into its count (`transitionSegment`) at an even speed, from the angle they held before to where
- * the value takes them from there (`facingTargetDegrees`). `start` is passed in rather than read
- * from the default segment, which isn't there when their first turn starts on count 0.
- */
-function withFacingDegrees(
-    segments: readonly CueSegment[],
-    start: number,
-): CueSegment[] {
-    let current = start;
-    return segments.map((seg) => {
-        if (seg.kind === "transition") {
-            const from = current;
-            current = facingTargetDegrees(seg.value, seg.settings, from);
-            return { ...seg, fromDegrees: from, degrees: current };
-        }
-        return { ...seg, fromDegrees: current, degrees: current };
-    });
 }
 
 /** Flags or notes merged across marchers: one per kind and set of cues. */
@@ -971,6 +952,11 @@ function resolveType(
                     spans[0]!.settings ?? {},
                     0,
                 ),
+                lasting.some(
+                    ({ value }) => value.id === "builtin:facing.travel",
+                )
+                    ? input.travelHeadings?.(marcher.id)
+                    : undefined,
             ),
         };
     const resolved = overlay(

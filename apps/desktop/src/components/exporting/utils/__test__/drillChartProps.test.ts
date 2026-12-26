@@ -10,6 +10,7 @@ import type { PropTurnAt } from "@/items/propTurns";
 import { pageEndBeat } from "@/timeline/pageEndBeat";
 import { drillChartProps, type DrillChartItems } from "../drillChartProps";
 import { generateDrillChartExportSVGs } from "../svg-generator";
+import { drillChartEdges } from "../drillChartEdges";
 import { drillChartSvg, fieldSvg, propSvg } from "../drillChartSvg";
 import { loadPitPlans } from "@/view3d/core/pit/pitPlan";
 import { ITEM_FILL_ALPHA } from "@/field/three/itemsPlan";
@@ -278,6 +279,7 @@ describe("drill chart props drawn as the field draws them (#1589)", () => {
             }),
             dots: [],
             props,
+            edges: drillChartEdges({ fieldProperties }),
         });
         const warnings: string[] = [];
         const doc = new PDFDocument({

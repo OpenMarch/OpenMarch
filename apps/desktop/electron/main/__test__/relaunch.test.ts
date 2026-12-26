@@ -51,6 +51,25 @@ describe("relaunchApp", () => {
         ]);
     });
 
+    it.each(["linux", "win32"])(
+        "on %s, leaves out the show this app was launched with",
+        (name) => {
+            setPlatform(name);
+            const argv = process.argv;
+            process.argv = [argv[0]!, "--a", "/shows/First Show.dots", "--b"];
+            try {
+                relaunchApp();
+            } finally {
+                process.argv = argv;
+            }
+
+            const calls = [...relaunch.mock.calls, ...spawn.mock.calls];
+            const sent = JSON.stringify(calls);
+            expect(sent).toMatch(/"--a","--b"/);
+            expect(sent).not.toContain("First Show");
+        },
+    );
+
     it("elsewhere, uses Electron's relaunch", () => {
         setPlatform("darwin");
         relaunchApp({ args: [] });

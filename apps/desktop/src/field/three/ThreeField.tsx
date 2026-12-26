@@ -132,6 +132,7 @@ import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
 import { itemHandlesShown } from "@/items/itemHandlesStore";
+import { useLockedIds } from "@/items/lockedItems";
 import { hideLockedItemTag, showLockedItemTag } from "@/items/lockedItemTag";
 import LockedItemTag from "./LockedItemTag";
 import { drawnSelectionBox, selectionHandles } from "./selectionFrame";
@@ -679,7 +680,7 @@ function ThreeFieldView() {
                     doubleClickMarcher: enterBox,
                     // C2.1: items are hit inside their Outline, or a model's silhouette
                     isItem: (id) => items.isItem(id),
-                    // Locked items (the pit's equipment): no click, drag or marquee takes them
+                    // Locked (the pit's players and equipment): no click, drag or marquee takes them
                     isLocked: (id) => items.isLocked(id),
                     itemAt: (point, accept, reach) =>
                         items.itemAt(point, accept, reach),
@@ -1172,7 +1173,7 @@ function ThreeFieldView() {
 
 /**
  * Keeps the field's items (C2.1) in step with the show (`useShowFieldItems`), leaving out the
- * props the user hid. Returns each item's label by marcher id: its name (or drill number) when
+ * props the user hid, and who is locked (`useLockedIds`). Returns each item's label by marcher id: its name (or drill number) when
  * names are shown, else nothing.
  */
 function useFieldItems(
@@ -1181,6 +1182,8 @@ function useFieldItems(
 ): ReadonlyMap<number, string> {
     const { data, labels } = useShowFieldItems(beats);
     useEffect(() => items.set(data), [items, data]);
+    const locked = useLockedIds();
+    useEffect(() => items.setLockedMarchers(locked), [items, locked]);
     return labels;
 }
 

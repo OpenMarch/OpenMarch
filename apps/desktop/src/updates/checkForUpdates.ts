@@ -9,7 +9,7 @@ import { openReleasePage } from "./useUpdateState";
  * from there.
  */
 export async function checkForUpdatesAndReport(t: TFnType) {
-    const updates = isWebBuild ? undefined : window.electron?.updates;
+    const updates = window.electron?.updates;
     if (!updates) return;
     const id = "check-for-updates";
     toast.loading(t("updates.toast.checking"), { id });
@@ -66,10 +66,13 @@ export async function checkForUpdatesAndReport(t: TFnType) {
             toast.error(t("updates.toast.checkFailed"), {
                 id,
                 description: phase.message,
-                action: {
-                    label: t("updates.action.downloadInstaller"),
-                    onClick: () => openReleasePage(state, phase.version),
-                },
+                // The web editor has no installer: the next check tries again
+                action: isWebBuild
+                    ? undefined
+                    : {
+                          label: t("updates.action.downloadInstaller"),
+                          onClick: () => openReleasePage(state, phase.version),
+                      },
             });
             return;
     }

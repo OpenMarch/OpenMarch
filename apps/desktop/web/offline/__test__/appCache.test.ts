@@ -1,0 +1,211 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    installBuild,
+    isAppRequest,
+    pruneOtherBuilds,
+    storedResponse,
+} from "../appCache";
+import { cacheNames, type AppBuild } from "../protocol";
+
+const scope = "https://editor.test/";
+
+/** The parts of a Cache the code uses, in memory. `room` is how many more entries fit. */
+class FakeCache {
+    entries = new Map<string, Response>();
+    constructor(private readonly storage: { room: number }) {}
+    async keys() {
+        return [...this.entries.keys()].map((url) => new Request(url));
+    }
+    async match(url: string) {
+        return this.entries.get(url)?.clone();
+    }
+    async put(url: string, response: Response) {
+        if (this.storage.room <= 0)
+            throw Object.assign(new Error("full"), {
+                name: "QuotaExceededError",
+            });
+        this.storage.room--;
+        this.entries.set(url, response);
+    }
+    async delete(request: string | Request) {
+        const url = typeof request === "string" ? request : request.url;
+        if (this.entries.has(url)) this.storage.room++;
+        return this.entries.delete(url);
+    }
+}
+
+const build = (id: string, ...files: string[]): AppBuild => ({
+    id,
+    version: id,
+    files: files.map((file) => ({ url: `assets/${file}`, bytes: 10 })),
+});
+
+describe("the stored app", () => {
+    const storage = { room: Infinity };
+    let opened: Map<string, FakeCache>;
+    let caches: CacheStorage;
+    /** The version the site serves, and files it fails to */
+    let served: string;
+    let broken: Set<string>;
+    const fetched: string[] = [];
+    /** Files the browser remembers as "not found", until asked to go past its own cache */
+    let missed: Set<string>;
+    const fetch = vi.fn(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (missed.has(url) && init?.cache !== "reload")
+                return new Response(null, { status: 404 });
+            fetched.push(url);
+            if (broken.has(url)) throw new TypeError("Failed to fetch");
+            return new Response(url === scope ? `<html>${served}</html>` : url);
+        },
+    );
+    const deps = () => ({ caches, fetch, scope });
+    const files = () => [
+        ...(opened.get(cacheNames(scope).files)?.entries.keys() ?? []),
+    ];
+    const navigate = (url: string) =>
+        ({ url, mode: "navigate", method: "GET" }) as const;
+
+    beforeEach(() => {
+        storage.room = Infinity;
+        opened = new Map();
+        caches = {
+            open: async (name: string) => {
+                if (!opened.has(name)) opened.set(name, new FakeCache(storage));
+                return opened.get(name);
+            },
+        } as unknown as CacheStorage;
+        served = "one";
+        broken = new Set();
+        missed = new Set();
+        fetched.length = 0;
+    });
+
+    it("answers any address of the editor with the stored version's page", async () => {
+        const one = build("one", "a.js");
+        await installBuild(deps(), one);
+        served = "two";
+        for (const url of [scope, `${scope}?view=3d&show=x`]) {
+            const page = await storedResponse(deps(), one, navigate(url));
+            expect(await page?.text()).toContain("one");
+        }
+    });
+
+    it("leaves other pages to the site", async () => {
+        const one = build("one", "a.js");
+        await installBuild(deps(), one);
+        expect(
+            await storedResponse(
+                deps(),
+                one,
+                navigate(`${scope}auth-done.html`),
+            ),
+        ).toBeUndefined();
+    });
+
+    it("downloads only the files an update changed", async () => {
+        await installBuild(deps(), build("one", "a.js", "b.js"));
+        fetched.length = 0;
+        served = "two";
+        const progress = vi.fn();
+        await installBuild(deps(), build("two", "a.js", "c.js"), progress);
+        expect(fetched).toEqual([`${scope}assets/c.js`, scope]);
+        expect(progress).toHaveBeenLastCalledWith(10, 10);
+    });
+
+    it("goes on from the files it has after a failed download", async () => {
+        broken.add(`${scope}assets/b.js`);
+        const one = build("one", "a.js", "b.js");
+        await expect(installBuild(deps(), one)).rejects.toThrow();
+        expect(
+            await storedResponse(deps(), one, navigate(scope)),
+        ).toBeUndefined();
+        broken.clear();
+        fetched.length = 0;
+        await installBuild(deps(), one);
+        expect(fetched).toEqual([`${scope}assets/b.js`, scope]);
+    });
+
+    it("doesn't call a version whole when a file it had was removed meanwhile", async () => {
+        await installBuild(deps(), build("one", "a.js"));
+        served = "two";
+        const removing = (async (url: string) => {
+            await (
+                await caches.open(cacheNames(scope).files)
+            ).delete(`${scope}assets/a.js`);
+            return fetch(url);
+        }) as unknown as typeof globalThis.fetch;
+        const two = build("two", "a.js", "b.js");
+        await expect(
+            installBuild({ ...deps(), fetch: removing }, two),
+        ).rejects.toThrow("a.js was removed meanwhile");
+        // The next check gets it again
+        await installBuild(deps(), two);
+        expect(files()).toEqual(
+            expect.arrayContaining([`${scope}assets/a.js`]),
+        );
+    });
+
+    it("asks the site again for a file the browser remembers as missing", async () => {
+        missed.add(`${scope}assets/a.js`);
+        await installBuild(deps(), build("one", "a.js"));
+        expect(files()).toEqual([`${scope}assets/a.js`]);
+    });
+
+    it("keeps the running version and drops the new files when the device is full", async () => {
+        const one = build("one", "a.js");
+        await installBuild(deps(), one);
+        served = "two";
+        storage.room = 1;
+        await expect(
+            installBuild(deps(), build("two", "a.js", "b.js", "c.js")),
+        ).rejects.toThrow("full");
+        expect(files()).toEqual([`${scope}assets/a.js`]);
+        expect(
+            await storedResponse(deps(), one, navigate(scope)),
+        ).toBeDefined();
+    });
+
+    it("drops the new files when another download failed before the device filled up", async () => {
+        storage.room = 1;
+        broken.add(`${scope}assets/a.js`);
+        await expect(
+            installBuild(deps(), build("one", "a.js", "b.js", "c.js")),
+        ).rejects.toThrow("full");
+        expect(files()).toEqual([]);
+    });
+
+    it("refuses a page of another version, from a deploy in between", async () => {
+        served = "two";
+        await expect(
+            installBuild(deps(), build("one", "a.js")),
+        ).rejects.toThrow("isn't serving version one");
+    });
+
+    it("removes what only older versions need", async () => {
+        const one = build("one", "a.js", "b.js");
+        await installBuild(deps(), one);
+        served = "two";
+        const two = build("two", "b.js", "c.js");
+        await installBuild(deps(), two);
+        await pruneOtherBuilds(deps(), two);
+        expect(files().sort()).toEqual([
+            `${scope}assets/b.js`,
+            `${scope}assets/c.js`,
+        ]);
+        expect(
+            await storedResponse(deps(), one, navigate(scope)),
+        ).toBeUndefined();
+        expect(
+            await storedResponse(deps(), two, navigate(scope)),
+        ).toBeDefined();
+    });
+
+    it("looks up only this site's reads", () => {
+        const get = (url: string) => ({ url, method: "GET" });
+        expect(isAppRequest(scope, get(`${scope}assets/a.js`))).toBe(true);
+        expect(isAppRequest(scope, get("https://clerk.test/x.js"))).toBe(false);
+        expect(isAppRequest(scope, { url: scope, method: "POST" })).toBe(false);
+    });
+});

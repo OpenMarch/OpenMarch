@@ -52,7 +52,7 @@ main-process code and at `renderer/electron.ts` for the preload.
 
 In the app's own code, `isWebBuild` (`src/utilities/webBuild.ts`) turns off
 what has no meaning in a browser: the window buttons and native menu in the
-title bar (replaced by `WebFileMenu`), the update check, and the new-show
+title bar (replaced by `WebFileMenu`), the update check (on channels without offline use), and the new-show
 wizard's file location, every export but video and mobile upload, and the
 settings for privacy, developer tools and file repair. "Save a copy" backs up the file;
 ⌘/Ctrl+S and ⌘/Ctrl+O are bound, since there is no native menu to bind
@@ -60,6 +60,28 @@ them, so swapping marchers moves to ⌘/Ctrl+Shift+S.
 
 There is no analytics or error reporting on the web: PostHog has no key,
 Sentry is stubbed, and the opt-in prompt never shows.
+
+### Offline use and updates
+
+On the channels in `OFFLINE_CHANNELS` (`web/offline/channels.ts`; `nightly` for now), a service worker
+keeps a whole version of the app on the device, so the editor opens without a connection. See
+[ADR 0028](../../../docs/adr/0028-web-editor-offline-versions.md).
+
+- `vite.webOffline.mts` gives each build an id and writes its service worker, `sw.js`, with the
+  list of files it needs. The 3D View's models and the welcome videos aren't among them.
+- A new version downloads beside the running one and shows in the title bar's update pill, as on
+  the desktop. It takes over with **Update now**, or once every window has closed. A deploy
+  therefore doesn't change an open editor, nor its next reload.
+- Previews of other branches don't do this, so reopening one shows the last push. To try offline
+  use on a preview, put "offline" in the branch's name. That preview then updates as nightly does,
+  with **Update now**.
+- **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
+  unregisters itself and the page removes the stored files.
+- **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
+  it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
+  would stay on their stored version with no update offered. PR checks fail on a build without one.
+- `web:dev` has no service worker. To try it, build with `WEB_CHANNEL=nightly` and run
+  `web:preview`.
 
 ### Sign-in
 
@@ -80,7 +102,7 @@ API clients and Mobile export are the same code as on the desktop.
   The session is Clerk's own, shared by every app on openmarch.com, and the
   API gets Clerk's short-lived session token. om-online's editor API allows
   the editor's origins (CORS).
-- The sites (stable, nightly, preview.openmarch.com and lab) sign in with
+- The sites (stable, nightly and lab) sign in with
   the production Clerk instance, which only runs on openmarch.com (so not on
   the `workers.dev` URL of a branch). Its publishable key is
   `VITE_CLERK_PUBLISHABLE_KEY` in `.env.production`, and their builds refuse
@@ -161,7 +183,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   minutes of editing, one when it's opened (if it changed since the last),
   and one before a restore. Restoring a version keeps the state it replaces
   as a new version, so nothing is lost (`src/components/web/WebVersionsDialog.tsx`).
-- **Status.** The title bar says "Saved on this iPad" (or "in this
+- **Status.** The title bar says "Saved on this iPad" or "iPhone" (or "in this
   browser"), "Saving…", or what went wrong, and when the show was last
   backed up; tap it for Back up and Versions (`src/components/web/WebSaveStatus.tsx`).
 - **Back up.** Shares the `.dots` file through the share sheet on iPads and
@@ -172,7 +194,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   Back up button, at most once a day.
 - **Keeping storage.** The page asks the browser to keep its storage
   (`navigator.storage.persist()`; Safari agrees for a Home Screen app). The
-  first time in Safari on an iPad it explains how to add OpenMarch to the
+  first time in Safari on an iPad or iPhone it explains how to add OpenMarch to the
   Home Screen instead of the usual welcome (`src/components/web/WebHomeScreenPrompt.tsx`).
   A Home Screen app has its own storage, apart from Safari's: a show made in
   Safari moves over by backing it up and opening the file in the app.
@@ -243,7 +265,7 @@ unavailable:
 - Mobile upload where sign-in can't run: off openmarch.com (the examples
   build, a branch's `workers.dev` URL) and in dev without a development key
   (see "Sign-in")
-- Automatic updates, analytics
+- Analytics, and automatic updates on channels without offline use
 - Recent files, repairing a file, and backups before migrating
 
 ## Deploying
@@ -290,9 +312,8 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.j
 ```
 
 `WEB_CHANNEL` (`stable`, `nightly`, or `dev` by default) names a build's
-channel. `preview` is the editor on preview.openmarch.com, at `/editor/`, next to
-the website (`apps/website/preview/README.md`). The fork adds `examples` and
-`lab` (below).
+channel. The fork `AlexDumo/OpenMarch-timeline` deploys `examples` and `lab`
+(below) until OpenMarch/OpenMarch#1101 moves them here.
 
 ### The fork's examples build
 
@@ -320,8 +341,7 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.p
 ```
 
 with the build variables `WEB_CHANNEL=examples` and `NODE_VERSION=24`.
-(This channel was called `preview` until preview.openmarch.com took the name.) The
-Worker's name in the dashboard must match `openmarch-editor-preview`.
+The Worker's name in the dashboard must match `openmarch-editor-preview`.
 
 ### The fork's lab builds
 

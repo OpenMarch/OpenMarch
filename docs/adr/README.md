@@ -47,3 +47,4 @@ Use this template:
 - [0024: Shortcuts move between computers as a versioned JSON file](0024-shortcuts-file.md)
 - [0025: A field remembers its template by id](0025-field-template-id.md)
 - [0026: The main process owns the wait for a browser sign-in](0026-desktop-sign-in-wait.md)
+- [0028: The web editor keeps a version of itself on the device](0028-web-editor-offline-versions.md)

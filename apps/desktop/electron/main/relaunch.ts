@@ -1,5 +1,6 @@
 import { app } from "electron";
 import { spawn } from "node:child_process";
+import { showArgument } from "./showArgument";
 
 /**
  * Closes every file this shell inherited but its standard ones (this app's open sockets,
@@ -14,6 +15,8 @@ const WAIT_THEN_RUN = [
 
 /**
  * Opens OpenMarch again once this process exits, like `app.relaunch`. The caller still quits.
+ * Without `args`, it gets this launch's own, except the show a double-click launched it with:
+ * startup would open that one instead of the show open now.
  *
  * Linux: Electron's `app.relaunch` starts the new app with the kernel's "no new privileges"
  * flag set, so it can never run anything as root again: a .deb's next update then fails,
@@ -24,12 +27,16 @@ const WAIT_THEN_RUN = [
 export function relaunchApp(
     options: { execPath?: string; args?: string[] } = {},
 ): void {
+    const args =
+        options.args ??
+        process.argv
+            .slice(1)
+            .filter((argument) => !showArgument([argument], "/"));
     if (process.platform !== "linux") {
-        app.relaunch(options);
+        app.relaunch({ ...options, args });
         return;
     }
     const execPath = options.execPath ?? process.execPath;
-    const args = options.args ?? process.argv.slice(1);
     spawn(
         "/bin/bash",
         ["-c", WAIT_THEN_RUN, String(process.pid), execPath, ...args],

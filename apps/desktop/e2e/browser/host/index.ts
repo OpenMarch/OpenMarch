@@ -56,7 +56,10 @@ function registerHandlers() {
         DatabaseServices.databaseIsReady(),
     );
     ipcMain.handle("database:getPath", () => DatabaseServices.getDbPath());
-    ipcMain.handle("get-current-filename", () => DatabaseServices.getDbPath());
+    ipcMain.handle(
+        "get-current-filename",
+        () => path.parse(DatabaseServices.getDbPath()).name,
+    );
     ipcMain.handle("file:exists", (_, filePath: string) => {
         if (!filePath) return false;
         return fs.existsSync(

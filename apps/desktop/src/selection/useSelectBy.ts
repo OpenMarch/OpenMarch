@@ -8,6 +8,7 @@ import {
 } from "@/hooks/queries";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { performersOnly } from "@/global/classes/Marcher";
 import {
     familiesOf,
     idsAmong,
@@ -24,7 +25,7 @@ import {
 /**
  * The groups a selection can be picked by, and picking one: what the Select tab's "Select by"
  * and the field menu's Select submenu both list and run. Sections, tags and drill prefixes take
- * props too (props epic, fork #1239), never a locked item; families are the performers'.
+ * props too (props epic, fork #1239), families the performers alone; none takes a locked one.
  * `add` adds the group to the selection instead of replacing it (Shift, or Add on a tablet).
  */
 export function useSelectBy() {
@@ -57,7 +58,7 @@ export function useSelectBy() {
     );
 
     return useMemo(() => {
-        const performers = marchers ?? [];
+        const performers = performersOnly(unlocked);
         return {
             loaded,
             /** Who can be selected by section, tag or prefix (unlocked rows, props included) */
@@ -83,7 +84,7 @@ export function useSelectBy() {
                     ? tagMembers.get(tagId)
                     : undefined;
                 if (ids == null) return false;
-                // never a locked item, as Select all and the other groups
+                // never a locked one, as Select all and the other groups
                 selectIds(idsAmong(ids, unlocked), add);
                 return true;
             },
@@ -98,7 +99,6 @@ export function useSelectBy() {
         };
     }, [
         loaded,
-        marchers,
         unlocked,
         tagList,
         tagsLoaded,
