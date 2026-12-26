@@ -6,6 +6,7 @@ import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates
 import {
     completeNewShow,
     ensureHistoryTriggers,
+    folderOfPath,
     resolveNewShowFilePath,
     sanitizeFilename,
 } from "../newShowCompletion";
@@ -24,6 +25,7 @@ import { getMarchers } from "@/db-functions/marcher";
 import { getPagesInOrder } from "@/db-functions/page";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
 import { getMarcherTags, getTags } from "@/db-functions/tag";
+import { NEW_SHOW_SAVE_STATUS } from "@om-electron/main/newShowSaveStatus";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { TEN_FOOT_GRID } from "@/drillImport/__test__/fixtures";
@@ -867,6 +869,44 @@ describeDbTests("completeNewShow", (it) => {
                 queryClient,
             ),
         ).rejects.toThrow(/Failed to save show/);
+    });
+
+    for (const [problem, message] of [
+        [
+            "blockedByWindows",
+            /Windows blocked OpenMarch.*Controlled folder.*restart/,
+        ],
+        ["folderNotWritable", /permission to save in/],
+        ["targetInUse", /Another program may be using it/],
+    ] as const)
+        it(`says why the show couldn't be saved: ${problem}`, async ({
+            task,
+            db,
+        }) => {
+            expect(db).toBeDefined(); // the fixture sets up the database
+            window.electron.finalizeNewShowDraft = vi
+                .fn()
+                .mockResolvedValue(NEW_SHOW_SAVE_STATUS[problem]);
+
+            await expect(
+                completeNewShow(
+                    wizardStateToFormState(importedTrumpets(task.id)),
+                    queryClient,
+                ),
+            ).rejects.toMatchObject({
+                message: expect.stringMatching(message),
+                aboutFolder: problem !== "targetInUse",
+            });
+        });
+
+    it.each([
+        ["C:/Users/Sam/Documents/Fall Show.dots", "C:/Users/Sam/Documents"],
+        ["C:\\Shows\\Fall Show.dots", "C:\\Shows"],
+        ["C:/Fall Show.dots", "C:/"],
+        ["/Fall Show.dots", "/"],
+        ["Fall Show.dots", ""],
+    ])("the folder of %s is %s", (path, folder) => {
+        expect(folderOfPath(path)).toBe(folder);
     });
 
     it("a drill from another app brings its cast, pages, page numbering and music lead-in", async ({

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import { isWebBuild } from "@/utilities/webBuild";
 import { releasePageUrl, type UpdateState } from "@/global/updates";
 
 /**
- * The desktop updater's state (`electron/main/update.ts`), kept current. Null in the web
- * editor, which has no updater, and until the main process answers.
+ * The updater's state, kept current: the desktop app's (`electron/main/update.ts`) or the web
+ * editor's (`web/renderer/appUpdates.ts`). Null until it answers, and where there is none (a web
+ * build that doesn't keep itself on the device).
  */
 export function useUpdateState(): UpdateState | null {
     const [state, setState] = useState<UpdateState | null>(null);
     useEffect(() => {
-        const updates = isWebBuild ? undefined : window.electron?.updates;
+        const updates = window.electron?.updates;
         if (!updates) return;
         let live = true;
         const unsubscribe = updates.onState(setState);

@@ -19,6 +19,10 @@ export function fakeShowPositions(
     return new ShowPositions(
         {
             marcherIds: () => ids,
+            positionAt: (id, beat) => {
+                const p = tracks.get(id)!((beat - 1) * SHOW_SECONDS * 1000);
+                return [p.x, p.y];
+            },
             positionsAt: (beat, out) => {
                 const ms = (beat - 1) * SHOW_SECONDS * 1000;
                 ids.forEach((id, i) => {

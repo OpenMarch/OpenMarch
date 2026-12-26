@@ -13,6 +13,7 @@ import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { deleteItemsMutationOptions } from "@/hooks/queries/useItems";
 import type { getItems } from "@/db-functions/items";
+import { isPropHidden, propViewKey } from "@/items/propViewSettings";
 
 /** An item (a prop or a piece of equipment) with its marchers row */
 export type ItemWithMarcher = Awaited<ReturnType<typeof getItems>>[number];
@@ -33,9 +34,10 @@ export function ShowNamesSwitch({
     items: readonly ItemWithMarcher[];
 }) {
     const { uiSettings, setUiSettings } = useUiSettingsStore();
-    const nameShown = (id: number) =>
-        uiSettings.propNameOverrides[id] ?? uiSettings.showPropNames;
-    const allShown = items.every((item) => nameShown(item.id));
+    const nameShown = (item: ItemWithMarcher) =>
+        uiSettings.propNameOverrides[propViewKey(item)] ??
+        uiSettings.showPropNames;
+    const allShown = items.every(nameShown);
     return (
         <label className="text-text/70 text-body flex items-center justify-between px-4 pb-4">
             <T keyName="props.showNames" />
@@ -47,7 +49,10 @@ export function ShowNamesSwitch({
                         propNameOverrides: {
                             ...uiSettings.propNameOverrides,
                             ...Object.fromEntries(
-                                items.map((item) => [item.id, !allShown]),
+                                items.map((item) => [
+                                    propViewKey(item),
+                                    !allShown,
+                                ]),
                             ),
                         },
                     })
@@ -80,7 +85,7 @@ export function ItemRow({
     const deleteItems = useMutation(deleteItemsMutationOptions(queryClient));
     const { setSelectedMarchers } = useSelectedMarchers()!;
     const { uiSettings, setUiSettings } = useUiSettingsStore();
-    const hidden = !!uiSettings.hiddenPropIds[item.id];
+    const hidden = isPropHidden(uiSettings.hiddenPropIds, item);
     const visibilityLabel = hidden ? t("props.show") : t("props.hide");
     return (
         <div
@@ -100,7 +105,7 @@ export function ItemRow({
                             ...uiSettings,
                             hiddenPropIds: {
                                 ...uiSettings.hiddenPropIds,
-                                [item.id]: !hidden,
+                                [propViewKey(item)]: !hidden,
                             },
                         });
                     }}

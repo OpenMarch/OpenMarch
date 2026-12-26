@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Cancelar",
         "createButtonWithSection": "{quantity, plural, =1 {Crear integrante de {section}} other {Crear {quantity} integrantes de {section}}}",
-        "createInfo": "Es posible que los nuevos integrantes no aparezcan hasta que recargues",
         "csv": {
             "chooseFile": "Elegir archivo CSV",
             "copySections": "Copiar",
@@ -1988,6 +1987,7 @@
             "addHelp": "Los integrantes e instructores podrán seleccionar este archivo de audio en la aplicación móvil.",
             "cancel": "Cancelar",
             "delete": "Eliminar",
+            "deleteFailed": "No se pudo eliminar el archivo de audio. Revisa tu conexión a internet e inténtalo de nuevo.",
             "duration": "{minutes} min {seconds} s",
             "editNickname": "Editar apodo",
             "loadFailed": "Error al cargar los archivos de audio",
@@ -2000,6 +2000,7 @@
             "save": "Guardar",
             "saving": "Guardando…",
             "setActive": "Establecer como activo",
+            "setActiveFailed": "No se pudo cambiar el archivo de audio activo. Revisa tu conexión a internet e inténtalo de nuevo.",
             "sizeMb": "{size} MB",
             "title": "Archivos de audio",
             "uploading": "Subiendo…"

@@ -212,6 +212,8 @@ describeDbTests("applyPitPreset", (it) => {
                 ["Drum Major", "DM", 115, 240],
             ]);
             expect(people.map((p) => p.drill_order)).toEqual([1, 2, 1]);
+            // The players at their instruments; not the drum major
+            expect(people.map((p) => p.locked)).toEqual([true, true, false]);
             expect(result.performers).toHaveLength(3);
         },
     );

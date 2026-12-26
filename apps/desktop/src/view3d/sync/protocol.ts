@@ -9,6 +9,7 @@
  * Plain TypeScript only: the preloads import these types, and the window and
  * the editor share the pure helpers.
  */
+import { isPropHidden } from "../../items/propViewSettings";
 
 /** Editor → window. Hard-coded channel names; main relays only these. */
 export const VIEW3D_CLOCK_CHANNEL = "view3d:clock";
@@ -157,15 +158,15 @@ export interface View3dHiddenProps {
     hiddenItemIds: number[];
 }
 
-/** The hidden props payload from `UiSettingsStore.hiddenPropIds`. */
+/** The hidden props payload: the open show's hidden `items.id`. */
 export function hiddenPropsOf(
     hiddenPropIds: Readonly<Record<string, boolean>>,
+    items: readonly { id: number; created_at: string }[],
 ): View3dHiddenProps {
     return {
-        hiddenItemIds: Object.entries(hiddenPropIds)
-            .filter(([, hidden]) => hidden)
-            .map(([id]) => Number(id))
-            .filter(Number.isFinite)
+        hiddenItemIds: items
+            .filter((item) => isPropHidden(hiddenPropIds, item))
+            .map((item) => item.id)
             .sort((a, b) => a - b),
     };
 }

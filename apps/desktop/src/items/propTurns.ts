@@ -13,8 +13,10 @@ import {
     compileCues,
     facingAt,
     itemGeometryAt,
+    nearestEquivalentDegrees,
     visibleAt,
     type CompiledCues,
+    type CompileInput,
     type CueInput,
     type GeometryChange,
     type ItemGeometry,
@@ -74,8 +76,9 @@ export function compilePropFacing(
     beats: readonly PropTurnBeat[],
     cues: readonly CueInput[],
     propIds: readonly number[],
+    travelHeadings?: CompileInput["travelHeadings"],
 ): CompiledCues {
-    return compilePropCues(beats, cues, propIds, "facing");
+    return compilePropCues(beats, cues, propIds, "facing", travelHeadings);
 }
 
 /** The props' cues of `type`, compiled on their own (`compilePropFacing`). */
@@ -84,9 +87,11 @@ function compilePropCues(
     cues: readonly CueInput[],
     propIds: readonly number[],
     type: "facing" | "visible",
+    travelHeadings?: CompileInput["travelHeadings"],
 ): CompiledCues {
     const props = new Set(propIds);
     return compileCues({
+        travelHeadings,
         beats: beats
             .filter((b) => b.duration > 0)
             .map((b) => ({ id: b.id, duration: b.duration })),
@@ -112,9 +117,10 @@ export function propTurns(
     beats: readonly PropTurnBeat[],
     cues: readonly CueInput[],
     propIds: readonly number[],
+    travelHeadings?: CompileInput["travelHeadings"],
 ): PropTurns {
     if (propIds.length === 0) return new Map();
-    const compiled = compilePropFacing(beats, cues, propIds);
+    const compiled = compilePropFacing(beats, cues, propIds, travelHeadings);
     const counts = countsOfBeats(beats);
     const indexOf = new Map(beats.map((beat, i) => [beat.id, i]));
     return new Map(
@@ -244,6 +250,72 @@ export function turnTransition(
     if (startCount === null) return null;
     const length = playheadCount - startCount + 1;
     return length > 1 ? length : null;
+}
+
+/**
+ * The Facing angle to store for a prop turned by hand to `degrees` at beat position `playhead`,
+ * for a cue on `beatId` whose turn takes `transition` counts. A prop following its path shows an
+ * angle that counts the path's laps, and the turn starts without them, so storing it as shown
+ * would spin the prop through every lap. The prop turns instead from where its turn starts, the
+ * near way round to where the path had it, plus what the hand added. Any other prop's angle is
+ * stored as given, spins and all.
+ */
+export function handTurnDegrees({
+    beats,
+    cues,
+    travelHeadings,
+    marcherId,
+    playhead,
+    beatId,
+    transition,
+    degrees,
+}: {
+    beats: readonly PropTurnBeat[];
+    cues: readonly CueInput[];
+    travelHeadings: CompileInput["travelHeadings"];
+    marcherId: number;
+    playhead: number;
+    beatId: number;
+    transition: number | null;
+    degrees: number;
+}): number {
+    if (!travelHeadings) return degrees;
+    const compiled = compilePropFacing(
+        beats,
+        cues,
+        [marcherId],
+        travelHeadings,
+    );
+    const clock = cueClockAtBeat(beats, countsOfBeats(beats), playhead);
+    const now = compiled
+        .segments(marcherId, "facing")
+        .findLast((s) => s.from <= clock);
+    if (!now?.travelDegrees) return degrees;
+    // The turn as it will be, for the angle it starts from
+    const turn: CueInput = {
+        id: Math.max(0, ...cues.map((c) => c.id)) + 1,
+        type: "facing",
+        beatId,
+        value: "builtin:facing.angle",
+        settings: { degrees },
+        length: null,
+        transition,
+        marcherIds: [marcherId],
+    };
+    const others = cues.filter(
+        (c) => c.beatId !== beatId || !c.marcherIds.includes(marcherId),
+    );
+    const start = compilePropFacing(
+        beats,
+        [...others, turn],
+        [marcherId],
+        travelHeadings,
+    )
+        .segments(marcherId, "facing")
+        .find((s) => s.cueId === turn.id)?.fromDegrees;
+    if (start === undefined) return degrees;
+    const shown = facingAt(compiled, marcherId, clock);
+    return nearestEquivalentDegrees(shown, start) + (degrees - shown);
 }
 
 /**
