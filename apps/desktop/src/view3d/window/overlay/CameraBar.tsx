@@ -31,7 +31,7 @@ import clsx from "clsx";
 import Shortcut from "@/components/ui/Shortcut";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useCameraStore } from "../camera/cameraStore";
-import { FOLLOW_KEY, POV_KEY, useFollowStore } from "../camera/followStore";
+import { useFollowStore } from "../camera/followStore";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { directorAvailable, useDirectorStore } from "../cinema/directorStore";
 import { useView3dSceneStore } from "../sceneStore";
@@ -246,7 +246,7 @@ export function CameraBar({
                         icon={<PersonSimpleWalkIcon size={16} />}
                         label={t("view3d.overlay.followPerformer")}
                         tooltip={t("view3d.overlay.followPerformerTooltip")}
-                        shortcut={FOLLOW_KEY}
+                        action="view3dFollowPerformer"
                         iconOnly
                         testId="view3d-follow-performer"
                     />
@@ -261,7 +261,7 @@ export function CameraBar({
                         icon={<EyeIcon size={16} />}
                         label={t("view3d.overlay.pointOfView")}
                         tooltip={t("view3d.overlay.pointOfViewTooltip")}
-                        shortcut={POV_KEY}
+                        action="view3dPointOfView"
                         iconOnly
                         testId="view3d-follow-pov"
                     />
@@ -271,7 +271,9 @@ export function CameraBar({
                         label={t("view3d.overlay.stopFollowing")}
                         tooltip={t("view3d.overlay.stopFollowing")}
                         // From their eyes, Esc only backs out behind them.
-                        shortcut={follow.mode === "third" ? "Esc" : undefined}
+                        action={
+                            follow.mode === "third" ? "view3dBack" : undefined
+                        }
                         iconOnly
                         testId="view3d-follow-stop"
                     />

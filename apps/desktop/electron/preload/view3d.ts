@@ -158,8 +158,9 @@ const VIEW3D_API = {
     },
 
     /**
-     * Asks the editor to run a playback action (play/pause, a page or beat
-     * step, a playback speed), as its own button or key would. With
+     * Asks the editor to run one of its actions the window may ask for
+     * (`VIEW3D_PLAYBACK_ACTIONS`: play/pause, a page or beat step, a playback
+     * speed, undo and redo, save, the metronome), as its own button or key would. With
      * `release`, the key that ran a held action (a speed key) was let go. The
      * new clock and selection arrive on `view3d:clock` and `view3d:selection`.
      */

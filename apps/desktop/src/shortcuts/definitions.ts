@@ -6,20 +6,24 @@ import { hasUpdater, isWebBuild } from "@/utilities/webBuild";
  * `tempo` keys work only while editing music (tempo mode), and may reuse a `canvas` key too, as
  * tempo mode turns the canvas's keys off. `cueLane` keys work only on a focused cue in a cue lane
  * (`CUE_LANE_KEY_ATTRIBUTE`) and beat every other key there, so they may reuse any key: the field's
- * Alt+arrows nudge marchers everywhere else (#1493). Settings and the Shortcuts dialog say where
- * (`SCOPE_NOTE_KEYS`).
+ * Alt+arrows nudge marchers everywhere else (#1493). `view3d` keys work only in the 3D View window
+ * (#1499), where no other action runs but the editor's playback, page, undo, save and metronome
+ * actions (`VIEW3D_PLAYBACK_ACTIONS`), so they may reuse any other key. Settings and the Shortcuts
+ * dialog say where (`SCOPE_NOTE_KEYS`).
  */
 export type ActionScope =
     | "global"
     | "canvas"
     | "fieldEdit"
     | "tempo"
-    | "cueLane";
+    | "cueLane"
+    | "view3d";
 
 /** The note Settings and the Shortcuts dialog show by the keys of a scope that works in one place */
 export const SCOPE_NOTE_KEYS: Partial<Record<ActionScope, string>> = {
     tempo: "settings.shortcuts.where.tempo",
     cueLane: "settings.shortcuts.where.cueLane",
+    view3d: "settings.shortcuts.where.view3d",
 };
 
 /** Marks a cue lane's focusable cue, whose keys are the `cueLane` scope's (#1493) */
@@ -38,7 +42,8 @@ export type ActionCategory =
     | "shape"
     | "path"
     | "timeline"
-    | "field";
+    | "field"
+    | "view3d";
 export type ActionArgs = Readonly<Record<string, string | number | boolean>>;
 
 /**
@@ -2548,11 +2553,91 @@ const STATIC_ACTIONS = {
     },
 } satisfies Record<string, ActionDefinition>;
 
+/** The 3D View window's own keys (#1499): its camera, view and window. They run only there. */
+const VIEW3D_ACTIONS = {
+    view3dFullscreen: {
+        labelKey: "actions.view3d.fullscreen",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["F"],
+        ignoreRepeat: true,
+    },
+    view3dCrowd: {
+        labelKey: "actions.view3d.crowd",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["C"],
+        ignoreRepeat: true,
+    },
+    view3dPausedPose: {
+        labelKey: "actions.view3d.pausedPose",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["S"],
+        ignoreRepeat: true,
+    },
+    view3dFollowPerformer: {
+        labelKey: "actions.view3d.followPerformer",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["P"],
+        ignoreRepeat: true,
+    },
+    view3dPointOfView: {
+        labelKey: "actions.view3d.pointOfView",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["V"],
+        ignoreRepeat: true,
+    },
+    // Director Mode's Free view: back to the cameras
+    view3dBackToCameras: {
+        labelKey: "actions.view3d.backToCameras",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["D"],
+        ignoreRepeat: true,
+    },
+    // Cancels a pick, closes the settings or the Cameras panel, stops following, leaves
+    // fullscreen: the first of those that applies
+    view3dBack: {
+        labelKey: "actions.view3d.back",
+        category: "view3d",
+        scope: "view3d",
+        defaultBindings: ["Escape"],
+        // One step per press: a held Esc mustn't back out of everything at once
+        ignoreRepeat: true,
+    },
+} satisfies Record<string, ActionDefinition>;
+
+type View3dCameraActionId = `view3dCamera${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+
+/** 1–9 go to the 3D View's cameras, in the camera menu's order */
+function buildView3dCameraActions(): Record<
+    View3dCameraActionId,
+    ActionDefinition
+> {
+    const result = {} as Record<View3dCameraActionId, ActionDefinition>;
+    for (let n = 1; n <= 9; n++) {
+        result[`view3dCamera${n}` as View3dCameraActionId] = {
+            labelKey: `actions.view3d.camera${n}`,
+            category: "view3d",
+            scope: "view3d",
+            defaultBindings: [String(n)],
+            ignoreRepeat: true,
+            args: { index: n - 1 },
+        };
+    }
+    return result;
+}
+
 export const ACTIONS = {
     ...STATIC_ACTIONS,
     ...buildNudgeActions(),
     ...buildFieldLineNudgeActions(),
     ...buildEquipmentActions(),
+    ...VIEW3D_ACTIONS,
+    ...buildView3dCameraActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;
@@ -2592,6 +2677,7 @@ export function getActionDefinition(id: ActionId): ActionDefinition {
 
 /** Categories of actions that don't change the show (for usage analytics: what an undo right after can blame). */
 const NON_EDIT_CATEGORIES: ReadonlySet<ActionCategory> = new Set([
+    "view3d",
     "file",
     "navigation",
     "playback",
