@@ -90,6 +90,11 @@ export interface PositionEditSpec {
     readonly param: string;
     /** Refuse when some of `marchers` aren't in the show (`not_found`); else they're skipped */
     readonly allMustExist?: boolean;
+    /**
+     * Marchers that take another's place, as taker → the marcher whose place it takes (Swap):
+     * placed shapes give the spot to whoever takes it (`moveMarchersAndOfferFollowUp`)
+     */
+    readonly trades?: ReadonlyMap<number, number>;
 }
 
 /** What the timeline would write, read at once, before anything waits */
@@ -216,6 +221,7 @@ export async function runPositionEdit(
             target: plan.target,
             moves: plan.moves,
             quiet: ctx.surface === "agent",
+            trades: spec.trades,
             // An agent's positions were computed from a read: nothing may have changed since
             ...(ctx.surface === "agent"
                 ? {

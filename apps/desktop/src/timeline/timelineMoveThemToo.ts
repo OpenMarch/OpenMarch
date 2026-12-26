@@ -309,6 +309,7 @@ export async function moveMarchersAndOfferFollowUp({
     setAll = false,
     quiet = false,
     beforeWrite,
+    trades,
 }: {
     database?: DbConnection;
     target: TimelineEditTarget;
@@ -349,6 +350,12 @@ export async function moveMarchersAndOfferFollowUp({
      * the positions they computed from.
      */
     beforeWrite?: () => void;
+    /**
+     * Marchers that take another's place, as taker → the marcher whose place it takes (Swap,
+     * #1699): a placed shape's spot goes to whoever takes it, so a swap inside a shape keeps it
+     * whole (`boxMembershipEdit`)
+     */
+    trades?: ReadonlyMap<number, number>;
 }): Promise<TimelineMoveResult> {
     let start: EditStart | null = null;
     let owned: Set<number> = new Set();
@@ -367,7 +374,9 @@ export async function moveMarchersAndOfferFollowUp({
             }));
     const marcherIds = moves.map((m) => m.marcherId);
     // Placed boxes follow the edit: moved together, or left with holes (07-placed-boxes.md)
-    const membership = writesShapes ? null : membershipFor(target, moves);
+    const membership = writesShapes
+        ? null
+        : membershipFor(target, moves, trades);
     const result = await moveMarchersInTarget({
         db: database,
         target,
@@ -457,12 +466,14 @@ function beatOfTarget(target: TimelineEditTarget): number | undefined {
 function membershipFor(
     target: TimelineEditTarget,
     moves: readonly TimelineMarcherMove[],
+    trades?: ReadonlyMap<number, number>,
 ) {
     const beat = beatOfTarget(target);
     if (beat === undefined) return null;
     return boxMembershipEdit({
         moves,
         beat,
+        trades,
         // Read inside the edit, when the resolver has every earlier write but not this one
         positionOf: (id) => {
             const resolver = useTimelineResolverStore.getState().resolver;

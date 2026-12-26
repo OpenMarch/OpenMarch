@@ -65,12 +65,13 @@ const BOX = {
     spots: 4,
 };
 
-/** Places the box on page 2, like the Shape tool's Place */
-const place = async (db: DbConnection, ids: readonly number[]) => {
+/** Places the box on page 2, like the Shape tool's Place, moved down by `dy` */
+const place = async (db: DbConnection, ids: readonly number[], dy = 0) => {
+    const spots = SPOTS.map((s) => ({ x: s.x, y: s.y + dy }));
     await moveMarchersInTarget({
         db,
         target: PAGE2,
-        moves: ids.map((marcherId, i) => ({ marcherId, ...SPOTS[i]! })),
+        moves: ids.map((marcherId, i) => ({ marcherId, ...spots[i]! })),
         afterWrite: async (tx, timelineId) => {
             await saveShapeRecipeInTransaction({
                 tx,
@@ -78,14 +79,17 @@ const place = async (db: DbConnection, ids: readonly number[]) => {
                 recipe: {
                     kind: "block",
                     kindVersion: 1,
-                    params: BOX,
+                    params: {
+                        ...BOX,
+                        center: { x: BOX.center.x, y: BOX.center.y + dy },
+                    },
                     orderMode: "nearest",
                     reverse: false,
                 },
                 members: ids.map((marcherId, i) => ({
                     marcherId,
                     slot: i,
-                    ...SPOTS[i]!,
+                    ...spots[i]!,
                 })),
             });
         },
@@ -98,9 +102,11 @@ const edit = async (
     db: DbConnection,
     target: TimelineEditTarget & { kind: "range" },
     moves: { marcherId: number; x: number; y: number }[],
+    trades?: ReadonlyMap<number, number>,
 ) => {
     const membership = boxMembershipEdit({
         moves,
+        trades,
         beat: target.end,
         positionOf: (id) => {
             const [x, y] = resolver().positionAt(id, target.end);
@@ -256,5 +262,135 @@ describeDbTests("Placed box membership", (it) => {
         ]);
         expect(leaves).toEqual([]);
         expect(await readAllShapeRecipes(db)).toEqual([]);
+    });
+
+    /** Who stands on which spot of each stored shape, by slot */
+    const bySlot = async (db: DbConnection) =>
+        (await readAllShapeRecipes(db)).map((r) =>
+            Object.fromEntries(r.members.map((m) => [m.slot, m.marcherId])),
+        );
+
+    /** `a` and `b` swap positions at page 2's end, as Swap does (#1699) */
+    const swapAt = (db: DbConnection, a: number, b: number) => {
+        const at = (id: number) => {
+            const [x, y] = resolver().positionAt(id, PAGE2.end);
+            return { x, y };
+        };
+        const [pa, pb] = [at(a), at(b)];
+        return edit(
+            db,
+            PAGE2,
+            [
+                { marcherId: a, ...pb },
+                { marcherId: b, ...pa },
+            ],
+            new Map([
+                [a, b],
+                [b, a],
+            ]),
+        );
+    };
+
+    it("a swap inside a shape trades the two spots and keeps it whole, one undo step", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, ids);
+        const [placed] = await readAllShapeRecipes(db);
+        const leaves = await swapAt(db, ids[0]!, ids[3]!);
+        expect(leaves).toEqual([]);
+        const after = await readAllShapeRecipes(db);
+        expect(after).toHaveLength(1);
+        expect(after[0]!.id).toBe(placed!.id);
+        expect(after[0]!.params).toEqual(placed!.params);
+        expect(await bySlot(db)).toEqual([
+            { 0: ids[3], 1: ids[1], 2: ids[2], 3: ids[0] },
+        ]);
+        // Every member still stands on its spot: the shape is shown
+        for (const m of after[0]!.members)
+            expect(resolver().positionAt(m.marcherId, PAGE2.end)).toEqual([
+                m.x,
+                m.y,
+            ]);
+
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(await readAllShapeRecipes(db)).toEqual([placed]);
+        expect(resolver().positionAt(ids[0]!, PAGE2.end)).toEqual([100, 40]);
+    });
+
+    it("a swap with a marcher outside the shape: the outsider takes the place, the insider leaves", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        const outsider = resolver().marcherIds()[4]!;
+        await place(db, ids);
+        const [placed] = await readAllShapeRecipes(db);
+        const leaves = await swapAt(db, ids[1]!, outsider);
+        expect(leaves).toEqual([]);
+        expect(await bySlot(db)).toEqual([
+            { 0: ids[0], 1: outsider, 2: ids[2], 3: ids[3] },
+        ]);
+
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(await readAllShapeRecipes(db)).toEqual([placed]);
+    });
+
+    it("a swap between two shapes: each takes the other's place", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        const others = resolver().marcherIds().slice(4, 8);
+        await place(db, ids);
+        await place(db, others, 100);
+        const placed = await readAllShapeRecipes(db);
+        const leaves = await swapAt(db, ids[2]!, others[1]!);
+        expect(leaves).toEqual([]);
+        const after = await readAllShapeRecipes(db);
+        expect(after.map((r) => r.id)).toEqual(placed.map((r) => r.id));
+        expect(await bySlot(db)).toEqual([
+            { 0: ids[0], 1: ids[1], 2: others[1], 3: ids[3] },
+            { 0: others[0], 1: ids[2], 2: others[2], 3: others[3] },
+        ]);
+
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(await readAllShapeRecipes(db)).toEqual(placed);
+    });
+
+    it("a swap between two one-member groups keeps both", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, [ids[0]!]);
+        await place(db, [ids[1]!], 100);
+        const placed = await readAllShapeRecipes(db);
+        expect(placed).toHaveLength(2);
+        const leaves = await swapAt(db, ids[0]!, ids[1]!);
+        expect(leaves).toEqual([]);
+        const after = await readAllShapeRecipes(db);
+        expect(after).toHaveLength(2);
+        expect(after.map((r) => r.members.map((m) => m.marcherId))).toEqual([
+            [ids[1]],
+            [ids[0]],
+        ]);
+    });
+
+    it("without the trade, the same swap still takes both out (a plain edit)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, ids);
+        const leaves = await edit(db, PAGE2, [
+            { marcherId: ids[0]!, ...SPOTS[3]! },
+            { marcherId: ids[3]!, ...SPOTS[0]! },
+        ]);
+        expect(leaves.map((l) => l.left)).toEqual([[ids[0], ids[3]]]);
     });
 });

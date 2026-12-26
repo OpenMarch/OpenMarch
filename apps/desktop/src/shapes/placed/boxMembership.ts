@@ -35,6 +35,8 @@ export interface BoxLeave {
  * - Every member of a box moved the same way: the box moves.
  * - Some members moved off their spots: they leave, and their spots stay as holes. `leaves` lists
  *   them after the edit, for the toast that offers to fill the holes.
+ * - A marcher that takes another's place (`trades`, a swap, #1699) takes that marcher's spot when it
+ *   lands on it: membership follows the spot, so a swap inside a box keeps it whole.
  *
  * A box placed in an earlier move and held to this moment is saved as a copy on this edit's move;
  * the earlier one stays as it was.
@@ -42,15 +44,18 @@ export interface BoxLeave {
  * @param beat the moment the edit writes at
  * @param positionOf where a marcher stands at `beat` before the edit (the resolver, which doesn't
  *   have the edit yet while it is inside its transaction)
+ * @param trades marchers that take another's place, as taker → the marcher whose place it takes
  */
 export function boxMembershipEdit({
     moves,
     beat,
     positionOf,
+    trades,
 }: {
     moves: readonly { marcherId: number; x: number; y: number }[];
     beat: number;
     positionOf: (marcherId: number) => XY | undefined;
+    trades?: ReadonlyMap<number, number>;
 }): {
     afterWrite: (
         tx: DbTransaction,
@@ -92,10 +97,10 @@ export function boxMembershipEdit({
             // A member dragged by hand keeps an order set by hand (pathways step 4g)
             const into = { tx, timelineId, keepOrderMarks: true };
             for (const box of boxes) {
-                const change = membershipAfter(box, moved);
+                const change = membershipAfter(box, moved, trades);
                 if (change.type === "none") continue;
                 const own = box.recipe.timelineId === timelineId;
-                const save = (
+                const save = async (
                     params: StoredParams,
                     members: readonly ShapeRecipeMember[],
                 ) =>
@@ -103,21 +108,31 @@ export function boxMembershipEdit({
                         ...into,
                         recipe: { ...box.recipe, params },
                         members,
-                        replaces: own ? box.recipe.id : undefined,
+                        // A trade saved into another box first takes its marcher out of this
+                        // one, which deletes a box that had only them: this saves it again
+                        replaces:
+                            own && (await readShapeRecipe(tx, box.recipe.id))
+                                ? box.recipe.id
+                                : undefined,
                     });
                 if (change.type === "move") {
                     const out = movedBox(box, change.delta);
                     await save(out.params, out.members);
                 } else {
+                    // The spots keep their count; a trade puts its takers on the spots they took
                     const kept = withoutMembers(box.recipe, change.left);
                     const recipeId = await save(
                         kept.params as StoredParams,
-                        kept.members,
+                        change.type === "trade" ? change.members : kept.members,
                     );
                     // Who is in it as saved: the save leaves out marchers not in this move,
                     // and deletes a recipe it left with no one
                     const saved = await readShapeRecipe(tx, recipeId);
-                    if (saved && saved.members.length > 0)
+                    if (
+                        change.left.length > 0 &&
+                        saved &&
+                        saved.members.length > 0
+                    )
                         leaves.push({
                             recipeId,
                             timelineId,

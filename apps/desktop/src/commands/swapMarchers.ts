@@ -68,6 +68,11 @@ export const swapMarchersCommand: CommandDefinition<SwapMarchersParams> = {
                         { marcher_id: b.marcher_id, x: a.x, y: a.y },
                     ];
                 },
+                // A swap trades places, so a placed shape's spot goes with it (#1699)
+                trades: new Map([
+                    [marchers[0], marchers[1]],
+                    [marchers[1], marchers[0]],
+                ]),
                 param: "marchers",
                 summary: {
                     done: tolgee.t("commands.swapMarchers.summary"),
