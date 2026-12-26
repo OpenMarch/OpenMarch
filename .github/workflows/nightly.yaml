@@ -100,7 +100,7 @@ jobs:
       matrix:
         include:
           # The zip is what a Mac nightly updates from; the dmg is for installing by hand.
-          # Both Macs are packaged on Apple Silicon: the app has no native modules, so the Intel
+          # Both Macs are packaged on Apple Silicon: nothing the app loads is native, so the Intel
           # one only differs in the Electron it wraps, and Intel runners take twice as long
           - name: macos-arm64
             os: macos-15

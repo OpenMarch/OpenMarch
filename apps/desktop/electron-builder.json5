@@ -14,13 +14,9 @@
     files: [
         "dist-electron",
         "dist",
-        // Only the packages in package.json's `dependencies`, which the main process loads at run
-        // time. Everything else is compiled into dist and dist-electron and belongs in
-        // `devDependencies`: a package in the wrong list adds its whole tree to every installer.
         "node_modules",
         "electron/database/migrations",
         "!**/node_modules/canvas/**",
-        "!**/node_modules/**/*.map",
     ],
     artifactName: "${productName}-${platform}-${arch}.${ext}",
 
