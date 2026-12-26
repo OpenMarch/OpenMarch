@@ -109,8 +109,8 @@ describe("withFlats", () => {
     it("leaves a look without flats on its own program", () => {
         const plain = createUniformMaterial(THREE);
         const flats = withFlats(THREE, createUniformMaterial(THREE), params);
-        expect(plain.customProgramCacheKey()).toBe("om-uniform-v1");
-        expect(flats.customProgramCacheKey()).toBe("om-uniform-v1|flats");
+        expect(plain.customProgramCacheKey()).toBe("om-uniform-v2");
+        expect(flats.customProgramCacheKey()).toBe("om-uniform-v2|flats");
         const fs = compile(plain).fragmentShader;
         expect(fs).not.toContain("omFlat");
         expect(fs).toContain("int part = int(vPart + 0.5);");

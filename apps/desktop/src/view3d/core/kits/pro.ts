@@ -471,7 +471,7 @@ function addGround(ctx: ProContext) {
     // High quality draws the land over the outer ground; the floor inside
     // the bowl is its own layer so the land never shows through it.
     if (quality === "high") flush("pro.ground", GROUND_LAYER.ground);
-    ring(floor, null, -ft(0.1), 0x2f6328);
+    ring(floor, null, -ft(0.1), 0x325438);
     flush(
         quality === "high" ? "pro.floor" : "pro.ground",
         quality === "high" ? GROUND_LAYER.site : GROUND_LAYER.ground,

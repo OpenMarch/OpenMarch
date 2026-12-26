@@ -280,8 +280,9 @@ describe("Mark Diesel lighting", () => {
         for (const color of [base, stripeDark, stripeLight]) {
             const [r, g, b] = channels(color);
             expect(g).toBeGreaterThan(r);
-            // Yellow-green: far more red than blue.
-            expect(r).toBeGreaterThan(2 * b);
+            // Yellow-green, toned down so performers stand out on it.
+            expect(r).toBeGreaterThan(1.5 * b);
+            expect((g - b) / g).toBeLessThan(0.6);
         }
     });
 

@@ -1,6 +1,6 @@
 // From om-pose (github.com/OpenMarch/om-pose), uniforms/uniform-shader.js at commit 87cc16e816f0d4a074098b9cb27fdb9431c95dac.
 // Owned by the app now (performer-behavior.md section 8.4); see README.md here for what changed since.
-// cspell:ignore colour glsl halfw recolour
+// cspell:ignore colour emissivemap glsl halfw recolour
 // om-pose is OpenMarch's own (private) repository; these files ship under the app's license.
 
 // Uniform skins for the OpenMarch v4 sandbox bodies (assets/body-v4u): a style (what goes where)
@@ -353,12 +353,25 @@ export function createUniformMaterial(
             );
         shader.fragmentShader =
             FRAG_HEAD +
-            shader.fragmentShader.replace(
-                "vec4 diffuseColor = vec4( diffuse, opacity );",
-                "vec4 diffuseColor = vec4( uniformColor(), opacity );",
-            );
+            shader.fragmentShader
+                .replace(
+                    "vec4 diffuseColor = vec4( diffuse, opacity );",
+                    "vec4 diffuseColor = vec4( uniformColor(), opacity );",
+                )
+                .replace(
+                    "#include <emissivemap_fragment>",
+                    `#include <emissivemap_fragment>
+  {
+    // Dark cloth gets a little fill and edge light, so it reads against the turf.
+    float facing = abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+    float edge = pow( 1.0 - facing, 2.2 );
+    float tone = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+    float dark = 1.0 - smoothstep( 0.02, 0.35, tone );
+    totalEmissiveRadiance += dark * ( diffuseColor.rgb * 0.35 + vec3( 0.75, 0.82, 1.0 ) * edge * 0.16 );
+  }`,
+                );
     };
-    mat.customProgramCacheKey = () => "om-uniform-v1";
+    mat.customProgramCacheKey = () => "om-uniform-v2";
     return mat;
 }
 
