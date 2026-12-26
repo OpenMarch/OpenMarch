@@ -6,7 +6,7 @@ import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "./tones";
  * Generate a metronome .wav file for a given list of Measure objects.
  *
  * @param measures Array of Measure objects
- * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures.
+ * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures. A beat with no duration gets no click.
  * @param accentMeasure Whether to use an accented click for the first beat of each measure
  * @param onlyMeasuresClicks Whether to play clicks only for the first beat of each measure
  * @param beatStyle The style of the beat click sound to use
@@ -23,10 +23,10 @@ export function createMetronomeWav(
     const allBeats = beats ?? measures.flatMap((m) => m.beats);
 
     if (allBeats.length === 0) throw new Error("No beats provided.");
-    // Sort beats by timestamp to ensure order, find indexes of first-measure beats
-    allBeats
-        .filter((b) => b.duration > 0)
-        .sort((a, b) => a.timestamp - b.timestamp);
+    // A beat that lasts no time (a show's beat 0, before count 1) has no click of its own: it would
+    // double the click it shares a moment with, and normalizing would then quiet every other one
+    const clicked = allBeats.filter((b) => b.duration > 0);
+    // Find indexes of first-measure beats
     const firstBeatIndices = new Set<number>(
         measures
             .map((m) => m.beats[0]?.index ?? undefined)
@@ -48,7 +48,7 @@ export function createMetronomeWav(
     const output = new Float32Array(totalSamples);
 
     // Add clicks sound at each Beat's timestamp
-    for (const beat of allBeats) {
+    for (const beat of clicked) {
         const startSample = Math.floor(beat.timestamp * SAMPLE_RATE);
 
         // Skip beats if only playing measure clicks

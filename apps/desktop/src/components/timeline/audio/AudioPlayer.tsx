@@ -304,6 +304,8 @@ export default function AudioPlayer() {
         );
         const onsets = Float64Array.from(
             beats
+                // Beat 0 lasts no time and has no click
+                .filter((b) => b.duration > 0)
                 .filter((b) => !firstBeatOnly || firstBeats.has(b.index))
                 .map((b) => b.timestamp),
         ).sort();
