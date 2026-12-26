@@ -10,6 +10,9 @@
  *   performers are worth building (one they're already in keeps its swap to
  *   its end), up to {@link AHEAD_PLAYING} counts ahead. Paused, those around
  *   the playhead, more ahead than behind.
+ * - **Then the rest.** Paused with nothing left to build there, the rest of
+ *   the show's changes are built while the pool has room (`stepRest`), so
+ *   playing right after a jump finds them built.
  * - **Full pool.** The change whose next use is furthest away, or that the
  *   playhead has passed, goes to make room; never one nearer than the
  *   change being built, nor one a performer is playing.
@@ -332,6 +335,31 @@ export class LiveScheduler {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Builds the change nearest plan count `planC` still to build anywhere
+     * in the show, for a paused scene with nothing left to `step`: false
+     * when there's none left, no room, or an export builds its own. It only
+     * makes room from rows no change plays any more (an edit took them out).
+     */
+    stepRest(planC: number): boolean {
+        if (this.exporting) return false;
+        const { index, pool } = this.deps;
+        let next: string | null = null;
+        let near = Infinity;
+        for (const row of index.byRow.keys()) {
+            if (pool.has(row) || this.failed.has(row)) continue;
+            const d = this.distance(row, planC, false);
+            if (d < near) {
+                near = d;
+                next = row;
+            }
+        }
+        if (next === null) return false;
+        // further than any change the show plays: only unused rows make room
+        const d = Number.MAX_VALUE;
+        return this.place(next, d, planC, false, null) !== "noRoom";
     }
 
     /**
