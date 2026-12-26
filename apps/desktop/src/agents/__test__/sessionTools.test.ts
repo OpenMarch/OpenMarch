@@ -695,6 +695,32 @@ describeDbTests("session and visibility agent tools", (it) => {
         }
     });
 
+    it("go_to changes nothing when the client cancels while it reads the show", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { show, isolate } = await moveOnPage2(db);
+        const { playheadBeat } = useTimelineSelectionStore.getState();
+        for (const args of [isolate, { beat: 13 }]) {
+            const client = new AbortController();
+            const running = runAgentCall(
+                call("go_to", { show: show.id, ...args }),
+                tools(),
+                client.signal,
+            );
+            client.abort();
+            expect((await running).result).toMatchObject({
+                ok: false,
+                code: "cancelled",
+            });
+            expect(useTimelineSelectionStore.getState()).toMatchObject({
+                isolation: null,
+                playheadBeat,
+            });
+        }
+    });
+
     it("go_to into a move drops the marchers it dims and its Revert goes back only where isolation shows", async ({
         db,
         marchersAndPages,
@@ -727,6 +753,20 @@ describeDbTests("session and visibility agent tools", (it) => {
         expect(store().isolation?.timelineId).toBe(page2Move.id);
         expect(await revertNewest()).toBeNull();
         expect(store().isolation?.timelineId).toBe(other.id);
+
+        // A range leaves the move and takes the loop along; its Revert puts both back
+        expect(
+            await run("go_to", { range: { start_beat: 17, end_beat: 25 } }),
+        ).toMatchObject({ ok: true });
+        expect(store()).toMatchObject({
+            isolation: null,
+            loop: { start: 17, end: 25 },
+        });
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            isolation: { timelineId: other.id },
+            loop: { start: 1, end: 9 },
+        });
 
         // Leaving drops the move's plan with it, so the next edit isn't refused as isolated
         useIsolationPlanStore.getState().set({

@@ -448,11 +448,12 @@ function clickedLineOf(
                 "points, or start with end or direction_degrees, not both",
             ),
         };
-    if (spec.closed && points.length < 3)
+    const different = new Set(points.map((q) => `${q.x_steps},${q.y_steps}`));
+    if (spec.closed && different.size < 3)
         return {
             refusal: invalid(
                 shapeParam("closed"),
-                "at least 3 points to close a line",
+                "at least 3 different points to close a line",
             ),
         };
     const clicked = points.map((q) => ({
@@ -471,7 +472,7 @@ function clickedLineOf(
                 "a line at least 0.5 steps long",
             ),
         };
-    // Repeated points count once, so a closed line needs 3 different ones
+    // Points too close to tell apart count once
     if (spec.closed && !isClosed(built as LineParams))
         return {
             refusal: invalid(

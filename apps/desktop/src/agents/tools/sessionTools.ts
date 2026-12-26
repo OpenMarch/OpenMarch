@@ -822,6 +822,8 @@ function restoreWindow(
     if (isolation) {
         // Back into the move, with the window it leaves to
         store().isolate(isolation.timelineId, isolation.restore);
+        // The loop leaving goes back to; isolated, setting it leaves the window
+        if (loop !== undefined) store().setLoop(loop);
         store().seek(playheadBeat);
     } else {
         store().exitIsolation();
@@ -871,9 +873,16 @@ function recordGoToRevert({
     });
 }
 
+/** The refusal when the client has cancelled the call: asked again after each wait */
+const cancelledRefusal = (signal: AbortSignal): CommandRefusal | null =>
+    signal.aborted
+        ? refuse("cancelled", tolgee.t("commands.refusals.cancelled"))
+        : null;
+
 /** Isolates the move `isolate` names, or leaves isolation for `null`; a refusal if it can't */
 async function applyIsolate(
     isolate: NonNullable<GoToParams["isolate"]> | null,
+    signal: AbortSignal,
 ): Promise<CommandRefusal | null> {
     const store = useTimelineSelectionStore.getState();
     if (isolate === null) {
@@ -887,6 +896,8 @@ async function applyIsolate(
             ? { ...refusal, param: `isolate.${refusal.param}` }
             : refusal;
     }
+    const cancelled = cancelledRefusal(signal);
+    if (cancelled) return cancelled;
     store.isolate(found.id);
     if (useTimelineSelectionStore.getState().isolation?.timelineId !== found.id)
         return refuse("edit_refused", tolgee.t("timeline.errors.notReady"));
@@ -939,16 +950,9 @@ async function runGoTo(
     const { params } = validated;
     const modeRefusal = goToModeRefusal(params);
     if (modeRefusal) return goToRefusal(modeRefusal);
-    if (signal.aborted) {
-        return {
-            result: refuse(
-                "cancelled",
-                tolgee.t("commands.refusals.cancelled"),
-            ),
-        };
-    }
-
     const { pages } = await readShowTiming(db);
+    const cancelled = cancelledRefusal(signal);
+    if (cancelled) return { result: cancelled };
     const flags = pageFlags(pages);
     const before = useTimelineSelectionStore.getState();
     const prevPageId = pageAtPlayhead(pages, before.playheadBeat)?.id ?? null;
@@ -971,7 +975,7 @@ async function runGoTo(
         else if (params.range)
             selectRangeAndLoop(params.range.start_beat, params.range.end_beat);
         else {
-            const refusal = await applyIsolate(params.isolate ?? null);
+            const refusal = await applyIsolate(params.isolate ?? null, signal);
             if (refusal) return goToRefusal(refusal);
         }
         selectPageAtPlayhead(pages);

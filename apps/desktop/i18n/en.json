@@ -674,7 +674,7 @@
         "editPages": {
             "description": "Edits page properties for one or more pages, as one undo step: toggle `subset` (subset pages like 3A that don't shift later page numbers; not allowed on the first page, Home) and set or clear `notes` (HTML or plain text; pass \"\" or null to clear). Only pages whose values change are written; repeating the same values changes nothing.",
             "refusedHomeSubset": "The first page (Home) can't be a subset page.",
-            "step": "{count, plural, one {Edit a page} other {Edit # pages}}",
+            "step": "{count, plural, =1 {Edit a page} other {Edit # pages}}",
             "summary": "{count, plural, one {Edited # page.} other {Edited # pages.}}",
             "summaryDryRun": "{count, plural, one {Would edit # page.} other {Would edit # pages.}}",
             "title": "Edit pages"
@@ -728,7 +728,7 @@
             "title": "Split a page"
         },
         "deletePages": {
-            "description": "Asks the person to delete pages: the app shows a request card listing each page and, with `moves` \"delete\", every performer whose motion on it goes. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. Once approved, deletes exactly those pages as one undo step; refused if any changed first. With `moves` \"keep\", only the page flags go: each deleted page's counts join the page after it, and everyone's motion stays the same (this is how pages merge). With `moves` \"delete\", the pages' own moves go too and the page before each takes its counts: performers no longer go to the deleted pages' positions, so the pages after them may look different; the result counts those pages. Later pages are renumbered. The first page (Home, the starting positions) can't be deleted.",
+            "description": "Asks the person to delete pages: the app shows a request card listing each page and, with `moves` \"delete\", every performer whose motion on it goes. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. Once approved, deletes exactly those pages as one undo step; refused if any changed first. With `moves` \"keep\", only the page flags go: each deleted page's counts join the page after it, if there is one, and everyone's motion stays the same (this is how pages merge). With `moves` \"delete\", the pages' own moves go too and the page before each takes its counts: performers no longer go to the deleted pages' positions, so the pages after them may look different; the result counts those pages. Later pages are renumbered. The first page (Home, the starting positions) can't be deleted.",
             "refusedHome": "The first page (Home) holds the starting positions and can't be deleted.",
             "step": "{count, plural, one {Delete a page} other {Delete # pages}}",
             "stepWithMoves": "{count, plural, one {Delete a page and its moves} other {Delete # pages and their moves}}",
@@ -792,9 +792,9 @@
             "title": "Rename a move"
         },
         "deleteMoves": {
-            "step": "{count, plural, one {Delete a move} other {Delete # moves}}",
-            "summary": "{count, plural, one {Deleted the move.} other {Deleted # moves.}} {pages, plural, =0 {No page's motion changed.} one {Motion changed on # page.} other {Motion changed on # pages.}}",
-            "summaryDryRun": "{count, plural, one {Would delete the move.} other {Would delete # moves.}}"
+            "step": "{count, plural, =1 {Delete a move} other {Delete # moves}}",
+            "summary": "{count, plural, =1 {Deleted the move.} other {Deleted # moves.}} {pages, plural, =0 {No page's motion changed.} one {Motion changed on # page.} other {Motion changed on # pages.}}",
+            "summaryDryRun": "{count, plural, =1 {Would delete the move.} other {Would delete # moves.}}"
         },
         "setTempo": {
             "description": "Sets the tempo of a range of pages or measures, as one undo step: every count in the range plays at `bpm`, or changes gradually from `bpm` to `to_bpm` across the range. Counts outside the range keep their timing; held counts (fermatas) keep their length. Measures are named by the numbers the music shows. With audio attached, the counts move against the recording; check them with playback.",
@@ -7407,14 +7407,14 @@
             "decline": "Decline",
             "deleteMoves": {
                 "confirm": "Delete",
-                "detail": "{count, plural, one {Deletes this move and its motion for the performers listed. Moves under it may come back, and later pages may change. This can be undone.} other {Deletes these moves and their motion for the performers listed. Moves under them may come back, and later pages may change. This can be undone.}}",
+                "detail": "{count, plural, =1 {Deletes this move and its motion for the performers listed. Moves under it may come back, and later pages may change. This can be undone.} other {Deletes these moves and their motion for the performers listed. Moves under them may come back, and later pages may change. This can be undone.}}",
                 "line": "{move} · {count, plural, one {# performer} other {# performers}}",
                 "title": "Delete {count, plural, one {# move} other {# moves}}"
             },
             "deletePages": {
                 "confirm": "Delete",
-                "detail": "{count, plural, one {Deletes this page. The page after it takes its counts, and motion doesn't change. This can be undone.} other {Deletes these pages. The page after each takes its counts, and motion doesn't change. This can be undone.}}",
-                "detailWithMoves": "{count, plural, one {Deletes this page and its own moves: the performers listed lose that motion, the page before takes its counts, and later pages may change. This can be undone.} other {Deletes these pages and their own moves: the performers listed lose that motion, the page before each takes its counts, and later pages may change. This can be undone.}}",
+                "detail": "{count, plural, =1 {Deletes this page. The page after it, if there is one, takes its counts, and motion doesn't change. This can be undone.} other {Deletes these pages. The page after each, if there is one, takes its counts, and motion doesn't change. This can be undone.}}",
+                "detailWithMoves": "{count, plural, =1 {Deletes this page and its own moves: the performers listed lose that motion, the page before takes its counts, and later pages may change. This can be undone.} other {Deletes these pages and their own moves: the performers listed lose that motion, the page before each takes its counts, and later pages may change. This can be undone.}}",
                 "heldLine": "{performer} · their hold",
                 "line": "Page {page} · {counts, plural, one {# count} other {# counts}}",
                 "lineWithMoves": "Page {page} · {counts, plural, one {# count} other {# counts}} · its moves and holds for {count, plural, one {# performer} other {# performers}}",

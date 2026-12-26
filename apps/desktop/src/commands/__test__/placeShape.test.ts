@@ -1606,6 +1606,18 @@ describeDbTests("place_shape", (it) => {
                 closed: true,
             }),
         ).toMatchObject({ ok: false, param: "shape.closed" });
+        // Nor there and back again
+        expect(
+            await refused({
+                points: [
+                    { x_steps: 0, y_steps: 20 },
+                    { x_steps: 8, y_steps: 20 },
+                    { x_steps: 0, y_steps: 20 },
+                    { x_steps: 8, y_steps: 20 },
+                ],
+                closed: true,
+            }),
+        ).toMatchObject({ ok: false, param: "shape.closed" });
         expect(await readAllShapeRecipes(db)).toHaveLength(0);
     });
 
