@@ -12,8 +12,6 @@ export interface SilkOf {
     slot: number;
     /** The bare pole below it, m. */
     bare: number;
-    /** Whether its sleeve rolls over on its pole (`SilkSpec.loose`). */
-    loose?: boolean;
     /** Its ripple's phase seed, radians (`silkSeed`). */
     seed: number;
     /** `aSilk`: (fly, header, mirror, bone index); and its frame. */

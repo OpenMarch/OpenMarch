@@ -76,6 +76,8 @@ describe("a silk", () => {
             ["high", { cues: UP_AND_DOWN }],
             ["low", { cues: UP_AND_DOWN }],
             ["high", { pole: SPIN }],
+            // (a percussionist handed a flag)
+            ["high", { cues: UP_AND_DOWN, steady: true }],
         ] as const) {
             const o = {
                 quality,
@@ -166,6 +168,8 @@ describe("a silk", () => {
                 expect(m.inside, `${where}: in the body`).toBe(0);
                 expect(m.arm, `${where}: an arm at ${m.armAt}`).toBe(0);
                 expect(m.flips, where).toBe(0);
+                expect(m.through, `${where}: its pole through it`).toBe(0);
+                expect(m.twist, where).toBeLessThan(45);
                 expect(m.longest, where).toBeLessThan(1.12);
                 expect(m.lowest, where).toBeGreaterThan(0.02);
             }

@@ -249,9 +249,7 @@ describe("guard equipment", () => {
 
     // Flat to the audience at down 45, a 66 in fly is longer than the way
     // down to the turf, as a real one's is: the cloth itself stops at the
-    // ground and the rest lies along it. (Until 2026-12-21 the fly trailed
-    // back behind the performer, and this also held the sheet, undraped, off
-    // the turf.)
+    // ground and the rest lies along it.
     it("stops the double swing's hanging silks at the turf at down 45", () => {
         const m = guardModel("doubleSwingFlag");
         const place = placer(hold("doubleSwingFlag", "up"));

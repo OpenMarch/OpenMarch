@@ -4,9 +4,8 @@
  * for a picture from above, where a hanging silk is a sheet on edge and
  * shows as a line. It is laid out level beside its pole, away from its
  * performer, its strips fanned about the pole so it shows a wedge of its
- * colors, short and near them. It is still, and only the figure bake (and
- * the scrub page's figure view) draws it: the 3D View's silks are
- * `silkSprings.ts` and `silkNet.ts`.
+ * colors, short and near them. It is still, and only the figure bake draws it: the
+ * 3D View's silks are `silkSprings.ts` and `silkNet.ts`.
  *
  * Every show's figures were baked with these numbers: a change to what this
  * draws needs `FIGURE_VERSION` (`figureLooks.ts`) raised.
@@ -402,11 +401,6 @@ export function writeSilkFigure(
 }
 
 /**
- * The figures already in people's shows were baked with this arithmetic, so it
- * is written to round as that did: the fan comes from the texture and is
- * tested for 0, and `none`, always 0, stays in the ripple, both so the GPU's
- * compiler can't fold them into something a last bit different.
- *
  * The shader's copy of {@link silkFigurePoint}, for symbols laid out `perRow`
  * to a row of their texture: `silkFigurePoint(tex, silk, u, v, size, cut, pos,
  * normal)`. It goes after `SILK_SHEET_SHADER`.
@@ -490,11 +484,9 @@ void silkFigureStrip(float u, float depth, float W, float H, SilkFigure d, out v
   laid = k * clamp((h - GROUND) / ${f6(F.groundFade)}, 0.0, 1.0);
   side = M.xz / max(length(M.xz), ${f6(EDGE_ON)});
   float fan = d.fan * (depth - 0.5);
-  if (fan != 0.0) {
-    mat2 turn = mat2(cos(fan), sin(fan), -sin(fan), cos(fan));
-    run.xz = turn * run.xz;
-    side = turn * side;
-  }
+  mat2 turn = mat2(cos(fan), sin(fan), -sin(fan), cos(fan));
+  run.xz = turn * run.xz;
+  side = turn * side;
 }
 void silkFigurePoint(highp sampler2D tex, int silk, float u, float v, vec3 size, float cut, out vec3 pos, out vec3 nrm) {
   const float A = ${f6(SILK_WAVE.amplitude)};
@@ -534,15 +526,13 @@ void silkFigurePoint(highp sampler2D tex, int silk, float u, float v, vec3 size,
   float th = K * u * W + 1.5 * v - down.w;
   float st = sin(th), ct = cos(th);
   float rise = laid * m * A;
-  float none = clamp(-drive.body.w, 0.0, 1.0);
-  float z = rise * (none + RIPPLE * env * st);
-  float dzd = (rise * (RIPPLE * env * st) - z) / DEPTH_STEP;
+  float z = rise * RIPPLE * env * st;
   float dzu = rise * (RIPPLE * (envSlope * st + env * ct * K * W));
   float dzv = rise * (RIPPLE * env * ct * 1.5);
   pos = vec3(0.0, -depth * H, 0.0) + W * run + z * face;
   pos = silkFigureAround(pos, u * W, clamp(depth, 0.0, 1.0) * H, H, drive);
   pos = silkFigureNear(pos, depth * H, W, drive);
-  vec3 dd = vec3(0.0, -H, 0.0) + W * (run2 - run) / DEPTH_STEP + z * faceD + dzd * face;
+  vec3 dd = vec3(0.0, -H, 0.0) + W * (run2 - run) / DEPTH_STEP + z * faceD;
   vec3 du = W * (run3 - run) / FLY_STEP + dDepth * dd + dzu * face + z * faceU;
   vec3 dv = -max(tb.y - tb.x, ${f6(MIN_COLUMN)}) * dd + dzv * face;
   vec3 n = cross(du, dv);

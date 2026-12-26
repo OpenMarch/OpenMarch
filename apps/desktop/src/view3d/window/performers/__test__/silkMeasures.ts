@@ -1,5 +1,5 @@
 /**
- * What the tests and sheets of the flags' silks measure, frame by frame at 60
+ * What the tests of the flags' silks measure, frame by frame at 60
  * a second, on a silk read back as it is drawn (`silkStage.ts`). Everything
  * is in the performer's space: feet at y = 0, X across the shoulders, +Z the
  * way they face.
@@ -132,12 +132,8 @@ export interface Measures {
     /** The farthest a fly corner goes in a frame, m. */
     step: number;
     stepAt: number;
-    /** Points more than 5 mm in the body, frames with any, the deepest (m), and how many of them hang from a hoist point that is itself in it. */
+    /** Points more than 5 mm in the body. */
     inside: number;
-    insideFrames: number;
-    deepest: number;
-    deepestAt: number;
-    rooted: number;
     /** The lowest point of the cloth, m above the ground. */
     lowest: number;
     /** The least the fly edge's middle stands off its pole (tip to butt), in flies, and where. */
@@ -174,10 +170,6 @@ export function measure(
         step: 0,
         stepAt: from,
         inside: 0,
-        insideFrames: 0,
-        deepest: 0,
-        deepestAt: from,
-        rooted: 0,
         lowest: Infinity,
         width: Infinity,
         widthAt: from,
@@ -231,23 +223,12 @@ export function measure(
                 }
             });
         corners = now;
-        let any = false;
         let before: THREE.Vector3 | null = null;
         for (const strip of g) {
-            const rooted = body && inBody(strip[0], height) > 0.005;
             for (const p of strip) {
                 m.lowest = Math.min(m.lowest, p.y);
                 if (!body) continue;
-                const d = inBody(p, height);
-                if (d > 0.005) {
-                    m.inside++;
-                    any = true;
-                    if (rooted) m.rooted++;
-                }
-                if (d > m.deepest) {
-                    m.deepest = d;
-                    m.deepestAt = c;
-                }
+                if (inBody(p, height) > 0.005) m.inside++;
             }
             let long = 0;
             for (let a = 1; a < 9; a++)
@@ -263,7 +244,6 @@ export function measure(
                 m.twist = Math.max(m.twist, before.angleTo(along) * DEG);
             before = along;
         }
-        if (any) m.insideFrames++;
         const pole = g[8][0].clone().sub(g[0][0]).normalize();
         const off = (p: THREE.Vector3) => {
             const o = p.clone().sub(g[8][0]);

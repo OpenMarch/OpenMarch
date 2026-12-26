@@ -717,29 +717,10 @@ How it is built:
   silk goes around a pole that turns over, the sleeve first and the fly edge last. A
   swing also dies faster the faster it goes (`drag`), which holds back a snap and
   leaves a slow swing alone.
-- **In a spin** (owner, 2026-12-21: the top of the flag fell down on the performer's
-  right; momentum should fling it out). A drop spin at 120 bpm puts 4 to 5 g on the fly,
-  so its weight should hardly show. The cloth is flung out from the pole's middle
-  (`fling`) and trails its own way round (`trail`), and its swings die toward the spin,
-  not toward still (`carried`): the fly's spring alone can't keep up with a drop spin,
-  and hung back and down from it. The cloth gathers a spin over about a tenth of a second
-  (`gathers`) and is let go as soon as the pole stops, so it sails on. As a drop spin's
-  pole comes up to upright on its last count, the silk's top corner is 8% of the fly down
-  the pole, where it was 19%.
-- **Held in a plane.** A read of the show can say the silk is held in the plane its pole
-  turns in (`SilkHistory.inPlaneAt`); what leaves the plane then dies (`flat`, `flattens`).
-  Nothing sets it yet: it is for spins and tosses.
-- **A swing flag's sleeve goes round its pole** (owner, 2026-12-22: "Momentum looks all
-  wrong"; `SilkSpec.loose`). The side the cloth is pulled to is one the sleeve has of its
-  own (`roll`): the side away from where the pole goes, swung on ahead as the pole brakes
-  (`rollsAhead`, `rollsAt`), or its low side where the pole is slow (`rollsDown`). It
-  goes round at a speed of its own (at most `rollsMost`, 12 rad/s), by the performer's
-  front when the new side is nearly opposite, so the cloth follows as one sheet. Its
-  cloth also answers more softly from the hoist to the fly (`looseRate`), feels less of the
-  pole's own acceleration (`looseInertia`) and keeps out of the performer
-  (`looseYields`). Before this the side jumped within a sixteenth of a count, and the
-  silk folded to a fifth of its width. The 6 ft flag's silk is fixed to its pole and
-  uses none of these.
+- **When the pole turns**, the cloth is flung out from the pole's middle (`fling`) and
+  trails its own way round (`trail`), and its swings die toward the spin, not toward still
+  (`carried`). It gathers a spin over about a tenth of a second (`gathers`) and is let go
+  as soon as the pole stops, so it sails on.
 - **At rest.** In still air the sleeve lets the cloth fall down its pole: in carry it
   hangs 55 degrees below level in soft folds. Air across the sleeve opens it, as the
   square of its speed, so a walk lifts it (42 degrees at 1.3 ft/s, 31 at 2.6, 22 marching
@@ -753,9 +734,8 @@ How it is built:
   front, the silk is 2 ft ahead of its pole standing, level with it at 1 ft/s, and back
   along the performer and a raised arm at 8 to 5, 4 ft past their right side. Where the
   pole sweeps faster than they walk, the sweep is the wind and the walk has only its
-  share (`ahead`, `back`, `sweep`, `calm`, `gust`), so in a carve, a drop spin, double
-  time or a flutter the silk still flies ahead of its pole as it turns, a little less the
-  faster they march. One set of rules covers standing, traveling, spins, wags and stops.
+  share (`ahead`, `back`, `sweep`, `calm`, `gust`). One set of rules covers standing,
+  traveling, turning poles and stops.
 - **The same at every count.** Nothing is kept from one drawn frame to the next that the
   count doesn't give. The springs are replayed over the last 2 to 3 seconds of the show,
   through its tempo, in 1/40 s steps at fixed moments of show time, from a start that
@@ -796,8 +776,7 @@ How it is built:
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. Where it comes down it slides out to
   that place at most 3 m/s, so it doesn't jump. The surface bends up from it and stays
-  0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
-  at flat right and flat left, and its fly is 4 ft 6 in, so 7 in of it lie on the turf.
+  0.9 in above, so nothing is cut off at a floor.
 - **Surface (`silkNet.ts`).** A smooth sheet through the segments' ends, with folds where
   the strips come together and a traveling ripple that grows with the air. It is worked
   out in the vertex shader before skinning, in the silk's own frame, on a grid of 24 × 16
@@ -838,6 +817,8 @@ How it is built:
   - The cloth is pushed away from the performer well before it reaches them, so it
     seldom drapes over them unless the pole brings it there.
   - Cloth over the edge of a platform lies at the deck's height past the edge.
+  - A flag just picked up is replayed whole in that frame, as after a jump, so many picked
+    up on one count can drop a frame or two.
 
 ### On the 2D field
 
@@ -1096,7 +1077,7 @@ readout) [22].
   [26.11]. Amended 2026-10-16: a section without a 2D fill shows the guard
   uniform preset's patterned silk instead.
 - Swing flags grow to the real 44 × 66 in Cut [03, 10].
-- Silks stop shading like chrome, hang at rest and billow on the move, and
+- Silks stop shading like chrome, hang at rest and swing with momentum, and
   drop from a 56 × 36 to a 24 × 16 grid [02, 10].
 - What performers carry is unchanged [07].
 - A Base floor Artwork, once set, replaces the background-image tarp [26.18].

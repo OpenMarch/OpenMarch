@@ -98,6 +98,8 @@ export interface StageOptions {
     /** Which way they face at each count boundary, radians. */
     heading?: (k: number) => number;
     look?: MarcherSlotLook;
+    /** Glides their upper body over the march, as percussion does in a crab step. */
+    steady?: boolean;
     /**
      * As the 3D View bakes and plays direction changes: an excerpt on the
      * CPU, and the changes built into the bake's pool when asked
@@ -370,7 +372,7 @@ export class SilkStage {
             [],
             [],
             [],
-            [],
+            [o.steady ?? false],
             {
                 index: this.index,
                 has: (row) => this.pool?.pool.has(row) ?? false,

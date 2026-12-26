@@ -35,8 +35,7 @@ it.each([1, 0.9, 1.1])(
                 1,
                 0,
                 0,
-                0,
-                0, // facing forward, stationary, not held in a plane
+                0, // facing forward, stationary
                 ...arm(0.2, left ? grip : past),
                 ...arm(-0.2, left ? past : grip),
             ];
