@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { FieldTheme } from "@openmarch/core";
 import { rgba01 } from "../fieldGeometry";
@@ -40,6 +40,7 @@ import {
     ICON_DOT_REACH,
     type CaretSizes,
 } from "../facingCaret";
+import type { LabelAnchors } from "../labelAnchors";
 import {
     anchorsClearOfFigures,
     type FigurePictures,
@@ -265,9 +266,10 @@ export default function LabelsLayer({
     figures?: LabelFigures | null;
     /**
      * Where each label is anchored as drawn (x, y per marcher, field units): the marcher's spot,
-     * or moved off its facing caret. Read by the field test API; don't write it.
+     * or moved off its facing caret. Read by the field test API and the order lane, which learn of
+     * a moved anchor by its version; published here only.
      */
-    placed?: { current: Float64Array | null } | null;
+    placed?: LabelAnchors | null;
 }) {
     const invalidate = useThree((s) => s.invalidate);
     const draw = useFieldDraw();
@@ -339,6 +341,9 @@ export default function LabelsLayer({
         directions: new Float32Array(0),
     });
 
+    // Nothing is anchored once the layer is gone or the show's marchers are replaced. A layout
+    // effect: a passive one could run after the new marchers' first frame and clear its anchors
+    useLayoutEffect(() => () => placed?.clear(), [placed, marchers]);
     useEffect(() => {
         invalidate();
         return () => text.dispose();
@@ -544,7 +549,7 @@ export default function LabelsLayer({
             text.setAnchors(anchors);
             // In place of a dot an icon stays on the spot
             iconBatch?.setAnchors(onDots ? marchers.positions : anchors);
-            if (placed) placed.current = anchors;
+            placed?.publish(anchors, marchers.positions);
         }
         drawn.current = {
             version: marchers.version,

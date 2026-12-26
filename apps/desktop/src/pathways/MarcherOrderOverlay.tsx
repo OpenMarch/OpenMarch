@@ -71,6 +71,11 @@ import {
     type LabelStyle,
 } from "@/field/three/layers/LabelsLayer";
 import type { GlyphAtlas } from "@/field/three/sdfText";
+import {
+    noLabelAnchorsSubscribe,
+    noLabelAnchorsVersion,
+    type LabelAnchors,
+} from "@/field/three/labelAnchors";
 import { useShapeToolStore } from "@/shapes/tool/shapeToolStore";
 import {
     Divider,
@@ -295,7 +300,14 @@ export interface OrderLabels {
      * `labelFadeFrom`
      */
     readonly fadeFrom: number;
+    /**
+     * Where the labels layer anchors each label as drawn: a label moved off its facing caret or
+     * figure sits elsewhere than its usual place above or beside its dot
+     */
+    readonly anchors?: LabelAnchors;
 }
+
+const NOT_MOVED = { x: 0, y: 0 };
 
 /** A line as drawn, on screen, and how it looks */
 interface DrawnLine {
@@ -659,6 +671,12 @@ export default function MarcherOrderOverlay({
         () => everyoneAt.map(scaled),
         [everyoneAt, scaled],
     );
+    const indexOf = useMemo(
+        () => new Map(marchers.ids.map((id, i) => [id, i])),
+        // `marchers.ids` is replaced whenever who is drawn changes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [marchers, marchers.ids],
+    );
     // The size the labels are drawn at: Auto's for where everyone stands, else the style's
     const labelSize = useMemo(
         () =>
@@ -676,6 +694,12 @@ export default function MarcherOrderOverlay({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [showing, labels, marchers, version],
     );
+    // The labels layer moves anchors per frame with no React signal: its version says when one moved
+    const anchors = labels?.anchors;
+    const anchorsVersion = useSyncExternalStore(
+        anchors?.subscribe ?? noLabelAnchorsSubscribe,
+        anchors ? () => anchors.version : noLabelAnchorsVersion,
+    );
     // Every drawn label's ink on screen, when labels are drawn and big enough to read: numbers
     // keep clear of them, and the selection box stands clear of the selection's (step 4j)
     const labelBox = useMemo(
@@ -689,8 +713,14 @@ export default function MarcherOrderOverlay({
                     labelSize * zoom <= labels.fadeFrom
                 )
                     return null;
-                // Drawn upright above (or beside) its turned spot
-                const at = asDrawn(p);
+                // Drawn upright above (or beside) its turned spot, or its moved anchor (off a
+                // caret pointing through it, or past its figure)
+                const i = indexOf.get(id);
+                const moved =
+                    i === undefined
+                        ? NOT_MOVED
+                        : (anchors?.movedAt(i) ?? NOT_MOVED);
+                const at = asDrawn({ x: p.x + moved.x, y: p.y + moved.y });
                 const box = labelBoxAt(
                     at.x,
                     at.y,
@@ -706,7 +736,9 @@ export default function MarcherOrderOverlay({
                     maxY: (box.y + box.height / 2) * zoom,
                 };
             },
-        [labels, labelSize, zoom, asDrawn],
+        // `anchorsVersion` is where the labels sit, read through `anchors.movedAt`
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [labels, labelSize, zoom, asDrawn, anchors, anchorsVersion, indexOf],
     );
     const selectedSet = useMemo(() => new Set(ids), [ids]);
     // A guessed order isn't drawn at rest. Alt shows every one showing, hollow and dashed; the
@@ -960,12 +992,6 @@ export default function MarcherOrderOverlay({
                 : // A guess is only a hollow dashed outline: no halos
                   lines.filter((l) => !l.guessed).flatMap((l) => l.order),
         [sweep, lines],
-    );
-    const indexOf = useMemo(
-        () => new Map(marchers.ids.map((id, i) => [id, i])),
-        // `marchers.ids` is replaced whenever who is drawn changes
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [marchers, marchers.ids],
     );
     const halos = useMemo(() => {
         void version;
