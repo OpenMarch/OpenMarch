@@ -268,3 +268,108 @@ describe("a held preview frame (UI-11)", () => {
         }
     });
 });
+
+/** #727: Delete deletes performers only when it isn't meant for the timeline, a tool or a menu */
+describe("Delete for the selected performers", () => {
+    const pressDelete = (key: "Delete" | "Backspace" = "Delete") =>
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+            key,
+            code: key,
+        });
+    const renderParts = () =>
+        render(
+            <>
+                <ShortcutDispatcher />
+                <div data-timeline-area="">
+                    <button type="button" data-testid="cue">
+                        Cue
+                    </button>
+                    <div data-timeline-area="transport">
+                        <button type="button" data-testid="next-page">
+                            Next page
+                        </button>
+                    </div>
+                </div>
+                <button type="button" data-testid="field">
+                    Field
+                </button>
+                <input data-testid="name" />
+                <div role="menu" data-testid="menu" />
+            </>,
+        );
+
+    it("runs on Delete and Backspace, once while held", () => {
+        const run = handle("deleteSelectedMarchers");
+        renderParts();
+        pressDelete();
+        pressDelete("Backspace");
+        expect(run).toHaveBeenCalledTimes(2);
+        fireEvent.keyDown(document.body, {
+            key: "Delete",
+            code: "Delete",
+            repeat: true,
+        });
+        expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("isn't pressed from the timeline, even once what was focused there is gone", () => {
+        const run = handle("deleteSelectedMarchers");
+        const { getByTestId } = renderParts();
+        getByTestId("cue").focus();
+        pressDelete();
+        getByTestId("cue").blur();
+        pressDelete();
+        // A menu opened from the timeline doesn't hand the key to the field
+        fireEvent.pointerDown(getByTestId("menu"));
+        pressDelete();
+        expect(run).not.toHaveBeenCalled();
+        // The field pressed: its again, though the browser leaves the focus where it was
+        getByTestId("cue").focus();
+        fireEvent.pointerDown(getByTestId("field"));
+        pressDelete();
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays with whichever was used before the transport", () => {
+        const run = handle("deleteSelectedMarchers");
+        const { getByTestId } = renderParts();
+        const nextPage = () => {
+            fireEvent.pointerDown(getByTestId("next-page"));
+            getByTestId("next-page").focus();
+        };
+        fireEvent.pointerDown(getByTestId("field"));
+        nextPage();
+        pressDelete();
+        expect(run).toHaveBeenCalledTimes(1);
+        fireEvent.pointerDown(getByTestId("cue"));
+        nextPage();
+        pressDelete();
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it("isn't pressed while typing or with a menu or dialog open", () => {
+        const run = handle("deleteSelectedMarchers");
+        const { getByTestId } = renderParts();
+        getByTestId("name").focus();
+        pressDelete("Backspace");
+        getByTestId("name").blur();
+        getByTestId("menu").setAttribute("data-state", "open");
+        pressDelete();
+        expect(run).not.toHaveBeenCalled();
+        getByTestId("menu").removeAttribute("data-state");
+        pressDelete();
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the key to the points being drawn and to the field's lines", () => {
+        const run = handle("deleteSelectedMarchers");
+        renderParts();
+        const point = handle("shapeRemoveLastPoint");
+        pressDelete();
+        expect(point).toHaveBeenCalledTimes(1);
+        const lines = handle("fieldEditDeleteLines");
+        pressDelete();
+        expect(point.mock.calls.length + lines.mock.calls.length).toBe(2);
+        expect(run).not.toHaveBeenCalled();
+    });
+});

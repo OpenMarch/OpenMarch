@@ -73,6 +73,7 @@ import {
 import tolgee from "./global/singletons/Tolgee";
 import { InContextTools } from "@tolgee/web/tools";
 import AlertModal from "./components/AlertModal";
+import DeleteMarchersDialog from "./components/marcher/DeleteMarchersDialog";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import HelpDialog from "./components/help/HelpDialog";
@@ -394,6 +395,7 @@ function App() {
                                             <StateInitializer />
                                             <FileActionHandlers />
                                             <EditorActionHandlers />
+                                            <DeleteMarchersDialog />
                                             <ModelFileDrop />
                                             <ExportCoordinatesModal />
                                             {/* Below SelectedMarchersProvider: its page bridge moves the

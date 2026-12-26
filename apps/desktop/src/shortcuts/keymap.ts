@@ -58,6 +58,7 @@ export interface ShortcutContext {
 interface ChosenKey {
     /** `$mod` resolved for the platform */
     binding: string;
+    id: string;
     scope: ActionScope;
 }
 
@@ -90,6 +91,7 @@ function chosenKeys(
         for (const binding of bindings)
             keys.push({
                 binding: platformBinding(binding, isMac),
+                id,
                 scope: def.scope,
             });
     }
@@ -118,7 +120,7 @@ export function getEffectiveBindings(
     return defaultBindings.filter((binding) => {
         const target = platformBinding(binding, isMac);
         return !taken.some(
-            (key) => key.binding === target && scopesOverlap(key.scope, scope),
+            (key) => key.binding === target && keysCollide(key, { id, scope }),
         );
     });
 }
@@ -151,26 +153,40 @@ export function buildKeymap(
     return entries;
 }
 
+type ScopedAction = { readonly id: string; readonly scope: ActionScope };
+
+/** `canvas` actions that are off while anything is drawn, so a `drawing` key can't take theirs */
+const OFF_WHILE_DRAWING: ReadonlySet<string> = new Set<ActionId>([
+    "deleteSelectedMarchers",
+]);
+
 /**
- * Whether two scopes' keys can collide: a `cueLane` key only with another (it works only on a
- * focused cue, and wins there), `global` with everything else, the others only with themselves
- * (a `fieldEdit` or `tempo` key only works while its mode is on, and wins there)
+ * Whether two actions' keys can collide: a `cueLane` key only with another (it works only on a
+ * focused cue, and wins there), `global` with everything else, a `drawing` key with the `canvas`
+ * ones that work while drawing (Enter finishes the shape), the others only with their own scope (a
+ * `fieldEdit` or `tempo` key only works while its mode is on, and wins there)
  */
-function scopesOverlap(a: ActionScope, b: ActionScope): boolean {
-    if (a === "cueLane" || b === "cueLane") return a === b;
-    return a === b || a === "global" || b === "global";
+function keysCollide(a: ScopedAction, b: ScopedAction): boolean {
+    if (a.scope === "cueLane" || b.scope === "cueLane")
+        return a.scope === b.scope;
+    if (a.scope === "drawing" && b.scope === "canvas")
+        return !OFF_WHILE_DRAWING.has(b.id);
+    if (a.scope === "canvas" && b.scope === "drawing")
+        return !OFF_WHILE_DRAWING.has(a.id);
+    return a.scope === b.scope || a.scope === "global" || b.scope === "global";
 }
 
 /**
  * Which of several actions on one key runs: a focused cue's, then the Edit field mode's or Edit
- * music's, then the canvas's, then global
+ * music's, then a drawing tool's, then the canvas's, then global
  */
 const SCOPE_RANK: Record<ActionScope, number> = {
     cueLane: 0,
     fieldEdit: 1,
     tempo: 1,
-    canvas: 2,
-    global: 3,
+    drawing: 2,
+    canvas: 3,
+    global: 4,
 };
 
 export function findConflicts(
@@ -191,7 +207,7 @@ export function findConflicts(
         for (let i = 0; i < entries.length; i++) {
             for (let j = i + 1; j < entries.length; j++) {
                 if (entries[i].id === entries[j].id) continue;
-                if (scopesOverlap(entries[i].scope, entries[j].scope)) {
+                if (keysCollide(entries[i], entries[j])) {
                     involved.add(entries[i].id);
                     involved.add(entries[j].id);
                 }
@@ -327,7 +343,7 @@ export function findBindingOwners(
             (entry) =>
                 entry.id !== id &&
                 entry.binding === target &&
-                scopesOverlap(entry.scope, actions[id].scope),
+                keysCollide(entry, { id, scope: actions[id].scope }),
         )
         .map((entry) => entry.id);
     return [...new Set(owners)];

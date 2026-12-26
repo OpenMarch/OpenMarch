@@ -8,6 +8,8 @@ covers:
   - apps/desktop/src/components/marcher/MarcherForm.tsx
   - apps/desktop/src/components/marcher/csv
   - apps/desktop/src/db-functions/timelineMarchers.ts
+  - apps/desktop/src/components/marcher/DeleteMarchersDialog.tsx
+  - action:deleteSelectedMarchers
   - i18n:marchers
 sidebar:
   order: 1
@@ -71,6 +73,22 @@ A drill number has to be unique: the form says so if another marcher already has
 
 <Steps>
 
+1. [Select the marchers](/guides/marchers/select-marchers/) on the field.
+
+2. Press <Kbd keys="Delete" /> or <Kbd keys="Backspace" />, or right-click one of them (on a tablet, press and hold) and choose **Delete**, at the end of the menu. It says who it deletes, for example **Delete 3 marchers…**
+
+3. Check who's listed, then select <Ui k="marchers.deleteButton" />.
+
+</Steps>
+
+The marchers are removed from the whole show, on every page, not only the one you're on. Undo (<Kbd action="performUndo" />) brings them back with their positions, equipment and tags. To take marchers off the field for part of the show instead, [hide them](/guides/marchers/on-and-off-the-field/).
+
+Props and front ensemble equipment you selected with them stay; delete those from their own lists. Deleting marchers is off while the show plays, while a shape or path is open or one of a shape's points is selected, and while a move is isolated. If you last clicked something in the timeline, other than its page and playback buttons, click the field first: until then the Delete key belongs to the timeline.
+
+### From the Marchers panel
+
+<Steps>
+
 1. In the <Ui k="sidebar.marchers" /> panel, select the menu button at the end of the marcher's row, then <Ui k="marchers.list.deleteButton" />.
 
 2. Repeat for every marcher you want to remove. They leave the list, but nothing is deleted yet.
@@ -80,8 +98,6 @@ A drill number has to be unique: the form says so if another marcher already has
 4. Check the drill numbers in the warning, then select <Ui k="marchers.deleteButton" />.
 
 </Steps>
-
-The marchers are removed from every page of the show. Undo (<Kbd action="performUndo" />) brings them back.
 
 ## Related
 

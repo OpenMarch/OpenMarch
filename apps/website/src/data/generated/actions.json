@@ -637,6 +637,36 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "deleteSelectedMarchers": {
+        "label": "Delete selected marchers…",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌫"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Backspace"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌦"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Del"
+                    ]
+                }
+            }
+        ]
+    },
     "cueDelete": {
         "label": "Delete cue",
         "category": "batchEdit",

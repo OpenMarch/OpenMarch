@@ -107,3 +107,30 @@ export const isTimelineOwnKey = (
  */
 export const skipsAppNudge = (focused: Element | null): boolean =>
     onMoveControl(focused);
+
+/**
+ * Marks the timeline, whose clips, cues and flags may be what Delete is meant for. `"transport"` on
+ * its row of page and playback buttons: they hold nothing to delete, so using them doesn't count.
+ */
+export const TIMELINE_AREA_ATTRIBUTE = "data-timeline-area";
+
+const TIMELINE_PARTS = `[${TIMELINE_AREA_ATTRIBUTE}], [data-timeline-own-keys]`;
+/** Menus, popovers and dialogs, drawn outside whatever opened them */
+const LAYERS =
+    '[data-radix-popper-content-wrapper], [role="menu"], [role="dialog"], [role="alertdialog"]';
+
+/**
+ * Whether a press or a focus on `target` puts the keyboard in the timeline (true) or takes it out
+ * (false); undefined where it says neither: in a menu or dialog, which either can open, or on the
+ * transport.
+ */
+export const entersTimeline = (
+    target: EventTarget | null,
+): boolean | undefined => {
+    if (!(target instanceof Element)) return undefined;
+    const part = target.closest(TIMELINE_PARTS);
+    if (part?.getAttribute(TIMELINE_AREA_ATTRIBUTE) === "transport")
+        return undefined;
+    if (part) return true;
+    return target.closest(LAYERS) ? undefined : false;
+};

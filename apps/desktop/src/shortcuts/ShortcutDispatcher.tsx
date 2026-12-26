@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import {
+    entersTimeline,
     isTimelineOwnKey,
     shortcutStillRuns,
     skipsAppNudge,
@@ -69,8 +70,15 @@ export default function ShortcutDispatcher({
         // can still match :focus-visible, but that control wasn't reached by keyboard
         let pointerSinceKey = false;
         let pointerBeforePress = false;
-        const onPointerDownCapture = () => {
+        // Whether the timeline was the last thing pressed or focused. Deleting a clip or a cue takes
+        // its focus with it, so focus alone would hand the next Delete to the field's performers
+        let timelineUsedLast = entersTimeline(document.activeElement) ?? false;
+        const noteTimelineUse = (event: Event) => {
+            timelineUsedLast = entersTimeline(event.target) ?? timelineUsedLast;
+        };
+        const onPointerDownCapture = (event: Event) => {
             pointerSinceKey = true;
+            noteTimelineUse(event);
         };
         const onKeyDownCapture = (event: KeyboardEvent) => {
             layerOpenAtPress = event.key === "Escape" && layerIsOpen();
@@ -132,9 +140,18 @@ export default function ShortcutDispatcher({
                 if (laneOwnsKey || scope === "cueLane")
                     return laneOwnsKey && scope === "cueLane";
                 if (scope === "tempo" && !tempoMode) return false;
+                // Delete is the field's only: not the timeline's, nor an open menu's or popover's
+                if (
+                    id === "deleteSelectedMarchers" &&
+                    (timelineUsedLast || layerIsOpen())
+                )
+                    return false;
                 return (
                     !(NUDGE_IDS.has(id) && skipsAppNudge(focused)) &&
-                    !(scope === "canvas" && fieldEditMode.isActive())
+                    !(
+                        (scope === "canvas" || scope === "drawing") &&
+                        fieldEditMode.isActive()
+                    )
                 );
             };
             const entry = resolveKeyEvent(
@@ -181,6 +198,7 @@ export default function ShortcutDispatcher({
             if (release) held.set(event.code, release);
         };
         window.addEventListener("pointerdown", onPointerDownCapture, true);
+        window.addEventListener("focusin", noteTimelineUse, true);
         window.addEventListener("keydown", onKeyDownCapture, true);
         window.addEventListener("keydown", onKeyDown);
         window.addEventListener("keyup", onKeyUp);
@@ -191,6 +209,7 @@ export default function ShortcutDispatcher({
                 onPointerDownCapture,
                 true,
             );
+            window.removeEventListener("focusin", noteTimelineUse, true);
             window.removeEventListener("keydown", onKeyDownCapture, true);
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);

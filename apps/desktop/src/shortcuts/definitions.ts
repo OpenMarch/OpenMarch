@@ -7,12 +7,15 @@ import { hasUpdater, isWebBuild } from "@/utilities/webBuild";
  * tempo mode turns the canvas's keys off. `cueLane` keys work only on a focused cue in a cue lane
  * (`CUE_LANE_KEY_ATTRIBUTE`) and beat every other key there, so they may reuse any key: the field's
  * Alt+arrows nudge marchers everywhere else (#1493). Settings and the Shortcuts dialog say where
- * (`SCOPE_NOTE_KEYS`).
+ * (`SCOPE_NOTE_KEYS`). `drawing` keys work only while something is drawn or picked on the field (a
+ * line's points, a path, Set order), whose handlers exist only then: they beat a `canvas` key and
+ * may reuse one (Delete deletes the selected marchers otherwise).
  */
 export type ActionScope =
     | "global"
     | "canvas"
     | "fieldEdit"
+    | "drawing"
     | "tempo"
     | "cueLane";
 
@@ -730,6 +733,17 @@ const STATIC_ACTIONS = {
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: [],
+    },
+    // The selected performers, from the whole show (#727), after asking. Its keys are the field's:
+    // the dispatcher leaves them alone while the timeline was used last (`entersTimeline`)
+    deleteSelectedMarchers: {
+        labelKey: "actions.batchEdit.deleteMarchers",
+        keywordsKey: "actions.batchEdit.deleteMarchersKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        // ⌫ first: a Mac laptop has no ⌦, and tooltips show the first
+        defaultBindings: ["Backspace", "Delete"],
+        ignoreRepeat: true,
     },
     cueDelete: {
         labelKey: "actions.cues.delete",
@@ -1593,7 +1607,7 @@ const STATIC_ACTIONS = {
     shapeRemoveLastPoint: {
         labelKey: "actions.shape.removeLastPoint",
         category: "shape",
-        scope: "canvas",
+        scope: "drawing",
         defaultBindings: ["Backspace", "Delete"],
         // One point a press: a held key doesn't run the line back to its start
         ignoreRepeat: true,

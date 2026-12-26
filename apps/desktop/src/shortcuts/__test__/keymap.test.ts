@@ -146,6 +146,16 @@ describe("customizing", () => {
         expect(overrides).toEqual({ nextPage: ["E", "Q"], previousPage: [] });
     });
 
+    it("finds who owns a key that works while drawing, but not Delete's", () => {
+        const owners = (binding: string) =>
+            findBindingOwners("shapeRemoveLastPoint", binding, {}, false);
+        expect(owners("Enter")).toContain("applyShape");
+        expect(owners("Delete")).toEqual([]);
+        expect(
+            findBindingOwners("applyShape", "Backspace", {}, false),
+        ).toContain("shapeRemoveLastPoint");
+    });
+
     it("finds owners across $mod and Control off macOS only", () => {
         expect(
             findBindingOwners("flipHorizontal", "Control+Z", {}, false),
