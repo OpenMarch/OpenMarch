@@ -1050,6 +1050,64 @@ for (const key of ["Space", "Enter"]) {
     });
 }
 
+test("while the show plays, the arrows and Paste are refused and the chip says to pause; a paste opened before waits out of sight and comes back when it stops", async ({
+    show,
+}) => {
+    const { page } = show;
+    await select(page, [1, 2, 3, 4]);
+    await page.keyboard.press("ControlOrMeta+c");
+    await expect(chip(page)).toContainText("4 marchers");
+    await select(page, [5, 6, 7, 8]);
+    await wakeChip(page);
+    await blur(page);
+    await waitForIdle(page);
+    const steps = await undoSteps(show);
+    const saved = await savedPositions(show, 0);
+    const status = page.getByTestId("clipboard-chip-status");
+    const touch = test.info().project.name === "browser-touch";
+
+    // Playing (#1550, owner decision): no nudge, fine or coarse, and no paste, as holds, cues,
+    // paths and splits; the chip's line says why
+    await page.keyboard.press("Space");
+    await expect(status).toHaveText("Pause to paste");
+    for (const key of [
+        "ArrowRight",
+        "Shift+ArrowUp",
+        "ControlOrMeta+ArrowLeft",
+        "ControlOrMeta+v",
+        "ControlOrMeta+Shift+v",
+    ])
+        await page.keyboard.press(key);
+    await expect(preview(page)).toBeHidden();
+    if (touch)
+        await expect(page.getByTestId("clipboard-chip-paste")).toBeDisabled();
+
+    // Stopped, Paste opens again
+    await page.keyboard.press("Space");
+    await expect(status).not.toHaveText("Pause to paste");
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(preview(page)).toBeVisible();
+    const before = (await shapeOverlay(page))!.spots;
+
+    // A paste opened before playing isn't thrown away: it waits out of sight (#416) while
+    // another paste is refused, and comes back as it was when playback stops
+    await page.keyboard.press("Space");
+    await expect(preview(page)).toBeHidden();
+    await expect(status).toHaveText("Pause to paste");
+    await page.keyboard.press("ControlOrMeta+Shift+v");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    await expect(preview(page)).toBeVisible();
+    expect((await shapeOverlay(page))!.spots).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(preview(page)).toBeHidden();
+
+    // Nothing was saved
+    await waitForIdle(page);
+    expect(await undoSteps(show)).toBe(steps);
+    expect(await savedPositions(show, 0)).toEqual(saved);
+});
+
 test("an open paste switches between Paste, Paste exactly and Paste mirrored from the chip's switch or any paste's keys, and Enter places it as one undo step", async ({
     show,
 }) => {
