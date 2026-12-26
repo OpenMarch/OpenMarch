@@ -10,6 +10,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { thirdPartyNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
+import { mainBuild } from "./vite.main.mjs";
 import { relayBuild } from "./vite.relay.mjs";
 
 // https://vitejs.dev/config/
@@ -58,43 +59,19 @@ export default defineConfig(({ command }) => {
                 project: "electron",
             }),
             electron([
-                {
-                    // Main-Process entry file of the Electron App: `start.ts` checks for the
-                    // agents relay (`--mcp-stdio`) before the app's own startup (`index.ts`) loads
-                    entry: { index: "electron/main/start.ts" },
-                    onstart(options) {
-                        if (process.env.VSCODE_DEBUG) {
-                            console.log(
-                                /* For `.vscode/.debug.script.mjs` */ "[startup] Electron App",
-                            );
-                        } else {
-                            options.startup();
-                        }
-                    },
-                    vite: {
-                        resolve: {
-                            alias: electronAlias,
-                        },
-                        build: {
-                            sourcemap,
-                            minify: isBuild,
-                            outDir: "dist-electron/main",
-                            rollupOptions: {
-                                external: [
-                                    "electron",
-                                    "node",
-                                    "node:sqlite",
-                                ].concat(
-                                    Object.keys(
-                                        "dependencies" in pkg
-                                            ? pkg.dependencies
-                                            : {},
-                                    ),
-                                ),
-                            },
-                        },
-                    },
-                },
+                // The main process: `start.ts` first, then the app's own startup (`index.ts`)
+                mainBuild({
+                    outDir: "dist-electron/main",
+                    external: [
+                        "electron",
+                        "node",
+                        "node:sqlite",
+                        ...Object.keys(pkg.dependencies),
+                    ],
+                    sourcemap,
+                    minify: isBuild,
+                    alias: electronAlias,
+                }),
                 {
                     // The convert-on-open worker thread (P9.8). The main process starts it from
                     // `dist-electron/worker/convertOnOpenWorker.js` (`convertWorkerHost.ts`).

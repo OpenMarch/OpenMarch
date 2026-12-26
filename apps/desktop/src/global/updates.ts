@@ -4,8 +4,8 @@
  * the renderer, so it imports nothing.
  *
  * One updater, electron-updater, finds, downloads and installs every update; the renderer
- * only shows its state and asks it to act. The web editor has no updater: it is always the
- * latest version.
+ * only shows its state and asks it to act. The web editor answers the same channels in the page
+ * (`web/renderer/appUpdates.ts`, ADR 0028).
  */
 
 export const UPDATE_IPC_CHANNELS = {
@@ -65,6 +65,20 @@ export type UpdatePhase =
           readonly version?: string;
       };
 
+/** One release's notes, as GitHub renders them */
+export interface UpdateReleaseNotes {
+    readonly version: string;
+    readonly html: string;
+}
+
+/** Whether the web editor opens without a connection: its first download, then the version it kept */
+export type OfflineUse =
+    | { readonly kind: "downloading"; /** 0–100 */ readonly percent: number }
+    /** `justFinished`: downloaded since the page opened, so the title bar says so once */
+    | { readonly kind: "ready"; readonly justFinished?: boolean }
+    /** It still works online, and the next check tries again */
+    | { readonly kind: "failed" };
+
 export interface UpdateState {
     /** The running app's version */
     readonly currentVersion: string;
@@ -94,6 +108,14 @@ export interface UpdateState {
      * one again. Kept for the session, so the pill can offer the installer instead.
      */
     readonly failedInstallVersion?: string;
+    /** The web editor only */
+    readonly offline?: OfflineUse;
+    /**
+     * The found update's release notes, newest first, with those of any versions it skips.
+     * Untrusted HTML: read it with `releaseNoteSections`, never render it. Empty or missing
+     * when the feed has none (nightlies).
+     */
+    readonly releaseNotes?: readonly UpdateReleaseNotes[];
 }
 
 /** Where a person can read about a version and download its installer by hand */

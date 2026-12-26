@@ -23,10 +23,16 @@
     mac: {
         target: ["dmg", "zip"],
         artifactName: "${productName}-macos-${arch}.${ext}",
-        // The flat icon for now. build/icon.icon (the layered glass icon for macOS 26, edited in
-        // Icon Composer) comes back once CI's Apple Silicon build can compile it: Xcode 26.3's
-        // actool crashes on GitHub's macos-15 arm64 runner.
-        icon: "./build/icon.icns",
+        // The app icon, compiled from build/icon.icon (Icon Composer, inside Xcode; the layers
+        // are cut from the logo SVG) by scripts/compile-mac-icon.sh: Assets.car holds the
+        // layered glass icon macOS 26 draws (named "Icon" by CFBundleIconName), icon.icns the
+        // flat one older macOS shows. They're committed rather than compiled here because Xcode
+        // 26's actool crashes on GitHub's macos-15 arm64 runner, so builds need no Xcode 26.
+        // After editing build/icon.icon, run `pnpm run icon:mac` and commit the result.
+        icon: "./build/icon-compiled/icon.icns",
+        extraResources: [
+            { from: "./build/icon-compiled/Assets.car", to: "Assets.car" },
+        ],
         hardenedRuntime: true,
         gatekeeperAssess: true,
         darkModeSupport: true,
@@ -35,6 +41,7 @@
         category: "public.app-category.graphics-design",
         // Asked when someone records their voice with a bug report (fork #801)
         extendInfo: {
+            CFBundleIconName: "Icon",
             NSMicrophoneUsageDescription: "OpenMarch records your voice only when you choose to narrate a bug report recording.",
         },
         fileAssociations: [

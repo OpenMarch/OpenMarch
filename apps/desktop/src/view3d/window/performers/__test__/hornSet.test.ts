@@ -195,7 +195,6 @@ describe("HornSet", () => {
                 undefined,
                 undefined,
                 undefined,
-                undefined,
                 {
                     carry: guardCarry(model),
                 },

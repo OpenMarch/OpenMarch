@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
     lowestUnusedDrillNumber,
+    MAX_DRILL_NUMBER,
     nextDrillNumbers,
 } from "@/global/drillNumbers";
 import { inArray } from "drizzle-orm";
@@ -25,6 +26,7 @@ import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
 import { giveNewMarchersHomesInTransaction } from "@/db-functions/timelineMarchers";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { cueKeys } from "@/hooks/queries/useCues";
+import { marcherAppearancesKeys } from "@/hooks/queries/marcherAppearancesKeys";
 import { marcherKeys } from "@/hooks/queries/useMarchers";
 import { tagKeys } from "@/hooks/queries/tags/queries";
 import {
@@ -91,7 +93,7 @@ const addEntrySchema = z
             .number()
             .int()
             .min(1)
-            .max(9999)
+            .max(MAX_DRILL_NUMBER)
             .optional()
             .describe(
                 "First drill number for this group. Defaults to the lowest unused number for the prefix (matching Add Marchers). Refused if that starting number is already in use; when count > 1, later numbers skip any already taken.",
@@ -402,6 +404,10 @@ export const addMarchersCommand: CommandDefinition<AddMarchersParams> = {
         const created = written.result;
 
         await queryClient.invalidateQueries({ queryKey: marcherKeys.all() });
+        // Their colors in the 3D View are cached apart from the marchers
+        await queryClient.invalidateQueries({
+            queryKey: marcherAppearancesKeys.all(),
+        });
 
         return succeed(
             tolgee.t("commands.addMarchers.summary", {
@@ -689,6 +695,9 @@ export const removeMarchersCommand: CommandDefinition<RemoveMarchersParams> = {
         });
         await queryClient.invalidateQueries({
             queryKey: tagKeys.marcherIdsByTagIdMap(),
+        });
+        await queryClient.invalidateQueries({
+            queryKey: marcherAppearancesKeys.all(),
         });
 
         return succeed(

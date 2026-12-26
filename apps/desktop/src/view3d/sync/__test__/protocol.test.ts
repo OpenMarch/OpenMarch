@@ -118,10 +118,18 @@ describe("payload guards", () => {
 
 describe("hidden props", () => {
     it("lists the hidden props' item ids, ascending, from the UI setting", () => {
-        expect(hiddenPropsOf({ 9: true, 3: true, 4: false })).toEqual({
+        const items = [9, 3, 4, 5].map((id) => ({ id, created_at: "then" }));
+        const settings = {
+            "9@then": true,
+            "3@then": true,
+            "4@then": false,
+            // Another show's prop 5
+            "5@before": true,
+        };
+        expect(hiddenPropsOf(settings, items)).toEqual({
             hiddenItemIds: [3, 9],
         });
-        expect(hiddenPropsOf({})).toEqual({ hiddenItemIds: [] });
+        expect(hiddenPropsOf({}, items)).toEqual({ hiddenItemIds: [] });
     });
 
     it("checks a payload the window receives", () => {

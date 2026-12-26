@@ -676,17 +676,19 @@ type MeasureFacts = Partial<
         "meter" | "grouping" | "number_override" | "rehearsal_mark" | "notes"
     >
 >;
+type CarriedRow = Pick<MeasureRow, "id"> & Required<MeasureFacts>;
 
 /**
- * What the measure left starting on the survivor (`holder`) takes from the measures that go, when
- * counts are removed. `group` is every measure starting on a removed count or the survivor, in
- * order. Facts the holder has itself stay; it takes the time signature written last before the
+ * What the measure left (`holder`) takes from the measures that go, when counts are removed or a
+ * time signature regroups them. `group` is the measures that go into it, and may include the
+ * holder, in order; removing counts, that is every measure starting on a removed count or the
+ * survivor. Facts the holder has itself stay; it takes the time signature written last before the
  * survivor (the one in effect there), and the latest number and the first rehearsal mark and notes
  * of the measures that go.
  */
-function carriedFacts(
-    holder: MeasureRow,
-    group: readonly MeasureRow[],
+export function carriedFacts(
+    holder: CarriedRow,
+    group: readonly CarriedRow[],
 ): MeasureFacts {
     const gone = group.filter((m) => m.id !== holder.id);
     const out: MeasureFacts = {};

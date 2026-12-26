@@ -228,6 +228,7 @@ const marcherSchema = z
         section: z.string(),
         year: z.string().nullable(),
         notes: z.string().nullable(),
+        locked: z.boolean(),
         tags: z.array(z.string()),
     })
     .strict();
@@ -291,6 +292,7 @@ function listMarchersTool(): AgentToolSpec {
                             section: m.section,
                             year: m.year,
                             notes: m.notes,
+                            locked: m.locked,
                             tags: tagsOf(m.id),
                         })),
                         // Members include props, which list_props lists
