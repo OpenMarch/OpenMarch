@@ -360,6 +360,8 @@ export interface PlanInput {
      * the manifest has no crab clips.
      */
     crab?: boolean;
+    /** Distance from the body to the landing ankle along the loop's travel. */
+    landingReach?: (clip: string) => number | undefined;
     /**
      * Names a change of move no shipped clip covers (the 3D View's live
      * changes, `window/performers/marchers/liveChange.ts`), without building
@@ -472,6 +474,8 @@ export interface PlanEvent {
     weight: number;
     /** Crossfades: `[from, to, 0, 1]`, eased over the fade window by the caller. */
     legYaw: number | [number, number, number, number];
+    /** Keep travel fixed while only the wind player's facing changes. */
+    followTravel?: boolean;
     /**
      * Crossfades: the count clock values the fade runs between; equal for
      * the swap a crossfade plays now (it jumps at `fadeStart`). Hand-offs:
@@ -947,6 +951,8 @@ interface Draft {
     clip2: string | null;
     weight: number;
     legYaw: number | [number, number, number, number];
+    /** Keep travel fixed while only the wind player's facing changes. */
+    followTravel?: boolean;
     phaseStart: number;
     rate: number;
     foot: Foot;
@@ -1133,6 +1139,56 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                   foot: st.type === "attention" ? "left" : moveFoot,
                   root: null,
               };
+
+    // A facing cue turns the torso while the feet keep their field direction.
+    const facingStep = (from: State, to: State): Draft | null => {
+        if (
+            input.crab ||
+            from.type !== "move" ||
+            to.type !== "move" ||
+            rate !== 1 ||
+            prevRate !== 1
+        )
+            return null;
+        const turn = Math.abs(steps.heading[k] - steps.heading[k - 1]);
+        if (
+            turn <= SHARP_TURN ||
+            turn > PLACE_TURN + 1e-6 ||
+            Math.hypot(from.dx - to.dx, from.dz - to.dz) >= 1e-5 ||
+            (from.family === "backward") !== (to.family === "backward")
+        )
+            return null;
+
+        const a = from.pick;
+        const b = to.pick;
+        const plain = (name: string) => name.replace(/^slide[LR]/, "");
+        const loop = loopOf(to, to.dir.legYaw);
+        if (
+            plain(a.a) === plain(b.a) &&
+            Math.abs(a.weight - b.weight) < 1e-6 &&
+            (!a.weight || plain(a.b) === plain(b.b))
+        ) {
+            return { ...loop, followTravel: true };
+        }
+        // Different strides need a full step to blend in the same frame.
+        if (
+            a.weight ||
+            b.weight ||
+            !byName.has(plain(a.a)) ||
+            !byName.has(plain(b.a))
+        )
+            return null;
+        return {
+            ...loop,
+            kind: "crossfade",
+            clip: plain(a.a),
+            clip2: plain(b.a),
+            legYaw: to.family === "backward" ? to.dir.legYaw : to.dir.phi,
+            followTravel: true,
+            fadeStart: T[k],
+            fadeEnd: T[k + 1],
+        };
+    };
 
     const transitionAt = (pair: ClipPair, at: number): Draft => ({
         kind: "transition",
@@ -1549,7 +1605,10 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                     Math.abs(prev.d - s.d) <= SIZE_JUMP &&
                     prevRate === rate;
                 const yaw = s.dir.legYaw;
-                if (sameMove && Math.abs(yaw - prevYaw) <= SHARP_TURN) {
+                const facing = facingStep(prev, s);
+                if (facing) {
+                    draft = facing;
+                } else if (sameMove && Math.abs(yaw - prevYaw) <= SHARP_TURN) {
                     // the same move, drifting: ease the legs over half a loop
                     draft = loopOf(
                         s,
@@ -1694,6 +1753,25 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             continue;
         anchor[k] = anchor[k + 1] = 1;
     }
+    // A loop can land short of half a drill step. Spread the difference
+    // over the adjacent strides without moving the dot during the cue.
+    if (input.landingReach) {
+        for (let k = 1; k < K; k++) {
+            if (!drafts[k].followTravel) continue;
+            for (const b of [k, k + 1]) {
+                const st = states[b - 1];
+                if (steps.dot[b - 1] !== "foot" || st.type !== "move") continue;
+                const { a, b: other, weight } = st.pick;
+                const first = input.landingReach(a);
+                const second = weight ? input.landingReach(other) : first;
+                if (first === undefined || second === undefined) continue;
+                const reach = first + (second - first) * weight;
+                tx[b] = (-st.dx * reach) / st.d;
+                tz[b] = (-st.dz * reach) / st.d;
+                anchor[b] = 1;
+            }
+        }
+    }
     // the correction at each boundary: raw offset minus target
     const cx = new Float64Array(K + 1);
     const cz = new Float64Array(K + 1);
@@ -1787,6 +1865,8 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                         cz[b] === cz[a]));
             const mergeable =
                 !oneStep &&
+                !d.followTravel &&
+                !lastEvent?.followTravel &&
                 !split?.[k] &&
                 lastEvent &&
                 lastEvent.kind === d.kind &&
@@ -1823,6 +1903,7 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                 clip2: d.clip2,
                 weight: d.weight,
                 legYaw: d.legYaw,
+                ...(d.followTravel ? { followTravel: true } : {}),
                 phaseStart: d.phaseStart,
                 root: d.root,
                 prep: d.prep ?? null,
