@@ -37,7 +37,12 @@ import { type ControlScheme } from "../camera/controlScheme";
 import ControlSchemePicker from "../camera/ControlSchemePicker";
 import { ColorField, Segmented } from "./Panel";
 import { DirectionChangeStatus } from "./DirectionChangeProgress";
-import { KITS_WITH_OWN_FIELD } from "@/view3d/core/venueSettings";
+import {
+    END_ZONE_TEXT_MAX,
+    KITS_WITHOUT_END_ZONES,
+    KITS_WITHOUT_STANDS,
+    KITS_WITH_OWN_FIELD,
+} from "@/view3d/core/venueSettings";
 import { UniformTemplateControls } from "./UniformTemplateControls";
 import { UniformImportControls } from "./UniformImportControls";
 import { UniformItemsControls } from "./UniformItemsControls";
@@ -54,9 +59,6 @@ import {
     FieldLinesControl,
     useVenueRequest,
 } from "./VenueControls";
-
-/** End-zone lettering longer than this doesn't fit at a readable size. */
-export const END_ZONE_TEXT_MAX = 24;
 
 export const SETTINGS_TABS = ["venue", "performers", "preferences"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -96,9 +98,8 @@ export function SettingsPanel({
     initialTab?: SettingsTab;
 }) {
     const { t } = useTranslate();
-    const kit = useView3dSceneStore((s) => s.kit);
     const kitId = useView3dSceneStore((s) => s.kitId);
-    const hasStands = !!kit && kit.seatRows.length > 0;
+    const hasStands = !!kitId && !KITS_WITHOUT_STANDS.includes(kitId);
     const [tab, setTab] = useState<SettingsTab>(
         () => initialTab ?? loadSettingsTab(),
     );
@@ -179,9 +180,9 @@ export function SettingsPanel({
                     )}
                     {hasStands && <CrowdRows />}
                     {/* Indoor floors have no end zones */}
-                    {kitId !== "gym" &&
-                        kitId !== "arena" &&
-                        kitId !== "nightpound" && <EndZoneRow />}
+                    {!(kitId && KITS_WITHOUT_END_ZONES.includes(kitId)) && (
+                        <EndZoneRow />
+                    )}
                 </TabContent>
                 <TabContent
                     value="performers"

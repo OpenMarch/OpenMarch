@@ -344,6 +344,7 @@ describe("the tool list", () => {
                 "list_shapes",
                 "list_moves",
                 "run_checks",
+                "get_3d_setup",
                 "get_context",
                 "get_recent_changes",
                 "describe_step",

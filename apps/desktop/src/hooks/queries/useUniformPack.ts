@@ -18,10 +18,10 @@ import {
     saveUniformItemsPack,
     setUniformPack,
 } from "@/db-functions/view3dUniformPack";
+import type { ShowAsset } from "@/db-functions/showAssets";
 import { parseShowAssetRef, showAssetRefValue } from "@/showAssets/ref";
 import {
     UNIFORM_ASSET_KIND,
-    UNIFORM_PACK_PART,
     type UniformPackManifest,
 } from "@/view3d/core/uniformPack/format";
 import { runUniformPackJob } from "@/view3d/uniformPack/runUniformPackJob";
@@ -68,30 +68,35 @@ export interface UniformPackEntry {
     versions: string[];
 }
 
-/** The show's uniforms, oldest first, one entry per asset however many versions it has */
+/** The show's uniforms among its assets, oldest first, one entry per asset however many versions it has */
+export function uniformPackEntries(
+    assets: readonly ShowAsset[],
+): UniformPackEntry[] {
+    const byId = new Map<string, UniformPackEntry>();
+    for (const asset of assets) {
+        if (asset.kind !== UNIFORM_ASSET_KIND) continue;
+        const value = showAssetRefValue(asset);
+        const entry = byId.get(asset.id);
+        if (entry) {
+            entry.value = value;
+            entry.name = asset.name;
+            entry.versions.push(value);
+        } else
+            byId.set(asset.id, {
+                id: asset.id,
+                value,
+                name: asset.name,
+                versions: [value],
+            });
+    }
+    return [...byId.values()];
+}
+
+/** The show's uniforms (`uniformPackEntries`) */
 export const uniformPacksQueryOptions = () =>
     queryOptions({
         ...showAssetsQueryOptions(),
-        select: (assets): UniformPackEntry[] => {
-            const byId = new Map<string, UniformPackEntry>();
-            for (const asset of assets) {
-                if (asset.kind !== UNIFORM_ASSET_KIND) continue;
-                const value = showAssetRefValue(asset);
-                const entry = byId.get(asset.id);
-                if (entry) {
-                    entry.value = value;
-                    entry.name = asset.name;
-                    entry.versions.push(value);
-                } else
-                    byId.set(asset.id, {
-                        id: asset.id,
-                        value,
-                        name: asset.name,
-                        versions: [value],
-                    });
-            }
-            return [...byId.values()];
-        },
+        select: uniformPackEntries,
     });
 
 /**

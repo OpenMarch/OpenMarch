@@ -58,7 +58,7 @@ export const LIGHTING_PRESETS = [
 ] as const satisfies readonly LightingPreset[];
 
 /** "#rrggbb" */
-const hexColorSchema = z
+export const hexColorSchema = z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, 'Expected a "#rrggbb" color');
 
@@ -164,6 +164,19 @@ export type FieldLines = NonNullable<VenueSettings["fieldLines"]>;
  * place of the show's (`fieldLines`).
  */
 export const KITS_WITH_OWN_FIELD: readonly VenueKitId[] = ["markDiesel"];
+
+/** Indoor floors: no end zones, so the 3D View settings offer no end-zone text or color. */
+export const KITS_WITHOUT_END_ZONES: readonly VenueKitId[] = [
+    "gym",
+    "arena",
+    "nightpound",
+];
+
+/** Venues without stands, so the 3D View settings offer no crowd. */
+export const KITS_WITHOUT_STANDS: readonly VenueKitId[] = ["blank"];
+
+/** End-zone lettering longer than this doesn't fit at a readable size. */
+export const END_ZONE_TEXT_MAX = 24;
 
 /** The lines a venue paints: the stadium's only where it has its own. */
 export function fieldLinesFor(

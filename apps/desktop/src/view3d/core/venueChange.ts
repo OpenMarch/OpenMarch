@@ -1,7 +1,7 @@
 /**
- * Builds the full venue settings the overlay sends with
- * `window.view3d.requestVenueChange` (ui.md UI-2). The editor validates them
- * again and saves them with undo.
+ * Builds the full venue settings from one change: the 3D View overlay sends them with
+ * `window.view3d.requestVenueChange` (ui.md UI-2), and an agent's `set_venue` saves them
+ * (`commands/setVenue.ts`). The editor validates them again and saves them with undo.
  */
 import type {
     LightingPreset,
