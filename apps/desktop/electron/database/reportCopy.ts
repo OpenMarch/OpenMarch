@@ -15,6 +15,9 @@
  *   `sidecar.reportCopy`, how many bytes each stored part had and whether the
  *   files came along. Names become "Model <n>", and credits keep only the
  *   license (author, source and attribution can name people);
+ * - the same switch covers the other pictures the person brought in or the app baked from
+ *   them (fork #1112): silk artwork (its image, and its file name becomes "Artwork <n>", with
+ *   its size kept), the field's backdrop image and the performer figures baked from models;
  * - the file is rebuilt with VACUUM, so nothing scrubbed survives in free pages.
  *
  * Tables or columns an older file lacks are skipped.
@@ -27,8 +30,9 @@ export interface ReportCopyOptions {
     /** Keep the music (`audio_files.data`). Off unless the person ticks "Include music". */
     readonly includeAudio: boolean;
     /**
-     * Keep imported models' files (`show_asset_blobs`). Off unless the person ticks "Include
-     * imported models"; missing means off.
+     * Keep imported models' files (`show_asset_blobs`), silk artwork images, the field image and
+     * baked performer figures. Off unless the person ticks "Include models and
+     * images"; missing means off.
      */
     readonly includeAssets?: boolean;
 }
@@ -58,6 +62,8 @@ const NAME_LABELS: Readonly<Record<string, string>> = {
     timelines: "Timeline",
     timeline_shapes: "Shape",
     shapes: "Shape",
+    view3d_silk_artwork: "Artwork",
+    cinema_sequences: "Sequence",
 };
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
@@ -100,7 +106,9 @@ export function scrubReportCopy(
             )
             .all(table) as { name: string; required: number }[];
         for (const { name: column, required } of columns) {
-            if (required) continue;
+            // A name can't be NULL in some tables (silk artwork's is the imported file's name),
+            // so those are renamed too; the other columns are only cleared where they may be NULL.
+            if (required && column !== "name") continue;
             if (CLEARED_COLUMNS.has(column))
                 db.exec(
                     `UPDATE ${quote(table)} SET ${quote(column)} = NULL WHERE ${quote(column)} IS NOT NULL`,
@@ -135,6 +143,7 @@ export function scrubReportCopy(
         db.exec("UPDATE audio_files SET data = NULL");
 
     scrubShowAssets(db, includeAssets);
+    if (!includeAssets) scrubPictures(db);
 
     for (const { sql } of triggers) db.exec(sql);
 
@@ -196,6 +205,20 @@ function scrubShowAssets(db: ScrubbableDatabase, includeFiles: boolean) {
         );
     }
     if (!includeFiles && hasBlobs) db.exec("DELETE FROM show_asset_blobs");
+}
+
+/**
+ * Pictures other than models' files, left out unless asked for (fork #1112): the silk artwork's
+ * PNG (the column can't be NULL, so it becomes empty; its width and height stay), the field's
+ * backdrop image, and the performer figures baked from models (a cache the app bakes again).
+ */
+function scrubPictures(db: ScrubbableDatabase) {
+    if (columnsOf(db, "view3d_silk_artwork").has("data"))
+        db.exec("UPDATE view3d_silk_artwork SET data = x''");
+    if (columnsOf(db, "field_properties").has("image"))
+        db.exec("UPDATE field_properties SET image = NULL");
+    if (columnsOf(db, "performer_figures").size > 0)
+        db.exec("DELETE FROM performer_figures");
 }
 
 /**
