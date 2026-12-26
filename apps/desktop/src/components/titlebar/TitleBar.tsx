@@ -18,6 +18,7 @@ import {
     AlertDialogAction,
     Button,
 } from "@openmarch/ui";
+import AppVersion from "@/updates/AppVersion";
 import UpdatePill from "@/updates/UpdatePill";
 import OfflinePill from "@/updates/OfflinePill";
 import AgentIndicator from "@/agents/AgentIndicator";
@@ -172,6 +173,16 @@ function EditorTitleBar({
                 .split(/[/\\]/)
                 .filter((segment) => segment.length > 0)
                 .pop() ?? showPath);
+    const appName = (
+        <>
+            <MarcherLogo width={8} height={21} className="text-accent" />
+            {/* Touch mode: the logo alone, to leave the row for the toolbar tabs */}
+            <p className="text-body touch:hidden min-w-0 leading-none">
+                {/* i18n-ignore: product name, the same in every language */}
+                OpenMarch
+            </p>
+        </>
+    );
 
     return (
         <>
@@ -218,26 +229,23 @@ function EditorTitleBar({
                         </button>
                     )}
                     <div className="flex items-center gap-12">
-                        <MarcherLogo
-                            width={8}
-                            height={21}
-                            className="text-accent"
-                        />
-                        {/* Touch mode: the logo alone, to leave the row for the toolbar tabs */}
-                        <p className="text-body touch:hidden min-w-0 leading-none">
-                            {/* i18n-ignore: product name, the same in every language */}
-                            OpenMarch
-                        </p>
+                        {variant === "main" && !isWebBuild ? (
+                            <AppVersion>{appName}</AppVersion>
+                        ) : (
+                            appName
+                        )}
                         {variant === "main" && (
                             <>
-                                <p className="text-body touch:hidden leading-none opacity-50">
-                                    {currentVersion}
-                                    {(webChannel === "nightly" ||
-                                        webChannel === "preview" ||
-                                        webChannel === "examples" ||
-                                        webChannel === "lab") &&
-                                        ` ${webChannel}`}
-                                </p>
+                                {isWebBuild && (
+                                    <p className="text-body touch:hidden leading-none opacity-50">
+                                        {currentVersion}
+                                        {(webChannel === "nightly" ||
+                                            webChannel === "preview" ||
+                                            webChannel === "examples" ||
+                                            webChannel === "lab") &&
+                                            ` ${webChannel}`}
+                                    </p>
+                                )}
                                 {isWebBuild && (
                                     <button
                                         type="button"

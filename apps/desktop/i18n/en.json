@@ -277,6 +277,8 @@
             "openSettings": "Settings…",
             "checkForUpdates": "Check for updates",
             "checkForUpdatesKeywords": "update upgrade version download install new release",
+            "showWhatsNew": "What's new in this version",
+            "showWhatsNewKeywords": "changes changelog release notes update version",
             "openView3d": "Open 3D View",
             "openView3dKeywords": "3d three dimensional stadium venue window",
             "showShortcuts": "Keyboard shortcuts",
@@ -4427,6 +4429,12 @@
             "downloadInstaller": "Download installer",
             "moveToApplications": "Move to Applications",
             "whatsNew": "What's new"
+        },
+        "whatsNew": {
+            "button": "What's new in OpenMarch {version}",
+            "subtitle": "What's new in this version",
+            "releaseNotes": "Release notes",
+            "close": "Close"
         },
         "toast": {
             "checking": "Checking for updates…",

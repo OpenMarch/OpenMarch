@@ -6,6 +6,7 @@ covers:
   - apps/website/src/pages/download.astro
   - apps/desktop/web
   - apps/desktop/src/stores/InputModeStore.ts
+  - apps/desktop/src/updates
   - apps/desktop/src/components/launchpage/settings/InputSettings.tsx
   - i18n:web
   - i18n:settings.input
@@ -63,6 +64,8 @@ Tablet support is in preview. Use the web editor in Safari on an iPad or in Chro
 ## Update OpenMarch
 
 The desktop app looks for a new version when it starts and every hour after. When it finds one, it downloads it in the background: a small progress ring next to the version number at the top left shows how far along it is, and becomes <Ui k="updates.pill.ready" /> once it's done. A downloaded update installs the next time you quit. Select the button to see a short list of what changed. To install the update straight away, choose <Ui k="updates.action.updateNow" />: OpenMarch closes your show, installs the update and opens again with your show. Your work is already saved.
+
+The first time OpenMarch opens after an update, that list shows once more under the version number. To see it again, select the version number, or run <Ui k="actions.ui.showWhatsNew" /> from the command palette. If no list was saved for your version, both open its release page.
 
 - To look for an update yourself, choose <Ui k="menu.checkForUpdates" /> (in the OpenMarch menu on a Mac, the Help menu elsewhere), or <Ui k="settings.general.checkForUpdates" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />.
 - Updates download on their own. To be asked first, turn off <Ui k="settings.general.automaticDownload" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />; the button then shows <Ui k="updates.pill.available" /> and offers <Ui k="updates.action.download" />, followed by the download's progress.
