@@ -1404,6 +1404,7 @@
     "marchers.deleteWarningWithShortcut": "Body of the confirmation dialog shown before saving the marcher list with marchers removed from it. {marchers} is the list of the removed marchers' drill numbers (such as B1, T3, F2), already joined as a list in the app's language. <keys></keys> is replaced by the Undo shortcut drawn as keycaps (for example Ctrl + Z, or ⌘ Z on a Mac); keep the tag.",
     "marchers.drillOrder": "Label of the number field in the Add/Edit Marcher form for the marcher's drill number's numeric part, for example 12 in 'F12'. Together with the drill prefix it forms the marcher's unique ID.",
     "marchers.drillOrderError.exists": "Error under the drill number field in the Add/Edit Marcher form: another marcher already uses that prefix and number combination.",
+    "marchers.drillOrderError.range": "Error under the drill number field in the Add/Edit Marcher form: the number typed is zero, negative, has a decimal point or is too large. The button to add or update stays disabled until it is fixed.",
     "marchers.drillPrefix": "Label of the text field in the Add/Edit Marcher form for the drill prefix: the letters at the start of the marcher's drill number, such as the 'F' in 'F12'. Also a column heading in the section/prefix table of the CSV import.",
     "marchers.editMarcher": "Title of the form (in the side panel) for changing an existing marcher. Verb phrase.",
     "marchers.errors.create": "Error toast shown when adding new marchers to the show fails for a reason other than a timeline rule.",

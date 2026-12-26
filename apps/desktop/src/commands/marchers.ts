@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
     lowestUnusedDrillNumber,
+    MAX_DRILL_NUMBER,
     nextDrillNumbers,
 } from "@/global/drillNumbers";
 import { inArray } from "drizzle-orm";
@@ -92,7 +93,7 @@ const addEntrySchema = z
             .number()
             .int()
             .min(1)
-            .max(9999)
+            .max(MAX_DRILL_NUMBER)
             .optional()
             .describe(
                 "First drill number for this group. Defaults to the lowest unused number for the prefix (matching Add Marchers). Refused if that starting number is already in use; when count > 1, later numbers skip any already taken.",
