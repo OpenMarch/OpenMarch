@@ -51,13 +51,27 @@ tree has uncommitted changes.
 `--venues hs-night,college-day,pro-dome` (also `hs-day`, `hs-dusk`, `pro-day`,
 `college-night`, `markDiesel-dome`, `bighs-night`; `gym-house` and
 `arena-show` have no press box seat, so give them `--cameras field,wide`),
-`--quality high,low`, `--dpr 1,2`,
+`--quality high,medium,low` (a tree without Medium skips its rows), `--dpr 1,2`,
 `--cameras pressBox,field,wide` (also `close`, low over a few marchers, for
 shadow detail, and `horizon`, out over the home stands to the horizon), `--rounds 3`, `--frames 60`,
 `--synced-frames 30`, `--batches 5`, `--warm-ms 1500`, `--performers 300`,
 `--page 8 --fraction 0.5` (the paused moment), `--label`, `--out`,
 `--no-shots`, `--no-gif`, `--gif` (a GIF even with `--quick`), `--hero
 college-day` (the GIF's venue), `--orbit 110,40` (its radius and height, m). Defaults are in `scenarios.mjs`.
+
+### Extras (fork #1267 item 7)
+
+- `--switch`: instead of the rounds, opens each venue and pixel ratio at
+  High and changes the quality as another window saving it does (a
+  `storage` event), then Automatic's rungs (`__bench.setRung`, Medium trees
+  only), and records the longest gap between animation frames in the 3 s
+  after each change: the hitch a rebuild or a shader compile causes.
+  Writes `switch.md`.
+- `--ladder --phases 60:3000,170:0`: opens the first venue at the last pixel
+  ratio with `?view3dGpuLoad=`, switches to Automatic, orbits the camera, and
+  sets the artificial load (iterations per pixel) per phase (seconds:load).
+  Writes the ladder's log lines and the tier and scale each second to
+  `ladder.md`.
 
 ## What it measures
 

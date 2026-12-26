@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { followsChained, noteChained } from "../drawWake";
 import {
     BATTERY_FPS,
     FRAME_SLACK_MS,
@@ -193,5 +194,21 @@ describe("syncMovesCasters", () => {
         expect(
             syncMovesCasters({ ...base, cameraMove: {} as never }, base),
         ).toBe(false);
+    });
+});
+
+describe("chained frames (Automatic quality's samples)", () => {
+    it("counts a frame only when the one before asked for it at once", () => {
+        // The ladder reads before DrawWhenNeeded notes this frame.
+        noteChained(1, true);
+        expect(followsChained(2)).toBe(true);
+        noteChained(2, false);
+        // ...or after it, in the same frame.
+        expect(followsChained(2)).toBe(true);
+        // Frame 2 asked for nothing: frame 3 came after a wake-up.
+        expect(followsChained(3)).toBe(false);
+        noteChained(3, true);
+        expect(followsChained(3)).toBe(false);
+        expect(followsChained(4)).toBe(true);
     });
 });

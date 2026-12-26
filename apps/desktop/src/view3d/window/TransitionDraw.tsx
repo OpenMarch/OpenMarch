@@ -156,7 +156,7 @@ function drawThroughEye(
     if (eye.picture.width !== width || eye.picture.height !== height)
         eye.picture.setSize(width, height);
     const kit = useView3dSceneStore.getState().kit;
-    const quality = useView3dSceneStore.getState().quality;
+    const quality = useView3dSceneStore.getState().tier;
     const look = seatViewLook(kit?.seatView, eye.look);
     const settings = eye.source.settings;
     settings.hfovDeg = widthDeg;
@@ -175,7 +175,7 @@ function drawThroughEye(
 
 /** A crossfade's incoming picture size, in pixels: the canvas's, scaled by quality. */
 function incomingSize(gl: WebGLRenderer): [width: number, height: number] {
-    const quality = useView3dSceneStore.getState().quality;
+    const quality = useView3dSceneStore.getState().tier;
     // A Full-quality video export draws both pictures in full
     const scale = fullDetail()
         ? 1

@@ -60,3 +60,4 @@ export * from "./videoBoard";
 export * from "./crowd";
 export * from "./occlusion";
 export * from "./detailMaps";
+export * from "./liveQuality";

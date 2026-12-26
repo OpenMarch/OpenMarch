@@ -76,6 +76,57 @@ export function aggregate(contexts) {
     return { scenarios, venueLoads };
 }
 
+/**
+ * Synced ms per tier side by side, per venue, pixel ratio and camera, when a
+ * run has more than one quality: what each tier costs against the others.
+ */
+export function tierTable(scenarios) {
+    const order = ["low", "medium", "high"];
+    const tiers = order.filter((q) => scenarios.some((s) => s.quality === q));
+    if (tiers.length < 2) return [];
+    const groups = new Map();
+    for (const s of scenarios) {
+        const key = `${s.venue}|${s.dpr}|${s.camera}`;
+        const g = groups.get(key) ?? { s, by: {} };
+        g.by[s.quality] = s;
+        groups.set(key, g);
+    }
+    const ms = (s, kind) => s?.ms[kind]?.median;
+    const num = (x) => (Number.isFinite(x) ? x.toFixed(2) : "–");
+    return [
+        "## Tiers side by side",
+        "",
+        `Synced ms per frame, median of rounds: still / playing (playing redraws the shadow map; low has none). Δ is against ${tiers.includes("medium") ? "medium" : tiers[0]}.`,
+        "",
+        `| Venue | DPR | Camera | ${tiers.join(" | ")} | ${tiers
+            .filter((t) => t !== "medium")
+            .map((t) => `Δ ${t} − medium, still`)
+            .join(" | ")} |`,
+        `| ----- | --: | ------ | ${tiers.map(() => "---:").join(" | ")} | ${tiers
+            .filter((t) => t !== "medium")
+            .map(() => "---:")
+            .join(" | ")} |`,
+        ...[...groups.values()].map(({ s, by }) => {
+            const cells = tiers.map((t) =>
+                by[t]
+                    ? `${num(ms(by[t], "stillSynced"))} / ${num(ms(by[t], "playingSynced"))}`
+                    : "–",
+            );
+            const m = ms(by.medium, "stillSynced");
+            const deltas = tiers
+                .filter((t) => t !== "medium")
+                .map((t) => {
+                    const v = ms(by[t], "stillSynced");
+                    return Number.isFinite(v) && Number.isFinite(m)
+                        ? `${v - m >= 0 ? "+" : ""}${(v - m).toFixed(2)}`
+                        : "–";
+                });
+            return `| ${s.venue} | ${s.dpr} | ${s.camera} | ${cells.join(" | ")} | ${deltas.join(" | ")} |`;
+        }),
+        "",
+    ];
+}
+
 const fmt = (s) =>
     s
         ? `${s.median.toFixed(2)} (${s.min.toFixed(2)}–${s.max.toFixed(2)})`
@@ -104,7 +155,7 @@ export function summaryMarkdown(result) {
         "",
         "Median of rounds (min–max), and the spread (max − min over the median).",
         "",
-        "- **Still**: a frame as the window draws it with the show paused and the camera moving; the shadow map isn't redrawn. **Playing** also redraws the shadow map every frame, as playback does (high only: low has no shadows).",
+        "- **Still**: a frame as the window draws it with the show paused and the camera moving; the shadow map isn't redrawn. **Playing** also redraws the shadow map every frame, as playback does (above low only: low has no shadows).",
         "- **Back to back**: frames drawn back to back, one read at the end: GPU throughput, the spike's method. The GPU may overlap a frame's passes with the next frame's, so a change that adds or removes a pass can look cheaper here than it is. **Synced**: a read after every frame, so frames never overlap, as at the display's rate; it includes the read's round trip (a fixed cost per frame), so compare synced with synced only.",
         "- **Submit**: CPU ms to issue a back-to-back still frame. Far below the wall time means the wall time is GPU time.",
         "",
@@ -115,6 +166,7 @@ export function summaryMarkdown(result) {
                 `| ${s.venue} | ${s.quality} | ${s.dpr} | ${s.camera} | ${cell(s.ms.still)} | ${cell(s.ms.stillSynced)} | ${cell(s.ms.playing)} | ${cell(s.ms.playingSynced)} | ${s.submitMs.still?.median.toFixed(2) ?? "–"} | ${s.info.calls} | ${s.info.triangles.toLocaleString("en-US")} |`,
         ),
         "",
+        ...tierTable(scenarios),
         "## Scene and memory",
         "",
         "Per venue, quality and pixel ratio, from the press box camera's frame. Memory is counted from the WebGL calls that allocate it, so it is an estimate (drivers pad and keep mip chains their own way); canvas is the default framebuffer's estimate.",
@@ -199,6 +251,9 @@ export async function compareDirs(
         "| ------------------- | ---------------- | ------------------- | ---------: | ------------ |",
         ...loadRows,
         "",
+        ...tierTable(feat.scenarios).map((l) =>
+            l === "## Tiers side by side" ? "## Feature tiers side by side" : l,
+        ),
     ].join("\n");
     await write(path.join(outDir, "compare.md"), md);
 

@@ -1187,6 +1187,129 @@ college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
   pole spots still reach trees and land past the far side (no cutoff
   distance), which this pass left alone.
 
+### 2026-11-29 · trevor (3d/quality-tiers) · Medium, live tiers and Automatic's ladder (fork #1267 item 7)
+
+<!-- cspell:ignore renderbuffer Khronos -->
+
+- Change: a Medium tier between Low and High (`window/qualityTiers.ts`).
+  Every tier keeps blob shadows, baked occlusion, detail maps, light pools,
+  lamp glare and haze. What differs:
+
+  | Setting                        | Low               | Medium                | High                  |
+  | ------------------------------ | ----------------- | --------------------- | --------------------- |
+  | Pixel ratio cap                | 1                 | 1.5                   | 2                     |
+  | Sun shadow                     | off (blob streak) | fitted, ≤ 2048 texels | fitted, ≤ 4096 texels |
+  | Kit spot shadows               | off               | on                    | on                    |
+  | Bloom                          | off               | off                   | on                    |
+  | Lamp glare halo                | its own           | its own               | the bloom's           |
+  | Build (kit, crowd, performers) | low               | high                  | high                  |
+
+  Medium's sun shadow texels: college 6 → 9.4 cm, pro 6 → 11 cm, hs about
+  6.3 cm (it was 2160 texels); the bias scales with the texel.
+
+- Live: shadows (`Environment.setShadows`, `setKitShadows`), the shadow
+  map's size, bloom (PostFx mounts or not), the glare halo (uniforms marked
+  with `markGlareHalo`) and the pixel ratio apply without rebuilding. The
+  background compile (`warmVariants`) also compiles the other tiers'
+  shaders for the current preset (shadows on or off, drawn to the canvas or
+  the bloom target), +21 to +31 programs at high. Still rebuilds: the build,
+  which kits (`KitBuildInput.quality`), the crowd (density, near figures),
+  the environment (horizon, land, clouds) and the performers (body types,
+  instrument detail) take. Medium and High share it; it follows a tier
+  picked by hand or the one Automatic opens on, never a ladder step. The
+  field texture has no tier yet.
+- Automatic (`window/qualityLadder.ts`): software WebGL starts on Low (step
+  up off); otherwise the learned rung, else Medium. Ladder `[High 100%, High
+75%, Medium 100%, Medium 75%, Low 100%, Low 75%, Low 50%]`; down after 3 s
+  below 30 fps or 1.5 s below 15; up after 20 s above 55; a rung stepped
+  down from is blocked 120 s, for the session after a second drop; at most
+  one change per 10 s except down after down. Learned rung saved after 60 s
+  stable as `{"v":1,"rung":n,"tier":…}` under `view3d.quality.learned`.
+  Only frames that `DrawWhenNeeded` asked for at once count
+  (`noteChained`/`followsChained`), so a frame after a pause, a wake-up or
+  the battery cap's wait is never a sample; a paused, still view draws and
+  samples nothing (idle draws 0 in every bench context).
+- UI: Quality is Automatic / Low / Medium / High; in Automatic the hint ends
+  "Now: Medium" (`settings.view3d.quality.auto.now`). The notice still
+  appears when Automatic reaches Low.
+- GPU A/B, `pnpm run view3d-bench -- --compare 3d/lighting-pass`, 3 rounds,
+  M1 Pro, AC, load 3.6 at start (`results/quality-tiers-ab`; the base has
+  no Medium, so its rows are feature only). High and Low against the base:
+  every row within spread (−0.3 to +0.5 ms), except college day high 1x
+  (+0.98 press box, +0.59 wide, 24–30% round spread); a rerun of the 1x rows
+  at load 3.3 (`results/quality-tiers-rerun-1x`) read +0.10 and +1.03 on
+  the same rows and −1.95 on hs night field, all within spread: noise.
+  Texture memory and draws unchanged at high and low.
+- Per tier, synced still / playing ms (feature run):
+
+  | Venue, camera, DPR     |  Low | Medium        | High          |
+  | ---------------------- | ---: | ------------- | ------------- |
+  | hs night, press, 1x    | 4.63 | 7.26 / 7.10   | 8.40 / 8.39   |
+  | hs night, field, 1x    | 4.73 | 8.13 / 8.14   | 9.69 / 9.45   |
+  | hs night, press, 2x    | 4.64 | 10.61 / 10.60 | 14.82 / 14.90 |
+  | hs night, field, 2x    | 4.38 | 11.86 / 12.04 | 15.87 / 15.85 |
+  | college day, press, 1x | 4.14 | 6.85 / 7.49   | 7.76 / 7.56   |
+  | college day, field, 1x | 4.00 | 7.87 / 8.58   | 8.03 / 8.84   |
+  | college day, press, 2x | 4.17 | 9.43 / 10.17  | 11.97 / 12.93 |
+  | college day, field, 2x | 3.97 | 10.77 / 11.37 | 12.92 / 13.63 |
+  | pro dome, press, 1x    | 6.28 | 10.27 / 10.24 | 10.02 / 10.12 |
+  | pro dome, field, 1x    | 6.30 | 11.08 / 11.10 | 10.98 / 10.85 |
+  | pro dome, press, 2x    | 6.30 | 13.79 / 13.73 | 18.56 / 18.53 |
+  | pro dome, field, 2x    | 6.01 | 14.69 / 14.70 | 19.85 / 19.78 |
+  - Medium against High: at 2x, −2.2 to −5.2 ms (the 1.5x ratio, and at
+    night the bloom); at 1x, −0.6 to −1.8 ms at night (bloom), within noise
+    by day and in the dome. Medium's smaller shadow map saves under 0.3 ms
+    playing at college; its texture memory is −34 MB (hs night, no bloom
+    targets) to −47 MB (college, the map), plus no 95 MB multisampled bloom
+    target at 1x night; the canvas at 2x is 160 MB instead of 285.
+  - Medium against Low: +2 to +4 ms at 1x, +5 to +9 at 2x. Most of it is the
+    high build, not a live setting: at hs night 1x Medium and Low differ only
+    in build and the halo, and cost 7.26 against 4.63 (73 against 46 draws,
+    1.12 M against 0.73 M triangles: performer detail, full crowd, land and
+    horizon). So Medium sits nearer High than Low at 1x. A lighter Medium
+    build would need its own rebuild on High ↔ Medium; I kept the shared
+    build so that switch is free.
+
+- Tier change hitch (`--switch`, `results/quality-tiers-switch`): longest
+  gap between animation frames in the 3 s after the change, press box, 300
+  performers, hs night and college day at 1x and 2x:
+  - Base (one-shot fallback and Low ↔ High, all rebuild): 233–633 ms, 2–3
+    gaps over 50 ms each.
+  - Feature High ↔ Medium by hand: 17–50 ms, no gap over 50 ms. Ladder
+    steps (High 100%, Medium 75%, Low 100% with the high build, Medium
+    100%): 17–33 ms, one 83 ms frame (college 1x, to Low). Picking Low by
+    hand, or leaving it, still rebuilds: 250–617 ms, as before.
+- Ladder under load (`--ladder --phases 60:3000,170:0`, hs night, 2x,
+  `?view3dGpuLoad=3000`, camera orbiting, `results/quality-tiers-ladder`):
+  Medium 100% → Medium 75% at 1.6 s, → Low 100% at 3.3 s, → Low 75% at 5.0 s
+  (each "below 15 fps for 1.5 s"), → Low 50% at 8.1 s ("below 30 fps for 3
+  s"); learned Low 50% at 68 s. Load off at 60 s: up one rung every 20 s
+  from 128 s (the ceiling on Low 75% ran to 128 s) to High 100% at 230 s.
+- Tone mapping: shared presets stay on ACES, my call. Captures of hs night,
+  hs day and college day under ACES, AgX and Khronos Neutral
+  (`results/quality-tiers-ab/tone-sheet.jpg`, columns ACES, AgX, Neutral,
+  Neutral at 1.5× exposure): AgX loses the team colors (the purple
+  uniforms read #4b3fb1 under ACES and #706b92 under AgX; mean saturation
+  −25 to −30%), so it is out. Neutral keeps hues and is the better default
+  of the two, but at the same exposure it is 10–15% darker; matching ACES
+  needs about 1.5× exposure on every shared preset, which also raises the
+  surroundings' saturation 10–15% (against §3 principle 2) and moves the
+  night bloom threshold (2.2 after exposure). That is a look pass of its
+  own across every venue, not part of the tier work. Mark Diesel and
+  Nightpound keep Neutral as tuned.
+- Pictures: `results/quality-tiers-ab/tiers-sheet.jpg` (rows hs night press
+  box, hs night field, college day press box, college day field; columns
+  Low, Medium, High) and `quality-picker.gif` (the picker switching tiers
+  live in the web preview at hs night). Medium and High compose alike;
+  Medium's lamps carry their own halo as Low's do.
+- Unverified: Iris Xe, base M1, Electron (web preview and bench page only);
+  battery (Medium ceiling and 30 fps cap from the brief not built; battery
+  keeps 1x and the 30 fps cap); a real display's refresh (the target is a
+  fixed 60, so a 50 Hz display never steps up); the background compile only
+  runs with `KHR_parallel_shader_compile`; a ladder step to Low draws the
+  high build without shadows, which is not the same picture as a Low picked
+  by hand (no land and horizon there).
+
 ## Packaging
 
 ### 2026-10-11 · 3d-worker (3d/c1-sharp) · C1.5 sharp, macOS arm64

@@ -206,7 +206,7 @@ interface PerformersProps {
 // eslint-disable-next-line max-lines-per-function
 export default function Performers({ fieldProperties }: PerformersProps) {
     const queryClient = useQueryClient();
-    const quality = useView3dSceneStore((s) => s.quality);
+    const quality = useView3dSceneStore((s) => s.buildQuality);
     const selectedPageId = useView3dSyncStore(
         (s) => s.selection.selectedPageId,
     );
