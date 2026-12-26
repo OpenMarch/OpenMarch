@@ -1,11 +1,12 @@
 ---
 title: Keyboard shortcuts
-description: The keyboard shortcuts (hotkeys) in OpenMarch for macOS, Windows and Linux, including the 3D View and Edit music, and how to change one.
+description: The keyboard shortcuts (hotkeys) in OpenMarch for macOS, Windows and Linux, including the 3D View and Edit music, how to change one, and how to move them to another computer.
 type: reference
 covers:
   - apps/desktop/src/shortcuts
   - apps/desktop/src/components/ShortcutsDialog.tsx
   - apps/desktop/src/components/launchpage/settings/ShortcutSettings.tsx
+  - apps/desktop/src/components/launchpage/settings/ShortcutsFileActions.tsx
   - action:showShortcuts
   - action:openCommandPalette
   - action:openSettings
@@ -66,6 +67,16 @@ On a Mac, the system's Hide and Minimize take Command-H and Command-M, so <Ui k=
 What <Kbd action="playPause" /> plays depends on the mode; [Play the show](/guides/timeline/play-the-show/#where-play-starts) explains it.
 
 <ShortcutList />
+
+## Move your shortcuts to another computer
+
+Your changed shortcuts are kept on the computer (or, in the web editor, in the browser) where you made them. To use them somewhere else, such as a school computer or the web editor:
+
+1. In <Ui k="settings.title" /> › <Ui k="settings.shortcuts" />, select <Ui k="settings.shortcuts.export" />. The desktop app asks where to save the file; the web editor downloads it. Its name is `openmarch-shortcuts.json`.
+2. On the other computer, select <Ui k="settings.shortcuts.import" /> and choose the file.
+3. OpenMarch says how many shortcuts the file has and how many of your own changes it replaces. Select <Ui k="settings.shortcuts.importConfirm" /> to use the file's shortcuts, or <Ui k="settings.shortcuts.importCancel" /> to leave yours as they are.
+
+A file from a Mac works on Windows and Linux, and the other way around: Command on a Mac becomes Ctrl elsewhere. Keys the other system keeps for itself, and commands the other computer's version of OpenMarch doesn't have, are skipped, and the question before importing says how many. A file exported from a newer version of OpenMarch can't be imported until you update.
 
 ## Other keys
 

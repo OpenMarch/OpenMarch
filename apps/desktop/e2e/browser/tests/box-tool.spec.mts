@@ -2405,6 +2405,28 @@ test("change: in a narrow window the editor keeps its two rows inside the field,
     await expect(bar).toHaveAttribute("data-fold", "0");
 });
 
+test("a turn typed in the folded panel is kept when a press outside closes it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await drawBox(show);
+    await page.setViewportSize({ width: 820, height: 800 });
+    const fold = page.getByTestId("shape-editor-turn-fold");
+    // Opened from the keyboard, then on to the number: a press inside the panel would keep the
+    // next press outside from closing it
+    await fold.focus();
+    await page.keyboard.press("Space");
+    const turn = page.getByTestId("shape-editor-rotation");
+    await expect(turn).toBeVisible();
+    await turn.focus();
+    await page.keyboard.press("Enter");
+    const input = page.getByTestId("shape-editor-rotation-input");
+    await input.fill("30");
+    await fold.click();
+    await expect(input).toBeHidden();
+    await expect(fold).toContainText("30°");
+});
+
 test("change: a press that makes the editor too wide keeps its folds until let go, so the pressed control stays put (review of #493)", async ({
     show,
 }) => {
@@ -4626,13 +4648,13 @@ test("change: the pivot of a box placed on a page and again on the next one chan
 });
 
 /**
- * The field menu's first entry after Copy, Paste and Paste exactly (#961), then Select › and
- * Select all (#1359), which always lead it: where the shape entries (Group, Ungroup) start
+ * The field menu's first entry after Lock, Copy, Paste and Paste exactly (#961), then Select ›
+ * and Select all (#1359), which always lead it: where the shape entries (Group, Ungroup) start
  */
 const firstShapeItem = (menu: Locator) =>
     menu
         .getByRole("menuitem")
-        .filter({ hasNotText: /^(Copy|Paste|Select)/ })
+        .filter({ hasNotText: /^(Lock|Copy|Paste|Select)/ })
         .first();
 
 test.describe("a box carried onto a page with no positions of its own (#485)", () => {
@@ -6258,6 +6280,9 @@ test("a drag waiting for the one before it to be saved is saved on its own page,
 test("an undo pressed while a drag of a placed box waits to be saved undoes that drag, and the outline goes back with the marchers (#513)", async ({
     show,
 }) => {
+    // Two drags, each undone, under an 8x CPU slowdown take about 10 s here and near the 30 s
+    // limit on a busy CI shard (failed that way on #1424 and #1704), so it gets 3x the time
+    test.slow();
     const { page } = show;
     await placeBox(show);
     const { S, before, grab } = await selectPlacedBox(show);

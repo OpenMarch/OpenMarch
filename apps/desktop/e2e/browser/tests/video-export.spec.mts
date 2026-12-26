@@ -305,6 +305,9 @@ test.describe("with T2 off the field from measure 2 (a Visible cue, fork #1245)"
     });
 });
 
+/** When every seeded prop was made: their settings are saved under it (`propViewKey`). */
+const MADE_AT = "2026-01-02 03:04:05";
+
 // Red props, on the field from the start of the show. Three 4 × 2 m risers:
 // - 10 at (700, 500) faces front, wide across the field, and goes off the field on beat 7 (3 s)
 // - 11 at (1000, 300) turns to side 2 on beat 3 (1 s), long down the field
@@ -318,7 +321,7 @@ const prop = (
     { madeOn = 0, triangle = false } = {},
 ) => [
     `INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y, type, name) VALUES (${id}, 'Prop', 'PROP', ${id}, ${x}, ${y}, 'item', ${id === 12 ? "'Riser'" : "''"})`,
-    `INSERT INTO items (id, marcher_id, kind, surface_type, color) VALUES (${id}, ${id}, 'prop', 'floor', 'rgba(255, 0, 0, 1)')`,
+    `INSERT INTO items (id, marcher_id, kind, surface_type, color, created_at) VALUES (${id}, ${id}, 'prop', 'floor', 'rgba(255, 0, 0, 1)', '${MADE_AT}')`,
     triangle
         ? `INSERT INTO item_geometry (item_id, beat_id, outline_type, width, depth, custom_outline) VALUES (${id}, ${madeOn}, 'polygon', 4, 4, '{"points":[{"x":-0.5,"y":0.5},{"x":0.5,"y":0.5},{"x":0,"y":-0.5}]}')`
         : `INSERT INTO item_geometry (item_id, beat_id, outline_type, width, depth) VALUES (${id}, ${madeOn}, 'rectangle', 4, 2)`,
@@ -366,8 +369,8 @@ test.describe("with props at their size (#1265)", () => {
         seedSql: PROPS_SEED,
         // 12's name shown, and 13 hidden in the Props panel
         uiSettings: {
-            propNameOverrides: { "12": true },
-            hiddenPropIds: { "13": true },
+            propNameOverrides: { [`12@${MADE_AT}`]: true },
+            hiddenPropIds: { [`13@${MADE_AT}`]: true },
         },
     });
 
@@ -538,5 +541,33 @@ test.describe("without WebGL", () => {
         await expect(
             page.getByRole("button", { name: "Export", exact: true }),
         ).toBeDisabled();
+    });
+});
+
+test.describe("with music the app can't decode", () => {
+    test.use({
+        seedSql: [
+            ...seed,
+            // Stands in for a file the picker allows but Chromium can't decode, such as an Apple
+            // Lossless .m4a
+            `INSERT INTO audio_files (path, nickname, data, selected) VALUES ('/music/show.m4a', 'show.m4a', x'00000000', 1)`,
+        ],
+        allowedPageErrors: [/Audio decode error/],
+    });
+
+    test("makes a silent video and says why", async ({ show }) => {
+        const { page } = show;
+        await openVideoExport(page);
+        await exportVideo(page);
+        await expect(
+            page.getByText("OpenMarch couldn't load the show's music"),
+        ).toBeVisible();
+        const file = show.videoExportPath;
+        expect(probe(file).duration).toBeGreaterThan(SHOW_SECONDS - 0.1);
+        const streams = execFileSync("ffprobe", [
+            ...["-v", "error", "-show_entries", "stream=codec_type"],
+            ...["-of", "csv=p=0", file],
+        ]);
+        expect(streams.toString().trim()).toBe("video");
     });
 });

@@ -24,6 +24,7 @@ import Store from "electron-store";
 import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
 import { closeActionFor } from "./close-window";
 import { createLaunchFile } from "./launchFile";
+import { showArgument } from "./showArgument";
 import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
 import { release } from "node:os";
@@ -39,11 +40,11 @@ import {
 } from "./macOS12Notice";
 import { randomUUID } from "node:crypto";
 import {
+    type FolderProblem,
     isSameFile,
     publishFile,
     settlePendingDeletes,
     removeWithRetry,
-    tempPathBeside,
 } from "../database/atomicFile";
 import {
     WORKING_COPY_SETTING,
@@ -55,6 +56,12 @@ import {
 } from "./workingCopyHost";
 import { describeLocation } from "./fileLocation";
 import { withoutPaths } from "../database/logSafe";
+import { cancelNewShowPlacement, placeNewShow } from "./placeNewShow";
+import { folderAllowsOpen, newShowFolderProblem } from "./showFolderCheck";
+import {
+    NEW_SHOW_SAVE_STATUS,
+    type NewShowSaveProblem,
+} from "./newShowSaveStatus";
 import {
     type RecoverableWorkingCopy,
     type SaveOutcome,
@@ -64,6 +71,7 @@ import {
     WorkingCopyStorageError,
     removeStaleTempFiles,
 } from "../database/workingCopy/WorkingCopySession";
+import { isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
 import { createWorkingCopyTelemetry } from "./workingCopyTelemetry";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -78,6 +86,7 @@ import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
 import { checkAudioBytes } from "./audioBytes";
+import { registerShortcutsFileHandlers } from "./shortcutsFile";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
     createDiscordPresence,
@@ -106,6 +115,7 @@ import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
 import { PDFExportService } from "./services/export-service";
+import { exportShowName } from "./services/exportFileName";
 import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
@@ -245,9 +255,9 @@ const store = new Store();
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
 // Native dialogs follow the saved app language from the start, before the ready callback sets
-// it again. A file macOS sends (`open-file`) before startup is held, not opened (`launchFile`)
+// it again. A show asked for from outside before startup is held, not opened (`launchFile`)
 setMainLanguage(store.get("language"));
-/** The show a double-click in Finder launched the app with, opened by startup */
+/** The show a double-click asked for before startup chose one, opened by startup */
 const launchFile = createLaunchFile();
 
 /** Active new-show draft file in userData/new-show-drafts (not in recent files until finalized). */
@@ -443,11 +453,6 @@ initAuthBeforeReady();
 // The packaged renderer's own scheme (appProtocol.ts)
 registerAppScheme();
 
-if (!app.requestSingleInstanceLock()) {
-    app.quit();
-    process.exit(0);
-}
-
 // Remove electron security warnings
 // This warning only shows in development mode
 // Read more on https://www.electronjs.org/docs/latest/tutorial/security
@@ -581,17 +586,11 @@ async function createWindow(title?: string) {
         windowIsClosing = true;
         // A working copy publishes while the window is still visible, so a failed publish can
         // ask the person and they can cancel quitting (ADR 0018).
-        if (workingCopies.current) {
-            const proceed = await endWorkingCopy("quit").catch((error) => {
-                console.error("Error saving before quit:", error);
-                return true;
-            });
-            if (!proceed) {
-                windowIsClosing = false;
-                // The person kept the app open: it isn't quitting after all
-                appIsQuitting = false;
-                return;
-            }
+        if (workingCopies.current && !(await saveOpenShowBeforeQuit())) {
+            windowIsClosing = false;
+            // The person kept the app open: it isn't quitting after all
+            appIsQuitting = false;
+            return;
         }
         win!.hide(); // use non-null assertion now that we're inside the if-block
         closeView3dWindow();
@@ -637,7 +636,7 @@ function resolveStartupDatabasePath(): string {
         remembered: store.get("databasePath") as string | undefined,
         fromLaunch:
             launchFile.takeAtStartup() ??
-            process.argv.find((arg) => arg.endsWith(".dots")),
+            showArgument(process.argv, process.cwd()),
         isPageEraFile,
     });
     // Just updated from 0.1: the launch page shows it in recent files instead
@@ -867,6 +866,9 @@ function initDatabaseIpcHandlers() {
     ipcMain.handle("newShow:clearPending", () => {
         store.set("pendingNewShowDialog", false);
     });
+    ipcMain.handle("newShow:folderProblem", async (_, folder: string) =>
+        newShowFolderProblem(folder),
+    );
     ipcMain.handle("newShow:createDraft", async () => createNewShowDraft());
     ipcMain.handle(
         "newShow:finalizeDraft",
@@ -980,6 +982,8 @@ function initIpcHandlers() {
     initWorkingCopyIpcHandlers();
     initLeftoverJournalIpcHandlers();
     initRecentFilesIpcHandlers();
+    // Settings › Keyboard shortcuts: Export… and Import… (ADR 0024)
+    registerShortcutsFileHandlers();
 }
 
 const startup = app.whenReady().then(async () => {
@@ -1187,11 +1191,7 @@ async function closeShowForRestart(): Promise<boolean> {
     const reopen = currentNewShowDraftPath ? "" : DatabaseServices.getDbPath();
     // A working copy publishes while the window is still visible, so a failed publish can ask
     // the person, and they can keep the show open instead (ADR 0018).
-    const proceed = await endWorkingCopy("quit").catch((error) => {
-        console.error("Error saving before restarting:", error);
-        return true;
-    });
-    if (!proceed) return false;
+    if (!(await saveOpenShowBeforeQuit())) return false;
     // Out of sight, as quitting does: nothing typed now could be saved
     win?.hide();
     try {
@@ -1284,7 +1284,7 @@ function initGetters() {
 
     // Get current filename
     ipcMain.handle("get-current-filename", async () => {
-        return PDFExportService.getCurrentFilename();
+        return exportShowName();
     });
 
     // Opens the export directory
@@ -1318,38 +1318,36 @@ app.on("window-all-closed", async () => {
     else followKeyFocus();
 });
 
-app.on("open-file", async (event, path) => {
-    event.preventDefault();
-    // A double-click in Finder that launches the app: startup opens it (`launchFile`)
+/** Opens a show asked for from outside the app: a double-click on its file */
+async function openShowFromOutside(path: string) {
+    // The one that launched the app: startup opens it (`launchFile`)
     if (launchFile.holdForStartup(path)) return;
-    const resCode = await setActiveDb(path);
+    // On its way out: the show would close again with the app
+    if (windowIsClosing || isQuitting) return;
+    const resCode = await setActiveDb(path, false, { keepIfOpen: true });
+    if (resCode === 200) addRecentFile(path);
     sendLoadFileResponse(resCode);
+}
+
+app.on("open-file", (event, path) => {
+    event.preventDefault();
+    void openShowFromOutside(path);
 });
 
-// Handle instances where the app is already running and a file is opened
-// const gotTheLock = app.requestSingleInstanceLock();
-// if (!gotTheLock) {
-//   app.quit();
-// } else {
-//   app.on('second-instance', (event, argv) => {
-//     // Handle the file path passed when a second instance is opened
-//     const filePath = argv.find(arg => !arg.startsWith('--') && path.extname(arg));
-//     if (mainWindow && filePath) {
-//       mainWindow.webContents.send('open-file', filePath);
-//     }
-//   });
-// }
-
-app.on("second-instance", (_event, commandLine) => {
+// Another OpenMarch process was started and quit: `start.ts` takes the single-instance lock before
+// this module loads, so only the running app gets here
+app.on("second-instance", (_event, commandLine, workingDirectory) => {
     // First check if this is an auth callback (Windows/Linux)
-    const isAuthCallback = handleAuthSecondInstance(commandLine, () => win);
+    if (handleAuthSecondInstance(commandLine, () => win)) return;
 
-    // If not an auth callback, just focus the window
-    if (!isAuthCallback && win) {
+    if (win) {
         if (win.isMinimized()) win.restore();
         // Still hidden while it starts: it shows itself, in place, in a moment
         if (win.isVisible()) win.focus();
     }
+    // Windows and Linux open a double-clicked show by launching the app again with it
+    const show = showArgument(commandLine, workingDirectory);
+    if (show) void openShowFromOutside(show);
 });
 
 // Custom title bar buttons
@@ -1590,8 +1588,6 @@ ipcMain.handle(
     },
 );
 
-// Note: second-instance is already handled above with auth callback support
-
 app.on("activate", () => {
     // Startup opens the editor itself (the storage move's windows are hidden)
     if (startingUp) return;
@@ -1726,37 +1722,6 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function moveFileWithRetry(source: string, dest: string): Promise<void> {
-    const resolvedSource = resolve(source);
-    const resolvedDest = resolve(dest);
-    const maxAttempts = 5;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        try {
-            fs.renameSync(resolvedSource, resolvedDest);
-            return;
-        } catch (err: unknown) {
-            const code =
-                err && typeof err === "object" && "code" in err
-                    ? (err as NodeJS.ErrnoException).code
-                    : undefined;
-
-            if (code === "EXDEV") {
-                fs.copyFileSync(resolvedSource, resolvedDest);
-                fs.unlinkSync(resolvedSource);
-                return;
-            }
-
-            if (code === "EBUSY" && attempt < maxAttempts - 1) {
-                await sleep(25 * (attempt + 1));
-                continue;
-            }
-
-            throw err;
-        }
-    }
-}
-
 async function unlinkFileWithRetry(filePath: string): Promise<void> {
     const resolvedPath = resolve(filePath);
     const maxAttempts = 5;
@@ -1781,8 +1746,34 @@ async function unlinkFileWithRetry(filePath: string): Promise<void> {
     }
 }
 
+/** The problems saving a new show already reported since the app started. */
+const reportedNewShowProblems = new Set<NewShowSaveProblem>();
+
 /**
- * Moves the draft file to the user's chosen path and reloads into the editor.
+ * Counts people whose new show couldn't be saved for a reason OpenMarch can't fix, without paths
+ * or names. Once per problem while the app runs: people try again many times.
+ */
+function reportNewShowNotSaved(
+    problem: NewShowSaveProblem,
+    facts: {
+        step: string;
+        errorCode: string;
+        replacing: boolean;
+        syncService: string;
+    },
+) {
+    if (reportedNewShowProblems.has(problem) || !diagnosticsAllowed()) return;
+    reportedNewShowProblems.add(problem);
+    captureMessage("New show not saved", {
+        level: "warning",
+        tags: diagnosticTags({ problem, ...facts }),
+    });
+}
+
+/**
+ * Puts the draft file at the user's chosen path and reloads into the editor.
+ *
+ * @returns 200, one of `NEW_SHOW_SAVE_STATUS`, -1, or the status of a show that didn't open.
  */
 export async function finalizeNewShowDraft(
     targetPath: string,
@@ -1799,56 +1790,33 @@ export async function finalizeNewShowDraft(
               : `${targetPath}.dots`,
     );
 
-    const finalDir = dirname(finalPath);
-    if (!fs.existsSync(finalDir)) {
-        fs.mkdirSync(finalDir, { recursive: true });
-    }
-
     DatabaseServices.closePersistentConnection();
 
-    let backupPath: string | null = null;
-    if (fs.existsSync(finalPath)) {
-        backupPath = join(
-            finalDir,
-            `.${basename(finalPath)}.bak-${randomUUID()}`,
-        );
-        try {
-            await moveFileWithRetry(finalPath, backupPath);
-        } catch (error) {
-            console.error(
-                "Failed to backup existing show before finalize:",
-                error,
-            );
-            captureException(error);
-            return -1;
-        }
-    }
-
-    try {
-        await moveFileWithRetry(draftPath, finalPath);
-    } catch (error) {
-        console.error("Failed to finalize new show draft:", error);
-        if (backupPath && fs.existsSync(backupPath)) {
-            try {
-                await moveFileWithRetry(backupPath, finalPath);
-            } catch (restoreError) {
-                console.error(
-                    "Failed to restore show backup after finalize failure:",
-                    restoreError,
-                );
-                captureException(restoreError);
-            }
-        }
-        captureException(error);
+    // The draft stays when this fails, so the person can pick another folder and try again.
+    const replacing = fs.existsSync(finalPath);
+    const placed = await placeNewShow(draftPath, finalPath);
+    // Discarded meanwhile: `discardNewShowDraft` cleans up, and nothing opens. When it was too
+    // late to stop, the show is saved all the same, so Recent Files lists it.
+    if (!placed.ok && placed.cancelled) {
+        if (placed.saved) addRecentFile(finalPath);
         return -1;
     }
-
-    if (backupPath) {
-        try {
-            await unlinkFileWithRetry(backupPath);
-        } catch {
-            // best-effort cleanup
+    if (!placed.ok) {
+        console.error(
+            `Couldn't save the new show in ${whereIs(finalPath)} (${placed.step}):`,
+            withoutPaths(placed.error),
+        );
+        if (!placed.problem) {
+            captureException(placed.error);
+            return -1;
         }
+        reportNewShowNotSaved(placed.problem, {
+            step: placed.step,
+            errorCode: placed.errorCode,
+            replacing,
+            syncService: cloudSyncServiceFor(finalPath) ?? "none",
+        });
+        return NEW_SHOW_SAVE_STATUS[placed.problem];
     }
 
     currentNewShowDraftPath = null;
@@ -1873,6 +1841,7 @@ export async function discardNewShowDraft(): Promise<number> {
         return 200;
     }
 
+    await cancelNewShowPlacement();
     DatabaseServices.closeDatabase();
 
     const storedPath = store.get("databasePath") as string | undefined;
@@ -1896,6 +1865,7 @@ async function forgetReplacedNewShowDraft(openedPath: string): Promise<void> {
     const draftPath = resolve(currentNewShowDraftPath);
     if (draftPath === resolve(openedPath)) return;
     currentNewShowDraftPath = null;
+    await cancelNewShowPlacement();
     try {
         if (fs.existsSync(draftPath)) await unlinkFileWithRetry(draftPath);
     } catch (error) {
@@ -2166,11 +2136,18 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
         return 200;
     }
 
-    try {
-        const svgResult = await requestSvgBeforeClose(win);
-        updateRecentFileSvgPreview(DatabaseServices.getDbPath(), svgResult);
-    } catch (error) {
-        console.error("Error getting SVG on close:", error);
+    // On quit a working copy has ended already, with its thumbnail (`saveBeforeQuit`)
+    if (DatabaseServices.getDbPath()) {
+        try {
+            const svgResult = await requestSvgBeforeClose(win);
+            if (isPreviewSvg(svgResult))
+                updateRecentFileSvgPreview(
+                    DatabaseServices.getDbPath(),
+                    svgResult,
+                );
+        } catch (error) {
+            console.error("Error getting SVG on close:", error);
+        }
     }
 
     // Publish and release a working copy (ADR 0018); the person may cancel if that fails.
@@ -2511,6 +2488,25 @@ const workingCopyTelemetry = createWorkingCopyTelemetry({
 
 type UnpublishedAnswer = "retry" | "overwrite" | "saveAs" | "close" | "cancel";
 
+/** Why the open show's latest changes aren't in its file, for the question on closing. */
+function whyUnpublished(
+    outcome: Extract<SaveOutcome, { ok: false }>,
+    name: string,
+    service: string | null,
+): string {
+    if (outcome.state === "conflict")
+        return t("fileDialog.unpublished.conflictDetail", { name });
+    if (outcome.state === "readOnly")
+        return t("fileDialog.unpublished.readOnlyDetail", { name });
+    if (outcome.folderProblem === "blockedByWindows")
+        return t("fileDialog.unpublished.blockedByWindowsDetail", { name });
+    if (outcome.folderProblem === "folderNotWritable")
+        return t("fileDialog.unpublished.folderNotWritableDetail", { name });
+    return service
+        ? t("fileDialog.unpublished.busySyncDetail", { name, service })
+        : t("fileDialog.unpublished.busyDetail", { name });
+}
+
 /** Asks what to do when the publish before closing or quitting failed (ADR 0018). */
 async function askAboutUnpublishedChanges(
     session: WorkingCopySession,
@@ -2546,25 +2542,17 @@ async function askAboutUnpublishedChanges(
                         answer: "saveAs",
                     },
                 ];
+    // Trying again can't help while the folder refuses new files: Save As comes first
+    if (outcome.folderProblem) choices.reverse();
     choices.push(
         { label: t("fileDialog.unpublished.closeAnyway"), answer: "close" },
         { label: t("fileDialog.unpublished.cancel"), answer: "cancel" },
     );
-    const service = syncServiceOf(session.showPath);
     const options: Electron.MessageBoxOptions = {
         type: "warning",
         message: t("fileDialog.unpublished.message", { name }),
         detail: [
-            outcome.state === "conflict"
-                ? t("fileDialog.unpublished.conflictDetail", { name })
-                : outcome.state === "readOnly"
-                  ? t("fileDialog.unpublished.readOnlyDetail", { name })
-                  : service
-                    ? t("fileDialog.unpublished.busySyncDetail", {
-                          name,
-                          service,
-                      })
-                    : t("fileDialog.unpublished.busyDetail", { name }),
+            whyUnpublished(outcome, name, syncServiceOf(session.showPath)),
             t("fileDialog.unpublished.keptDetail"),
         ].join("\n\n"),
         buttons: choices.map((choice) => choice.label),
@@ -2579,21 +2567,31 @@ async function askAboutUnpublishedChanges(
     if (answer === "cancel" || answer === "close") return answer;
     if (answer === "overwrite") await session.overwriteShow();
     else if (answer === "saveAs") {
-        const target = await chooseWorkingCopyTarget(session.showPath);
+        const target = await chooseWorkingCopyTarget(
+            session.showPath,
+            outcome.folderProblem,
+        );
         if (target) await saveWorkingCopyAs(session, target);
     }
     return "retried";
 }
 
-/** Asks where to save the open show as a new file. */
+/**
+ * Asks where to save the open show as a new file. Starts beside the show, or, when its folder
+ * takes no new files, in the person's home folder, which Windows doesn't protect.
+ */
 async function chooseWorkingCopyTarget(
     showPath: string,
+    folderProblem?: FolderProblem,
 ): Promise<string | null> {
     const name = basename(showPath).replace(/\.dots$/i, "");
+    const defaultPath = folderProblem
+        ? join(app.getPath("home"), basename(showPath))
+        : join(dirname(showPath), `${name} (2).dots`);
     const result = await withAutomaticPublishesHeld(() =>
         showSaveDialogHandler({
             buttonLabel: t("fileDialog.saveAs.button"),
-            defaultPath: join(dirname(showPath), `${name} (2).dots`),
+            defaultPath,
             filters: [
                 {
                     name: t("fileDialog.filters.openMarchFile"),
@@ -2608,15 +2606,22 @@ async function chooseWorkingCopyTarget(
         : `${result.filePath}.dots`;
 }
 
-/** Makes `newShowPath` the open show's file and publishes to it (Save As). */
+/**
+ * Makes `newShowPath` the open show's file and publishes to it (Save As). Does nothing when the
+ * show was closed while its save dialog was up: double-clicking another show opens that one.
+ */
 async function saveWorkingCopyAs(
     session: WorkingCopySession,
     newShowPath: string,
 ): Promise<SaveOutcome> {
+    if (workingCopies.current !== session)
+        return { ok: false, state: "closed", message: "The show was closed" };
     const outcome = await session.retarget(newShowPath);
+    addRecentFile(session.showPath);
+    // Another show may have opened while this one was being saved
+    if (workingCopies.current !== session) return outcome;
     DatabaseServices.setWorkingCopyShowPath(session.showPath);
     store.set("databasePath", session.showPath);
-    addRecentFile(session.showPath);
     win?.setTitle("OpenMarch - " + session.showPath); // i18n-ignore: product name and path
     if (isMacOS) win?.setRepresentedFilename(session.showPath);
     reportWorkingCopyStatus(session.status());
@@ -2632,7 +2637,10 @@ function initWorkingCopyIpcHandlers() {
         const session = workingCopies.current;
         if (!session)
             return { ok: false, state: "closed", message: "No show is open" };
-        const target = await chooseWorkingCopyTarget(session.showPath);
+        const target = await chooseWorkingCopyTarget(
+            session.showPath,
+            session.status().folderProblem,
+        );
         if (!target) return { ok: false, cancelled: true };
         return saveWorkingCopyAs(session, target);
     });
@@ -2686,8 +2694,32 @@ function initWorkingCopyIpcHandlers() {
 }
 
 /** Publishes and releases the open working copy; false if the person cancelled. */
-function endWorkingCopy(reason: string): Promise<boolean> {
-    return workingCopies.end(reason, () => DatabaseServices.closeDatabase());
+function endWorkingCopy(
+    reason: string,
+    beforeRelease?: (session: WorkingCopySession) => Promise<void>,
+): Promise<boolean> {
+    return workingCopies.end(
+        reason,
+        () => DatabaseServices.closeDatabase(),
+        beforeRelease,
+    );
+}
+
+/**
+ * Before quitting or restarting, while the window is still visible: publishes the open show,
+ * updates its Recent Files thumbnail and releases its working copy. False if the person
+ * cancelled.
+ */
+function saveOpenShowBeforeQuit(): Promise<boolean> {
+    return saveBeforeQuit({
+        endWorkingCopy: (beforeRelease) =>
+            endWorkingCopy("quit", beforeRelease),
+        requestPreview: () =>
+            win && !win.isDestroyed()
+                ? requestSvgBeforeClose(win)
+                : Promise.reject(new Error("No window to draw it")),
+        recordPreview: updateRecentFileSvgPreview,
+    });
 }
 
 /** Publishes the open show now (File ▸ Save Now, Ctrl/Cmd+S). */
@@ -2748,17 +2780,7 @@ function checkWorkingCopyOpen(
     } catch {
         return 403;
     }
-    // Publishing renames a file into the show's folder: check that a new file can go there
-    // (on macOS, access checks can pass for Documents or Downloads while writes fail).
-    const probe = tempPathBeside(path);
-    try {
-        fs.writeFileSync(probe, "", { flag: "wx" });
-    } catch (error) {
-        console.error("Can't write beside the show:", withoutPaths(error));
-        return 403;
-    }
-    void removeWithRetry(probe);
-    return "working-copy";
+    return folderAllowsOpen(path) ? "working-copy" : 403;
 }
 
 /** Whether `path` is a page-era (version 7) show, which asks whether to convert it before it opens. */
@@ -2921,6 +2943,9 @@ async function setActiveDbNow(
     // This open supersedes any question about converting another file (Confirm already took
     // its file); a page-era file asks again below.
     conversionQuestion.forget();
+    // Checked here, in the queue, because an open before this one may have replaced that show
+    if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
+        return OPEN_STOPPED_STATUS;
     refusalAfterReload = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";

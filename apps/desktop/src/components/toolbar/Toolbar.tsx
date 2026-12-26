@@ -4,7 +4,7 @@ import { FileTab } from "./tabs/FileTab";
 import AlignmentTab from "./tabs/AlignmentTab";
 import ShapesTab from "@/shapes/tool/ShapesTab";
 import PathsTab from "@/pathways/PathsTab";
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
 import { T, useTranslate } from "@tolgee/react";
@@ -21,6 +21,14 @@ import {
     useToolbarPanelStore,
 } from "@/stores/ToolbarPanelStore";
 import { usePanelInsets } from "./touchPanelInsets";
+import { Tip } from "@/components/ui/Tip";
+import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
+import { getEffectiveBindings } from "@/shortcuts/keymap";
+import { getActionLabel } from "@/shortcuts/labels";
+import { runAction } from "@/shortcuts/registry";
+import { useActionHandlerGroup } from "@/shortcuts/useActionHandler";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
+import { useRecordModeLock } from "@/pathways/recordModeLock";
 
 /**
  * Touch layout: each tab's controls wrap onto another line where the panel is too narrow for
@@ -43,6 +51,99 @@ const narrowTabsClassName =
 const isToolbarTab = (value: string): value is ToolbarTab =>
     TOOLBAR_TABS.includes(value as ToolbarTab);
 
+/** Each tab's command (#1500): the palette lists it, and a key of the user's own runs it */
+export const TOOLBAR_TAB_ACTIONS = {
+    file: "toolbarTabFile",
+    alignment: "toolbarTabAlignment",
+    shapes: "toolbarTabShapes",
+    paths: "toolbarTabPaths",
+    select: "toolbarTabSelect",
+} as const satisfies Record<ToolbarTab, ActionId>;
+
+const TOOLBAR_TAB_ACTION_IDS: readonly ActionId[] =
+    Object.values(TOOLBAR_TAB_ACTIONS);
+
+/**
+ * The tabs' commands, handled by the toolbar on screen: `show` is what choosing a tab does
+ * there. The tabs run the same commands, so a tab and its command can't differ.
+ */
+function useToolbarTabActions(
+    show: (tab: ToolbarTab, args: ActionArgs | undefined) => void,
+    /** Why the tabs can't be pressed now, when they can't: the commands are off too, and say so */
+    lock?: string,
+) {
+    useActionHandlerGroup(
+        TOOLBAR_TAB_ACTION_IDS,
+        (_id, args) => {
+            const tab = args?.tab;
+            if (typeof tab === "string" && isToolbarTab(tab)) show(tab, args);
+        },
+        { enabled: lock === undefined, disabledReason: lock },
+    );
+}
+
+/**
+ * A tab's tooltip, once the user has given its command a key: the command's palette name ("File
+ * tab") and that key. A tab
+ * with no key has none, as before: its name is already written on it.
+ */
+function TabKeyTip({
+    tab,
+    children,
+}: {
+    tab: ToolbarTab;
+    children: React.ReactElement<Record<string, unknown>>;
+}) {
+    const action = TOOLBAR_TAB_ACTIONS[tab];
+    const { t } = useTranslate();
+    const bound = useShortcutOverridesStore(
+        (s) => getEffectiveBindings(action, s.overrides).length > 0,
+    );
+    // No key, no tooltip, and the tab is left as it was
+    if (!bound) return children;
+    return (
+        <Tip
+            label={getActionLabel(action, (key, params) =>
+                t(key, params as never),
+            )}
+            action={action}
+            side="bottom"
+        >
+            <TabOwnState>{children}</TabOwnState>
+        </Tip>
+    );
+}
+
+/**
+ * Hands a tooltip's props on to the tab inside, all but its `data-state` ("closed",
+ * "delayed-open"): the tab's own says whether it's the selected one ("active"), which its
+ * underline and the tablet layout's scroll to the selected tab read. Where the tab and the
+ * tooltip both listen for an event, the tab's handler runs first, then the tooltip's.
+ */
+function TabOwnState({
+    children,
+    "data-state": _tooltipState,
+    ...fromTip
+}: {
+    children: React.ReactElement<Record<string, unknown>>;
+    "data-state"?: string;
+} & Record<string, unknown>) {
+    const props: Record<string, unknown> = { ...fromTip };
+    for (const [name, own] of Object.entries(children.props)) {
+        const tips = fromTip[name];
+        if (
+            /^on[A-Z]/.test(name) &&
+            typeof own === "function" &&
+            typeof tips === "function"
+        )
+            props[name] = (...args: unknown[]) => {
+                own(...args);
+                tips(...args);
+            };
+    }
+    return cloneElement(children, props);
+}
+
 function ToolbarTabsList({
     tabProps,
     touch = false,
@@ -60,46 +161,56 @@ function ToolbarTabsList({
         <TabsList
             className={clsx("gap-0 border-none", touch && narrowTabsClassName)}
         >
-            <TabItem value="file" {...props("file")}>
-                <T keyName="inspector.shape.fileTab" />
-            </TabItem>
-            {touch ? (
-                // The short name only where the row is narrow; the tab keeps its full name
-                <TabItem
-                    value="alignment"
-                    aria-label={t("inspector.shape.alignmentTab")}
-                    {...props("alignment")}
-                >
-                    <span className="@max-[480px]/row:hidden">
+            <TabKeyTip tab="file">
+                <TabItem value="file" {...props("file")}>
+                    <T keyName="inspector.shape.fileTab" />
+                </TabItem>
+            </TabKeyTip>
+            <TabKeyTip tab="alignment">
+                {touch ? (
+                    // The short name only where the row is narrow; the tab keeps its full name
+                    <TabItem
+                        value="alignment"
+                        aria-label={t("inspector.shape.alignmentTab")}
+                        {...props("alignment")}
+                    >
+                        <span className="@max-[480px]/row:hidden">
+                            <T keyName="inspector.shape.alignmentTab" />
+                        </span>
+                        <span className="hidden @max-[480px]/row:inline">
+                            <T keyName="toolbar.alignmentTabShort" />
+                        </span>
+                    </TabItem>
+                ) : (
+                    <TabItem value="alignment" {...props("alignment")}>
                         <T keyName="inspector.shape.alignmentTab" />
-                    </span>
-                    <span className="hidden @max-[480px]/row:inline">
-                        <T keyName="toolbar.alignmentTabShort" />
-                    </span>
+                    </TabItem>
+                )}
+            </TabKeyTip>
+            <TabKeyTip tab="shapes">
+                <TabItem
+                    value="shapes"
+                    data-testid="toolbar-shapes-tab"
+                    {...props("shapes")}
+                >
+                    <T keyName="inspector.shape.shapesTab" />
                 </TabItem>
-            ) : (
-                <TabItem value="alignment" {...props("alignment")}>
-                    <T keyName="inspector.shape.alignmentTab" />
-                </TabItem>
-            )}
-            <TabItem
-                value="shapes"
-                data-testid="toolbar-shapes-tab"
-                {...props("shapes")}
-            >
-                <T keyName="inspector.shape.shapesTab" />
-            </TabItem>
+            </TabKeyTip>
             {/* Pathways: how a marcher walks its move, apart from shapes */}
-            <TabItem
-                value="paths"
-                data-testid="toolbar-paths-tab"
-                {...props("paths")}
-            >
-                <T keyName="toolbar.pathsTab" defaultValue="Paths" />
-            </TabItem>
-            <TabItem value="select" {...props("select")}>
-                <T keyName="inspector.shape.selectTab" />
-            </TabItem>
+            <TabKeyTip tab="paths">
+                <TabItem
+                    value="paths"
+                    data-testid="toolbar-paths-tab"
+                    {...props("paths")}
+                >
+                    <T keyName="toolbar.pathsTab" defaultValue="Paths" />
+                </TabItem>
+            </TabKeyTip>
+            <TabKeyTip tab="select">
+                <TabItem value="select" {...props("select")}>
+                    <T keyName="inspector.shape.selectTab" />
+                </TabItem>
+            </TabKeyTip>
         </TabsList>
     );
 }
@@ -213,16 +324,27 @@ export function PreviewToolbar() {
 }
 
 function MouseToolbar() {
-    const [activeTab, setActiveTab] = useState("alignment");
+    const [activeTab, setActiveTab] = useState<ToolbarTab>("alignment");
     // The Collisions tab (CollisionsTab.tsx) is hidden for now, with collision detection
     // unmounted (TimelineResolverHost): the field never drew the markers it reviews.
+    // #1500: choosing a tab runs its command, which shows it
+    // Record mode makes this toolbar inert (App), so its tabs' commands are off with it. The
+    // tablet layout's tabs sit in the title bar, which Record mode leaves alone
+    useToolbarTabActions(setActiveTab, useRecordModeLock());
 
     return (
         <div className="group @container relative">
             <ToolbarEnd className="absolute top-0 right-0 z-10 flex items-center gap-8" />
             <Tabs
                 value={activeTab}
-                onValueChange={setActiveTab}
+                onValueChange={(value) => {
+                    if (isToolbarTab(value))
+                        runAction(
+                            TOOLBAR_TAB_ACTIONS[value],
+                            undefined,
+                            "button",
+                        );
+                }}
                 className="flex flex-col gap-0 overflow-hidden"
             >
                 <ToolbarTabsList />
@@ -261,6 +383,15 @@ function TouchToolbar({
         const state = useToolbarPanelStore.getState();
         return state.open && state.tab === value;
     };
+    // #1500: a tap on a tab runs its command, which opens the tab's panel, or closes it when
+    // it's the one open. The tap says whether it was open when the press began (`wasOpen`); the
+    // palette or a key reads it as the command runs
+    useToolbarTabActions((value, args) =>
+        pressTab(
+            value,
+            typeof args?.wasOpen === "boolean" ? args.wasOpen : isOpenOn(value),
+        ),
+    );
     const tabProps = (value: ToolbarTab) => ({
         "aria-expanded": open && tab === value,
         onPointerDown: () => {
@@ -272,7 +403,11 @@ function TouchToolbar({
         },
         onClick: () => {
             // A keyboard click (Enter, Space) has no press before it
-            pressTab(value, pressedOpenTab.current ?? isOpenOn(value));
+            runAction(
+                TOOLBAR_TAB_ACTIONS[value],
+                { wasOpen: pressedOpenTab.current ?? isOpenOn(value) },
+                "button",
+            );
             pressedOpenTab.current = null;
         },
     });

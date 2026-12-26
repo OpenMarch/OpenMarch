@@ -7,6 +7,8 @@ import {
     canonicalBinding,
     eventMatchesKey,
     parseBinding,
+    isSymbolKey,
+    typesBindingSymbol,
     platformBinding,
 } from "./bindings";
 import { currentKeyboardLayout } from "./keyboardLayout";
@@ -36,6 +38,8 @@ export interface CompiledPress {
     modifiers: KeybindingPress;
     /** The binding's key, as `keyFromEvent` names it */
     key: string;
+    /** Whether the binding has Shift */
+    shift: boolean;
 }
 
 export interface CompiledEntry extends KeymapEntry {
@@ -229,7 +233,7 @@ function sameBindings(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /** Renamed actions, old id → new id: a saved override moves to the new id unless it has one. */
-const RENAMED_ACTIONS: Readonly<Record<string, ActionId>> = {
+export const RENAMED_ACTIONS: Readonly<Record<string, ActionId>> = {
     // Previous paths became start flag positions (fork #331)
     togglePreviousPagePaths: "toggleStartFlagPositions",
 };
@@ -401,15 +405,42 @@ function compilePress(binding: string): CompiledPress {
     // tinykeys checks the modifiers (exactly these, AltGr included); "(.*)" is any key
     const [press] = parseKeybinding([...modifiers, "(.*)"].join("+"));
     if (press === undefined) throw new Error(`Invalid binding "${binding}"`);
-    return { modifiers: press, key };
+    return { modifiers: press, key, shift: modifiers.includes("Shift") };
 }
 
-/** Whether a key press is the binding's: its key (`eventMatchesKey`) with exactly its modifiers. */
-function matchesPress(event: KeyboardEvent, press: CompiledPress): boolean {
-    return (
-        eventMatchesKey(event, press.key, currentKeyboardLayout()) &&
+/**
+ * How a key press is the binding's, with exactly its modifiers: "symbol" when it types the symbol
+ * the binding names ("/" for Slash, wherever the layout puts it, Shift as the symbol needs it),
+ * "key" when it is the binding's key (`eventMatchesKey`), or undefined
+ */
+function pressMatch(
+    event: KeyboardEvent,
+    press: CompiledPress,
+): "symbol" | "key" | undefined {
+    const layout = currentKeyboardLayout();
+    if (typesBindingSymbol(event, press.key, press.shift, layout)) {
+        // The symbol says whether Shift is needed, so Shift is the binding's: "/" is Shift+7 on a German keyboard
+        const view = {
+            key: event.key,
+            code: event.code,
+            getModifierState: (modifier: string) =>
+                modifier === "Shift"
+                    ? press.shift
+                    : event.getModifierState(modifier),
+        } as KeyboardEvent;
+        return matchKeybindingPress(view, press.modifiers)
+            ? "symbol"
+            : undefined;
+    }
+    return eventMatchesKey(event, press.key, layout) &&
         matchKeybindingPress(event, press.modifiers)
-    );
+        ? "key"
+        : undefined;
+}
+
+/** Whether a key press is the binding's */
+function matchesPress(event: KeyboardEvent, press: CompiledPress): boolean {
+    return pressMatch(event, press) !== undefined;
 }
 
 export function compileKeymap(entries: KeymapEntry[]): CompiledEntry[] {
@@ -472,8 +503,28 @@ export function resolveKeyEvent(
     context: ShortcutContext,
     isRunnable: (id: ActionId) => boolean,
 ): KeymapEntry | undefined {
+    const matches = compiled.flatMap((entry) => {
+        const how = pressMatch(event, entry.press);
+        return how ? [{ entry, how }] : [];
+    });
+    // A binding the press matches by a key that isn't a symbol key (a user's Shift+7 on a German keyboard,
+    // where Shift+7 types "/") keeps it over a symbol the press types. Otherwise a typed symbol
+    // beats another symbol key's position: Dvorak's "/" key is where a US keyboard has "[", and it
+    // opens the command bar, not Slower playback.
+    const exact = matches.some(
+        ({ entry, how }) => how === "key" && !isSymbolKey(entry.press.key),
+    );
+    const typesSymbol = !exact && matches.some(({ how }) => how === "symbol");
     return pickAction(
-        compiled.filter((entry) => matchesPress(event, entry.press)),
+        matches
+            .filter(({ entry, how }) =>
+                exact
+                    ? how === "key"
+                    : !typesSymbol ||
+                      how === "symbol" ||
+                      !isSymbolKey(entry.press.key),
+            )
+            .map(({ entry }) => entry),
         context,
         isRunnable,
     );

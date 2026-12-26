@@ -3,9 +3,10 @@
  * time. It stays visible, larger, when fullscreen hides
  * the rest of the overlay.
  *
- * The show time is written every frame through a ref; React re-renders only
- * when the page or count changes. The test ids are the ones P1.4's debug
- * readout used.
+ * The show time is written every frame through a ref while the show plays;
+ * React re-renders only when the page or count changes. Paused, nothing runs
+ * per frame: it updates when the editor sends a clock or selection. The test
+ * ids are the ones P1.4's debug readout used.
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
@@ -48,10 +49,12 @@ const samePageCount = (a: ReadoutCount | null, b: ReadoutCount | null) =>
 
 /**
  * The page and count at the show time, re-rendering only when they change,
- * and writes the show time into `timeRef` every frame. Paused, it is the
- * selected page, counted at the held time.
+ * and writes the show time into `timeRef` every frame while playing. Paused,
+ * it is the selected page, counted at the held time, and it reads again only
+ * when the sync store or its inputs change, so a still window schedules no
+ * animation frames (fidelity.md P7.2).
  */
-function useLivePageCount(
+export function useLivePageCount(
     pages: readonly ReadoutPage[],
     timeRef: React.RefObject<HTMLSpanElement | null>,
     clock: CountClock,
@@ -61,10 +64,12 @@ function useLivePageCount(
     pagesRef.current = pages;
     const clockRef = useRef(clock);
     clockRef.current = clock;
+    const refreshRef = useRef(() => {});
 
     useEffect(() => {
         let frame = 0;
         const update = () => {
+            frame = 0;
             const sync = useView3dSyncStore.getState();
             const nowWallMs = wallNowMs();
             const showMs = sync.showMs(nowWallMs);
@@ -87,11 +92,24 @@ function useLivePageCount(
                     )) ||
                 pageCountAt(pagesRef.current, showMs);
             setLive((prev) => (samePageCount(prev, next) ? prev : next));
-            frame = requestAnimationFrame(update);
+            if (sync.clock?.playing) frame = requestAnimationFrame(update);
         };
+        // While playing the loop is already running and reads the store
+        // itself; paused, read once now.
+        const refresh = () => {
+            if (frame === 0) update();
+        };
+        refreshRef.current = refresh;
         update();
-        return () => cancelAnimationFrame(frame);
+        const unsubscribe = useView3dSyncStore.subscribe(refresh);
+        return () => {
+            unsubscribe();
+            cancelAnimationFrame(frame);
+        };
     }, [timeRef]);
+    // New pages or a new count grid: read again (setLive bails out when the
+    // reading is the same, so this doesn't loop).
+    useEffect(() => refreshRef.current());
 
     return live;
 }
