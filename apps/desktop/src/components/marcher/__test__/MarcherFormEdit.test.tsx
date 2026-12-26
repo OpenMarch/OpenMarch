@@ -59,6 +59,67 @@ describeDbTests("Edit Marcher", (it) => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("shows the marcher's own number when the Add form had one typed", async ({
+        db,
+    }) => {
+        await db.insert(schema.marchers).values([
+            { id: 1, section: "Trumpet", drill_prefix: "T", drill_order: 7 },
+            { id: 5, section: "Trumpet", drill_prefix: "T", drill_order: 12 },
+        ]);
+        const client = new QueryClient();
+        await client.fetchQuery(allMarcherRowsQueryOptions());
+        const form = (marcherIdToEdit?: number) => (
+            <QueryClientProvider client={client}>
+                <TolgeeProvider tolgee={tolgee} fallback="">
+                    <MarcherForm
+                        marcherIdToEdit={marcherIdToEdit}
+                        skipSidebarContent
+                    />
+                </TolgeeProvider>
+            </QueryClientProvider>
+        );
+        const { rerender } = render(form());
+        const number = () => screen.getByLabelText(/drill number/i);
+        fireEvent.change(number(), { target: { value: "7" } });
+
+        // `openMarcherEditor` shows the editor in the same sidebar form
+        rerender(form(5));
+
+        await waitFor(() => expect(number()).toHaveValue(12));
+        await waitFor(() =>
+            expect(screen.getByTestId("create-marcher-button")).toBeEnabled(),
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("accepts the number a marcher already has, however high", async ({
+        db,
+    }) => {
+        // A CSV import can give one the form wouldn't take typed
+        await db.insert(schema.marchers).values([
+            {
+                id: 1,
+                section: "Trumpet",
+                drill_prefix: "T",
+                drill_order: 12345,
+            },
+        ]);
+        const client = new QueryClient();
+        await client.fetchQuery(marcherQueryByIdOptions(1));
+        await client.fetchQuery(allMarcherRowsQueryOptions());
+        render(
+            <QueryClientProvider client={client}>
+                <TolgeeProvider tolgee={tolgee} fallback="">
+                    <MarcherForm marcherIdToEdit={1} skipSidebarContent />
+                </TolgeeProvider>
+            </QueryClientProvider>,
+        );
+        await waitFor(() =>
+            expect(screen.getByTestId("create-marcher-button")).toBeEnabled(),
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("locks a marcher with the Locked switch, saved with Update", async ({
         db,
     }) => {

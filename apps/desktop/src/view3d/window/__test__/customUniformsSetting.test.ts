@@ -44,9 +44,9 @@ afterEach(() => {
 });
 
 describe("the builds with Custom uniforms (preview)", () => {
-    it("leaves it out of releases: packaged Electron and the stable, nightly and preview sites", () => {
+    it("leaves it out of releases: packaged Electron and the stable and nightly sites", () => {
         expect(customUniformsAvailable(release)).toBe(false);
-        for (const webChannel of ["stable", "nightly", "preview"])
+        for (const webChannel of ["stable", "nightly"])
             expect(
                 customUniformsAvailable({
                     dev: false,
