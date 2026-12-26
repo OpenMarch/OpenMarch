@@ -1,6 +1,7 @@
 /* eslint-disable max-lines-per-function */
 import { afterEach, beforeEach, expect } from "vitest";
-import { describeDbTests, type DbConnection } from "@/test/base";
+import { eq } from "drizzle-orm";
+import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { callAgentTool } from "@/test/agentHarness";
 import {
     getCurrentUndoGroup,
@@ -60,7 +61,12 @@ const run = (db: DbConnection, cmd: AnyCommand, params: unknown, dry = false) =>
     runCommand(cmd, params, { surface: "agent", db, dryRun: dry });
 const result = async (...args: Parameters<typeof run>) =>
     (await run(...args)).result as Record<string, unknown>;
-const c = (measure: number, count: number) => ({ measure, count });
+/** The rich show numbers a second passage from m. -3 up, so its m. 1 to 9 come twice: the first */
+const m = (measure: number) => ({
+    measure,
+    ...(measure >= 1 && measure <= 9 ? { occurrence: 1 } : {}),
+});
+const c = (measure: number, count: number) => ({ ...m(measure), count });
 const agent = (tool: string, args: Record<string, unknown>) =>
     callAgentTool(tool, args) as Promise<Record<string, unknown>>;
 
@@ -140,9 +146,9 @@ const CASES: Case[] = [
     ["keep: a count before m. 4 c. 1", { at: c(4, 1), drill: "keep" }, "insert", 13, 1, true],
     ["shift: a count after m. 4 c. 4, at page 3's flag", { at: { ...c(4, 4), position: "after" }, drill: "shift" }, "insert", 17, 1],
     ["shift: 3 counts before m. 4 c. 1", { at: c(4, 1), counts: 3, drill: "shift" }, "insert", 13, 3],
-    ["shift: a measure before the 7/8 m. 6", { at: { measure: 6 }, drill: "shift" }, "insert", 21, 3],
+    ["shift: a measure before the 7/8 m. 6", { at: m(6), drill: "shift" }, "insert", 21, 3],
     ["keep: m. 3 c. 4", { range: { start: c(3, 4) }, drill: "keep" }, "delete", 12, 13, true],
-    ["shift: the whole m. 7", { measure: 7, drill: "shift" }, "delete", 24, 27],
+    ["shift: the whole m. 7", { ...m(7), drill: "shift" }, "delete", 24, 27],
     ["shift: m. 4 c. 3 to m. 5 c. 2, across page 3's flag", { range: { start: c(4, 3), end: c(5, 2) }, drill: "shift" }, "delete", 15, 19],
     ["shift: m. -1 with mark C, in the last page", { measure: -1, drill: "shift" }, "delete", 43, 47],
 ];
@@ -227,9 +233,9 @@ describeDbTests("insert_counts and delete_counts", (it) => {
             // no move runs over count 1
             [insertCountsCommand, { at: c(1, 1), drill: "hold" }, "edit_refused", /no drill to hold/],
             [insertCountsCommand, { at: c(4, 1), counts: 2, drill: "hold" }, "invalid_params"],
-            [insertCountsCommand, { at: { measure: 4 }, drill: "hold" }, "invalid_params"],
+            [insertCountsCommand, { at: m(4), drill: "hold" }, "invalid_params"],
             [insertCountsCommand, { at: c(4, 1), counts: 2, drill: "keep" }, "invalid_params"],
-            [insertCountsCommand, { at: { measure: 4 }, counts: 2, drill: "shift" }, "invalid_params"],
+            [insertCountsCommand, { at: m(4), counts: 2, drill: "shift" }, "invalid_params"],
             [insertCountsCommand, { at: c(4, 1), drill: "adjust" }, "invalid_params"],
             [deleteCountsCommand, { range: { start: c(4, 1), end: c(4, 2) }, drill: "keep" }, "invalid_params"],
             [deleteCountsCommand, { range: page3, drill: "shift" }, "edit_refused", /would remove a page/],
@@ -246,6 +252,45 @@ describeDbTests("insert_counts and delete_counts", (it) => {
                 if (reason) expect(got.reason).toMatch(reason);
             }
         expect(await dump(db)).toEqual(before);
+    });
+
+    it("dry runs refuse what the write would: a part of a move with no counts left", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await richShow(db);
+        // Marcher 20's part of page 2's move covers only some of its counts
+        const partOf = async (start: number, end: number) => {
+            const a = schema.timeline_assignments;
+            const rows = await db
+                .select({ id: a.id, start: a.start_beat, end: a.end_beat })
+                .from(a)
+                .where(eq(a.marcher_id, 20));
+            const row = rows.find((r) => r.start >= 9 && r.end <= 17)!;
+            await db
+                .update(a)
+                .set({ start_beat: start, end_beat: end })
+                .where(eq(a.id, row.id));
+        };
+        const both = async (cmd: AnyCommand, params: object) => {
+            const before = await dump(db);
+            const dry = await result(db, cmd, params, true);
+            const wrote = await result(db, cmd, params);
+            expect(wrote).toMatchObject({ ok: false, code: "edit_refused" });
+            expect(dry).toMatchObject({
+                ok: false,
+                code: wrote.code,
+                reason: wrote.reason,
+            });
+            expect(await dump(db)).toEqual(before);
+        };
+        await partOf(16, 17);
+        await both(insertCountsCommand, { at: c(4, 1), drill: "hold" });
+        await partOf(12, 14);
+        await both(deleteCountsCommand, {
+            range: { start: c(3, 4), end: c(4, 1) },
+            drill: "shift",
+        });
     });
 
     it("hidden sets: refused with the way out, then ends the keyframe early as Edit music's box does", async ({
@@ -306,7 +351,7 @@ describeDbTests("insert_counts and delete_counts", (it) => {
         await richShow(db);
         // m. 7 gets mark X; m. 101 (mark B) is left on the count after, so X goes
         await run(db, editMeasureCommand, {
-            measure: 7,
+            ...m(7),
             rehearsal_mark: "X",
         });
         const message =
@@ -316,7 +361,7 @@ describeDbTests("insert_counts and delete_counts", (it) => {
                 await result(
                     db,
                     deleteCountsCommand,
-                    { measure: 7, drill: "shift" },
+                    { ...m(7), drill: "shift" },
                     dry,
                 ),
             ).toMatchObject({
@@ -346,7 +391,7 @@ describeDbTests("edit_measure", (it) => {
         const before = await dump(db);
         for (const dry of [true, false])
             expect(
-                (await edit({ measure: 5, move_mark_to: 101 }, dry)).result,
+                (await edit({ ...m(5), move_mark_to: 101 }, dry)).result,
             ).toMatchObject({
                 code: "edit_refused",
                 param: "move_mark_to",
@@ -356,9 +401,9 @@ describeDbTests("edit_measure", (it) => {
 
         // prettier-ignore
         const steps: [object, string, string[]][] = [
-            [{ measure: 5, move_mark_to: 6 }, "Moved the rehearsal mark from measure 5 to measure 6.", ["6:A", "101:B", "-1:C"]],
-            [{ measure: 4, rehearsal_mark: "Q" }, "Set the rehearsal mark on measure 4.", ["4:Q", "5:A", "101:B", "-1:C"]],
-            [{ measure: 101, rehearsal_mark: null }, "Cleared the rehearsal mark on measure 101.", ["5:A", "-1:C"]],
+            [{ ...m(5), move_mark_to: 6, move_mark_to_occurrence: 1 }, "Moved the rehearsal mark from measure 5 to measure 6.", ["6:A", "101:B", "-1:C"]],
+            [{ ...m(4), rehearsal_mark: "Q" }, "Set the rehearsal mark on measure 4.", ["4:Q", "5:A", "101:B", "-1:C"]],
+            [{ ...m(101), rehearsal_mark: null }, "Cleared the rehearsal mark on measure 101.", ["5:A", "-1:C"]],
         ];
         for (const [params, summary, after] of steps) {
             const group = await getCurrentUndoGroup(db);
@@ -376,14 +421,76 @@ describeDbTests("edit_measure", (it) => {
             (await readTempo(db)).data.measures
                 .slice(0, 6)
                 .map((m) => m.number);
-        await edit({ measure: 4, number: 40 });
+        await edit({ ...m(4), number: 40 });
         expect(await numbers()).toEqual([1, 2, 3, 40, 41, 42]);
-        await edit({ measure: 40, number: null });
+        await edit({ ...m(40), number: null });
         expect(await numbers()).toEqual([1, 2, 3, 4, 5, 6]);
-        expect(
-            (await edit({ measure: 5, rehearsal_mark: "A" })).committed,
-        ).toBe(false);
+        expect((await edit({ ...m(5), rehearsal_mark: "A" })).committed).toBe(
+            false,
+        );
         expect(await getCurrentUndoGroup(db)).toBe(group + 2);
+    });
+});
+
+describeDbTests("measures sharing a number", (it) => {
+    beforeEach(() => resetHistorySteps());
+
+    it("are named by occurrence, and refused without it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await richShow(db);
+        const edit = async (params: object) =>
+            (await result(db, editMeasureCommand, params)) as object;
+        const numbers = async () =>
+            (await readTempo(db)).data.measures
+                .slice(0, 6)
+                .map((m) => m.number);
+        // A new movement starts at m. 4
+        await edit({ ...m(4), number: 1 });
+        expect(await numbers()).toEqual([1, 2, 3, 1, 2, 3]);
+        const music = (await agent("get_music", {})) as {
+            measures?: { number: number; occurrence?: number }[];
+        };
+        expect(music.measures!.slice(0, 6).map((m) => m.occurrence)).toEqual([
+            1, 1, 1, 2, 2, 2,
+        ]);
+        expect(
+            music.measures!.find((m) => m.number === 101),
+        ).not.toHaveProperty("occurrence");
+
+        const before = await dump(db);
+        for (const [cmd, params, param] of [
+            [editMeasureCommand, { measure: 1, number: null }, "occurrence"],
+            [
+                editMeasureCommand,
+                { measure: 1, occurrence: 99, number: null },
+                "occurrence",
+            ],
+            [
+                setHeldCountsCommand,
+                { counts: [{ measure: 2, count: 1 }], held: true, seconds: 2 },
+                "counts.0.occurrence",
+            ],
+            [
+                insertCountsCommand,
+                { at: { measure: 1, count: 2 }, drill: "shift" },
+                "at.occurrence",
+            ],
+            [deleteCountsCommand, { measure: 2, drill: "shift" }, "occurrence"],
+        ] as const)
+            for (const dry of [true, false])
+                expect(
+                    await result(db, cmd, params, dry),
+                    JSON.stringify(params),
+                ).toMatchObject({ ok: false, code: "invalid_params", param });
+        expect(await dump(db)).toEqual(before);
+
+        // The second m. 1 is the one numbered by hand
+        expect(
+            await edit({ measure: 1, occurrence: 2, number: null }),
+        ).toMatchObject({ ok: true });
+        expect(await numbers()).toEqual([1, 2, 3, 4, 5, 6]);
     });
 });
 
@@ -406,7 +513,9 @@ describeDbTests("set_held_counts and set_audio_offset", (it) => {
         expect((await hold(params, true)).result).toMatchObject({ summary });
         const got = await agent("set_held_counts", { show, ...params });
         expect(got).toMatchObject({ summary: "Made 1 count held for 2.5 s." });
-        expect(await fermatas()).toEqual([{ ...c(4, 2), seconds: 2.5 }]);
+        expect(await fermatas()).toEqual([
+            { measure: 4, count: 2, seconds: 2.5 },
+        ]);
         expect((await hold(params)).committed).toBe(false);
         const byAgent = await dump(db);
         await expectOneStep(db, before, group);

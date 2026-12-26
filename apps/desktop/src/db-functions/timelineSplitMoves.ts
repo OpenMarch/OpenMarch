@@ -153,6 +153,34 @@ const refuseLanesMovingWhole = async (
         refuse(routeRefusal.notYet(await moveNameOf(tx, timelineId)));
 };
 
+/**
+ * The drawn-path refusals of splitting `chosen` out of move `timelineId`, thrown as the split
+ * throws them, with nothing written: for a dry run to refuse what the write would.
+ */
+export async function refuseSplitLanes(
+    tx: DbTransaction,
+    timelineId: number,
+    chosen: readonly number[],
+): Promise<void> {
+    const leaving = new Set(chosen);
+    const rows = await memberRows(tx, timelineId);
+    await refuseLanedRows(
+        tx,
+        rows
+            .filter((r) => leaving.has(r.assignment.marcher_id))
+            .map((r) => r.assignment),
+    );
+    const staying = new Set(
+        rows
+            .filter((r) => !leaving.has(r.assignment.marcher_id))
+            .map((r) => r.transition.id),
+    );
+    const whole = new Set(
+        rows.map((r) => r.transition.id).filter((id) => !staying.has(id)),
+    );
+    await refuseLanesMovingWhole(tx, timelineId, [...whole]);
+}
+
 /** Moves transitions to timeline `timelineId`, as they are (same range, C-11). */
 const moveTransitionsTo = async (
     tx: DbTransaction,

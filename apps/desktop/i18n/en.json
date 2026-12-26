@@ -7188,7 +7188,7 @@
                 "title": "Read motion at a count"
             },
             "music": {
-                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. `audio_offset_seconds`: seconds after count 1 that the audio starts (negative skips into the audio). A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
+                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), its `occurrence` (which one, from 1) where several measures share a number, with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. `audio_offset_seconds`: seconds after count 1 that the audio starts (negative skips into the audio). A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
                 "summary": "{measures, plural, one {# measure.} other {# measures.}}",
                 "title": "Read the music"
             },
@@ -7413,7 +7413,7 @@
             },
             "deletePages": {
                 "confirm": "Delete",
-                "detail": "{count, plural, one {Deletes this page. The page after it takes its counts, and motion doesn't change. This can be undone.} other {Deletes these pages. The page after each takes its counts, and motion doesn't change. This can be undone.}}",
+                "detail": "{count, plural, one {Deletes this page. The page after it, if there is one, takes its counts, and motion doesn't change. This can be undone.} other {Deletes these pages. The page after each, if there is one, takes its counts, and motion doesn't change. This can be undone.}}",
                 "detailWithMoves": "{count, plural, one {Deletes this page and its own moves: the performers listed lose that motion, the page before takes its counts, and later pages may change. This can be undone.} other {Deletes these pages and their own moves: the performers listed lose that motion, the page before each takes its counts, and later pages may change. This can be undone.}}",
                 "heldLine": "{performer} · their hold",
                 "line": "Page {page} · {counts, plural, one {# count} other {# counts}}",

@@ -112,7 +112,7 @@ const arrangeParams = z
             ])
             .optional()
             .describe(
-                'For the mirror ops and rotate: the point to turn or mirror about. A spot in steps from the field\'s center front (x toward side 2, y toward the back), or one of the 9 points of the box around them (the pivot grid): "center", "front", "back", "side_1", "side_2", "front_side_1", "front_side_2", "back_side_1", "back_side_2". Their center when left out.',
+                'For the mirror ops and rotate only: the point to turn or mirror about. A spot in steps from the field\'s center front (x toward side 2, y toward the back), or one of the 9 points of the box around them (the pivot grid): "center", "front", "back", "side_1", "side_2", "front_side_1", "front_side_2", "back_side_1", "back_side_2". Their center when left out.',
             ),
         degrees: z
             .number()
@@ -134,7 +134,7 @@ const arrangeParams = z
         when,
     })
     .strict()
-    .superRefine(({ op, degrees, spacing_steps }, issues) => {
+    .superRefine(({ op, pivot, degrees, spacing_steps }, issues) => {
         const misplaced = (path: string, message: string) =>
             issues.addIssue({ code: "custom", path: [path], message });
         if (op === "rotate" && degrees === undefined)
@@ -143,6 +143,8 @@ const arrangeParams = z
             misplaced("degrees", "degrees only with rotate");
         if (spacing_steps !== undefined && !op.startsWith("space"))
             misplaced("spacing_steps", "spacing_steps only with a space op");
+        if (pivot !== undefined && op !== "rotate" && !op.startsWith("mirror"))
+            misplaced("pivot", "pivot only with a mirror op or rotate");
     });
 
 export type ArrangeParams = z.infer<typeof arrangeParams>;

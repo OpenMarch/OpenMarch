@@ -30,6 +30,16 @@ import type { CommandDefinition } from "./types";
  * `set_audio_offset`. Measures and counts are named as `get_music` returns them.
  */
 
+/** Which of the measures sharing a number: numbering can start again, as at a new movement */
+export const occurrenceSchema = z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+        "Which measure with that number, from 1 in show order, as get_music's `occurrence`. Needed only when several measures share the number.",
+    );
+
 /** A count in the music: the measure number and 1-based count in it, matching `get_music` */
 export const musicCountSchema = z
     .object({
@@ -37,6 +47,7 @@ export const musicCountSchema = z
             .number()
             .int()
             .describe("The measure number as get_music returns it."),
+        occurrence: occurrenceSchema,
         count: z
             .number()
             .int()
@@ -61,18 +72,37 @@ export const invalidMusicParam = (
 
 type MusicData = Pick<TempoData, "measures" | "durations">;
 
-/** Look up a measure by its displayed number, or return an `invalid_params` refusal */
+/**
+ * Look up a measure by its displayed number, and by `occurrence` where several share it, or return
+ * an `invalid_params` refusal
+ */
 export function resolveMeasure(
-    number: number,
+    { number, occurrence }: { number: number; occurrence?: number },
     data: MusicData,
     param: string,
+    occurrenceParam: string,
 ): { measure: TempoMeasure } | { refusal: CommandRefusal } {
     // The measures starting on a count of the show (the ones `get_music` returns)
     const measures = data.measures.filter(
         (m) => m.start >= 1 && m.start < data.durations.length,
     );
-    const measure = measures.find((m) => m.number === number);
-    if (measure) return { measure };
+    const named = measures.filter((m) => m.number === number);
+    if (named.length > 1 && occurrence === undefined)
+        return invalidMusicParam(
+            occurrenceParam,
+            `1 to ${named.length}: ${named.length} measures are numbered ${number}`,
+        );
+    if (named.length > 0) {
+        const measure = named[(occurrence ?? 1) - 1];
+        return measure
+            ? { measure }
+            : invalidMusicParam(
+                  occurrenceParam,
+                  named.length === 1
+                      ? `1, or left out: one measure is numbered ${number}`
+                      : `1 to ${named.length}`,
+              );
+    }
     const numbers = measures.map((m) => m.number);
     return invalidMusicParam(
         param,
@@ -88,7 +118,12 @@ export function resolveMusicCount(
     data: MusicData,
     paramPrefix: string,
 ): { beat: number } | { refusal: CommandRefusal } {
-    const found = resolveMeasure(ref.measure, data, `${paramPrefix}.measure`);
+    const found = resolveMeasure(
+        { number: ref.measure, occurrence: ref.occurrence },
+        data,
+        `${paramPrefix}.measure`,
+        `${paramPrefix}.occurrence`,
+    );
     if ("refusal" in found) return found;
     const { measure } = found;
     if (ref.count > measure.counts)
@@ -135,6 +170,7 @@ const editMeasureParams = z
             .describe(
                 "The measure to edit, by its number as get_music returns it.",
             ),
+        occurrence: occurrenceSchema,
         rehearsal_mark: z
             .string()
             .trim()
@@ -152,6 +188,7 @@ const editMeasureParams = z
             .describe(
                 "Move this measure's rehearsal mark to another measure, by its number. Refused when that measure has a mark, as in Edit music.",
             ),
+        move_mark_to_occurrence: occurrenceSchema,
         number: z
             .number()
             .int()
@@ -180,6 +217,15 @@ const editMeasureParams = z
             message: "give rehearsal_mark or move_mark_to, not both",
             path: ["move_mark_to"],
         },
+    )
+    .refine(
+        (p) =>
+            p.move_mark_to_occurrence === undefined ||
+            p.move_mark_to !== undefined,
+        {
+            message: "give move_mark_to_occurrence with move_mark_to",
+            path: ["move_mark_to_occurrence"],
+        },
     );
 
 export type EditMeasureParams = z.infer<typeof editMeasureParams>;
@@ -197,7 +243,12 @@ function planEditMeasure(
     p: EditMeasureParams,
     tempo: Tempo,
 ): MeasureEdit | { refusal: CommandRefusal } {
-    const found = resolveMeasure(p.measure, tempo.data, "measure");
+    const found = resolveMeasure(
+        { number: p.measure, occurrence: p.occurrence },
+        tempo.data,
+        "measure",
+        "occurrence",
+    );
     if ("refusal" in found) return found;
     const { measure } = found;
     let moveTo: TempoMeasure | undefined;
@@ -212,7 +263,15 @@ function planEditMeasure(
                     { param: "measure" },
                 ),
             };
-        const dest = resolveMeasure(p.move_mark_to, tempo.data, "move_mark_to");
+        const dest = resolveMeasure(
+            {
+                number: p.move_mark_to,
+                occurrence: p.move_mark_to_occurrence,
+            },
+            tempo.data,
+            "move_mark_to",
+            "move_mark_to_occurrence",
+        );
         if ("refusal" in dest) return dest;
         if (dest.measure.start !== measure.start) moveTo = dest.measure;
         // As Edit music's drag: a mark never replaces another
