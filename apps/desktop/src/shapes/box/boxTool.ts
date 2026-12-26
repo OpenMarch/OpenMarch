@@ -31,6 +31,7 @@ import {
     evenedOutline,
     keptOutline,
     halfStep,
+    landBox,
     snapToGrid,
     stretchBox,
     withBoxFrame,
@@ -97,6 +98,7 @@ export const boxTool: ToolKind<BoxParams> = {
     fromFrame: boxInFrame,
     atCount: boxAtCount,
     settle: snapToGrid,
+    land: landBox,
     closed: {
         modes: ["files", "outline", "spread"],
         region: boxRegion,

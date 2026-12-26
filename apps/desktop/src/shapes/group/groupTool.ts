@@ -2,6 +2,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { formatSteps, parseSteps } from "../editor/format";
 import { scrubDistance, scrubValue, spacingRate } from "../editor/scrub";
 import { SCALE_STEP } from "../frame/scale";
+import { gridUnit, isCleanSteps, toUnit } from "../tool/stepGrid";
 import type { ToolKind, ToolParam } from "../tool/toolKind";
 import { groupShape } from "./groupShape";
 import {
@@ -49,15 +50,19 @@ const INTERVAL: ToolParam<GroupParams> = {
     blends: false,
     range: { min: SCALE_STEP },
     shown: (p) => groupInterval(p) !== null,
-    derived: (p, _n, stepPx) => {
-        const s = steps(p, stepPx);
-        return Math.abs(s * 2 - Math.round(s * 2)) > LADDER_EPS;
-    },
+    derived: (p, _n, stepPx, env) =>
+        !isCleanSteps(
+            steps(p, stepPx),
+            env ? gridUnit(env) / stepPx : undefined,
+        ),
     snap: (p, _n, env) =>
         withGroupInterval(
             p,
-            Math.max(SCALE_STEP, Math.round(steps(p, env.stepPx) * 2) / 2) *
-                env.stepPx,
+            toUnit(
+                steps(p, env.stepPx) * env.stepPx,
+                gridUnit(env),
+                env.stepPx / 2,
+            ),
             env,
         ) ?? p,
     display: (p, _n, stepPx) => formatSteps(steps(p, stepPx)),
@@ -78,7 +83,7 @@ const INTERVAL: ToolParam<GroupParams> = {
             was,
             scrubDistance("x", m.dx, m.dy),
             0,
-            spacingRate(env.snap, "x"),
+            spacingRate(env, "x"),
         );
         // A drag that ends where it started changes nothing; it doesn't round the value
         if (next === was) return base;

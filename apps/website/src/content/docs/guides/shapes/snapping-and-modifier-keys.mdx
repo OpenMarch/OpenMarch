@@ -21,7 +21,15 @@ import Ui from "@/components/docs/Ui.astro";
 import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 
-<InShort>Shapes snap to half steps, and boxes, lines and arcs also catch yard lines and hashes. Select <Ui k="toolbar.alignment.snapToggleCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab or press <Kbd action="toggleSnap" /> to turn snapping off. While you drag, hold <Kbd keys="Shift" /> for fine, <Kbd keys="Mod" /> to constrain, <Kbd keys="Alt" /> to work from the center.</InShort>
+<InShort>Shapes snap to half steps, or to your coordinate rounding when it's on. Without rounding, boxes, lines and arcs also catch yard lines and hashes. Select <Ui k="toolbar.alignment.snapToggleCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab or press <Kbd action="toggleSnap" /> to turn snapping off. While you drag, hold <Kbd keys="Shift" /> for fine, <Kbd keys="Mod" /> to constrain, <Kbd keys="Alt" /> to work from the center.</InShort>
+
+## Choose the grid
+
+Shapes snap to half steps until you set [coordinate rounding](/guides/marchers/move-marchers/#snap-to-a-grid-of-steps). Then they snap to its step size and offset, each axis on its own, as marchers do. With both axes at ¼ step, every marcher in a box square to the field, or in a straight line, stands on the quarter-step grid.
+
+- On an axis set to a step size, the grid decides where a shape lands, and yard lines and hashes don't pull it. An axis set to <Ui k="coordinateRoundingSettings.none" /> or <Ui k="coordinateRoundingSettings.lines" /> keeps half steps and the pull.
+- A circle's center and radius go on the grid. The marchers between its front, back and sides stand wherever the ring takes them.
+- A number you type is kept exactly, on the grid or not.
 
 ## Land on yard lines, hashes and sidelines
 
@@ -38,7 +46,7 @@ While a point is on a line, an orange guide runs across the field, named at the 
   alt="The right side handle of an open box is dragged to the right. As the side reaches a yard line it jumps onto it, an orange guide line appears along the yard line, and the readout by the pointer shows the new size; the box stays there when the button is let go."
 />
 
-The pull only reaches a few pixels on screen, so every half step near a line can still be reached. Circles don't catch the lines; they move and grow in half steps only.
+The pull only reaches a few pixels on screen, so every half step near a line can still be reached. Circles don't catch the lines; they move and grow only in steps of the grid.
 
 ## Turn snapping off
 
@@ -52,7 +60,7 @@ Select <Ui k="toolbar.alignment.snapToggleCaption" /> in the toolbar's <Ui k="in
 
 While snapping is off:
 
-- shapes you drag on the field go exactly where the pointer goes, off the half steps, and nothing pulls them onto lines or other marchers;
+- shapes you drag on the field go exactly where the pointer goes, off the grid, and nothing pulls them onto lines or other marchers;
 - shapes and groups of marchers turn freely, not in 15° steps;
 - marchers you drag or nudge ignore coordinate rounding ([Move marchers](/guides/marchers/move-marchers/#snap-to-a-grid-of-steps) has the rest).
 
@@ -66,7 +74,7 @@ Hold these keys during a drag on a shape. They take effect as soon as you press 
 
 | Hold                                    | Role         | What it does                                                                                                                                                                 |
 | --------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <Kbd keys="Shift" gesture="drag" />     | Fine         | Off the half steps, in hundredths of a step, still catching yard lines and hashes. Turning goes by whole degrees. A dragged number in the floating editor changes in hundredths. |
+| <Kbd keys="Shift" gesture="drag" />     | Fine         | Off the grid, in hundredths of a step, still catching yard lines and hashes. Turning goes by whole degrees. A dragged number in the floating editor changes in hundredths. |
 | <Kbd keys="Mod" gesture="drag" />       | Constrain    | Drawing a box or dragging its corner makes the two spacings equal. Lines, curves and arcs draw at 45° steps. Moving keeps the shape on one axis. On a box's side handle or an arc's middle handle, it switches the proportion lock for that drag; on a line's end, or an arc's that turns up to 180°, it keeps the direction between the ends. |
 | <Kbd keys="Alt" gesture="drag" />       | From center  | A box draws from its center: the press is its middle and the pointer a corner. Handles resize the shape about its center instead of holding the opposite side; a line's or an arc's end moves both ends about the middle. |
 

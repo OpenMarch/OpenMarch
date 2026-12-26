@@ -815,7 +815,7 @@ function stepsParam(field: "apart" | "slant"): ToolParam<P> {
                 read(base) / env.stepPx,
                 move.dx,
                 move.dy,
-                spacingRate(env.snap, "x"),
+                spacingRate(env, "x"),
             );
             return write(base, steps * env.stepPx) ?? base;
         },
@@ -1115,8 +1115,14 @@ function rowParam(x: ToolParam<P>): ToolParam<P> {
         ...x,
         ...(x.derived
             ? {
-                  derived: (p: P, n: number, s: number) =>
-                      x.derived!(p, per(p, n), s),
+                  derived: (p: P, n: number, s: number, env?: ToolEnv) =>
+                      x.derived!(p, per(p, n), s, env),
+              }
+            : {}),
+        ...(x.unitOf
+            ? {
+                  unitOf: (p: P, n: number, env: ToolEnv) =>
+                      x.unitOf!(p, per(p, n), env),
               }
             : {}),
         ...(x.snap
@@ -1448,6 +1454,21 @@ export function withRows(kind: ToolKind<P>): ToolKind<P> {
             ? {
                   handleTip: (p: P, n: number, key: string) =>
                       kind.handleTip!(p, per(p, n), key),
+              }
+            : {}),
+        ...(kind.expand
+            ? {
+                  expand: (p: P, n: number, by: -1 | 1, env: ToolEnv) =>
+                      keepMaybe(p, kind.expand!(p, per(p, n), by, env)),
+              }
+            : {}),
+        ...(kind.land
+            ? {
+                  land: (before: P, after: P, n: number, env: ToolEnv) =>
+                      keep(
+                          after,
+                          kind.land!(before, after, per(after, n), env),
+                      ),
               }
             : {}),
         ...(kind.settle

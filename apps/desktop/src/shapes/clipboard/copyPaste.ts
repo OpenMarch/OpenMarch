@@ -176,6 +176,7 @@ export function pasteFormation(
         picture,
         marchers: marchersOnField(field, ids),
         stepPx: field.fieldProperties.pixelsPerStep,
+        rounding: toolEnvFor(field).rounding,
         inPlace,
         asPositions: useCopiedPictureStore.getState().pasteAs === "positions",
         ctx: shapeContextFor(field),

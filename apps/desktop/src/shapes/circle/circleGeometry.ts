@@ -18,6 +18,7 @@ import {
 } from "../distribute/distribution";
 import { circleRegion, type Region } from "../distribute/region";
 import { halfStep, snapInterval } from "../box/boxGeometry";
+import { gridUnit, nextUnit, toUnit } from "../tool/stepGrid";
 import type { ToolEnv } from "../tool/toolKind";
 import type { Slot, XY } from "../types";
 
@@ -276,17 +277,15 @@ export function expandedCircle(
 ): CircleParams | null | undefined {
     if (n <= 1 || !snapsRadius(p, env)) return undefined;
     const r = radiusOf(p, n);
-    const halves = r / halfStep(env);
-    // Off the grid, the next half step is less than a whole one away
-    const to =
-        by > 0 ? Math.floor(halves + 1e-6) + 1 : Math.ceil(halves - 1e-6) - 1;
-    const next = steppedCircle(p, n, to * halfStep(env) - r, env);
+    // Off the grid, the next spot on it is less than a whole one away
+    const next = steppedCircle(p, n, nextUnit(r, gridUnit(env), by) - r, env);
     return next === p ? null : next;
 }
 
 /**
  * The interval that puts the circle's rim `r` from its center, as drawn, stretched, scrubbed or
- * made from a frame: an Outline circle's radius in half steps, so with the center on the grid the
+ * made from a frame: an Outline circle's radius on the grid (half steps, or Coordinate
+ * Rounding's step size, the coarser axis's), so with the center on the grid the
  * marchers at its extremes stand on the grid too (on a yard line, or midway between two), the
  * interval whatever that takes (#1465, #1466). A Spread circle's marchers don't stand on its edge,
  * so it keeps its interval in half steps instead, and with snapping off (`fine` or the Snap
@@ -301,8 +300,7 @@ function intervalForRim(
 ): number {
     if (!snapsRadius(p, env)) return snapInterval(intervalAt(p, r, n), env);
     const half = halfStep(env);
-    const onGrid = Math.max(half, Math.round(r / half) * half);
-    return Math.max(half, intervalAt(p, onGrid, n));
+    return Math.max(half, intervalAt(p, toUnit(r, gridUnit(env), half), n));
 }
 
 /**

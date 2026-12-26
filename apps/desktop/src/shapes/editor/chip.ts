@@ -74,7 +74,7 @@ export function chipLayout(
             after: param.words?.(params, n)?.after ?? null,
             less: param.stepper?.by(params, n, -1, env) ?? null,
             more: param.stepper?.by(params, n, 1, env) ?? null,
-            derived: param.derived?.(params, n, env.stepPx) ?? false,
+            derived: param.derived?.(params, n, env.stepPx, env) ?? false,
         }));
     const groups = kind.groups?.shown(params, n, env.stepPx) ?? null;
     const intervals = groups ? [] : numbers.filter((x) => x.param.interval);

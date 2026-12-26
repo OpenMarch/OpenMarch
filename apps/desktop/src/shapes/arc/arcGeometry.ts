@@ -1,4 +1,5 @@
 import type { ToolEnv } from "../tool/toolKind";
+import { fieldAxisOf, gridUnit, toUnit } from "../tool/stepGrid";
 import type { ShapeFrame } from "../frame/frame";
 import type { XY } from "../types";
 import {
@@ -286,8 +287,11 @@ export function landedDegrees(
     const most = middleOff(p, HALF_TURN).height;
     if (target === null) {
         if (!env.snap) return degrees;
-        const half = env.stepPx / 2;
-        const rounded = Math.max(half, Math.round(height / half) * half);
+        const rounded = toUnit(
+            height,
+            gridUnit(env, fieldAxisOf(Math.atan2(way.y, way.x))),
+            env.stepPx / 2,
+        );
         target =
             Math.abs(height - most) < Math.abs(height - rounded)
                 ? most
@@ -399,30 +403,33 @@ function rescaled(
     return onGuide(base, { ...g, center, rx: g.rx * kx, ry: g.ry * ky });
 }
 
-/** `size` on the half-step ladder, no smaller than a half step */
-const onHalfSteps = (size: number, stepPx: number) =>
-    Math.max(stepPx / 2, Math.round(size / (stepPx / 2)) * (stepPx / 2));
+/** The step size, and Coordinate Rounding's, that a size lands on */
+type SizeGrid = Pick<ToolEnv, "stepPx" | "rounding">;
+
+/** `size` on the grid (half steps, or the rounding's), no smaller than a half step */
+const onGrid = (size: number, env: SizeGrid) =>
+    toUnit(size, gridUnit(env), env.stepPx / 2);
 
 /**
  * The scale the other way follows a change of `scale` with: the same, its size then landed on
- * half steps (`stepPx`) when snapping, so a kept ratio still reads in half steps (owner on #634)
+ * the grid (`grid`) when snapping, so a kept ratio still reads in half steps (owner on #634)
  */
-function follower(was: number, scale: number, stepPx: number | null): number {
-    if (stepPx === null || !(was > 0)) return scale;
-    return onHalfSteps(was * scale, stepPx) / was;
+function follower(was: number, scale: number, grid: SizeGrid | null): number {
+    if (grid === null || !(was > 0)) return scale;
+    return onGrid(was * scale, grid) / was;
 }
 
 /**
  * The arc with its footprint ({@link arcFootprint}) `size` across one way (`width` or depth), as
  * typed or dragged in the editor: a width about its middle, a depth about its ends' line. With
- * `keep` the other way follows in proportion, landed on half steps when `stepPx` is given.
+ * `keep` the other way follows in proportion, landed on the grid when `grid` is given.
  */
 export function withFootprint(
     base: LineParams,
     width: boolean,
     size: number,
     keep: boolean,
-    stepPx: number | null,
+    grid: SizeGrid | null,
 ): LineParams {
     const g = arcGuide(base);
     if (!g || !(size > 0)) return base;
@@ -431,7 +438,7 @@ export function withFootprint(
     const other = width ? box.high - box.low : box.right - box.left;
     if (!(was > 0)) return base;
     const scale = size / was;
-    const then = keep ? follower(other, scale, stepPx) : 1;
+    const then = keep ? follower(other, scale, grid) : 1;
     const middle = (box.left + box.right) / 2;
     const back = backOf(g, box);
     return width
@@ -463,13 +470,11 @@ function stretchedDepth(base: LineParams, to: XY, env: ToolEnv): LineParams {
     const across = box.right - box.left;
     if (!(was > 0)) return base;
     let size = Math.max(env.stepPx / 2, was * k);
-    if (env.snap && pulled === null) size = onHalfSteps(size, env.stepPx);
+    if (env.snap && pulled === null) size = onGrid(size, env);
     let scale = size / was;
     // The ratio lock, flipped by constrain for the drag (as a box's side is)
     const keep = env.sizesLocked ?? env.constrain;
-    const then = keep
-        ? follower(across, scale, env.snap ? env.stepPx : null)
-        : 1;
+    const then = keep ? follower(across, scale, env.snap ? env : null) : 1;
     // Near a circle, it sticks to one
     const rx = g.rx * then;
     const ry = g.ry * scale;
@@ -623,9 +628,9 @@ function draggedEnd(
         const u = unit(sub(moving, fixed));
         // How far the end goes along the ends' line, the whole arc's width on half steps
         const k = center ? 2 : 1;
-        const half = env.stepPx / 2;
+        const spot = gridUnit(env, fieldAxisOf(Math.atan2(u.y, u.x)));
         let reach = dot(sub(to, pivot), u);
-        if (env.snap) reach = (Math.round((reach * k) / half) * half) / k;
+        if (env.snap) reach = (Math.round((reach * k) / spot) * spot) / k;
         at = add(pivot, { x: u.x * reach, y: u.y * reach });
     } else {
         at = landPoint(to, env);

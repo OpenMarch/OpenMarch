@@ -67,7 +67,7 @@ const INTERVAL: ToolParam<CircleParams> = {
             was,
             scrubDistance("x", m.dx, m.dy),
             0,
-            spacingRate(env.snap, "x"),
+            spacingRate(env, "x"),
         );
         // A drag that ends where it started changes nothing; it doesn't round the value
         if (steps === was) return base;

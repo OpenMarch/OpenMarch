@@ -10,6 +10,7 @@ import {
 import { formatSteps, parseSteps } from "../editor/format";
 import { parseSize, scrubDistance } from "../editor/scrub";
 import type { ToolEnv, ToolParam } from "../tool/toolKind";
+import { gridUnit, inShapeAxes, isCleanSteps, toUnit } from "../tool/stepGrid";
 import {
     boxBlock,
     boxDistribution,
@@ -117,10 +118,23 @@ function spacing(way: "across" | "deep"): ToolParam<BoxParams> {
      * Whether this way is an outline's spacing off the half steps, worked out from the frame (a
      * drag, the other spacing set, a switch to Outline): shown as about so much (owner on #459)
      */
-    const offHalves = (p: BoxParams, n: number, stepPx: number) => {
+    /** How far apart the values it snaps to are: the grid's, on the field axis it runs along */
+    const unitOf = (p: BoxParams, n: number, env: ToolEnv) =>
+        gridUnit(
+            inShapeAxes(env, p.rotation),
+            ownKey(p, n) === "across" ? "x" : "y",
+        );
+    const offGrid = (
+        p: BoxParams,
+        n: number,
+        stepPx: number,
+        env?: ToolEnv,
+    ) => {
         if (boxDistribution(p).mode !== "outline") return false;
-        const halves = stepsOf(p, n, stepPx) * 2;
-        return Math.abs(halves - Math.round(halves)) > 1e-6;
+        return !isCleanSteps(
+            stepsOf(p, n, stepPx),
+            env ? unitOf(p, n, env) / stepPx : undefined,
+        );
     };
     /** A spacing set as typed: kept as it is (1⅔, 1.37), not on half steps (#411, #423) */
     const typed = (p: BoxParams, n: number, steps: number, env: ToolEnv) =>
@@ -154,12 +168,17 @@ function spacing(way: "across" | "deep"): ToolParam<BoxParams> {
         },
         // An outline's spacing off the half steps shows as about so much; pressed, it goes to
         // the nearest half step, the rest worked out from it (owner on #459)
-        derived: offHalves,
+        unitOf,
+        derived: offGrid,
         snap: (p, n, env) =>
             withSpacing(
                 p,
                 ownKey(p, n),
-                Math.max(0.5, Math.round(stepsOf(p, n, env.stepPx) * 2) / 2),
+                toUnit(
+                    stepsOf(p, n, env.stepPx) * env.stepPx,
+                    unitOf(p, n, env),
+                    env.stepPx / 2,
+                ) / env.stepPx,
                 n,
                 env,
             ),

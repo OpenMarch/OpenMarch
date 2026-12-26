@@ -125,6 +125,8 @@ On a line with corners, each stretch between corners is spaced on its own, so th
 
 A new line is drawn to fit: you choose where its ends go, and the floating editor shows the interval that spaces the marchers between them. Typing an interval there makes the line longer or shorter to match. Dragging an end changes the interval, in whole steps, or half steps when you're zoomed in far.
 
+With [coordinate rounding](/guides/marchers/move-marchers/#snap-to-a-grid-of-steps) on, a straight line goes on your grid as you draw it: its length is whatever puts every marcher on the grid, so its end can stop a little before or after the pointer. With rounding to ¼ step, 6 marchers drawn over about 12 steps stand 2½ apart. A line too short to space that way is drawn to fit.
+
 To keep the interval while you drag the ends, select the lock beside it. The <Ui k="shapes.kinds.line.spacing.label" /> menu has these choices:
 
 | Spacing                                              | What stays fixed                                                                                            |

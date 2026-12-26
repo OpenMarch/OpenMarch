@@ -162,7 +162,7 @@ const strokeScale = (
 /** The env for the roles held, as the shape tool's (half steps, the field's lines, the Snap toggle) */
 const envOf = (roles?: Roles): ToolEnv | null => {
     const field = currentShapeField();
-    return field ? toolEnvFor(field, roles) : null;
+    return field ? toolEnvFor(field, roles, { rounding: null }) : null;
 };
 
 /** What a drag on the path reads, for the held-roles chip, as a shape drag names it */
@@ -2137,7 +2137,7 @@ function guidesFor(
 ): Pick<FieldModeDrawing, "guides" | "guideEdges" | "guideMarks" | "onGuides"> {
     const field = currentShapeField();
     if (!field || points.length === 0) return {};
-    const env = toolEnvFor(field);
+    const env = toolEnvFor(field, undefined, { rounding: null });
     if (env.pull === false) return {};
     const { width, height } = field.fieldProperties;
     const { guides, edges, marks, on } = edgeGuides(
