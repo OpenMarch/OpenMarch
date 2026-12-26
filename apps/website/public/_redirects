@@ -1,0 +1,4 @@
+# Permanent redirects, served by Cloudflare Pages as real 301s. The redirects in astro.config.mjs
+# are forwarding pages marked noindex; use this file for an address people link to or search for.
+/download /get-started/ 301
+/download/ /get-started/ 301
