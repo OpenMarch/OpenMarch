@@ -1389,6 +1389,23 @@ describeDbTests("set_hold_end and split_hold", (it) => {
             expect(await timelineState(db, [1, 2])).toEqual(state);
         }
 
+        // Its texts are whole: no placeholder is left unfilled
+        expect(setHoldEndCommand.stepLabel!({} as never)).toBe(
+            "Change hold end",
+        );
+        const extend = {
+            performers: [1, 2],
+            from: { page: page3, count: 4 },
+            to: { page: page3, count: 6 },
+        };
+        expect(
+            (await agent(db, setHoldEndCommand, extend, true)).result,
+        ).toEqual(
+            expect.objectContaining({
+                summary: "Would change the end of 2 marchers' holds.",
+            }),
+        );
+
         const group = await getCurrentUndoGroup(db);
         // A hold keeps at least one count, in the dry run too
         const tooShort = {
