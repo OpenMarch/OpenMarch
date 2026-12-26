@@ -1987,6 +1987,7 @@
             "addHelp": "Pemain dan jurulatih akan dapat memilih fail audio ini dalam aplikasi mudah alih.",
             "cancel": "Batal",
             "delete": "Padam",
+            "deleteFailed": "Gagal memadamkan fail audio. Semak sambungan internet anda dan cuba lagi.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "Edit nama samaran",
             "loadFailed": "Gagal memuatkan fail audio",
@@ -1999,6 +2000,7 @@
             "save": "Simpan",
             "saving": "Menyimpan…",
             "setActive": "Tetapkan sebagai aktif",
+            "setActiveFailed": "Gagal menukar fail audio aktif. Semak sambungan internet anda dan cuba lagi.",
             "sizeMb": "{size} MB",
             "title": "Fail audio",
             "uploading": "Memuat naik…"
