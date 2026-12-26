@@ -453,10 +453,9 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                 // Home has no flag to move
                 stepPageFlag({ db, pageId: 0, by: 1 }),
             ]);
-            // The drop goes first: a step waits a turn longer (`letEarlierEditsJoin`)
             expect(moved.map((m) => m && [m.from, m.to])).toEqual([
-                [24, 24],
-                [17, 24],
+                [17, 18],
+                [18, 24],
                 [24, 24],
                 [24, 23],
                 null,
@@ -464,7 +463,7 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
             expect((await grid(db))[2]).toEqual([2, 9, 23]);
         });
 
-        it("moves, steps and undo sent at once end as they do one at a time, in the order of their turns", async ({
+        it("moves, steps and undo sent at once end as they do one at a time, each undo first", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -488,8 +487,6 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                     const beat = 1 + 8 * pageId + int(17) - 8;
                     const by = int(2) ? 1 : -1;
                     const isUndo = kind < 1 && i > 0;
-                    // How many turns it waits before its own
-                    const waits = isUndo ? 0 : kind < 4 ? 2 : 1;
                     const send = async () => {
                         try {
                             if (isUndo) return (await performUndo(db)).success;
@@ -500,8 +497,8 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                             return (error as Error).message;
                         }
                     };
-                    return { waits, send };
-                }).sort((a, b) => a.waits - b.waits);
+                    return { isUndo, send };
+                }).sort((a, b) => Number(b.isUndo) - Number(a.isUndo));
                 const atOnce = await Promise.all(moves.map((m) => m.send()));
                 const ended = [await grid(db), await undoSteps()];
                 while ((await undoSteps()) > start) await performUndo(db);
@@ -512,6 +509,38 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                 expect(await violations(db)).toEqual([]);
                 while ((await undoSteps()) > start) await performUndo(db);
             }
+        });
+
+        it("a refused move, or one whose read fails, neither blocks nor reorders the next ones", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const readFails = {
+                select: () => {
+                    throw new Error("the read failed");
+                },
+            } as unknown as DbConnection;
+            const sent = await Promise.allSettled([
+                stepPageFlag({ db, pageId: 2, by: 1 }),
+                // Past page 3's flag
+                movePageFlag({ db, pageId: 2, beat: 30 }),
+                movePageFlag({ db: readFails, pageId: 2, beat: 21 }),
+                movePageFlag({ db, pageId: 2, beat: 22 }),
+                stepPageFlag({ db, pageId: 2, by: -1 }),
+            ]);
+            expect(
+                sent.map((m) =>
+                    m.status === "fulfilled"
+                        ? [m.value!.from, m.value!.to]
+                        : m.status,
+                ),
+            ).toEqual([[17, 18], "rejected", "rejected", [18, 22], [22, 21]]);
+            expect(await movePageFlag({ db, pageId: 2, beat: 20 })).toEqual({
+                pageId: 2,
+                from: 21,
+                to: 20,
+            });
         });
 
         it("limits asked for during another edit wait for it", async ({

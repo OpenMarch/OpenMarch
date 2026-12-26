@@ -758,34 +758,50 @@ class NoFlagMove extends Error {
     }
 }
 
+/** Settles once the flag moves sent so far have asked for their turn to write, or failed first */
+let flagMovesAsked: Promise<void> = Promise.resolve();
+
+/**
+ * Runs a flag move as one undoable edit, after a turn in the edit queue for each of `reads`. A
+ * second undo press joins the queue only once the first is over, and a command that reads before
+ * it writes only once it has read. A move sent after them would otherwise be saved first, and the
+ * undo would take back the move. Each turn has to last as long as a read does, for them to join
+ * meanwhile. The move decides nothing by what is read there: it reads again in its own turn.
+ *
+ * Flag moves keep the order they were sent in, though a step takes more turns than a drop: each
+ * asks for its turn to write only once the one before it has. It doesn't wait for that write, so
+ * one that is refused holds nothing up.
+ */
 const runFlagMove = async <T extends MovedPageFlag | null>(
     db: DbConnection,
+    reads: readonly ((db: DbConnection) => Promise<unknown>)[],
     move: (tx: DbTransaction) => Promise<T>,
 ): Promise<T> => {
+    const before = flagMovesAsked;
+    let asked = () => {};
+    flagMovesAsked = new Promise((resolve) => (asked = resolve));
     try {
-        return await transactionWithHistory(db, "movePageFlag", async (tx) => {
-            const moved = await move(tx);
-            if (!moved || moved.from === moved.to) throw new NoFlagMove(moved);
-            return moved;
-        });
+        for (const read of reads) await withTimelineWriteLock(() => read(db));
+        await before;
+        const written = transactionWithHistory(
+            db,
+            "movePageFlag",
+            async (tx) => {
+                const moved = await move(tx);
+                if (!moved || moved.from === moved.to)
+                    throw new NoFlagMove(moved);
+                return moved;
+            },
+        );
+        asked();
+        return await written;
     } catch (error) {
         if (error instanceof NoFlagMove) return error.moved as T;
         throw error;
+    } finally {
+        // A failed read: the next move still waits for the ones before this one
+        void before.then(asked);
     }
-};
-
-/**
- * A turn in the edit queue for a flag move to wait out before it asks for its own. A second undo
- * press joins the queue only once the first is over, and a command that reads before it writes
- * only once it has read. A move sent after them would otherwise be saved first, and the undo would
- * take back the move. The turn has to last as long as a read does, for them to join meanwhile. The
- * move decides nothing by what is read here: it reads again in its own turn.
- */
-const letEarlierEditsJoin = async (
-    db: DbConnection,
-    read: (db: DbConnection) => Promise<unknown> = readPageGrid,
-): Promise<void> => {
-    await withTimelineWriteLock(() => read(db));
 };
 
 /**
@@ -802,9 +818,9 @@ export async function movePageFlag({
     pageId: number;
     beat: number;
 }): Promise<MovedPageFlag> {
-    await letEarlierEditsJoin(db);
     return await runFlagMove(
         db,
+        [readPageGrid],
         async (tx) => await movePageFlagInTransaction({ tx, pageId, beat }),
     );
 }
@@ -823,13 +839,15 @@ export async function stepPageFlag({
     pageId: number;
     by: -1 | 1;
 }): Promise<MovedPageFlag | null> {
-    // Two, so a step pressed after several undo presses or a slower command stays after them
-    await letEarlierEditsJoin(db, async () => {
-        await readPageGrid(db);
-        await readRippleRows(db);
-    });
-    await letEarlierEditsJoin(db);
-    return await runFlagMove(db, async (tx) => {
+    // Two turns, so a step pressed after several undo presses or a slower command stays after them
+    const reads = [
+        async () => {
+            await readPageGrid(db);
+            await readRippleRows(db);
+        },
+        readPageGrid,
+    ];
+    return await runFlagMove(db, reads, async (tx) => {
         const limits = await pageFlagMoveLimitsInTransaction({ tx, pageId });
         if (!limits) return null;
         const holes = new Set(limits.holes.map((h) => h.beat));
