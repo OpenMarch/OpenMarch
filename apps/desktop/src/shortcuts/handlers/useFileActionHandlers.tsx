@@ -179,6 +179,8 @@ export function useFileActionHandlers() {
                     return;
                 }
 
+                // Never under the write lock: no edit could save while the file dialog is up.
+                // The music is stored between two edits once it is picked
                 const response =
                     await window.electron.launchInsertAudioFileDialogue();
                 if (response?.cancelled) return;

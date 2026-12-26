@@ -70,6 +70,7 @@ export function closePersistentConnection() {
     persistentConnection?.close();
     persistentConnection = null;
     persistentConnectionPath = null;
+    tellEditWaiters();
 }
 
 /**
@@ -438,19 +439,83 @@ export function handleWritePerformerFigures(write: unknown): void {
     }
 }
 
-/** How long the audio handlers' connections wait for another connection's lock. */
+/** Whether the window has a transaction open on the shared connection */
+const editIsOpen = () => persistentConnection?.isTransaction ?? false;
+
+/** Called when the edit open on the shared connection may have ended */
+const editWaiters = new Set<() => void>();
+
+function tellEditWaiters() {
+    for (const check of [...editWaiters]) check();
+}
+
+/**
+ * Settles once the window has no edit open: true as soon as that is so, before the next call
+ * from the window runs, or false after `waitMs`. An edit ends through later calls to this
+ * thread, so never block it to wait for one; nor await this in the web worker, which answers
+ * one call at a time.
+ */
+function whenNoEditIsOpen(waitMs: number): Promise<boolean> {
+    if (!editIsOpen()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const finish = (free: boolean) => {
+            clearTimeout(timer);
+            editWaiters.delete(check);
+            resolve(free);
+        };
+        const check = () => {
+            if (!editIsOpen()) finish(true);
+        };
+        const timer = setTimeout(() => finish(false), waitMs);
+        editWaiters.add(check);
+    });
+}
+
+/**
+ * How long the audio handlers' connections wait for a lock another thread holds (the
+ * convert-on-open or save worker). An edit's lock is never waited for: see `writeAudio`.
+ */
 const AUDIO_BUSY_TIMEOUT_MS = 5000;
 
 /**
- * A connection for the `audio:*` handlers. Like the renderer's SQL, they are
+ * Runs `use` on a connection for the `audio:*` handlers. Like the renderer's SQL, they are
  * refused while an open suspends it (P9.8: the file may be converting in the
- * worker), and they wait for a lock instead of failing at once.
+ * worker), and they wait for another thread's lock instead of failing at once.
  */
-function audioConnection(): DatabaseSync {
+function withAudioConnection<T>(use: (db: DatabaseSync) => T): T {
     assertSqlProxyNotSuspended();
     const db = connect();
-    db.exec(`PRAGMA busy_timeout = ${AUDIO_BUSY_TIMEOUT_MS}`);
-    return db;
+    try {
+        db.exec(`PRAGMA busy_timeout = ${AUDIO_BUSY_TIMEOUT_MS}`);
+        return use(db);
+    } finally {
+        db.close();
+    }
+}
+
+/**
+ * Runs `write` as one transaction, all of it or nothing. It is synchronous, so none of the
+ * window's statements run in between.
+ *
+ * Refused at once while the window has an edit open (#907): waiting for its lock would block the
+ * thread the edit needs to end, committing before its first write would make that write fail, and
+ * in the web worker, where every connection is the same one, this would be part of the edit. The
+ * window holds its write lock around the calls that get here, so that shouldn't happen.
+ */
+function writeAudio<T>(write: (db: DatabaseSync) => T): T {
+    return withAudioConnection((db) => {
+        if (editIsOpen()) throw new Error("database is locked by an open edit");
+        db.exec("BEGIN IMMEDIATE");
+        try {
+            const result = write(db);
+            db.exec("COMMIT");
+            return result;
+        } catch (error) {
+            // SQLite has already rolled back after some errors, such as a full disk
+            if (db.isTransaction) db.exec("ROLLBACK");
+            throw error;
+        }
+    });
 }
 
 export async function handleSqlProxy(
@@ -470,6 +535,8 @@ export async function handleSqlProxy(
     } catch (error: any) {
         console.error("Error from SQL proxy:", error);
         throw error;
+    } finally {
+        tellEditWaiters();
     }
 }
 
@@ -581,56 +648,77 @@ export function initHandlers() {
  * Gets the information on the audio files in the database.
  * I.e. just the path and nickname. This is to save memory so the whole audio file isn't loaded when not needed.
  *
- * @param db The database connection
- * @returns Array of measures
+ * @returns Array of audio files, without their data
  */
-async function getAudioFilesDetails(db?: DatabaseSync): Promise<AudioFile[]> {
-    const dbToUse = db || audioConnection();
-    const stmt = dbToUse.prepare(
-        `SELECT id, path, nickname, selected FROM ${Constants.AudioFilesTableName}`,
+async function getAudioFilesDetails(): Promise<AudioFile[]> {
+    return withAudioConnection(
+        (db) =>
+            db
+                .prepare(
+                    `SELECT id, path, nickname, selected FROM ${Constants.AudioFilesTableName}`,
+                )
+                .all() as unknown as AudioFile[],
     );
-    const response = stmt.all() as unknown as AudioFile[];
-    if (!db) dbToUse.close();
-    return response;
+}
+
+/** The first audio file `where` matches, with its data */
+const readAudioFile = (db: DatabaseSync, where: string) =>
+    (db
+        .prepare(
+            `SELECT * FROM ${Constants.AudioFilesTableName} ${where} LIMIT 1`,
+        )
+        .get() ?? null) as unknown as AudioFile | null;
+
+/** Leaves no audio file selected. Skips the rest: an update writes a file's whole music again. */
+const clearSelection = (db: DatabaseSync) =>
+    db
+        .prepare(
+            `UPDATE ${Constants.AudioFilesTableName} SET selected = 0 WHERE selected <> 0`,
+        )
+        .run();
+
+/** Selects one audio file and no other. Call it inside `writeAudio`. */
+function selectOnly(db: DatabaseSync, audioFileId: number) {
+    clearSelection(db);
+    db.prepare(
+        `UPDATE ${Constants.AudioFilesTableName} SET selected = 1 WHERE id = ?`,
+    ).run(audioFileId);
+}
+
+/**
+ * The selected audio file, with its data, after selecting the first one if none is. Null when
+ * there is none. Call it inside `writeAudio`.
+ */
+function readOrPickSelected(db: DatabaseSync): AudioFile | null {
+    const selected = readAudioFile(db, "WHERE selected = 1");
+    if (selected) return selected;
+    const first = db
+        .prepare(`SELECT id FROM ${Constants.AudioFilesTableName} LIMIT 1`)
+        .get() as { id: number } | undefined;
+    if (!first) return null;
+    selectOnly(db, first.id);
+    return readAudioFile(db, "WHERE selected = 1");
 }
 
 /**
  * Gets the currently selected audio file in the database.
  *
- * If no audio file is selected, the first audio file in the database is selected.
+ * If no audio file is selected, the first audio file in the database is selected. While the window
+ * has an edit open that file is only returned, and a later call selects it.
  *
  * @returns The currently selected audio file in the database. Includes audio data.
  */
-export async function getSelectedAudioFile(
-    db?: DatabaseSync,
-): Promise<AudioFile | null> {
-    const dbToUse = db || audioConnection();
-    try {
-        const stmt = dbToUse.prepare(
-            `SELECT * FROM ${Constants.AudioFilesTableName} WHERE selected = 1`,
-        );
-        const result = await stmt.get();
-        if (result) {
-            return result as unknown as AudioFile;
-        }
-
-        // If no audio file is selected, select the first one
-        const firstAudioFileStmt = dbToUse.prepare(
-            `SELECT * FROM ${Constants.AudioFilesTableName} LIMIT 1`,
-        );
-        const firstAudioFile =
-            (await firstAudioFileStmt.get()) as unknown as AudioFile;
-        if (!firstAudioFile) {
-            console.error("No audio files in the database");
-            return null;
-        }
-        await setSelectAudioFile(firstAudioFile.id);
-        return firstAudioFile as AudioFile;
-    } finally {
-        if (!db) {
-            dbToUse.close();
-        }
+export async function getSelectedAudioFile(): Promise<AudioFile | null> {
+    const audioFile = withAudioConnection(
+        (db) =>
+            readAudioFile(db, "WHERE selected = 1") ?? readAudioFile(db, ""),
+    );
+    if (!audioFile) {
+        console.error("No audio files in the database");
+        return null;
     }
+    if (audioFile.selected || editIsOpen()) return audioFile;
+    return writeAudio(readOrPickSelected);
 }
 
 /**
@@ -640,21 +728,13 @@ export async function getSelectedAudioFile(
  * @param audioFileId The ID of the audio file to get
  * @returns The newly selected AudioFile object including the audio data
  */
-async function setSelectAudioFile(
+export async function setSelectAudioFile(
     audioFileId: number,
 ): Promise<AudioFile | null> {
-    const db = audioConnection();
-    const stmt = db.prepare(
-        `UPDATE ${Constants.AudioFilesTableName} SET selected = 0`,
-    );
-    stmt.run();
-    const selectStmt = db.prepare(
-        `UPDATE ${Constants.AudioFilesTableName} SET selected = 1 WHERE id = @audioFileId`,
-    );
-    await selectStmt.run({ audioFileId });
-    const result = await getSelectedAudioFile(db);
-    db.close();
-    return result as AudioFile;
+    return writeAudio((db) => {
+        selectOnly(db, audioFileId);
+        return readOrPickSelected(db);
+    });
 }
 
 type AudioFileInsert = {
@@ -664,17 +744,30 @@ type AudioFileInsert = {
     selected?: boolean;
 };
 
+/** The response to a failed audio write */
+const audioWriteFailed = (
+    error: unknown,
+): LegacyDatabaseResponse<AudioFile[]> => ({
+    success: false,
+    error:
+        error instanceof Error
+            ? { message: error.message, stack: error.stack }
+            : { message: String(error) },
+});
+
+/** Stores an audio file and selects it. */
 export async function insertAudioFile(
     audioFile: AudioFileInsert,
 ): Promise<LegacyDatabaseResponse<AudioFile[]>> {
-    const db = audioConnection();
-    const stmt = db.prepare(
-        `UPDATE ${Constants.AudioFilesTableName} SET selected = 0`,
-    );
-    stmt.run();
-    let output: LegacyDatabaseResponse<AudioFile[]> = { success: false };
+    // Outside the `try`: while a show opens this throws, as the other handlers do
+    assertSqlProxyNotSuspended();
     try {
-        const insertStmt = db.prepare(`
+        const id = writeAudio((db) => {
+            clearSelection(db);
+            const created_at = new Date().toISOString();
+            const { lastInsertRowid } = db
+                .prepare(
+                    `
                 INSERT INTO ${Constants.AudioFilesTableName} (
                     data,
                     path,
@@ -687,29 +780,27 @@ export async function insertAudioFile(
                     @data,
                     @path,
                     @nickname,
-                    @selected,
+                    1,
                     @created_at,
                     @updated_at
                 )
-            `);
-        const created_at = new Date().toISOString();
-        const dataForInsert =
-            audioFile.data == null
-                ? null
-                : audioFile.data instanceof Uint8Array
-                  ? audioFile.data
-                  : new Uint8Array(audioFile.data);
-        const insertResult = insertStmt.run({
-            data: dataForInsert,
-            path: audioFile.path,
-            nickname: audioFile.nickname ?? null,
-            selected: 1,
-            created_at,
-            updated_at: created_at,
+            `,
+                )
+                .run({
+                    data:
+                        audioFile.data == null
+                            ? null
+                            : audioFile.data instanceof Uint8Array
+                              ? audioFile.data
+                              : new Uint8Array(audioFile.data),
+                    path: audioFile.path,
+                    nickname: audioFile.nickname ?? null,
+                    created_at,
+                    updated_at: created_at,
+                });
+            return lastInsertRowid;
         });
-        const id = insertResult.lastInsertRowid;
-
-        output = {
+        return {
             success: true,
             result: [
                 {
@@ -719,118 +810,97 @@ export async function insertAudioFile(
                 } as AudioFile,
             ],
         };
-    } catch (error: any) {
+    } catch (error) {
         console.error("Insert audio file error:", error);
-        output = {
-            success: false,
-            error: { message: error.message, stack: error.stack },
-        };
-    } finally {
-        db.close();
+        return audioWriteFailed(error);
     }
-    return output;
+}
+
+/** How long picked music waits for the edit open in the window, such as a long import. */
+const PICKED_AUDIO_WAIT_MS = 30_000;
+
+/**
+ * `insertAudioFile` for music picked in a dialog main opened. The window can't hold its write lock
+ * around that call, or no edit could be saved while the dialog is up, so the music is stored
+ * between two edits instead. Nothing is stored when the open edit doesn't end within `waitMs`
+ * (`editOpen`), or when the show at `forShow` (`getConnectionPath` before the dialog) isn't the open one any
+ * more (`otherShow`). Not for the web worker (`whenNoEditIsOpen`).
+ */
+export async function insertAudioFileBetweenEdits(
+    audioFile: AudioFileInsert,
+    forShow: string,
+    waitMs = PICKED_AUDIO_WAIT_MS,
+): Promise<LegacyDatabaseResponse<AudioFile[]> | "editOpen" | "otherShow"> {
+    const free = await whenNoEditIsOpen(waitMs);
+    if (DB_PATH !== forShow) return "otherShow";
+    if (!free) return "editOpen";
+    return insertAudioFile(audioFile);
 }
 
 /**
- * Updates a list of audio files. The only thing that can be changed is the nickname.
+ * Updates a list of audio files, all of them or none. The only thing that can be changed is the
+ * nickname.
  *
  * @param audioFileUpdates: Array of ModifiedAudioFileArgs objects to update the objects with
  * @returns - LegacyDatabaseResponse{success: boolean, result: Database.result | string}
  */
-async function updateAudioFiles(
+export async function updateAudioFiles(
     audioFileUpdates: ModifiedAudioFileArgs[],
 ): Promise<LegacyDatabaseResponse<AudioFile[]>> {
-    const db = audioConnection();
-    let output: LegacyDatabaseResponse<AudioFile[]> = { success: true };
+    // Outside the `try`: while a show opens this throws, as the other handlers do
+    assertSqlProxyNotSuspended();
     try {
-        for (const audioFileUpdate of audioFileUpdates) {
-            // Generate the SET clause of the SQL query
-            const setClause = Object.keys(audioFileUpdate)
-                .map((key) => `${key} = @${key}`)
-                .join(", ");
+        writeAudio((db) => {
+            for (const audioFileUpdate of audioFileUpdates) {
+                // Generate the SET clause of the SQL query
+                const setClause = Object.keys(audioFileUpdate)
+                    .map((key) => `${key} = @${key}`)
+                    .join(", ");
 
-            // Check if the SET clause is empty
-            if (setClause.length === 0) {
-                throw new Error("No valid properties to update");
-            }
+                // Check if the SET clause is empty
+                if (setClause.length === 0) {
+                    throw new Error("No valid properties to update");
+                }
 
-            let existingAudioFiles = await getAudioFilesDetails();
-            const previousState = existingAudioFiles.find(
-                (audioFile) => audioFile.id === audioFileUpdate.id,
-            );
-            if (!previousState) {
-                console.error(
-                    `No audio file found with ID ${audioFileUpdate.id}`,
-                );
-                continue;
-            }
-            const stmt = db.prepare(`
+                const { changes } = db
+                    .prepare(
+                        `
                 UPDATE ${Constants.AudioFilesTableName}
                 SET ${setClause}, updated_at = @new_updated_at
                 WHERE id = @id
-            `);
-
-            await stmt.run({
-                ...audioFileUpdate,
-                new_updated_at: new Date().toISOString(),
-            });
-
-            // Get the new audio file
-            existingAudioFiles = await getAudioFilesDetails();
-            const newAudioFile = existingAudioFiles.find(
-                (audioFile) => audioFile.id === audioFileUpdate.id,
-            );
-            if (!newAudioFile) {
-                console.error(
-                    `No audio file found with ID ${audioFileUpdate.id}`,
-                );
-                continue;
+            `,
+                    )
+                    .run({
+                        ...audioFileUpdate,
+                        new_updated_at: new Date().toISOString(),
+                    });
+                if (Number(changes) === 0) {
+                    console.error(
+                        `No audio file found with ID ${audioFileUpdate.id}`,
+                    );
+                }
             }
-        }
-        output = { success: true };
-    } catch (error: any) {
+        });
+        return { success: true };
+    } catch (error) {
         console.error(error);
-        output = {
-            success: false,
-            error: { message: error.message, stack: error.stack },
-        };
-    } finally {
-        db.close();
+        return audioWriteFailed(error);
     }
-    return output;
 }
 
 /**
- * Deletes an audio file with the given id.
+ * Deletes an audio file with the given id. The first one left is selected if it was the selected one.
  *
  * @param audioFileId
- * @returns {success: boolean, error?: string}
+ * @returns The audio file selected now, with its data, or null when none is left
  */
-async function deleteAudioFile(audioFileId: number): Promise<AudioFile | null> {
-    const db = audioConnection();
-    try {
-        const wasSelectedStmt = db.prepare(
-            `SELECT selected FROM ${Constants.AudioFilesTableName} WHERE id = ?`,
-        );
-        const wasSelected = (wasSelectedStmt.get(audioFileId) as any)?.selected;
-
-        const deleteStmt = db.prepare(
+export async function deleteAudioFile(
+    audioFileId: number,
+): Promise<AudioFile | null> {
+    return writeAudio((db) => {
+        db.prepare(
             `DELETE FROM ${Constants.AudioFilesTableName} WHERE id = ?`,
-        );
-        deleteStmt.run(audioFileId);
-
-        if (wasSelected) {
-            const newSelectedFile = await getSelectedAudioFile(db);
-            if (newSelectedFile) {
-                await setSelectAudioFile(newSelectedFile.id);
-            }
-        }
-    } catch (error: any) {
-        console.error(error);
-        throw error;
-    } finally {
-        db.close();
-    }
-
-    return getSelectedAudioFile();
+        ).run(audioFileId);
+        return readOrPickSelected(db);
+    });
 }

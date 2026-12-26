@@ -704,10 +704,16 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             }
         }
         if (!file) return { success: false, cancelled: true };
-        return insertAudio(await file.arrayBuffer(), file.name);
+        const { name } = file;
+        const data = await file.arrayBuffer();
+        // Between two edits, and never while the picker is up, when edits must still save. Loaded
+        // here because the database code reads `window.electron`, which is set after this module
+        const { withTimelineWriteLock } =
+            await import("../../src/db-functions/history");
+        return withTimelineWriteLock(() => insertAudio(data, name));
     });
     // A drill's music, already in the page: no picker. Refused as on desktop
-    // (`checkAudioBytes`), in the same error shape
+    // (`checkAudioBytes`), in the same error shape. Its caller holds the write lock
     handleInPage("audio:insertBytes", (audio: unknown) => {
         const checked = checkAudioBytes(audio);
         if (!checked.ok)

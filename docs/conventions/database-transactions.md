@@ -143,8 +143,7 @@ await transactionWithHistory(db, "operationName", async (tx) => {
 
 The renderer has one connection, and a transaction on it stays open across many calls. A bare write
 that lands inside another edit's transaction joins it and is lost if that edit rolls back, and a
-second transaction fails to begin. So every write the renderer makes takes the same lock
-(audio files are written by the main process, on a connection of their own):
+second transaction fails to begin. So every write the renderer makes takes the same lock:
 
 - `transactionWithHistory()`, undo and redo take it themselves.
 - Wrap a write outside undo history in `withTimelineWriteLock()` (`@/db-functions/history`):
@@ -162,6 +161,25 @@ await withTimelineWriteLock(() =>
   call anything that takes it: it would wait for itself forever. Pass `tx` to an `...InTransaction`
   function instead.
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
+- Never hold it while a person has a dialog open: no edit could save until they close it.
+
+#### Audio files
+
+The main process writes audio files, each write as one transaction (`writeAudio` in
+`database.services.ts`). On desktop it uses a connection of its own; in the web editor every
+connection is the same one, so an audio write during an edit would be part of that edit. Main can't
+wait for an open edit by blocking, because the edit ends through later calls to the same thread. It
+refuses the write instead, so:
+
+- Hold `withTimelineWriteLock()` around `setSelectedAudioFile`, `deleteAudioFile`,
+  `updateAudioFiles` and `insertAudioBytes` on `window.electron`. `AudioFile` and
+  `applyDrillAudio()` do.
+- `launchInsertAudioFileDialogue` opens a file dialog, so call it without the lock. Once a file is
+  picked, main waits up to 30 seconds for the open edit to end and stores the music before the next one
+  begins (`insertAudioFileBetweenEdits`). The web editor's picker is in the page, which takes the
+  lock after the pick.
+- `getSelectedAudioFile` needs no lock. It writes only when no file is selected, and leaves that for
+  a later call if an edit is open.
 
 ESLint (`no-restricted-syntax`) refuses `db.transaction`, `db.insert`, `db.update` and `db.delete`
 outside `withTimelineWriteLock()`, and taking the lock inside a call that holds it. It only reads one
