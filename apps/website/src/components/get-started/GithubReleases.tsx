@@ -96,7 +96,7 @@ export default function GithubReleases() {
 
     return (
         <section
-            id="all-releases"
+            id="releases"
             className="flex h-[64rem] w-full min-w-0 flex-col gap-12 max-[768px]:h-auto"
         >
             <h1 className="text-h2 max-[520px]:text-h3">
