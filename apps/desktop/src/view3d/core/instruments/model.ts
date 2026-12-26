@@ -53,15 +53,19 @@ export type Detail = "high" | "low";
 
 /**
  * A flag's silk: drawn apart from the instrument, in its own cloth mesh
- * with the silk wave (`silkWave.ts`, props-spec.md section 7). The silk
- * frame has +X out to the fly, +Y up the pole and +Z its face, with the
- * origin at the top of the hoist edge.
+ * (`silkSheet.ts`, props-spec.md section 7). The silk frame has +X out to
+ * the fly, +Y up the pole and +Z its face, with the origin at the top of the
+ * hoist edge.
  */
 export interface SilkSpec {
     /** Out from the pole to the fly edge, m. */
     fly: number;
     /** Along the pole, m. */
     header: number;
+    /** How much of its pole is below it, m (none when left out): what the silk goes around. */
+    bare?: number;
+    /** Whether it is on a loose sleeve that rolls over on its pole when a spin turns the other way (a swing flag's), not fixed to it. */
+    loose?: boolean;
     /**
      * The silk frame in the instrument frame, a rotation, row-major: its
      * columns are the silk's +X, +Y and +Z.

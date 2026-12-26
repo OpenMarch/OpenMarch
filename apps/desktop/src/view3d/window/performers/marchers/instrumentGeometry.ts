@@ -26,6 +26,10 @@ import {
     PART_WOOD,
     type Piece,
 } from "@/view3d/core/instruments/mesh";
+import {
+    THIN_FLOOR_PX,
+    THIN_SCALE_GLSL,
+} from "@/view3d/core/instruments/thinFloor";
 import { composedSkinning, type Composer } from "@/view3d/render/composer";
 import type { ArmPose } from "./armPose";
 
@@ -170,6 +174,27 @@ export function instrumentFrames(
 }
 
 /**
+ * Vertex `i` (its first number's index) of a piece, out from the piece's
+ * center line and turned as the piece is, into `out`: zero for a piece
+ * without a `spine`.
+ */
+function thinOffset(
+    piece: InstrumentModel["pieces"][number],
+    i: number,
+    linear: THREE.Matrix3,
+    out: THREE.Vector3,
+): THREE.Vector3 {
+    if (!piece.spine) return out.set(0, 0, 0);
+    return out
+        .set(
+            piece.positions[i] - piece.spine[i],
+            piece.positions[i + 1] - piece.spine[i + 1],
+            piece.positions[i + 2] - piece.spine[i + 2],
+        )
+        .applyMatrix3(linear);
+}
+
+/**
  * Per bone, how body-frame points skin to it for pieces built in the body's
  * frame with the arms in `pose` (a pit player's mallets): hand pieces ride
  * their own hand bone from where `pose` puts it, so they follow the hand
@@ -248,11 +273,13 @@ export function piecesGeometry(
     const sw: number[] = [];
     const part: number[] = [];
     const surf: number[] = [];
+    const thin: number[] = [];
     const idx: number[] = [];
     const v = new THREE.Vector3();
     for (const piece of pieces) {
         const { index: boneIndex, toBind } = frameOf(piece.bone ?? bone);
         const normalM = new THREE.Matrix3().getNormalMatrix(toBind);
+        const linearM = new THREE.Matrix3().setFromMatrix4(toBind);
         const first = pos.length / 3;
         const fallback = linear(
             BRASS_COLORS[piece.part] ?? BRASS_COLORS[PART_METAL],
@@ -283,6 +310,8 @@ export function piecesGeometry(
             sw.push(1, 0, 0, 0);
             part.push(piece.part);
             surf.push(surface.metalness, surface.roughness, surface.coat);
+            thinOffset(piece, i, linearM, v);
+            thin.push(v.x, v.y, v.z);
         }
         for (const k of piece.indices) idx.push(first + k);
     }
@@ -294,6 +323,7 @@ export function piecesGeometry(
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
     g.setAttribute("_part", new THREE.Float32BufferAttribute(part, 1));
     g.setAttribute("_surface", new THREE.Float32BufferAttribute(surf, 3));
+    g.setAttribute("_thin", new THREE.Float32BufferAttribute(thin, 3));
     g.setIndex(idx);
     return g;
 }
@@ -383,6 +413,44 @@ export function surfaceShader(shader: {
         );
 }
 
+/** A scene's own floor for thin pieces, device pixels, in its `userData`. */
+export const THIN_FLOOR_KEY = "thinFloorPx";
+
+/**
+ * Patches an instrument's vertex shader, already skinning from the composer
+ * (`bakeSkin`), so a long thin piece never draws narrower than a floor of
+ * pixels: each vertex with a `_thin` (its offset from its piece's center
+ * line, {@link instrumentGeometry}) moves out along it by `thinScale`
+ * (`thinFloor.ts`). `uThin` is (the floor, the viewport's height), both in
+ * device pixels.
+ */
+export function thinFloorShader(
+    shader: { vertexShader: string; uniforms: Record<string, THREE.IUniform> },
+    uThin: THREE.IUniform<THREE.Vector2>,
+): void {
+    shader.uniforms.uThin = uThin;
+    shader.vertexShader = shader.vertexShader
+        .replace(
+            "#include <common>",
+            `#include <common>\nattribute vec3 _thin;\nuniform vec2 uThin;\n${THIN_SCALE_GLSL}`,
+        )
+        .replace(
+            "#include <project_vertex>",
+            /* glsl */ `
+  if (dot(_thin, _thin) > 0.0) {
+    vec3 thinOff = (bakeSkin * vec4(_thin, 0.0)).xyz;
+    mat4 thinView = modelViewMatrix;
+    #ifdef USE_INSTANCING
+      thinView = modelViewMatrix * instanceMatrix;
+    #endif
+    vec3 thinAt = (thinView * vec4(transformed - thinOff, 1.0)).xyz;
+    transformed += thinOff * (thinScale(mat3(thinView) * thinOff, thinAt, uThin,
+      projectionMatrix[1][1], isOrthographic) - 1.0);
+  }
+#include <project_vertex>`,
+        );
+}
+
 /**
  * The instruments' material: smooth, colored per vertex, skinned from the
  * same composed bones as the bodies, each vertex a lacquered, plated or
@@ -405,5 +473,23 @@ export function instrumentMaterial(
     });
     // composedSkinning chains onto this, so it runs first
     material.onBeforeCompile = surfaceShader;
-    return composedSkinning(material, composer);
+    composedSkinning(material, composer);
+    // and the thin pieces' floor onto that: it needs the composed skin
+    const skinned = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    const uThin = { value: new THREE.Vector2(THIN_FLOOR_PX, 1) };
+    material.onBeforeCompile = (shader, renderer) => {
+        skinned.call(material, shader, renderer);
+        thinFloorShader(shader, uThin);
+    };
+    material.customProgramCacheKey = () => key + "|thin-floor";
+    const viewport = new THREE.Vector4();
+    material.onBeforeRender = (renderer, scene) => {
+        const own: unknown = scene.userData[THIN_FLOOR_KEY];
+        uThin.value.set(
+            typeof own === "number" ? own : THIN_FLOOR_PX,
+            renderer.getCurrentViewport(viewport).w,
+        );
+    };
+    return material;
 }

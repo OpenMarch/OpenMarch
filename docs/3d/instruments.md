@@ -263,12 +263,11 @@ metalness 0, roughness 0.8, double-sided, no shadows. A silk is plain in
 the section's 2D fill when it has one; otherwise it takes the guard
 preset's carry color and silk pattern (D-18), which the fragment shader
 samples at the grid's (u, v) from one texture holding every preset's
-pattern (`silkPatternTexture`). The vertex shader waves each silk in its own frame
-before skinning (`silkWave.ts`, the silk prototype's variant B: it hangs
-at rest and billows on the move), from per-instance inputs written by
-count: the show clock, a phase seed, ground speed, distance covered and
-turn rate. Only the swing flag's sleeve stays a silk-colored piece.
-A silk's Cut shapes the grid before the wave: each column runs from the
+pattern (`silkPatternTexture`). The vertex shader lays each silk out in its own
+frame before skinning (`silkNet.ts`), from springs replayed on the CPU for
+the count (`silkSprings.ts`), so it hangs at rest, swings on past a stop and
+goes around its performer. Only the swing flag's sleeve stays a silk-colored piece.
+A silk's Cut shapes the grid first: each column runs from the
 outline's top to its bottom at that point of the fly (a depth field
 sampled 17 times along the fly, `silkCutProfile`), so the swing silks take
 the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
@@ -538,12 +537,14 @@ points and where the elbows go.
   vertical at the right side, left arm down. Which side a guard presents
   the silk to is unconfirmed; flipping it is one sign in `guard.ts`.
 - **swingFlag, doubleSwingFlag.** Down 45 in every state, ready to start
-  swinging (owner, 2026-10-09): the arm straight, out and down at 45 degrees
-  from the shoulder and a little forward, the pole running on along the arm
-  from the fist, the silk trailing back and a little down so it clears the
-  ground. One swing flag is in the right hand with the left arm relaxed at
-  the side; a pair puts one in each hand, the left flag the right one's
-  mirror image through the body's center plane.
+  swinging (owner, 2026-10-09): the arm out to the side with a soft elbow
+  (owner, 2026-12-21: no straight arms), the pole down and out at 45 degrees
+  from the fist, flat to the audience. The silk hangs open to the front from
+  the pole and its end rests on the turf. One swing flag is in the right hand
+  with the left arm relaxed at down 45; a pair puts one in each hand, the
+  left flag the right one's mirror image through the body's center plane.
+  How the hold is built, and the other positions and moves, are in
+  [guard/swing.md](guard/swing.md).
 - **rifle.** Always level, in every state (owner, 2026-10-09): across the
   front of the body at the waist, top up, the butt out past the right hip
   and the muzzle to the performer's left. Right hand at the wrist of the

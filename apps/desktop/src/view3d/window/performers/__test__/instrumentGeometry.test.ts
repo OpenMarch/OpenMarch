@@ -1,5 +1,5 @@
 // @vitest-environment node
-// cspell:words clearcoat envmap
+// cspell:words clearcoat envmap skinbase
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +18,11 @@ import {
     MAX_GLINT,
     surfaceOf,
     surfaceShader,
+    THIN_FLOOR_KEY,
+    thinFloorShader,
 } from "../marchers/instrumentGeometry";
+import { guardModel } from "@/view3d/core/instruments/guard";
+import { THIN_FLOOR_PX } from "@/view3d/core/instruments/thinFloor";
 import {
     PART_ALUMINUM,
     PART_BLACK,
@@ -319,6 +323,110 @@ describe("instrument color and material", () => {
         expect(shader.fragmentShader).toContain("(envMapIntensity * ");
         expect(shader.fragmentShader).not.toContain(
             "#include <envmap_physical_pars_fragment>",
+        );
+    });
+
+    it("gives a thin piece's vertices their offset from its center line, and every other vertex none", async () => {
+        const mesh = await body();
+        const h = hold("sabre", "up");
+        const model = { id: "sabre", ...guardModel("sabre", "high") };
+        const g = instrumentGeometry(
+            mesh.skeleton,
+            poseArms(mesh.skeleton, h),
+            h,
+            model as InstrumentModel,
+        );
+        const thin = g.getAttribute("_thin");
+        expect(thin.count).toBe(g.getAttribute("position").count);
+        let at = 0;
+        for (const piece of model.pieces) {
+            const n = piece.positions.length / 3;
+            for (let i = 0; i < n; i++) {
+                const l = Math.hypot(
+                    thin.getX(at + i),
+                    thin.getY(at + i),
+                    thin.getZ(at + i),
+                );
+                if (!piece.spine) expect(l).toBe(0);
+                else
+                    // turned with the piece, its length kept
+                    expect(l).toBeCloseTo(
+                        Math.hypot(
+                            piece.positions[i * 3] - piece.spine[i * 3],
+                            piece.positions[i * 3 + 1] - piece.spine[i * 3 + 1],
+                        ),
+                        6,
+                    );
+            }
+            at += n;
+        }
+    });
+
+    it("patches the floor for thin pieces after the composed skin, before the projection", () => {
+        const shader = {
+            vertexShader:
+                "#include <common>\nvoid main() {\n#include <skinbase_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\n}",
+            uniforms: {} as Record<string, THREE.IUniform>,
+        };
+        const uThin = { value: new THREE.Vector2(THIN_FLOOR_PX, 1080) };
+        thinFloorShader(shader, uThin);
+        expect(shader.uniforms.uThin).toBe(uThin);
+        expect(shader.vertexShader).toContain("attribute vec3 _thin;");
+        expect(shader.vertexShader).toContain("float thinScale(");
+        const widen = shader.vertexShader.indexOf("transformed += thinOff");
+        expect(widen).toBeGreaterThan(
+            shader.vertexShader.indexOf("#include <skinning_vertex>"),
+        );
+        expect(widen).toBeLessThan(
+            shader.vertexShader.indexOf("#include <project_vertex>"),
+        );
+        // three's physical shader has both hooks
+        for (const hook of ["#include <common>", "#include <project_vertex>"])
+            expect(THREE.ShaderLib.physical.vertexShader).toContain(hook);
+    });
+
+    it("reads the floor and the viewport's height before each draw: the scene's own floor when it sets one", async () => {
+        const mesh = await body();
+        const bake = bakeForBodies(
+            new Map([
+                [
+                    "neutral-average",
+                    { scene: mesh.parent as THREE.Object3D, mesh },
+                ],
+            ]) as never,
+            {},
+        );
+        const m = instrumentMaterial(new Composer(bake, 1));
+        expect(m.customProgramCacheKey()).toContain("thin-floor");
+        const shader = {
+            vertexShader: THREE.ShaderLib.physical.vertexShader,
+            fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+            uniforms: {} as Record<string, THREE.IUniform>,
+        };
+        m.onBeforeCompile(shader as never, null as never);
+        expect(shader.vertexShader).toContain("transformed += thinOff");
+        const renderer = {
+            getCurrentViewport: (v: THREE.Vector4) => v.set(0, 0, 1920, 1080),
+        };
+        const scene = new THREE.Scene();
+        const draw = () =>
+            m.onBeforeRender(
+                renderer as never,
+                scene,
+                null as never,
+                null as never,
+                null as never,
+                null as never,
+            );
+        draw();
+        expect(shader.uniforms.uThin.value).toEqual(
+            new THREE.Vector2(THIN_FLOOR_PX, 1080),
+        );
+        // the figure bake draws thin pieces wider than a pixel and a half
+        scene.userData[THIN_FLOOR_KEY] = 22.5;
+        draw();
+        expect(shader.uniforms.uThin.value).toEqual(
+            new THREE.Vector2(22.5, 1080),
         );
     });
 

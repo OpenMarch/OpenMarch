@@ -7,8 +7,12 @@ import { bakeClips } from "../instanced-marchers.js";
 import { bakeChannels } from "../channelBake";
 import { bakeImage, readBone, readTurnData } from "../bakeFormat";
 import { hold } from "@/view3d/core/instruments/holds";
+import { SHOULDER_R, elbowFor } from "@/view3d/core/instruments/arm";
+import { holdOf } from "@/view3d/core/guard";
+import { sampleChange } from "@/view3d/core/guard/sample";
 import {
     armHold,
+    armHoldOf,
     holdRowName,
 } from "@/view3d/window/performers/marchers/hornRows";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
@@ -162,6 +166,124 @@ describe("bakeChannels", () => {
             expect(m.elements[13]).toBeCloseTo(y, 6);
             expect(m.elements[12]).toBeCloseTo(0, 6);
         }
+    });
+
+    it("bakes a sampled row frame by frame", async () => {
+        const f = await fixture();
+        const { skeleton } = f.mesh;
+        const [from, to] = [
+            holdOf("rifle", "up"),
+            holdOf("rifle", "rifle.vertical"),
+        ];
+        const frames = 6;
+        let calls = 0;
+        const bake = bakeChannels(f.scene, {
+            feet: { attention: f.clips.get("attention")! },
+            horn: [
+                {
+                    name: "sampled",
+                    from: armHoldOf(skeleton, from),
+                    frames,
+                    at: (u) => {
+                        calls++;
+                        return armHoldOf(skeleton, sampleChange(from, to, u));
+                    },
+                },
+            ],
+        });
+        const row = bake.rows.sampled;
+        expect(row).toMatchObject({ frames, channel: "horn" });
+        // once a frame, the closing one too: linear in the row's length
+        expect(calls).toBe(frames + 1);
+        const data = bake.texture.image.data as Float32Array;
+        const handR = bake.boneNames.indexOf("DEF-handR");
+        const hands: THREE.Vector3[] = [];
+        for (let i = 0; i <= frames; i++) {
+            const want = sampleChange(from, to, i / frames).instrument;
+            const prop = boneAt(
+                data,
+                bake.layout.width,
+                bake.layout,
+                row.row + i,
+                bake.propBone,
+            );
+            const origin = new THREE.Vector3().applyMatrix4(prop);
+            expect(
+                origin.distanceTo(new THREE.Vector3(...want.origin)),
+            ).toBeLessThan(1e-4);
+            const axis = new THREE.Vector3(0, 0, 1)
+                .applyMatrix4(prop)
+                .sub(origin);
+            expect(
+                axis.distanceTo(
+                    new THREE.Vector3(...want.bellAxis).normalize(),
+                ),
+            ).toBeLessThan(1e-4);
+            hands.push(
+                new THREE.Vector3(0, 1.2, 0).applyMatrix4(
+                    boneAt(
+                        data,
+                        bake.layout.width,
+                        bake.layout,
+                        row.row + i,
+                        handR,
+                    ),
+                ),
+            );
+        }
+        // the arms are posed per frame too: the hand goes with the piece
+        expect(hands[0].distanceTo(hands[frames])).toBeGreaterThan(0.05);
+        expect(hands[0].distanceTo(hands[3])).toBeGreaterThan(0.02);
+    });
+
+    it("puts the prop at the hold's piece frame even when the right hand is elsewhere", async () => {
+        const f = await fixture();
+        const { skeleton } = f.mesh;
+        const up = holdOf("rifle", "up");
+        // the right hand off the piece, down by the side (the piece in the air)
+        const free = {
+            ...up,
+            right: {
+                elbow: elbowFor(SHOULDER_R, [-0.26, 1, 0.04], [-1, -0.5, 0]),
+                wrist: [-0.26, 1, 0.04],
+                fingers: [0, -1, 0],
+            },
+            instrument: { ...up.instrument, origin: [0.1, 2.5, 0.4] },
+        } satisfies typeof up;
+        const bake = bakeChannels(f.scene, {
+            feet: { attention: f.clips.get("attention")! },
+            horn: [{ name: "free", from: armHoldOf(skeleton, free) }],
+        });
+        const data = bake.texture.image.data as Float32Array;
+        const at = (bone: number) =>
+            boneAt(
+                data,
+                bake.layout.width,
+                bake.layout,
+                bake.rows.free.row,
+                bone,
+            );
+        const prop = at(bake.propBone);
+        const origin = new THREE.Vector3().applyMatrix4(prop);
+        expect(
+            origin.distanceTo(new THREE.Vector3(0.1, 2.5, 0.4)),
+        ).toBeLessThan(1e-4);
+        const axis = new THREE.Vector3(0, 0, 1).applyMatrix4(prop).sub(origin);
+        expect(
+            axis.distanceTo(
+                new THREE.Vector3(...up.instrument.bellAxis).normalize(),
+            ),
+        ).toBeLessThan(1e-4);
+        // and the hand is where the hold has it, well away from the piece
+        const handR = bake.boneNames.indexOf("DEF-handR");
+        const bind = skeleton.boneInverses[handR].clone().invert();
+        const wrist = new THREE.Vector3()
+            .setFromMatrixPosition(bind)
+            .applyMatrix4(at(handR));
+        expect(
+            wrist.distanceTo(new THREE.Vector3(-0.26, 1, 0.04)),
+        ).toBeLessThan(0.02);
+        expect(wrist.distanceTo(origin)).toBeGreaterThan(1);
     });
 
     it("gives a Feet row's prop bone the right hand's matrix", async () => {

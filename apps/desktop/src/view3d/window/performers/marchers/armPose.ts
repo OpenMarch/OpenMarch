@@ -7,11 +7,11 @@
  * target, the forearm's at the wrist target, the hand's along the fingers.
  * About their own length the bones turn their thumb side toward the bend
  * plane's normal, unless the hold says where the palm faces
- * (`ArmTargets.palm`, `upperArm`, `halfTurn`).
+ * (`ArmTargets.palm`, `upperArm`, `halfTurn`) or how far the hand is
+ * turned from there (`handTurn`).
  * Bone lengths are the skeleton's, so a target just out of reach lands
  * short along the same line. The clavicles stay at bind. The head turns
- * about its own joint by the hold's `head` (pitched up, rolled); the neck
- * stays at bind.
+ * by the hold's `head`. The neck stays at bind unless it shares the pitch.
  */
 import * as THREE from "three";
 import {
@@ -102,6 +102,20 @@ function across(v: THREE.Vector3, axis: THREE.Vector3): THREE.Vector3 | null {
 }
 
 /**
+ * `v` across unit `axis`, turned `degrees` about it (right-handed), or
+ * null when `v` lies along the axis.
+ */
+function about(
+    v: THREE.Vector3,
+    axis: THREE.Vector3,
+    degrees: number,
+): THREE.Vector3 | null {
+    return (
+        across(v, axis)?.applyAxisAngle(axis, (degrees * Math.PI) / 180) ?? null
+    );
+}
+
+/**
  * The hand bone's +Z is its thumb side and its ±X its faces: the palm is
  * −X on the right hand and +X on the left (the bind pose mirrors the arms
  * by flipping X). So the thumb lies along fingers × palm on the right hand
@@ -138,21 +152,30 @@ function poseArm(bones: THREE.Bone[], side: "L" | "R", t: ArmTargets): void {
     // a hold that says where the palm faces turns the hand to it, and the
     // arm the way round that leaves the wrist the smaller twist, unless
     // the hold says which way round the upper arm turns
+    const turned = t.handTurn !== undefined && !t.palm;
     const thumb = t.palm
         ? thumbFor(side, fingers, new THREE.Vector3(...t.palm))
-        : null;
+        : turned
+          ? about(normal, fingers, t.handTurn!)
+          : null;
     // the body's middle is toward −X from the left arm, +X from the right
     const turnedIn = (side === "L" ? -normal.x : normal.x) > 0;
-    const flip = !thumb
-        ? t.halfTurn
-        : t.upperArm
-          ? turnedIn !== (t.upperArm === "in")
-          : thumb.dot(normal) < 0;
+    const flip = turned
+        ? false
+        : !thumb
+          ? t.halfTurn
+          : t.upperArm
+            ? turnedIn !== (t.upperArm === "in")
+            : thumb.dot(normal) < 0;
     if (flip) normal.negate();
     aimBone(upper, elbow.clone().sub(shoulder), normal);
     const along = wrist.clone().sub(head(fore));
     let foreHint = normal;
-    if (thumb) {
+    if (turned) {
+        // half the hand's turn, the same way round: never the other way
+        foreHint =
+            about(normal, along.clone().normalize(), t.handTurn! / 2) ?? normal;
+    } else if (thumb) {
         // the forearm takes half the hand's turn, as a real one twists along its length
         const axis = along.clone().normalize();
         const a = across(normal, axis);
@@ -163,14 +186,34 @@ function poseArm(bones: THREE.Bone[], side: "L" | "R", t: ArmTargets): void {
     aimBone(hand, fingers, thumb ?? normal);
 }
 
-/** Turns the head bone in world space by the hold's head pitch and roll. */
+/**
+ * Turns the head bone in world space by the hold's head pitch and roll.
+ * With a `neck` share the neck (DEF-spine004) first pitches that much
+ * about its base, carrying the head back with it, and the head then turns
+ * the rest of the way to the same pitch.
+ */
 function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
     const head = bones.find((b) => b.name === "DEF-spine006");
     if (!head) return;
     const [x, y, z, w] = headQuaternion(turn);
-    const world = new THREE.Quaternion();
-    head.getWorldQuaternion(world);
-    const turned = new THREE.Quaternion(x, y, z, w).multiply(world);
+    // Save the target before moving the parent so its pitch is counted only once.
+    const bind = head.getWorldQuaternion(new THREE.Quaternion());
+    const turned = new THREE.Quaternion(x, y, z, w).multiply(bind);
+    const neck = bones.find((b) => b.name === "DEF-spine004");
+    if (neck && turn?.neck) {
+        const lift = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1, 0, 0),
+            (-turn.neck * Math.PI) / 180,
+        );
+        const neckWorld = new THREE.Quaternion();
+        neck.getWorldQuaternion(neckWorld);
+        const neckParent = new THREE.Quaternion();
+        (neck.parent as THREE.Object3D).getWorldQuaternion(neckParent);
+        neck.quaternion.copy(
+            neckParent.invert().multiply(lift.multiply(neckWorld)),
+        );
+        neck.updateMatrixWorld(true);
+    }
     const parentWorld = new THREE.Quaternion();
     (head.parent as THREE.Object3D).getWorldQuaternion(parentWorld);
     head.quaternion.copy(parentWorld.invert().multiply(turned));

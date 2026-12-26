@@ -5,15 +5,20 @@
  * - **Feet** rows are the planner's clips, sampled as they come (arms and
  *   all), as om-pose's `bakeClips` did.
  * - **Horn/Equipment** rows are arm poses on the rest body: a hold (one
- *   sample) or a transition between two holds (the arm bones slerped,
- *   eased). The compose pass re-anchors them to the chest the Feet or Body
- *   channel moves, so one hold row serves every clip.
+ *   sample), a transition between two holds (the arm bones slerped, eased),
+ *   or a sampled row, which asks its spec for the pose at every sample (a
+ *   guard move, or a change between two guard positions: `hornRows.ts`).
+ *   The compose pass re-anchors them to the chest the Feet or Body channel
+ *   moves, so one row serves every clip.
  * - **Body** rows are clips, like Feet (none ship yet).
  *
  * Each row also carries a **prop bone** after the skeleton's bones: the
  * right hand's matrix times a grip. On Feet and Body rows the grip is the
  * identity; on a Horn row it is the hold's grip (`ArmHold.grip`), eased
- * between the two grips on a transition. Instruments skin to it.
+ * between the two grips on a transition and each sample's own on a sampled
+ * row. A grip puts the prop where its hold has the piece wherever the hand
+ * is, so a sampled row also carries a piece that has left the hands (a
+ * toss), and it moves with the chest like the arms. Instruments skin to it.
  *
  * The leg turn's per-row data sits in the bottom row of `root`'s matrix, as
  * om-pose stores it (LEG TURN in `instanced-marchers.js`). How rows, bones
@@ -69,8 +74,16 @@ export interface HornRowSpec {
     from: ArmHold;
     /** A transition's end; a hold row has none. */
     to?: ArmHold;
-    /** Samples in the row; a hold has 1, a transition {@link TRANSITION_FRAMES}. */
+    /**
+     * Samples in the row; a hold has 1, a transition or a sampled row
+     * {@link TRANSITION_FRAMES} unless it says.
+     */
     frames?: number;
+    /**
+     * A sampled row: the pose at each point `u` (0 to 1) of the row, in
+     * place of `from` and `to`. Called once per sample, in order.
+     */
+    at?: (u: number) => ArmHold;
     /**
      * A prop leaving the hand (a toss): the prop bone's matrix in body space
      * at each point `u` (0 to 1) of the row, in place of the hand times the
@@ -98,6 +111,11 @@ export interface ChannelBakeOptions {
     limits?: Partial<BakeLimits>;
     /** What the CPU keeps; `full` when omitted. */
     cpuCopy?: CpuCopy;
+    /**
+     * Bones an excerpt keeps besides those every show's CPU readers need
+     * (`excerptBones`), by name, the prop bone as "prop": the silks' (`SILK_BONES`).
+     */
+    keep?: readonly string[];
     /**
      * Slots kept free after the rows for built direction changes
      * (`livePool.ts`, fork #1682), as many as `poolSlotCount` gives; none
@@ -275,7 +293,9 @@ export function bakeChannels(
         ...horn.map((h) => ({
             name: h.name,
             channel: "horn" as const,
-            frames: h.frames ?? (h.to || h.propPath ? TRANSITION_FRAMES : 1),
+            frames:
+                h.frames ??
+                (h.to || h.at || h.propPath ? TRANSITION_FRAMES : 1),
         })),
         ...Object.entries(body).map(([name, clip]) => ({
             name,
@@ -329,25 +349,28 @@ export function bakeChannels(
     const q = new THREE.Quaternion();
     for (const h of horn) {
         const r = layout.rows[h.name];
+        // a sampled row has no `to`: every sample is a pose of its own
+        const to = h.at ? undefined : h.to;
         h.from.grip.decompose(pos[0], rot[0], scl[0]);
-        if (h.to) h.to.grip.decompose(pos[1], rot[1], scl[1]);
+        if (to) to.grip.decompose(pos[1], rot[1], scl[1]);
         for (let i = 0; i <= r.frames; i++) {
-            const e = h.to ? smooth(i / r.frames) : 0;
+            const from = h.at ? h.at(i / r.frames) : h.from;
+            const e = to ? smooth(i / r.frames) : 0;
             bones.forEach((b, k) => {
                 b.position.copy(rest[k].position);
                 b.scale.copy(rest[k].scale);
-                const a = h.from.local.get(b.name);
-                const z = h.to?.local.get(b.name);
+                const a = from.local.get(b.name);
+                const z = to?.local.get(b.name);
                 if (a && z) b.quaternion.slerpQuaternions(a, z, e);
                 else b.quaternion.copy(a ?? rest[k].quaternion);
             });
-            if (h.to)
+            if (to)
                 grip.compose(
                     pos[0].clone().lerp(pos[1], e),
                     q.slerpQuaternions(rot[0], rot[1], e),
                     scl[0].clone().lerp(scl[1], e),
                 );
-            else grip.copy(h.from.grip);
+            else grip.copy(from.grip);
             writer.writeRow(
                 img,
                 r.row + i,
@@ -378,6 +401,7 @@ export function bakeChannels(
                 boneNames,
                 turn?.root ?? null,
                 layout.channels.body.rows > 0,
+                opts.keep,
             ),
         );
         releaseAfterUpload(texture);

@@ -583,6 +583,23 @@ describe("equipmentLane (fork #991 option E)", () => {
         });
     };
 
+    it("keeps single and double swing items on separate rows and counts both alongside pole flags", () => {
+        const lane = laneOf([
+            cue(0, "swingFlag", [7]),
+            cue(0, "doubleSwingFlag", [8]),
+            cue(0, "flag", [9]),
+        ]);
+        expect(lane.rows.map((r) => r.pieces[0].value)).toEqual([
+            "builtin:equipment.swingFlag",
+            "builtin:equipment.doubleSwingFlag",
+            "builtin:equipment.flag",
+        ]);
+        expect(lane.summary[0].counts).toEqual([
+            { holds: "flag", count: 1 },
+            { holds: "swing", count: 2 },
+        ]);
+    });
+
     it("has a row per group with the same history, only for performers with a cue", () => {
         const lane = laneOf(prototypeCues());
         expect(lane.rows.map((r) => [r.marcherIds, r.label])).toEqual([

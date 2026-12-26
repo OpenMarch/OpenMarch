@@ -40,7 +40,7 @@ import {
  * Raise when the models, the bake's light or how a figure is cut out change what a figure looks
  * like: every show bakes its figures again on open.
  */
-export const FIGURE_VERSION = 3;
+export const FIGURE_VERSION = 10;
 
 /** A figure's scale: pixels per meter on the ground. */
 export const FIGURE_PX_PER_METER = 250;

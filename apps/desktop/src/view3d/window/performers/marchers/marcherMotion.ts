@@ -56,7 +56,8 @@ import {
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
-import { hornPlay } from "./hornRows";
+import { hornPlay, silkInPlaneAt } from "./hornRows";
+import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import { feetPlayOf, upperBodySway } from "./upperBodySway";
 import type { LiveSiteIndex, SiteRef } from "./liveSites";
 
@@ -453,6 +454,9 @@ const ON_PODIUM = -4;
 /** The same, standing at attention because the podium stance isn't baked yet. */
 const ON_PODIUM_ATTENTION = -5;
 
+/** Which of a performer's held looks an event plays on. */
+const heldBy = (e: HornEvent | HeldHornEvent) => ("held" in e ? e.held : 0);
+
 /** Where a show's built direction changes are (`MarcherMotion`'s `live`). */
 export interface MotionLive {
     /** Every performer's changes (`LiveSiteIndex`). */
@@ -496,6 +500,8 @@ export class MarcherMotion {
     private seenVersion = -1;
     /** A change waits for its performers to leave it before switching. */
     private pending = false;
+    /** Per slot: the plan counts from which its changes have switched to built or swap, in order ({@link switches}). */
+    private readonly switched: number[][];
     readonly stats: MotionStats = { built: 0, snapped: 0, failed: 0 };
 
     constructor(
@@ -538,6 +544,7 @@ export class MarcherMotion {
         this.chosen = base.map((p) =>
             p?.sites?.length ? new Uint8Array(p.sites.length) : null,
         );
+        this.switched = base.map(() => []);
         this.cursor = new Int32Array(base.length).fill(-1);
         this.playingNow = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
@@ -557,9 +564,23 @@ export class MarcherMotion {
         return this.plans[slot];
     }
 
-    /** Whether site `r` is too near plan count `planC` to switch while playing. */
+    /**
+     * Whether site `r` is too near plan count `planC` to switch while
+     * playing: its performer is in it or the count either side, or their
+     * silk still swings from it (`SiteRef.until`).
+     */
     private static locked(r: SiteRef, planC: number): boolean {
-        return planC >= r.from - 1 && planC < r.to + 1;
+        return planC >= r.from - 1 && planC < Math.max(r.to + 1, r.until);
+    }
+
+    /**
+     * The plan counts from which slot `slot`'s Feet have become others than
+     * they were, one for each time a change of its switched to built or back
+     * to its swap: what was read of its past from there on ({@link
+     * feetPlayAt}) has to be read again.
+     */
+    switches(slot: number): readonly number[] {
+        return this.switched[slot];
     }
 
     private resolve(slot: number): void {
@@ -596,8 +617,14 @@ export class MarcherMotion {
             });
         }
         this.lastPlanC = planC;
+        this.choose(live, planC, free);
+    }
+
+    /** Switches the changes the pool holds to built, and the rest to their swaps, as {@link pickChanges} says. */
+    private choose(live: MotionLive, planC: number, free: boolean): void {
         const version = live.version();
-        if (!free && !this.pending && version === this.seenVersion) return;
+        // nothing has changed since the last pass, and nothing waits to switch
+        if (!this.pending && version === this.seenVersion) return;
         this.seenVersion = version;
         this.pending = false;
         let dirty: Set<number> | null = null;
@@ -611,6 +638,7 @@ export class MarcherMotion {
                 continue;
             }
             chosen[r.site] = want;
+            this.switched[r.slot].push(r.from);
             (dirty ??= new Set()).add(r.slot);
         }
         if (dirty) for (const slot of dirty) this.resolve(slot);
@@ -639,6 +667,7 @@ export class MarcherMotion {
             const chosen = this.chosen[r.slot];
             if (!chosen?.[r.site]) continue;
             chosen[r.site] = 0;
+            this.switched[r.slot].push(r.from);
             dirty.add(r.slot);
         }
         for (const slot of dirty) this.resolve(slot);
@@ -772,8 +801,11 @@ export class MarcherMotion {
         onPodium?: Uint8Array,
     ): void {
         this.updateHorns(count);
-        // standing still: the next `update` plays the changes built by then
+        // standing still: the changes built by now play from here, which a flag's silk shows
+        // already (`feetPlayAt`), and the next `update` plays those built by then
         this.freeNext = true;
+        this.lastPlanC = count + STEP_AHEAD;
+        if (this.live) this.choose(this.live, this.lastPlanC, true);
         const rows = this.bodies.bake.rows;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
@@ -870,6 +902,79 @@ export class MarcherMotion {
         });
         this.cursor[i] = stance ? ON_PODIUM : ON_PODIUM_ATTENTION;
         return true;
+    }
+
+    /** The first event of the run in which slot `slot` holds the piece it holds now. */
+    private runStart(slot: number): number {
+        const events = this.horns[slot]?.events ?? [];
+        let i = Math.min(this.hornCursor[slot], events.length - 1);
+        if (i < 0) return 0;
+        const held = heldBy(events[i]);
+        while (i > 0 && heldBy(events[i - 1]) === held) i--;
+        return i;
+    }
+
+    /**
+     * What slot `slot`'s Horn/Equipment channel plays at count clock
+     * `count`, the piece it holds now taken as held all along: before it was
+     * picked up, what it was picked up in. Null for nothing of its own,
+     * undefined for a slot with no events.
+     */
+    heldPlayAt(slot: number, count: number): ChannelPlay | null | undefined {
+        const h = this.horns[slot];
+        const e = this.heldEventAt(slot, count);
+        if (!h || !e) return undefined;
+        const family = "held" in e ? e.family : h.family;
+        return family ? hornPlay(e, family, this.bodies.bake.rows) : null;
+    }
+
+    /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    inPlaneAt(slot: number, count: number): number {
+        const events = this.horns[slot]?.events ?? [];
+        if (events.length === 0) return 0;
+        const first = this.runStart(slot);
+        const at = Math.max(hornEventAt(events, count), first);
+        return silkInPlaneAt(events, at, count, first);
+    }
+
+    /** The event slot `slot` plays at `count`, its piece now held all along; undefined for a slot with none. */
+    private heldEventAt(
+        slot: number,
+        count: number,
+    ): HornEvent | HeldHornEvent | undefined {
+        const events = this.horns[slot]?.events ?? [];
+        return events[
+            Math.max(hornEventAt(events, count), this.runStart(slot))
+        ];
+    }
+
+    /**
+     * What slot `slot`'s Feet play by its plan at count clock `count`,
+     * whatever the count now; undefined while it holds a pose of its own
+     * instead (an instrument's, a podium's), or for a row not baked yet. A
+     * performer standing closed for a paused show plays their plan here.
+     */
+    feetPlayAt(slot: number, count: number): FeetPlay | undefined {
+        const plan = this.plans[slot];
+        if (!plan || plan.events.length === 0) return undefined;
+        const at = this.cursor[slot];
+        if (at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION)
+            return undefined;
+        const c = count + STEP_AHEAD;
+        return (
+            feetPlayOf(
+                plan.events[eventIndexAt(plan, c)],
+                this.bodies.bake.rows,
+                c,
+                STEP_AHEAD,
+            ) ?? undefined
+        );
+    }
+
+    /** Changes when slot `slot`'s {@link heldPlayAt} or {@link feetPlayAt} answer differently for the same count. */
+    pastKey(slot: number): number {
+        const at = this.cursor[slot];
+        return this.runStart(slot) * 8 + (at < CLOSED ? -at : 0);
     }
 
     /**
