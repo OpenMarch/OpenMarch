@@ -33,6 +33,7 @@ import {
     setGroundLayer,
     SIGN_RIBBON,
     signRibbonTexture,
+    LAMP_WHITE,
     setLightIntensity,
     skirtWidth,
     videoBoard,
@@ -347,6 +348,7 @@ export const buildProKit: KitBuilder = ({ footprint, params, quality }) => {
         crowdDensity: quality === "high" ? 0.72 : 0.68,
         crowd: { occlusion: bowlOcclusion(ringOptions, PRO_TIERS) },
         lightingPresets: [...PRESETS],
+        lightingVenue: "pro",
         defaultLighting,
         setLighting: (preset) => setLighting(preset, false),
         setShowCredits(credits) {
@@ -1085,7 +1087,7 @@ function addRoofLights(ctx: ProContext, roof: Group) {
         [ox * 0.6, -oz],
     ];
     for (const [x, z] of edges) {
-        const spot = new SpotLight(0xfff3e0, 0, 0, 0.7, 0.6, 0);
+        const spot = new SpotLight(LAMP_WHITE, 0, 0, 0.7, 0.6, 0);
         spot.name = "pro.roofSpot";
         spot.position.set(cx + x, chord - 1, cz + z);
         spot.target.position.set(cx + x * 0.2, 0, cz + z * 0.2);

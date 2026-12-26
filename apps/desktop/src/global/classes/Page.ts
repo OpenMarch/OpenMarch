@@ -3,7 +3,7 @@ import Beat from "./Beat";
 import { toast } from "sonner";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
-import { DatabasePage, ModifiedPageArgs, NewPageArgs } from "@/db-functions";
+import { DatabasePage, ModifiedPageArgs } from "@/db-functions";
 import { ModifyPagesRequest } from "@/hooks/queries/usePages";
 import { generatePageNames, getLastPageNumber } from "@openmarch/core";
 import { measureRangeString as _measureRangeString } from "./Page.utils";
@@ -51,7 +51,7 @@ interface Page {
      * E.g. if the page has 7 counts and has two 4/4 measures, the beat to end on is 4 because it goes to that beat.
      */
     readonly measureBeatToEndOn: number | null;
-    /** Where the start of this page is in the music in seconds.
+    /** Where the start of this page is in the music in seconds: when its first beat starts.
      *
      * Note -  to find the timestamp of a marcherPage, you must use the page's timestamp PLUS it's duration.
      * The marcherPage's definition is at the end of the page to conform to existing standards.
@@ -332,50 +332,16 @@ export const yankOrPushPagesAfterIndex = ({
 };
 
 /**
- * Args for a new page that will be perceived as a subset of the original page.
+ * The beat Split page cuts a page at: its middle beat, where the second half starts. The first half
+ * is the longer one of an odd count.
  *
  * @param page - The page to split.
- * @returns The new page args.
+ * @returns The beat, or undefined for a page too short to split.
  */
-export const splitPage = (
-    page: Pick<Page, "beats" | "nextPageId">,
-):
-    | { newPageArgs: NewPageArgs; modifyPageRequest?: ModifyPagesRequest }
-    | undefined => {
+export const splitPageBeat = (page: Pick<Page, "beats">): Beat | undefined => {
     // The inspector's Split page button is unavailable then, and says why
     if (page.beats.length <= 1) return;
-
-    const beatIndex = Math.ceil(page.beats.length / 2);
-    const newStartBeat = page.beats[beatIndex];
-
-    if (!newStartBeat) {
-        conToastError(tolgee.t("inspector.page.split.error"), {
-            page,
-            newBeatIndex: Math.floor(page.beats.length / 2),
-        });
-        return;
-    }
-    const newPage: NewPageArgs = {
-        start_beat: newStartBeat.id,
-        is_subset: true,
-    };
-
-    const output: {
-        newPageArgs: NewPageArgs;
-        modifyPageRequest?: ModifyPagesRequest;
-    } = {
-        newPageArgs: newPage,
-    };
-
-    if (!page.nextPageId) {
-        const modifyPageRequest: ModifyPagesRequest = {
-            modifiedPagesArgs: [],
-            lastPageCounts: Math.floor(page.beats.length / 2),
-        };
-        output.modifyPageRequest = modifyPageRequest;
-    }
-
-    return output;
+    return page.beats[Math.ceil(page.beats.length / 2)];
 };
 
 export const pageToDatabasePage = (page: Page): DatabasePage => {

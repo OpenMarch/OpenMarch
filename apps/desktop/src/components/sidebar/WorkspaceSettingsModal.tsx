@@ -55,6 +55,7 @@ export default function WorkspaceSettingsModal({
             newContentId="workspace-settings"
             buttonLabel={label}
             className={buttonClassName}
+            action="sidebarShowSettings"
         />
     );
 }
@@ -187,6 +188,11 @@ function WorkspaceSettingsModalContents() {
             projectName: settings?.projectName,
             designer: settings?.designer,
             client: settings?.client,
+            // Nor are these, which aren't on this screen: the ensemble, the show's production in
+            // OpenMarch Mobile, and when the file was converted
+            activity: settings?.activity,
+            otmProductionId: settings?.otmProductionId,
+            timelineConvertedAt: settings?.timelineConvertedAt,
             audioOffsetSeconds:
                 settings?.audioOffsetSeconds ??
                 defaultWorkspaceSettings.audioOffsetSeconds,

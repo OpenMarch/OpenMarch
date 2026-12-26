@@ -33,7 +33,7 @@ Every marcher belongs to a section, such as Trumpet or Color Guard, and has a dr
 
 3. Choose their <Ui k="marchers.section" />. The <Ui k="marchers.drillPrefix" /> and the first free <Ui k="marchers.drillOrder" /> fill in for you.
 
-4. If you want different drill numbers, change the <Ui k="marchers.drillPrefix" /> (up to three characters) or the <Ui k="marchers.drillOrder" /> the new marchers start from.
+4. If you want different drill numbers, change the <Ui k="marchers.drillPrefix" /> (up to three characters) or the <Ui k="marchers.drillOrder" /> the new marchers start from. A number you type has to be a whole number from 1 to 9999.
 
 5. Select the button at the bottom of the form, for example **Create 4 Trumpet Marchers**.
 
@@ -53,7 +53,7 @@ To add a whole band at once from a CSV file, select <Ui k="marchers.addMarcher" 
 
 ## Edit a marcher
 
-Change a marcher's section, name, year, drill number or notes:
+Change a marcher's section, name, year, drill number or notes, or lock them:
 
 <Steps>
 
@@ -65,7 +65,7 @@ Change a marcher's section, name, year, drill number or notes:
 
 </Steps>
 
-A drill number has to be unique: the form says so if another marcher already has it. The inspector shows a selected marcher's name, section and drill number, but you change them here.
+A drill number has to be unique: the form says so if another marcher already has it. A number you type has to be a whole number from 1 to 9999. <Ui k="props.lockLabel" /> keeps the marcher from being selected or moved on the field; see [Lock marchers](/guides/marchers/select-marchers/#lock-marchers). The inspector shows a selected marcher's name, section and drill number, but you change them here.
 
 ## Remove marchers
 

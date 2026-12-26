@@ -11,6 +11,8 @@ import {
 } from "../beat";
 import { describeDbTests, schema } from "@/test/base";
 import { getTestWithHistory } from "@/test/history";
+import { deletePageFlags } from "../pageFlags";
+import { readPageGrid } from "../timelineRipple";
 import { inArray, eq } from "drizzle-orm";
 
 const includeInMeasureBooleanToInteger = (beat: any) => {
@@ -39,6 +41,29 @@ describeDbTests("beats", (it) => {
     ]);
 
     describe("createBeats", () => {
+        it("counts inserted at position 0 of a one-page show join page 1, and its flag stays", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const pageRanges = async () =>
+                (
+                    await db.transaction(async (tx) => await readPageGrid(tx))
+                ).pages
+                    .filter((p) => p.id !== 0)
+                    .map((p) => [p.start, p.end]);
+            await deletePageFlags({ db, pageIds: new Set([2, 3, 4, 5, 6]) });
+            expect(await pageRanges()).toEqual([[1, 9]]);
+
+            const beat = { duration: 0.5, include_in_measure: true };
+            await createBeats({
+                db,
+                newBeats: [beat, beat, beat, beat],
+                startingPosition: 0,
+            });
+
+            expect(await pageRanges()).toEqual([[1, 13]]);
+        });
+
         describe("insert with no existing beats", () => {
             describe.each([
                 {

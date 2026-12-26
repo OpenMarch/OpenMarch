@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DataTexture } from "three";
-import { TextBatch, type GlyphAtlas, type TextLabel } from "../sdfText";
+import {
+    createScratch,
+    TextBatch,
+    writeDistanceField,
+    type GlyphAtlas,
+    type TextLabel,
+} from "../sdfText";
 
 /** A glyph atlas without a canvas: every character is 1 unit wide. */
 const stubAtlas = () =>
@@ -111,5 +117,71 @@ describe("TextBatch.setWeights", () => {
     it("does nothing before any labels are laid out", () => {
         const batch = new TextBatch(stubAtlas());
         expect(() => batch.setWeights(() => 0.03)).not.toThrow();
+    });
+});
+
+describe("writeDistanceField", () => {
+    const CELL = 64;
+
+    /** A cell's canvas pixels, with each pixel's alpha (0 to 255) from `alpha`. */
+    const cellImage = (alpha: (x: number, y: number) => number) => {
+        const img = new Uint8ClampedArray(CELL * CELL * 4);
+        for (let p = 0; p < CELL * CELL; p++)
+            img[p * 4 + 3] = alpha(p % CELL, Math.floor(p / CELL));
+        return img;
+    };
+
+    /** The field worked out pixel by pixel over the whole cell, with no shortcuts. */
+    const wholeCell = (img: Uint8ClampedArray) => {
+        const ink: number[][] = [];
+        const blank: number[][] = [];
+        for (let p = 0; p < CELL * CELL; p++) {
+            const a = img[p * 4 + 3] / 255;
+            const at = [p % CELL, Math.floor(p / CELL)];
+            const d = 0.5 - a;
+            if (a > 0) ink.push([...at, a < 1 && d > 0 ? d * d : 0]);
+            if (a < 1) blank.push([...at, a > 0 && d < 0 ? d * d : 0]);
+        }
+        const nearest = (from: number[][], x: number, y: number) =>
+            from.reduce(
+                (best, [fx, fy, d]) =>
+                    Math.min(best, (x - fx) ** 2 + (y - fy) ** 2 + d),
+                1e20,
+            );
+        return Uint8Array.from({ length: CELL * CELL }, (_, p) => {
+            const x = p % CELL;
+            const y = Math.floor(p / CELL);
+            const d =
+                Math.sqrt(nearest(ink, x, y)) - Math.sqrt(nearest(blank, x, y));
+            const value = Math.round(255 - 255 * (d / 12 + 0.25));
+            return Math.max(0, Math.min(255, value));
+        });
+    };
+
+    it.each<[string, (x: number, y: number) => number]>([
+        ["a blank cell", () => 0],
+        ["one pixel", (x, y) => (x === 30 && y === 20 ? 255 : 0)],
+        [
+            "a ring with soft edges",
+            (x, y) =>
+                255 *
+                Math.max(
+                    0,
+                    Math.min(1, 6.3 - Math.abs(Math.hypot(x - 30, y - 34) - 9)),
+                ),
+        ],
+        [
+            "two strokes, one running off the cell",
+            (x, y) => (x >= 58 || (x > 8 && x < 12 && y > 40) ? 255 : 0),
+        ],
+    ])("matches the whole cell for %s", (_, alpha) => {
+        const img = cellImage(alpha);
+        const scratch = createScratch();
+        // Left over from the glyph before
+        scratch.outer.fill(3);
+        scratch.inner.fill(3);
+        const out = new Uint8Array(CELL * CELL);
+        writeDistanceField(img, out, 0, CELL, scratch);
+        expect(out).toEqual(wholeCell(img));
     });
 });

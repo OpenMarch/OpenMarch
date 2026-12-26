@@ -7,9 +7,9 @@ import type Marcher from "@/global/classes/Marcher";
  *
  * A write takes effect at once: reading it back returns exactly what was written.
  * `SelectedMarchersProvider` then prunes it after React renders: hidden marchers leave on the next
- * render, deleted or unknown ones only when the marcher list next changes. Its effects write back
- * the selection their render saw, so a write made between a render and its effects can be lost,
- * as a queued React state update could be.
+ * render, deleted or unknown ones only when the marcher list next changes. A write can still be
+ * lost to an effect that filters the selection its render saw and writes it back
+ * (`useTimelineDimming`), if it lands between that render and the effect.
  */
 interface SelectedMarchersState {
     readonly selectedMarchers: Marcher[];

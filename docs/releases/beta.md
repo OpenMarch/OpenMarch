@@ -1,45 +1,46 @@
 # Releasing a beta
 
-How to ship a new public beta of OpenMarch (0.2 betas today). Development happens on the fork, `AlexDumo/OpenMarch-timeline`: issues, pull requests, lab tests and nightlies. A beta is built by the signed release workflow on the main repository, `OpenMarch/OpenMarch`, from the branch `prerelease/0.2`.
+How to ship a new public beta of OpenMarch. Development happens on the main repository, `OpenMarch/OpenMarch`: issues, pull requests and nightlies. A beta is built by the signed release workflow from the branch `prerelease/<major>.<minor>` (`prerelease/0.3` next).
 
-`prerelease/0.2` only ever holds commits from fork `main`. Nothing is committed to it directly, so each beta is a commit on fork main.
+`prerelease/<major>.<minor>` only ever holds commits from `main`. Nothing is committed to it directly, so each beta is a commit on `main`.
+
+The 0.2 betas came from the fork `AlexDumo/OpenMarch-timeline`, where development happened until 0.2.0 shipped. [How 0.2.0 was released](#how-020-was-released) records how that ended.
 
 ## Where each build lives
 
-| Build        | Comes from                                         | Who gets it                                                               |
-| ------------ | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| Nightly      | every push to fork `main` (unsigned)               | anyone who downloads it; installs as "OpenMarch Nightly"                  |
-| Beta         | a `v0.2.0-beta.N` tag on `prerelease/0.2`          | Discord testers; beta installs update to newer betas on their own         |
-| Release      | a `v0.2.0` tag on the main repository's `main`     | everyone; see [Who gets updates](#who-gets-updates)                       |
-| Preview site | `prerelease/0.2`, built by Cloudflare on each push | preview.openmarch.com: website, guide and web editor for the current beta |
+| Build   | Comes from                                | Who gets it                                                       |
+| ------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| Nightly | every push to `main`                      | anyone who downloads it; installs as "OpenMarch Nightly"          |
+| Beta    | a `v0.3.0-beta.N` tag on `prerelease/0.3` | Discord testers; beta installs update to newer betas on their own |
+| Release | a `v0.3.0` tag on `main`                  | everyone; see [Who gets updates](#who-gets-updates)               |
 
 ## Version numbers and tags
 
-- **Format:** `0.2.0-beta.N`, with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.2.0-beta.3` is tag `v0.2.0-beta.3`. The release build names the release from the version, and the preview site links its downloads to `v<version>`.
+- **Format:** `<major>.<minor>.0-beta.N` (`0.3.0-beta.N` next), with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.3.0-beta.3` is tag `v0.3.0-beta.3`. The release build names the release from the version.
 - **Only `beta`.** Don't switch to `rc`, `pre` or anything else partway through. The auto-updater moves a beta install to a newer `alpha` or `beta` version only, so a `-rc.1` would never reach testers.
 - **Never reuse or move a number.** Once a tag is pushed, that number is spent, even if the build failed or the release was never published. Fix it and ship the next number.
-- **The final release drops the suffix:** `0.2.0`. Beta installs update to it on their own.
-- **The next version starts over:** `0.3.0-beta.1` on a new `prerelease/0.3` branch. See [The next version's betas](#the-next-versions-betas).
+- **The final release drops the suffix:** `0.3.0`. Beta installs update to it on their own.
+- **Each version starts over:** `0.3.0-beta.1` on a new `prerelease/0.3` branch, then `0.4.0-beta.1` on `prerelease/0.4`. See [A version's first beta](#a-versions-first-beta).
 
 ## Shipping a beta
 
 You need org-admin rights on `OpenMarch/OpenMarch` (the landing push bypasses its rules) and `gh` logged in. Steps 3 and 4 are done by `scripts/release-beta.sh`.
 
-### 1. Bump the version on fork main
+### 1. Bump the version on main
 
-Open a pull request on the fork that changes `apps/desktop/package.json` to the next beta (`0.2.0-beta.2`) and merge it into `main`. Don't wait for its checks: the sync pull request in step 2 runs every check on the same commit, and that's the gate. If a check fails there, fix it on fork main and sync the fixed commit; the version stays the same because nothing is tagged until step 3. Keep the bump in its own pull request so it's the only change merged without waiting, and so the beta commit is easy to find.
+Open a pull request that changes `apps/desktop/package.json` to the next beta (`0.3.0-beta.2`) and merge it into `main`. `main` requires its checks, so the commit is already green; the sync pull request in step 2 runs them again on the same commit. Keep the bump in its own pull request so the beta commit is easy to find.
 
-Everything on fork main at that point goes into the beta. If main has work you don't want testers to have yet, either wait or ship an older main commit that already has the bump.
+Everything on `main` at that point goes into the beta. If main has work you don't want testers to have yet, either wait or ship an older main commit that already has the bump.
 
 ### 2. Open the sync pull request
 
-Point a fork branch at the exact commit you're shipping, then open a pull request from it into `prerelease/0.2`:
+Point a branch at the exact commit you're shipping, then open a pull request from it into `prerelease/0.3`:
 
 ```bash
-git fetch timeline main
-git push timeline timeline/main:refs/heads/release/0.2.0-beta.2
-gh pr create -R OpenMarch/OpenMarch --base prerelease/0.2 --head AlexDumo:release/0.2.0-beta.2 \
-  --title "0.2.0-beta.2" --body "Syncs fork main into prerelease/0.2 for the 0.2.0-beta.2 build."
+git fetch origin main
+git push origin origin/main:refs/heads/release/0.3.0-beta.2
+gh pr create -R OpenMarch/OpenMarch --base prerelease/0.3 --head release/0.3.0-beta.2 \
+  --title "0.3.0-beta.2" --body "Syncs main into prerelease/0.3 for the 0.3.0-beta.2 build."
 ```
 
 Use a branch made for this, not a feature branch and not `main` itself. That keeps the pull request on the commit you chose while main keeps moving.
@@ -49,30 +50,28 @@ Wait for every check to pass. This is a public build, so there are no exceptions
 ### 3 and 4. Land it and tag it
 
 ```bash
-scripts/release-beta.sh 0.2.0-beta.2
+scripts/release-beta.sh 0.3.0-beta.2
 ```
 
-Run it from any OpenMarch checkout with remotes for both repositories (it finds them by URL). The commit defaults to the tip of fork main; pass a second argument to ship a different main commit. It stops unless:
+Run it from any OpenMarch checkout with a remote for `OpenMarch/OpenMarch` (it finds it by URL). The commit defaults to the tip of `main`; pass a second argument to ship a different main commit. It stops unless:
 
-- the version at that commit is `0.2.0-beta.2`
-- `prerelease/0.2` can fast-forward to it
-- an open pull request into `prerelease/0.2` has that commit as its head, and every check on it passed
+- the version at that commit is `0.3.0-beta.2`
+- `prerelease/0.3` can fast-forward to it
+- an open pull request into `prerelease/0.3` has that commit as its head, and every check on it passed
 - the tag doesn't already exist on a different commit
 
 Then it asks before each of two pushes:
 
-1. **Fast-forward `prerelease/0.2`** to the commit. GitHub marks the sync pull request as merged.
-2. **Tag `v0.2.0-beta.2`** and push the tag. That starts `desktop-release.yaml`.
+1. **Fast-forward `prerelease/0.3`** to the commit. GitHub marks the sync pull request as merged.
+2. **Tag `v0.3.0-beta.2`** and push the tag. That starts `desktop-release.yaml`.
 
 It skips steps that are already done, so if it stops partway you can run it again.
 
-**Why a fast-forward and not the merge button:** the main repository only allows squash merges. A squash creates a new commit that isn't on fork main, so the next sync would conflict with it. Pushing the pull request's own commit keeps `prerelease/0.2` equal to a fork main commit every time.
+**Why a fast-forward and not the merge button:** the main repository only allows squash merges. A squash creates a new commit that isn't on `main`, so the next sync would conflict with it. Pushing the pull request's own commit keeps the prerelease branch equal to a main commit every time.
 
 ### 5. Wait for the build
 
 `desktop-release.yaml` builds, signs and notarizes macOS (Apple Silicon and Intel), Windows and Linux (x64 and arm64), and uploads them to a **draft** release. It usually takes 20 to 40 minutes. The Linux Snap (x64 only so far) goes straight to the Snap Store's `beta` and `edge` channels, without waiting for the draft: `snap install openmarch --beta` gets it. The tag picks the channels (`scripts/snap-channels.sh`). A Snap Store failure fails only the Snap steps; the AppImage still publishes.
-
-The push to `prerelease/0.2` also rebuilds preview.openmarch.com; its badge shows the new version within a few minutes.
 
 ### 6. Publish it as a pre-release
 
@@ -80,7 +79,7 @@ First check that there's only one draft for the tag and that it has every platfo
 
 On the [releases page](https://github.com/OpenMarch/OpenMarch/releases), edit the draft:
 
-- Write the notes: what changed since the last beta, what to test, known problems.
+- Write the notes: what changed since the last beta, what to test, known problems. Follow [Writing the notes](#writing-the-notes): the app's update dialog shows them.
 - Tick **Set as a pre-release**. Leave **Set as the latest release** off.
 - Publish.
 
@@ -93,14 +92,23 @@ The draft starts as a normal release. **If it's published without the pre-releas
 - A 0.1.7 install doesn't show a "new version" notice.
 - Post the notes in #beta-testers on Discord.
 
+## Writing the notes
+
+The update dialog in the app lists the changes from the release notes, one short line each. This goes for every release, not only betas.
+
+- **Put each change in a bullet under `## New`, `## Changed` or `## Fixed`** (`## What's new` counts as New). The dialog skips every other section, such as "Updating" or "Known problems".
+- **Start each bullet with a short line in bold that makes sense alone.** The dialog shows only that line: "**Fix the field not drawing in the Linux Snap.** On Intel and AMD graphics…", not "**The field in the Linux Snap.** It now draws…". Keep it under about 45 characters so it fits on one line.
+- A bullet with no bold start shows its first sentence.
+- The dialog reads the notes when it finds the update, so write them before publishing. Someone who skips versions sees the changes from all of them, except that an update to a full release leaves out the betas before it. Write a full release's notes to cover its betas.
+
 ## When something goes wrong
 
 - **A build job failed on a flaky step:** rerun the failed jobs from the Actions page. To rebuild some platforms of an existing tag, run `desktop-release.yaml` by hand ("Run workflow") with the tag and only those platforms ticked.
 - **macOS fails with "HTTP status code: 403. A required agreement is missing or has expired":** Apple published a new developer agreement. Signing still works, but notarization is refused until the account holder accepts it at developer.apple.com (or App Store Connect, under Business). Then rebuild just the two macOS platforms by hand, as above. The Intel job is usually cancelled rather than failed when Apple Silicon fails, so tick both.
 - **The release is split across two drafts:** the build jobs run at the same time, and two of them can each create a draft for the same tag. Before publishing, check the releases page for a second draft with that tag. Move its files into the main draft (download them, then upload them to the main draft) and delete the empty one. Every platform needs its installer and its `latest-*.yml` update file on the one published release, or that platform's installs won't find the update. Then rebuild the beta feed files from the merged draft (they combine the two macOS feeds): `gh release download <tag> -R OpenMarch/OpenMarch -p 'latest-*.yml' -D feeds && scripts/prerelease-update-feed.sh feeds out beta && gh release upload <tag> -R OpenMarch/OpenMarch out/*.yml --clobber`.
-- **The build is broken, or the beta has a bad bug:** fix it on fork main and ship the next beta number. Don't move or delete the tag. Delete the draft if it was never published. A published beta stays up: installs can't move back to an older version, so the fix has to be a newer one.
-- **The script says `prerelease/0.2` can't fast-forward:** the commit doesn't contain the branch's current commit. Usually a sync pull request's branch was a feature branch that was later squash-merged into fork main, so the commit on `prerelease/0.2` isn't on main. Ship from a main commit that contains it, or ask before force-pushing the branch.
-- **You need a fix in testers' hands without the rest of main:** there's no hotfix branch. Either hold the other work off main until after the beta, or wait until main is ready. If this keeps happening, it's time for a real release branch on the fork.
+- **The build is broken, or the beta has a bad bug:** fix it on `main` and ship the next beta number. Don't move or delete the tag. Delete the draft if it was never published. A published beta stays up: installs can't move back to an older version, so the fix has to be a newer one.
+- **The script says the prerelease branch can't fast-forward:** the commit doesn't contain the branch's current commit. Usually a sync pull request's branch was a feature branch that was later squash-merged into `main`, so the commit on the prerelease branch isn't on main. Ship from a main commit that contains it, or ask before force-pushing the branch.
+- **You need a fix in testers' hands without the rest of main:** there's no hotfix branch. Either hold the other work off main until after the beta, or wait until main is ready. If this keeps happening, it's time for a real release branch.
 - **The Cloudflare check `openmarch-editor-nightly` fails on the sync:** that Worker also builds non-production branches. The failure only affects a test upload, not editor-nightly.openmarch.com. Turn off its non-production builds in Cloudflare to silence it.
 
 ## Who gets updates
@@ -111,19 +119,24 @@ The desktop app checks GitHub releases with electron-updater:
 - **Earlier 0.1.x versions, beta.1 and beta.2** have the same crash, so they don't update themselves either.
 - **A beta install** looks at the newest release in the feed, beta or full, and updates if it's newer. It only looks at the single newest one, though. If a `0.1.x` patch is published after the latest beta, beta installs see `0.1.8`, which is older than they are, and stop finding updates until the next beta is published.
 - **Nightlies** never auto-update.
-- **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases). Testers use the editor on preview.openmarch.com instead.
+- **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases).
 
-## The next version's betas
+## A version's first beta
 
-For 0.3:
+`prerelease/0.3` doesn't exist yet. Before `0.3.0-beta.1`:
 
-1. Create `prerelease/0.3` on the main repository from its `main`, after 0.2.0 has shipped there.
-2. Ship `0.3.0-beta.1` the same way.
-3. The preview site's Cloudflare build follows a single branch: change its production branch to `prerelease/0.3`.
+1. Create `prerelease/0.3` on the main repository from a `main` commit that already has the `0.3.0-beta.1` bump.
+2. Skip the sync pull request (the branch already sits on the commit, and that commit passed `main`'s checks) and run `scripts/release-beta.sh 0.3.0-beta.1`. It sees the branch is already there and only tags. Then carry on from step 5 of [Shipping a beta](#shipping-a-beta).
 
-## Ending the beta: releasing 0.2.0
+Do the same for later versions (`prerelease/0.4` for `0.4.0-beta.1`).
 
-0.2.0 goes into the main repository's `main` as **one squash commit with a commit message written by hand**. Fork main keeps being where work lands for a while after that, so each step below also keeps fork main and the main repository's `main` in step for the next sync.
+## Ending the beta
+
+Once `main` holds the final version (`0.3.0`, bumped in its own pull request), tag `v0.3.0` on that main commit and publish it as a normal release with **Set as the latest release** ticked. `web-editor.yaml` deploys editor.openmarch.com, and the tag releases the Snap to every channel. Then start the next version's betas.
+
+## How 0.2.0 was released
+
+This is how 0.2 left the fork, kept for the record. 0.2.0 went into the main repository's `main` as **one squash commit with a commit message written by hand**. Fork main stayed where work landed for a few days after that, so each step below also kept fork main and the main repository's `main` in step for the next sync.
 
 **Why the message must be written by hand:** the main repository's squash default puts every commit message from the pull request into the commit (`squash_merge_commit_message: COMMIT_MESSAGES`). Fork commits say `Closes #n` with fork numbers, and those numbers are different issues on the main repository. Landing them on `main` would close those issues. Keep `Closes`, `Fixes` and `Resolves` followed by `#n` out of both the commit message and the pull request description.
 
@@ -150,7 +163,7 @@ For 0.3:
        done > issues-to-check.txt
    ```
 
-4. **Squash-merge it with a message you wrote**: a short summary of 0.2, a link to the release notes, and a line saying the full history is on `AlexDumo/OpenMarch-timeline` and the `0.2-history` tag. `--match-head-commit` makes the merge fail if the branch moved since you checked it.
+4. **Squash-merge it with a message you wrote**: a short summary of 0.2, a link to the release notes, and a line saying the full history is on `AlexDumo/OpenMarch-timeline` and the `history/0.2` branch. `--match-head-commit` makes the merge fail if the branch moved since you checked it.
 
    ```bash
    gh pr merge <number> -R OpenMarch/OpenMarch --squash --match-head-commit <head sha> \
@@ -178,10 +191,10 @@ For 0.3:
 
    Open the branch as a fork pull request and merge it with **Create a merge commit**.
 
-6. **Push the `0.2-history` tag** at the pull request's head so the full history can be found from the main repository: `git push origin "$HEAD_SHA":refs/tags/0.2-history`. Only org admins can create tags there.
+6. **Push a `history/0.2` branch** at the pull request's head so the full history can be found from the main repository: `git push origin "$HEAD_SHA":refs/heads/history/0.2`. Never a tag: GitHub's releases feed lists bare tags, and beta installs update from the feed's newest entry. A `0.2-history` tag pushed for 0.2.0 made beta.8 look for `latest-mac.yml` on it and fail, until it was deleted.
 7. **Check nothing was closed**: every issue in `issues-to-check.txt` (from step 3) should still be open. For 0.2.0 the list is #300, #379, #392, #393, #514, #634, #876, #980, #990 and #1084. Reopen any that closed.
-8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them.
+8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them, following [Writing the notes](#writing-the-notes).
 9. `web-editor.yaml` deploys editor.openmarch.com. The `v0.2.0` tag already released the Snap to `stable`, `candidate`, `beta` and `edge` when it built.
 10. openmarch.com should switch to the 0.2 guide at the same time (fork issue #746).
 
-Later syncs from fork main into `main` repeat steps 1, 3 to 5 and 7, with a new branch name each time.
+The last syncs from fork main into `main` (the app icon fixes, #1099 and #1100) repeated steps 1, 3 to 5 and 7. There are no more: new work lands on `main` directly.

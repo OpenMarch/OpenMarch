@@ -3,7 +3,7 @@ import { ensureCountsInTransaction } from "./endlessCounts";
 import { addPageFlagInTransaction, type AddedPageFlag } from "./pageFlags";
 import { readPageGrid } from "./timelineRipple";
 import { refuse } from "./timelineErrors";
-import { transactionWithHistory } from "./history";
+import { transactionWithHistory, withTimelineWriteLock } from "./history";
 import type { DbConnection, DbTransaction } from "./types";
 
 /**
@@ -21,7 +21,7 @@ import type { DbConnection, DbTransaction } from "./types";
  * that runs past the stored counts ends at the last one (storing counts keeps it there,
  * `appendCountsInTransaction`)
  */
-async function lastFlagBeat(tx: DbTransaction): Promise<number> {
+async function lastFlagBeat(tx: DbConnection | DbTransaction): Promise<number> {
     const grid = await readPageGrid(tx);
     return grid.pages[grid.pages.length - 1]?.end ?? 1;
 }
@@ -106,7 +106,8 @@ export async function appendPagesToEnd({
     counts: number;
     untilBeat: number;
 }): Promise<number> {
-    const last = await db.transaction(lastFlagBeat);
+    // Under the write lock, so it reads after the edits before it and never half of one
+    const last = await withTimelineWriteLock(() => lastFlagBeat(db));
     if (pageFlagsToEnd(last, Math.floor(untilBeat), counts).length === 0)
         return 0;
     return await transactionWithHistory(

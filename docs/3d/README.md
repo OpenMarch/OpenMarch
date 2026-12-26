@@ -1,5 +1,12 @@
 # 3D View Project: Start Here
 
+> **Paused.** This protocol coordinates through the fork's `main`
+> (`AlexDumo/OpenMarch-timeline`), which no longer takes new work: development
+> moved to `OpenMarch/OpenMarch` when 0.2.0 shipped. Don't start or resume a
+> work package with it. File the work as an issue on `OpenMarch/OpenMarch` and
+> follow [work-tracking.md](../agents/work-tracking.md); the phase files stay
+> as the spec and the record.
+
 This folder coordinates the work to add **3D View** to OpenMarch: a separate
 window that shows the show in a real venue (stadium, gym) and follows the 2D
 editor's playback. Many agents and people work on it at once, each owning
@@ -22,6 +29,7 @@ to `C5`).
 | [design.md](design.md)                   | Technical design: coordinates, venue settings, kit contracts, sync protocol, budgets.      |
 | [ui.md](ui.md)                           | The window's overlay UI and camera behavior.                                               |
 | [technique.md](technique.md)             | Marching technique and instrument holds the marchers follow, as the owner set them.        |
+| [Crab angle study](crab-angle-study.md)  | Why the planner keeps recorded crab angles and where the feet still slide.                 |
 | [WORKER.md](WORKER.md)                   | The step-by-step procedure every worker follows: claim, checkpoint, finish.                |
 | [phases/](phases/)                       | One file per phase: status, owners, work packages, exit gate, handoff notes, progress log. |
 | [validation-plan.md](validation-plan.md) | MVP acceptance checks V1–V6 and their log.                                                 |

@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries";
+import { openEditsFinished } from "@/db-functions/history";
 import { readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
@@ -16,7 +17,10 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useStartFlagLevelsInEffect } from "@/stores/StartFlagKeyStore";
-import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import {
+    timelineResolverSettled,
+    useTimelineResolverStore,
+} from "@/timeline/timelineStore";
 import type { XY } from "@/shapes/types";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import {
@@ -141,6 +145,11 @@ export function usePathPenActions(): void {
     // The marchers selected when P drew the open path again (AP-O8): the drawing goes when they
     // change, as a personal drawing does
     const againFor = useRef("");
+    // The selection and playback now, for a command that waits before it draws
+    const latest = useRef({ selectionKey, isPlaying });
+    useEffect(() => {
+        latest.current = { selectionKey, isPlaying };
+    }, [selectionKey, isPlaying]);
     useActionHandler("pathPen", () => {
         // With a path selected as an object, or a path open however it was opened, P draws that
         // path again: a path edit by its route, keeping its id, never refused for who holds its
@@ -276,9 +285,6 @@ export function usePathPenActions(): void {
             toast.error(refusal, { id: "path-pen" });
             return;
         }
-        const resolver = useTimelineResolverStore.getState().resolver;
-        if (!resolver) return;
-        const beat = useTimelineSelectionStore.getState().playheadBeat;
         const ids = performers.map((m) => m.id);
         // The Follow tool (step 4b): its ends pulse until one is pressed and a trail dragged
         // out of it. Step 4's Follow still draws a trail when the selection is exactly a
@@ -289,16 +295,39 @@ export function usePathPenActions(): void {
             now2?.phase === "drawing" &&
             !!now2.target.group &&
             now2.target.routeId === null;
+        const drawingNow = () => {
+            const s = usePathPenStore.getState().session;
+            return s?.phase === "drawing" ? s.target : null;
+        };
+        const drawingThen = drawingNow();
+        // While it waits, other marchers were selected, playback started, or a drawing was started
+        // or given up: nothing to draw any more
+        const wanted = () =>
+            latest.current.selectionKey === selectionKey &&
+            !latest.current.isPlaying &&
+            drawingNow() === drawingThen;
         void (async () => {
+            // An edit still being written (an import) may move them: read the show it leaves
+            await openEditsFinished();
+            await timelineResolverSettled();
+            const resolver = useTimelineResolverStore.getState().resolver;
+            if (!resolver || !wanted()) return;
+            const beat = useTimelineSelectionStore.getState().playheadBeat;
             if (!groupDrawing && !(await isTrailLineAt(db, ids, beat))) {
                 const refused = await openFollowTool(
                     resolver,
                     ids,
                     drills,
                     beat,
+                    wanted,
                 );
-                if (refused) toast.error(refused, { id: "path-pen" });
-                else if (useShapeToolStore.getState().tool) closeShapeTool();
+                if (refused) {
+                    if (wanted()) toast.error(refused, { id: "path-pen" });
+                } else if (
+                    usePathPenStore.getState().session?.follow &&
+                    useShapeToolStore.getState().tool
+                )
+                    closeShapeTool();
                 return;
             }
             const target = await findTrailDrawTarget(
@@ -308,6 +337,7 @@ export function usePathPenActions(): void {
                 drills,
                 beat,
             );
+            if (!wanted()) return;
             if ("kind" in target && target.kind === "refused") {
                 // Said before drawing starts, so no drawing is lost (AP-T1)
                 toast.error(translateTimelineText(target.reason), {
@@ -570,6 +600,8 @@ export function usePathPenActions(): void {
         const { session } = usePathPenStore.getState();
         const resolver = useTimelineResolverStore.getState().resolver;
         const clear = () => {
+            // A path still being read is no longer asked for
+            asked.current++;
             clearPath();
             setGroupCommands([], null);
             setOwnLines([]);
@@ -593,7 +625,10 @@ export function usePathPenActions(): void {
                           ? session.target.group.members.map((m) => m.marcherId)
                           : [session.target.marcherId]
                     ).join(",");
-            if (drawnFor !== selectionKey) clearPath();
+            if (drawnFor !== selectionKey) {
+                asked.current++;
+                clearPath();
+            }
             return;
         }
         if (selectedIds.length === 0 || !ready || !resolver) {

@@ -48,7 +48,6 @@ import {
     type CueHoldStyle,
     type CueSection,
     type FieldProperties,
-    type RgbaColor,
 } from "@openmarch/core";
 import {
     Color,
@@ -62,7 +61,6 @@ import {
 } from "three";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
-import { allSectionAppearancesQueryOptions } from "@/hooks/queries/useSectionAppearances";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import { cueSectionsOf } from "./cueSections";
@@ -104,7 +102,6 @@ import {
     CLASS_HEIGHT_M,
     defaultPerformerBody,
     bassOptions,
-    fillToNumber,
     sectionUniform,
     type BodyType,
     type HeightClass,
@@ -269,46 +266,32 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const brassFinish = brassFinishOf(venue?.brassFinish);
     const tuba = tubaModelOf(venue?.tuba);
     // om-pose marchers (ADR 0010 D-7); the cylinders stand in until they load.
-    const { data: sectionAppearances } = useQuery(
-        allSectionAppearancesQueryOptions(),
-    );
-    // Keyed on what a look depends on (marcher IDs, sections, section fills),
-    // not on the positions: a drill edit must not rebuild every mesh. The
-    // uniform ignores the fill (it comes from the show's preset); only what a
-    // section carries, its drum shells and flag silks, takes the fill.
+    // Keyed on what a look depends on (marcher IDs and sections), not on the
+    // positions: a drill edit must not rebuild every mesh. A section's 2D fill
+    // reaches nothing here: the uniform, its drum shells and its flag silks
+    // come from the show's presets (ADR 0015, amendment 2026-12-08).
     const looksKey = useMemo(() => {
-        if (!marchers || !sectionAppearances) return null;
+        if (!marchers) return null;
         const sectionById = new Map(marchers.map((m) => [m.id, m.section]));
-        const fillBySection = new Map(
-            sectionAppearances.map((a) => [a.section, a.fill_color]),
-        );
         return JSON.stringify(
-            slots.ids.map((id) => {
-                const section = sectionById.get(id) ?? "";
-                return [id, section, fillBySection.get(section) ?? null];
-            }),
+            slots.ids.map((id) => [id, sectionById.get(id) ?? ""]),
         );
-    }, [marchers, sectionAppearances, slots.ids]);
+    }, [marchers, slots.ids]);
     // Each slot's uniform: its own or, given `dress`, in what its cues dress
     // it in (`performerLook`).
     const uniformOf = useMemo(() => {
         if (!looksKey) return null;
-        const rows = JSON.parse(looksKey) as [
-            number,
-            string,
-            RgbaColor | null,
-        ][];
+        const rows = JSON.parse(looksKey) as [number, string][];
         const options = bassOptions(
             rows.map((r) => r[0]),
             rows.map((r) => r[1]),
         );
         return (i: number, dress?: Dress) => {
-            const [, section, fill] = rows[i];
+            const [, section] = rows[i];
             return sectionUniform(
                 section,
                 DEFAULT_HOLD,
                 options[i],
-                fill ? fillToNumber(fill) : undefined,
                 undefined,
                 uniformPreset,
                 guardUniformPreset,
@@ -335,8 +318,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             // varied heights at high quality; one height (one bake class) at low
             body: defaultPerformerBody(id, { varyHeight: quality === "high" }),
             uniform: uniformOf(i),
-            // no Silk cues yet: the silks take the uniform's carry (the
-            // section's 2D fill, else the preset's color and pattern)
+            // no Silk cues yet: the silks take the uniform's carry (a show
+            // flag's design, else the preset's color and pattern)
         }));
     }, [looksKey, quality, uniformOf]);
     const heightClasses = useMemo(
@@ -358,7 +341,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const crabs = useMemo(
         () =>
             looksKey && percussionTravel === "crab"
-                ? (JSON.parse(looksKey) as [number, string, unknown][]).map(
+                ? (JSON.parse(looksKey) as [number, string][]).map(
                       ([, section]) => isPercussionSection(section),
                   )
                 : null,
@@ -368,7 +351,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const eyesFront = useMemo(
         () =>
             looksKey
-                ? (JSON.parse(looksKey) as [number, string, unknown][]).map(
+                ? (JSON.parse(looksKey) as [number, string][]).map(
                       ([, section]) => isEyesFrontSection(section),
                   )
                 : [],
