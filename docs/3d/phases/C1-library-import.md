@@ -46,7 +46,7 @@ C4.7 + C4.3 merged ─── P12 Artwork and uniforms
 - [../props-spec.md](../props-spec.md): the design spec. Ticket numbers on each package are the ones it cites; read those sections.
 - [ADR 0010](../../adr/0010-3d-view.md), amendment of 2026-10-11 (D-9 to D-22)
 - `CONTEXT.md` at the repo root: **Library**, **Library item**, **Version**, **Artwork**, **Artwork template**, **Starter kit**, **Credits**
-- Findings: `research/gltf-import`, `research/ktx2-wasm-sharp`, `task/ktx2-sharp-spike`, `research/size-standards`, `research/ip-licensing` (branch, file `research/<name>.md`)
+- Findings: [gltf-import](../../research/gltf-import.md), [ktx2-wasm-sharp](../../research/ktx2-wasm-sharp.md), `task/ktx2-sharp-spike` (branch), [size-standards](../../research/size-standards.md); the IP and licensing note is kept outside the repo
 
 ## Work packages
 
@@ -90,7 +90,7 @@ Each field is on its own line so that concurrent claims merge cleanly. Edit only
 - Parallel: yes
 - Depends on: —
 
-**Goal:** counsel answers lawyer questions Q1 (CC0 art beside AGPL code; whether the CLA covers relicensing contributed assets), Q3 (om-pose clips derived from Cadets 2019 footage), Q4 (GPL vs AGPL `LICENSE` text) and Q5 (Terms §9.1's reach), from `research/ip-licensing.md` §7.
+**Goal:** counsel answers lawyer questions Q1 (CC0 art beside AGPL code; whether the CLA covers relicensing contributed assets), Q3 (om-pose clips derived from Cadets 2019 footage), Q4 (GPL vs AGPL `LICENSE` text) and Q5 (Terms §9.1's reach), from §7 of the IP and licensing note, which is kept outside the repo.
 
 **Scope:** blocks shipping built-ins (C5.8), the Starter kit (C1.13) and any release that ships the om-pose clips (Q3; ADR 0010 D-7 correction), not building them. The Starter kit's reference bodies and v4 skeleton also wait for om-pose to adopt a license upstream. The `LICENSE` and Terms §9.1 fix ships as its own change outside this effort once Q4 and Q5 are answered.
 
@@ -439,7 +439,7 @@ Each field is on its own line so that concurrent claims merge cleanly. Edit only
   Resume from: wire Q28's outlines into `DEFAULT_TEMPLATE_POLICY.cutOutline`
   once researched.
 - 2026-10-12, C1.12 in progress (branch `3d/c1-artwork-templates`): the cut
-  outlines (Q28) are in, from `research/silk-cuts.md`, with the owner's
+  outlines (Q28) are in, from [silk-cuts](../../research/silk-cuts/silk-cuts.md), with the owner's
   decisions of 2026-10-12. Outlines are a typed module,
   `view3d/core/sizes/silkCuts.ts` (lines and cubic Bezier curves, exact bounds, a
   polygon sampler), with polygon helpers in `sizes/cutGeometry.ts`

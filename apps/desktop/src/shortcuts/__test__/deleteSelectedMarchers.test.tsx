@@ -45,6 +45,15 @@ vi.mock("@/global/queryClient", () => ({
 app.client = harnessQueryClient;
 
 beforeAll(async () => {
+    // The edit form's lock switch measures itself, and jsdom has no ResizeObserver
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    );
     await tolgee.run();
 });
 

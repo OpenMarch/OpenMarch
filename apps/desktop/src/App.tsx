@@ -86,7 +86,7 @@ import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
 import { canSendReports } from "./feedback/openReport";
 import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
 import WebVersionsDialog from "./components/web/WebVersionsDialog";
-import { isWebBuild } from "./utilities/webBuild";
+import { hasUpdater, isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
 import { toast } from "sonner";
 import { version as currentVersion } from "../package.json";
@@ -362,7 +362,7 @@ function App() {
                     {isWebBuild && <WebHomeScreenPrompt />}
                     {isWebBuild && <WebVersionsDialog />}
                     <ShortcutDispatcher />
-                    {!isWebBuild && <CheckForUpdatesHandler />}
+                    {hasUpdater && <CheckForUpdatesHandler />}
                     <CommandPalette />
                     <ShortcutsDialog />
                     <HelpDialog />

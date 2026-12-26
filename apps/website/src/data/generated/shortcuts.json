@@ -300,6 +300,25 @@
                             ]
                         }
                     ]
+                },
+                {
+                    "label": "Zoom to selection",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "2"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "2"
+                            ]
+                        }
+                    ]
                 }
             ]
         },
@@ -2551,6 +2570,25 @@
                             "keys": [
                                 "⇧",
                                 "Q"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Zoom to selection",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "2"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "2"
                             ]
                         }
                     ]

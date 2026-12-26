@@ -113,6 +113,17 @@ describe("videoFileName", () => {
             "OpenMarch show-2026-10-24.mp4",
         );
     });
+    it("uses the day on this computer's clock in the evening", () => {
+        // Behind UTC, where it is already the 25th
+        vi.stubEnv("TZ", "America/New_York");
+        try {
+            expect(
+                videoFileName("Fall Show", "mp4", new Date(2026, 9, 24, 21)),
+            ).toBe("Fall Show-2026-10-24.mp4");
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
     it("knows the MIME types", () => {
         expect(videoMimeType("mp4")).toBe("video/mp4");
         expect(videoMimeType("webm")).toBe("video/webm");

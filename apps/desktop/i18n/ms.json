@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Batal",
         "createButtonWithSection": "{quantity, plural, =1 {Cipta pemain {section}} other {Cipta {quantity} pemain {section}}}",
-        "createInfo": "Pemain baharu mungkin tidak dipaparkan sehingga dimuat semula",
         "csv": {
             "chooseFile": "Pilih fail CSV",
             "copySections": "Salin",
@@ -1988,6 +1987,7 @@
             "addHelp": "Pemain dan jurulatih akan dapat memilih fail audio ini dalam aplikasi mudah alih.",
             "cancel": "Batal",
             "delete": "Padam",
+            "deleteFailed": "Gagal memadamkan fail audio. Semak sambungan internet anda dan cuba lagi.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "Edit nama samaran",
             "loadFailed": "Gagal memuatkan fail audio",
@@ -2000,6 +2000,7 @@
             "save": "Simpan",
             "saving": "Menyimpan…",
             "setActive": "Tetapkan sebagai aktif",
+            "setActiveFailed": "Gagal menukar fail audio aktif. Semak sambungan internet anda dan cuba lagi.",
             "sizeMb": "{size} MB",
             "title": "Fail audio",
             "uploading": "Memuat naik…"
