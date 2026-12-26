@@ -1,5 +1,5 @@
 import { afterEach, describe, expect } from "vitest";
-import { getTableName, sql } from "drizzle-orm";
+import { eq, getTableName, sql } from "drizzle-orm";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { getTestWithHistory } from "@/test/history";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
@@ -10,7 +10,12 @@ import {
     timelineResolverSettled,
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
-import { performRedo, performUndo, transactionWithHistory } from "../history";
+import {
+    performRedo,
+    performUndo,
+    transactionWithHistory,
+    withTimelineWriteLock,
+} from "../history";
 import {
     movePageFlag,
     pageFlagCanLandOn,
@@ -448,9 +453,10 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                 // Home has no flag to move
                 stepPageFlag({ db, pageId: 0, by: 1 }),
             ]);
+            // The drop goes first: a step waits a turn longer (`letEarlierEditsJoin`)
             expect(moved.map((m) => m && [m.from, m.to])).toEqual([
-                [17, 18],
-                [18, 24],
+                [24, 24],
+                [17, 24],
                 [24, 24],
                 [24, 23],
                 null,
@@ -458,7 +464,7 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
             expect((await grid(db))[2]).toEqual([2, 9, 23]);
         });
 
-        it("moves, steps and undo sent at once end as they do one at a time", async ({
+        it("moves, steps and undo sent at once end as they do one at a time, in the order of their turns", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -481,10 +487,12 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                     // Refused when it reaches a neighbor
                     const beat = 1 + 8 * pageId + int(17) - 8;
                     const by = int(2) ? 1 : -1;
-                    return async () => {
+                    const isUndo = kind < 1 && i > 0;
+                    // How many turns it waits before its own
+                    const waits = isUndo ? 0 : kind < 4 ? 2 : 1;
+                    const send = async () => {
                         try {
-                            if (kind < 1 && i > 0)
-                                return (await performUndo(db)).success;
+                            if (isUndo) return (await performUndo(db)).success;
                             return kind < 4
                                 ? await stepPageFlag({ db, pageId, by })
                                 : await movePageFlag({ db, pageId, beat });
@@ -492,12 +500,13 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                             return (error as Error).message;
                         }
                     };
-                });
-                const atOnce = await Promise.all(moves.map((move) => move()));
+                    return { waits, send };
+                }).sort((a, b) => a.waits - b.waits);
+                const atOnce = await Promise.all(moves.map((m) => m.send()));
                 const ended = [await grid(db), await undoSteps()];
                 while ((await undoSteps()) > start) await performUndo(db);
                 const inTurn = [];
-                for (const move of moves) inTurn.push(await move());
+                for (const m of moves) inTurn.push(await m.send());
                 expect(atOnce).toEqual(inTurn);
                 expect(ended).toEqual([await grid(db), await undoSteps()]);
                 expect(await violations(db)).toEqual([]);
@@ -519,6 +528,74 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
             expect([17, 20]).toContain(limits!.flag);
             expect((await grid(db))[5]).toEqual([5, 33, 36]);
         });
+    });
+
+    // The edits before it that join the queue late: they ask for their turn once something is over
+    describe("a flag moved right after other edits is saved after them", () => {
+        const START_FLAG = 17;
+        const moves = [
+            [
+                "dropped",
+                (db: DbConnection) => movePageFlag({ db, pageId: 2, beat: 20 }),
+                20,
+            ],
+            [
+                "stepped",
+                (db: DbConnection) => stepPageFlag({ db, pageId: 2, by: 1 }),
+                18,
+            ],
+        ] as const;
+        const flags = async (db: DbConnection) => {
+            const pages = await grid(db);
+            return { page2: pages[2]![2], page5: pages[5]![2] };
+        };
+
+        for (const [how, move, landed] of moves) {
+            it(`${how} after two undo presses: both take back older edits`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                await setUp(db);
+                await movePageFlag({ db, pageId: 5, beat: 36 });
+                await movePageFlag({ db, pageId: 5, beat: 37 });
+                // As `queueHistoryAction`: a press waits for the one before it to finish
+                const undone = performUndo(db).then(() => performUndo(db));
+                await Promise.all([undone, move(db)]);
+                expect(await flags(db)).toEqual({ page2: landed, page5: 41 });
+                await performUndo(db);
+                expect(await flags(db)).toEqual({
+                    page2: START_FLAG,
+                    page5: 41,
+                });
+            });
+
+            it(`${how} after a command that reads first, behind a save: undo takes back the flag`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                await setUp(db);
+                const [marcher] = await db.select().from(schema.marchers).all();
+                const setNotes = (notes: string) =>
+                    transactionWithHistory(db, "setNotes", async (tx) => {
+                        await tx
+                            .update(schema.marchers)
+                            .set({ notes })
+                            .where(eq(schema.marchers.id, marcher!.id));
+                    });
+                const nudge = setNotes("nudge");
+                const command = withTimelineWriteLock(() =>
+                    readPageGrid(db),
+                ).then(() => setNotes("command"));
+                await Promise.all([nudge, command, move(db)]);
+                expect((await flags(db)).page2).toBe(landed);
+                await performUndo(db);
+                expect((await flags(db)).page2).toBe(START_FLAG);
+                const after = await db.query.marchers.findFirst({
+                    where: eq(schema.marchers.id, marcher!.id),
+                });
+                expect(after!.notes).toBe("command");
+            });
+        }
     });
 
     describe("history", () => {

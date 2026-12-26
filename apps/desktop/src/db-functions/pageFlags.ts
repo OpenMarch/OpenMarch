@@ -775,6 +775,20 @@ const runFlagMove = async <T extends MovedPageFlag | null>(
 };
 
 /**
+ * A turn in the edit queue for a flag move to wait out before it asks for its own. A second undo
+ * press joins the queue only once the first is over, and a command that reads before it writes
+ * only once it has read. A move sent after them would otherwise be saved first, and the undo would
+ * take back the move. The turn has to last as long as a read does, for them to join meanwhile. The
+ * move decides nothing by what is read here: it reads again in its own turn.
+ */
+const letEarlierEditsJoin = async (
+    db: DbConnection,
+    read: (db: DbConnection) => Promise<unknown> = readPageGrid,
+): Promise<void> => {
+    await withTimelineWriteLock(() => read(db));
+};
+
+/**
  * Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. A flag that is already on
  * `beat` makes no history step. That is checked in the move's own turn, so a drop is judged
  * against where the edits before it left the flag.
@@ -788,6 +802,7 @@ export async function movePageFlag({
     pageId: number;
     beat: number;
 }): Promise<MovedPageFlag> {
+    await letEarlierEditsJoin(db);
     return await runFlagMove(
         db,
         async (tx) => await movePageFlagInTransaction({ tx, pageId, beat }),
@@ -808,6 +823,12 @@ export async function stepPageFlag({
     pageId: number;
     by: -1 | 1;
 }): Promise<MovedPageFlag | null> {
+    // Two, so a step pressed after several undo presses or a slower command stays after them
+    await letEarlierEditsJoin(db, async () => {
+        await readPageGrid(db);
+        await readRippleRows(db);
+    });
+    await letEarlierEditsJoin(db);
     return await runFlagMove(db, async (tx) => {
         const limits = await pageFlagMoveLimitsInTransaction({ tx, pageId });
         if (!limits) return null;
