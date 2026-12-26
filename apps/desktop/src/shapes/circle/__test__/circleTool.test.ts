@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { circleTool } from "../circleTool";
-import { radiusFor, radiusOf, type CircleParams } from "../circleGeometry";
+import {
+    drawCircle,
+    radiusFor,
+    radiusOf,
+    type CircleParams,
+} from "../circleGeometry";
 import { boxTool } from "../../box/boxTool";
 import { distributionOf, switchModes, withMode } from "../../distribute/modes";
-import { filesDistribution } from "../../distribute/distribution";
+import {
+    DEFAULT_ODD_GAP,
+    filesDistribution,
+    spreadDistribution,
+} from "../../distribute/distribution";
 import { flipShape, turnShape } from "../../frame/gestures";
 import { scaleShape } from "../../frame/scale";
 import { placementOf } from "../../tool/shapePlacement";
@@ -230,7 +239,7 @@ describe("editing a circle", () => {
         expect(flipped.center).toEqual(p.center);
     });
 
-    it("scales by interval in half steps", () => {
+    it("scales by radius in half steps (#1627)", () => {
         const p = circle(20);
         const bigger = scaleShape(
             circleTool,
@@ -240,7 +249,8 @@ describe("editing a circle", () => {
             "c",
             env,
         ) as CircleParams;
-        expect(bigger.interval).toBe(p.interval + half);
+        // A radius of 32.4 steps up to the next half step, 35, and the interval follows
+        expect(radiusOf(bigger, N)).toBeCloseTo(35, 9);
         expect(bigger.center).toEqual(p.center);
         const tiny = circle(half);
         expect(scaleShape(circleTool, tiny, N, -1, "c", env)).toBeNull();
@@ -376,5 +386,77 @@ describe("with fromCenter (Alt, version A)", () => {
         expect(
             circleTool.dragHandle(plain, 12, handle!.key, at, centered),
         ).toEqual(circleTool.dragHandle(plain, 12, handle!.key, at, env));
+    });
+});
+
+describe("resizing a circle keeps its radius on the grid (#1627)", () => {
+    // 12 marchers, the rim 12 steps out: the interval is 6.21 steps
+    const onRim = circle(2 * 120 * Math.sin(Math.PI / 12), {
+        distribution: { mode: "outline", oddGap: DEFAULT_ODD_GAP },
+    });
+    const interval = circleTool.params[0]!;
+    const tick = { dx: 8, dy: 0, axis: "x" as const, roles: {} as never };
+
+    it("scrubs the radius in half steps, not the interval", () => {
+        const up = interval.scrub!(onRim, 12, tick, env) as CircleParams;
+        expect(radiusOf(up, 12)).toBeCloseTo(125, 9);
+        const down = interval.scrub!(
+            onRim,
+            12,
+            { ...tick, dx: -8 },
+            env,
+        ) as CircleParams;
+        expect(radiusOf(down, 12)).toBeCloseTo(115, 9);
+    });
+
+    it("steps the radius with the size shortcut", () => {
+        const up = interval.widen!(onRim, 12, 0.5, env) as CircleParams;
+        expect(radiusOf(up, 12)).toBeCloseTo(125, 9);
+        const down = interval.widen!(onRim, 12, -0.5, env) as CircleParams;
+        expect(radiusOf(down, 12)).toBeCloseTo(115, 9);
+    });
+
+    it("keeps a typed interval exactly", () => {
+        const typed = interval.type!(onRim, 12, "6.5", env) as CircleParams;
+        expect(typed.interval).toBeCloseTo(65, 9);
+    });
+
+    it("keeps a spread circle's interval in half steps, its edge off the grid", () => {
+        const spread = circle(60, {
+            distribution: spreadDistribution(1, 12),
+        });
+        const up = interval.scrub!(spread, 12, tick, env) as CircleParams;
+        expect(up.interval).toBeCloseTo(65, 9);
+        const dragged = circleTool.dragHandle!(
+            spread,
+            12,
+            "radius",
+            { x: 100 + radiusOf(spread, 12) + 17, y: 100 },
+            env,
+        ) as CircleParams;
+        expect(dragged.interval / half).toBeCloseTo(
+            Math.round(dragged.interval / half),
+            9,
+        );
+    });
+
+    it("makes a circle from a frame with its radius on the grid", () => {
+        const frame = {
+            center: { x: 100, y: 100 },
+            halfWidth: 116,
+            halfDepth: 116,
+            rotation: 0,
+            flipX: false,
+            flipY: false,
+        };
+        const p = circleTool.fromFrame!(frame, 12, env);
+        expect(radiusOf(p, 12)).toBeCloseTo(115, 9);
+        const drawnOver = drawCircle(
+            frame.center,
+            { x: 100 + 116, y: 100 },
+            12,
+            env,
+        )!;
+        expect(p.interval).toBeCloseTo(drawnOver.interval, 9);
     });
 });

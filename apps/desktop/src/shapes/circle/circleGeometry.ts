@@ -238,12 +238,60 @@ export function withInterval(
     return grownFromPivot(p, { ...p, interval: next }, n, env);
 }
 
+/** Whether the circle's radius, not its interval, is what snaps: an Outline circle with snapping on */
+const snapsRadius = (p: CircleParams, env: ToolEnv): boolean =>
+    env.snap && circleDistribution(p).mode !== "spread";
+
 /**
- * The interval that puts the circle's rim `r` from its center, as drawn or stretched: the radius
- * in half steps, so with the center on the grid the marchers at its extremes stand on the grid
- * too (on a yard line, or midway between two), the interval whatever that takes (owner
- * 2026-12-06). With snapping off (`fine` or the Snap toggle) the interval in hundredths instead.
- * Never under half a step.
+ * The circle stepped by `by` field units from its current size: an Outline circle's radius
+ * moves in half steps and the interval follows (#1627), so scrubbing and the size shortcut keep
+ * it on the grid, down to the least interval (`intervalForRim`). A Spread circle, or one with
+ * snapping off, steps its interval by the same amount instead. Unchanged (the same object) when
+ * the step lands where it was, or rounding would take it the other way.
+ */
+export function steppedCircle(
+    p: CircleParams,
+    n: number,
+    by: number,
+    env: ToolEnv,
+): CircleParams {
+    if (!snapsRadius(p, env)) return withInterval(p, n, p.interval + by, env);
+    const interval = intervalForRim(p, radiusOf(p, n) + by, n, env);
+    return (interval - p.interval) * Math.sign(by) < 1e-9
+        ? p
+        : grownFromPivot(p, { ...p, interval }, n, env);
+}
+
+/**
+ * One Expand (`by` 1) or Shrink (-1) of an Outline circle with snapping on: its radius to the next
+ * half step that way, the interval whatever that takes (#1627). A Shrink that reaches the least
+ * interval stops there, its radius off the grid (`intervalForRim`). Null where it can't go;
+ * undefined for a circle whose interval takes the step instead.
+ */
+export function expandedCircle(
+    p: CircleParams,
+    n: number,
+    by: -1 | 1,
+    env: ToolEnv,
+): CircleParams | null | undefined {
+    if (n <= 1 || !snapsRadius(p, env)) return undefined;
+    const r = radiusOf(p, n);
+    const halves = r / halfStep(env);
+    // Off the grid, the next half step is less than a whole one away
+    const to =
+        by > 0 ? Math.floor(halves + 1e-6) + 1 : Math.ceil(halves - 1e-6) - 1;
+    const next = steppedCircle(p, n, to * halfStep(env) - r, env);
+    return next === p ? null : next;
+}
+
+/**
+ * The interval that puts the circle's rim `r` from its center, as drawn, stretched, scrubbed or
+ * made from a frame: an Outline circle's radius in half steps, so with the center on the grid the
+ * marchers at its extremes stand on the grid too (on a yard line, or midway between two), the
+ * interval whatever that takes (#1465, #1466). A Spread circle's marchers don't stand on its edge,
+ * so it keeps its interval in half steps instead, and with snapping off (`fine` or the Snap
+ * toggle) any circle's interval is in hundredths. Never under half a step, which wins over the
+ * grid: a circle too small for its marchers takes the radius that interval gives.
  */
 function intervalForRim(
     p: CircleParams,
@@ -251,7 +299,7 @@ function intervalForRim(
     n: number,
     env: ToolEnv,
 ): number {
-    if (!env.snap) return snapInterval(intervalAt(p, r, n), env);
+    if (!snapsRadius(p, env)) return snapInterval(intervalAt(p, r, n), env);
     const half = halfStep(env);
     const onGrid = Math.max(half, Math.round(r / half) * half);
     return Math.max(half, intervalAt(p, onGrid, n));
@@ -293,8 +341,8 @@ export function dragRadius(
 }
 
 /**
- * A circle filling `frame`, as if drawn over it: centered on it, its rim as near the frame's
- * edges as half-step intervals allow, turned and flipped like the frame. A long, thin frame
+ * A circle filling `frame`, as if drawn over it: centered on it, its radius as drawing sets it
+ * (in half steps, #1627), turned and flipped like the frame. A long, thin frame
  * (a line) gives the circle through its ends.
  */
 export function circleInFrame(
@@ -304,14 +352,15 @@ export function circleInFrame(
 ): CircleParams {
     const { halfWidth: w, halfDepth: d } = frame;
     const r = Math.min(w, d) > 0 ? (w + d) / 2 : Math.max(w, d, env.stepPx);
-    return {
+    const circle: CircleParams = {
         center: frame.center,
-        interval: snapInterval(intervalFor(r, Math.max(1, n)), env),
+        interval: 0,
         rotation: frame.rotation,
         distribution: OUTLINE,
         ...(frame.flipX ? { flipX: true } : {}),
         ...(frame.flipY ? { flipY: true } : {}),
     };
+    return { ...circle, interval: intervalForRim(circle, r, n, env) };
 }
 
 /** The circle with `frame`'s center, turn and flip; its size is its own */
