@@ -5,6 +5,7 @@ import { equipmentCatalog, whoHasValue } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { editCuesMutationOptions, type CueEdit } from "@/hooks/queries/useCues";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { useLockedIds } from "@/items/lockedItems";
 import { isPerformer } from "@/global/classes/Marcher";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
@@ -202,6 +203,7 @@ export function useCueCommands(): CueCommands {
     const pickedId = useCueSelectionStore((s) => s.cueId);
     const pickedAt = useCueSelectionStore((s) => s.createdAt);
     const { mutate: edit } = useMutation(editCuesMutationOptions(queryClient));
+    const lockedIds = useLockedIds();
     // A pick that names no cue here (deleted, undone, or from another file: ids are per file) is
     // dropped, so a command never acts on a cue nobody picked
     const stalePick =
@@ -252,11 +254,9 @@ export function useCueCommands(): CueCommands {
                 : undefined;
         const selectHolding = (values: readonly string[], add?: boolean) => {
             const editor = activeFieldEditor();
-            editor?.select(
-                add
-                    ? [...editor.selected(), ...holders(values)]
-                    : holders(values),
-            );
+            // Never a locked performer (the pit), as Select all and Select by leave them out
+            const found = holders(values).filter((id) => !lockedIds.has(id));
+            editor?.select(add ? [...editor.selected(), ...found] : found);
         };
         const words: LabelWords = {
             performers: (n) => t("cues.label.performers", { count: n }),
@@ -307,8 +307,9 @@ export function useCueCommands(): CueCommands {
 
         /**
          * Writes an edit to Facing cue `target` (`planFacingEdit`): only the selected performers
-         * change when they're some of its performers. The lane then picks the cue they land in
-         * (from the turn popover, `popover`, reopening it there) and keeps a split's rest drawn.
+         * change when they're some of its performers. The lane then picks the cue they land in and
+         * keeps a split's rest drawn. `popover`: the turn popover made the edit. If it's still
+         * open, it moves to that cue.
          */
         const facingEdit = (
             target: DatabaseCue,
@@ -336,7 +337,7 @@ export function useCueCommands(): CueCommands {
                     ? target.marcherIds.filter((id) => !part.includes(id))
                     : null,
                 selectedIds: facingIds,
-                popover,
+                popover: popover ? target.id : null,
             });
             edit(plan);
         };
@@ -552,6 +553,7 @@ export function useCueCommands(): CueCommands {
         pickedId,
         pickedAt,
         edit,
+        lockedIds,
         t,
     ]);
 }

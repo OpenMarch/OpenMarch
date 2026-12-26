@@ -193,6 +193,8 @@ async function matchByDrillNumber(
                 `Two marchers in this show are ${k}, so the drill's ${k} can't be matched`,
             );
         } else if (same.length === 1) {
+            // A locked marcher is matched too and takes the drill's moves on the new pages: the
+            // person asked for them, and leaving them out would leave holes in its forms
             matched.set(m.key, same[0]!.id);
         } else {
             notices.push({

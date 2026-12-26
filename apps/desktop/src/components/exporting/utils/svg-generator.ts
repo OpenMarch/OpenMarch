@@ -15,6 +15,7 @@ import {
     type DrillChartFieldImage,
     type DrillChartWalk,
 } from "./drillChartSvg";
+import { drillChartEdges } from "./drillChartEdges";
 import type { OffFieldAt } from "@/cues/offField";
 import { drillChartProps, type DrillChartItems } from "./drillChartProps";
 import { loadPitPlans } from "@/view3d/core/pit/pitPlan";
@@ -93,6 +94,11 @@ export const generateDrillChartExportSVGs = async (args: {
      */
     onlyMarcherIds?: ReadonlySet<number>;
     /**
+     * Draw only this page's charts (the dialog's preview), at the scale the whole show's have. The
+     * page is still one of `sortedPages`.
+     */
+    onlyPageId?: number;
+    /**
      * Who's off the field (Visible cues, fork #1245), checked at each page's end, where its
      * positions are sampled: their dots and drill numbers aren't drawn. Null or left out when the
      * show has no Visible cue.
@@ -105,8 +111,6 @@ export const generateDrillChartExportSVGs = async (args: {
     items?: DrillChartItems;
     /** Write the field image as a placeholder the PDF export fills in (main process) */
     useImagePlaceholder?: boolean;
-    /** Space around the field for the checkpoint labels, in field pixels */
-    svgMargin?: number;
 }): Promise<{ SVGs: string[][]; coords: string[][] }> => {
     const {
         fieldProperties,
@@ -118,10 +122,10 @@ export const generateDrillChartExportSVGs = async (args: {
         halfLines = true,
         individualCharts,
         useImagePlaceholder = true,
-        svgMargin = 40,
         walkedPaths,
         viewFrom = "audience",
         onlyMarcherIds,
+        onlyPageId,
         offFieldAt,
         items,
     } = args;
@@ -142,21 +146,6 @@ export const generateDrillChartExportSVGs = async (args: {
         },
     });
     const appearancesOn = appearancesForPage(args);
-    const chart = (
-        dots: DrillChartDot[],
-        props: Parameters<typeof drillChartSvg>[0]["props"],
-        focus?: Parameters<typeof drillChartSvg>[0]["focus"],
-    ) =>
-        drillChartSvg({
-            fieldProperties,
-            field,
-            dots,
-            props,
-            focus,
-            margin: svgMargin,
-            viewFrom,
-        });
-
     // Everything drawn is seen from `viewFrom`; the coordinates printed stay the field's own
     const seen = <T extends { x: number; y: number }>(point: T) =>
         pointSeenFrom(viewFrom, fieldProperties, point);
@@ -186,7 +175,8 @@ export const generateDrillChartExportSVGs = async (args: {
     // Individual charts: indexes of marchers with no position on some page
     const incompleteMarchers = new Set<number>();
 
-    for (const [pageIndex, page] of sortedPages.entries()) {
+    // Every page first: the charts share edges that fit all of them
+    const drawnPages = sortedPages.map((page) => {
         const positions: Record<number, PagePosition> =
             marcherPagesMap.marcherPagesByPage[page.id] ?? {};
         const appearances = appearancesOn(page.id);
@@ -217,9 +207,29 @@ export const generateDrillChartExportSVGs = async (args: {
             dots.push(dot);
             dotsById.set(marcher.id, dot);
         }
+        return { page, positions, props, dots, dotsById };
+    });
+    const edges = drillChartEdges({
+        fieldProperties,
+        viewFrom,
+        pages: drawnPages,
+    });
+
+    for (const [pageIndex, drawn] of drawnPages.entries()) {
+        const { page, positions, props, dots, dotsById } = drawn;
+        const skipped = onlyPageId !== undefined && page.id !== onlyPageId;
+        const chart = (focus?: Parameters<typeof drillChartSvg>[0]["focus"]) =>
+            drillChartSvg({
+                fieldProperties,
+                field,
+                dots,
+                props,
+                focus,
+                edges,
+            });
 
         if (!individualCharts) {
-            outputSVGs[0]!.push(chart(dots, props));
+            if (!skipped) outputSVGs[0]!.push(chart());
             continue;
         }
 
@@ -233,10 +243,11 @@ export const generateDrillChartExportSVGs = async (args: {
                 incompleteMarchers.add(index);
                 return;
             }
+            if (skipped) return;
             const previous = positionOn(pageIndex - 1, marcher.id);
             const next = positionOn(pageIndex + 1, marcher.id);
             outputSVGs[index]!.push(
-                chart(dots, props, {
+                chart({
                     dot,
                     path: {
                         previous,

@@ -1,10 +1,15 @@
-/** A chosen file's text. `File.text()` is missing in some environments (jsdom), so FileReader. */
+import { decodeText } from "./decodeText";
+
+/**
+ * A chosen file's text, whichever encoding it was saved in (`decodeText`).
+ * `File.arrayBuffer()` is missing in some environments (jsdom), so read through FileReader.
+ */
 export const readTextFile = (file: File) =>
     new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
+        reader.onload = () => resolve(decodeText(reader.result as ArrayBuffer));
         reader.onerror = () => reject(reader.error);
-        reader.readAsText(file);
+        reader.readAsArrayBuffer(file);
     });
 
 /** Downloads `text` as a CSV file named `fileName` */

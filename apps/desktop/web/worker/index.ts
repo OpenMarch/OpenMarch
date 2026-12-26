@@ -660,6 +660,7 @@ function registerWebHandlers() {
             return {
                 safe: false,
                 error: error instanceof Error ? error.message : String(error),
+                changes: changeState(DatabaseServices.getDbPath())?.changes,
             };
         }
     });
