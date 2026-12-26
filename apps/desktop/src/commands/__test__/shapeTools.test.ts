@@ -2954,4 +2954,118 @@ describeDbTests("edit_shape who goes where", (it) => {
         ).toMatchObject({ ok: true, changed: { marchers: [] } });
         expect(await getCurrentUndoGroup(db)).toBe(steps);
     });
+
+    it("lists and turns a shape placed from points as the group it is", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page = `pg_${await page2Of(db)}`;
+        const placed = await callAgent("place_shape", {
+            performers: ["m_1", "m_2", "m_3"],
+            when: { page },
+            shape: {
+                kind: "points",
+                points: [
+                    { x_steps: 0, y_steps: 20 },
+                    { x_steps: 8, y_steps: 20 },
+                    { x_steps: 0, y_steps: 24 },
+                ],
+            },
+        });
+        const [id] = (placed.changed as { shapes: string[] }).shapes;
+        await timelineResolverSettled();
+        expect(
+            await callAgent("edit_shape", {
+                shape: id,
+                when: { page },
+                rotation_degrees: 90,
+            }),
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(await callAgent("list_shapes", { page }, false)).toMatchObject({
+            shapes: [
+                {
+                    id,
+                    kind: "group",
+                    params: {
+                        center: { x_steps: 4, y_steps: 22 },
+                        rotation_degrees: 90,
+                    },
+                },
+            ],
+        });
+    });
+
+    it("keeps a shape from points for performers who already stand on them, as Group does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = `pg_${await page2Of(db)}`;
+        const page3 = `pg_${await page3Of(db)}`;
+        const performers = ["m_1", "m_2", "m_3"];
+        const shape = {
+            kind: "points",
+            points: [
+                { x_steps: -4, y_steps: 20 },
+                { x_steps: 0, y_steps: 24 },
+                { x_steps: 4, y_steps: 20 },
+            ],
+        };
+        await callAgent("place_shape", {
+            performers,
+            when: { page: page2 },
+            shape,
+            keep_shape: false,
+        });
+        await callAgent("clear_positions", { performers, page: page3 });
+        await timelineResolverSettled();
+        // Without the shape there's no group to count, only who moved
+        expect(
+            await callAgent("place_shape", {
+                performers,
+                when: { page: page3 },
+                shape: {
+                    ...shape,
+                    points: [
+                        ...shape.points.slice(0, 2),
+                        { x_steps: 4, y_steps: 18 },
+                    ],
+                },
+                keep_shape: false,
+            }),
+        ).toMatchObject({ summary: "Placed 1 marcher in a shape." });
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+
+        // On page 3, which they're only carried onto, then on page 2, whose move brings them there
+        for (const [i, page] of [page3, page2].entries()) {
+            const before = await getCurrentUndoGroup(db);
+            expect(
+                await callAgent("place_shape", {
+                    performers,
+                    when: { page },
+                    shape,
+                }),
+            ).toMatchObject({
+                ok: true,
+                summary: "Placed 3 marchers in a shape.",
+                changed: { shapes: [expect.stringMatching(/^sh_\d+$/)] },
+            });
+            await timelineResolverSettled();
+            expect(await getCurrentUndoGroup(db)).toBe(before + 1);
+            expect(await readAllShapeRecipes(db)).toHaveLength(i + 1);
+        }
+
+        // One performer is no group, whatever the points
+        expect(
+            await callAgent("place_shape", {
+                performers: ["m_1"],
+                when: { page: page2 },
+                shape,
+            }),
+        ).toMatchObject({ ok: false, param: "performers" });
+    });
 });
