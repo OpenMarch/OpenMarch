@@ -27,7 +27,7 @@ The secret only exists on `OpenMarch/OpenMarch`, so the Snap steps of `desktop-r
 - In OpenMarch/OpenMarch they're signed and notarized like releases (the same Apple and Azure secrets as `desktop-release.yaml`) and update themselves from the release `v0.0.0-nightly`: its `nightly-*.yml` files are their update feed. The tag has to stay a semver prerelease, because beta builds read the same release list and skip only custom prerelease channels ([ADR 0014](../../docs/adr/0014-desktop-updates.md)).
 - Anywhere else (a fork, without the secrets) they're unsigned (`electron-builder-nightly-unsigned.json5`), go to a release tagged `nightly`, and never auto-update.
 
-The app's code is compiled once, on Linux (the `bundle` job), and each platform's job only packages it. Both Mac builds are packaged on Apple Silicon runners: nothing the app loads has native code, so the Intel build differs only in the Electron it wraps. If the app ever loads a native module, its Intel build has to be made for x64.
+The app's code is compiled once, on Linux (the `bundle` job), and each platform's job only packages it. Both Mac builds are packaged on Apple Silicon runners: nothing the app loads has native code, so the Intel build differs only in the Electron it wraps. The Intel job fails if a native file gets into the app; if the app needs that file, package its Intel build on `macos-15-intel` again.
 
 Each run uploads the new files, then the feed, then deletes the previous build's files, so a nightly that is mid-download keeps finding its file.
 

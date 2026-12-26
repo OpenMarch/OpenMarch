@@ -192,6 +192,12 @@ jobs:
         working-directory: apps/desktop
         run: xvfb-run -a node scripts/check-packaged-app.mjs release/*/linux-unpacked/openmarch-nightly
 
+      # On this Apple Silicon runner, a native package would get files the Intel app can't load
+      - name: Check the Intel app has no native files
+        if: matrix.name == 'macos-x64'
+        working-directory: apps/desktop
+        run: node scripts/check-no-native-files.mjs release
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
