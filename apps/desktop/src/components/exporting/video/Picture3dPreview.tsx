@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { probeWebGL } from "@/field/fieldQuality";
+import { useShowCameras } from "@/hooks/queries/useShowCameras";
+import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import {
     drawVideo3dPreview,
     type Picture3d,
@@ -38,16 +40,25 @@ export default function Picture3dPreview({
     const { t } = useTranslate();
     const queryClient = useQueryClient();
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const camera = picture.kind === "camera" ? picture.cameraId : "";
-    const wanted = [picture.kind, camera, quality, videoTheme, showVersion];
-    const key = wanted.join("|");
+    // The 3D View can stay open beside this dialog: its camera and venue changes show here too
+    const cameras = useShowCameras();
+    const venue = useVenueSettings();
+    const loading = cameras.isPending || !venue.data;
+    const key = JSON.stringify([
+        picture,
+        quality,
+        videoTheme,
+        showVersion,
+        cameras.data,
+        venue.data,
+    ]);
     const [result, setResult] = useState<{ key: string; ok: boolean } | null>(
         null,
     );
     const settled = result?.key === key;
 
     useEffect(() => {
-        if (paused || settled) return;
+        if (loading || paused || settled) return;
         let cancelled = false;
         const frame = document.createElement("canvas");
         Object.assign(
@@ -80,6 +91,7 @@ export default function Picture3dPreview({
             cancelled = true;
         };
     }, [
+        loading,
         paused,
         settled,
         key,

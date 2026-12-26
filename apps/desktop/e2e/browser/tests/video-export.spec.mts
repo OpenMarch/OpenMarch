@@ -5,7 +5,12 @@ import type { Page } from "@playwright/test";
 import { FieldProperties } from "@openmarch/core";
 import { test, expect, type Show } from "../fixtures.mjs";
 import { seedShowSql } from "../seed.mjs";
-import { drawnMarchers, goTo, waitForField } from "../app.mjs";
+import {
+    chooseVideoCamera,
+    drawnMarchers,
+    goTo,
+    waitForField,
+} from "../app.mjs";
 
 /**
  * The video export (#207) draws its frames through the field off screen.
@@ -515,14 +520,8 @@ test.describe("filming the 3D View with one camera", () => {
                 ctx.drawImage(canvas as HTMLCanvasElement, 0, 0, 32, 18);
                 return [...ctx.getImageData(0, 0, 32, 18).data];
             });
-        const choose = async (camera: string) => {
-            await page.getByTestId("video-picture").click();
-            await page
-                .getByRole("option", { name: camera, exact: true })
-                .click({ timeout: 60_000 });
-        };
 
-        await choose("Press box");
+        await chooseVideoCamera(page, "Press box");
         await expect(preview).toHaveText("Loading preview…");
         await expect(preview).toHaveAttribute("data-drawn", "true", {
             timeout: 90_000,
@@ -537,7 +536,7 @@ test.describe("filming the 3D View with one camera", () => {
         );
 
         // Another camera films something else
-        await choose("End zone");
+        await chooseVideoCamera(page, "End zone");
         await expect(preview).toHaveAttribute("data-drawn", "false");
         await expect(preview).toHaveAttribute("data-drawn", "true", {
             timeout: 90_000,
@@ -566,10 +565,7 @@ test.describe("a short show filmed by one camera", () => {
         const { page } = show;
         await waitForField(page);
         await openVideoExport(page);
-        await page.getByTestId("video-picture").click();
-        await page
-            .getByRole("option", { name: "Press box", exact: true })
-            .click({ timeout: 60_000 });
+        await chooseVideoCamera(page, "Press box");
         await page.getByTestId("video-quality").click();
         await page.getByRole("option", { name: "Draft" }).click();
         // It starts on 1080p, or 720p on a touch screen
