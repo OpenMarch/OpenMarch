@@ -12,13 +12,24 @@ import {
     resetTimelineChangeLog,
     runAgentStep,
     transactionWithHistory,
+    undoAgentStep,
 } from "@/db-functions/history";
 import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
 import {
     createMarchersInTransaction,
     removeMarchersInTransaction,
 } from "@/db-functions/marcher";
-import { movePageFlag } from "@/db-functions/pageFlags";
+import { appendPageOfCounts } from "@/db-functions/appendPages";
+import {
+    deletePageYankWithMoves,
+    deletePagesWithMoves,
+} from "@/db-functions/pageDelete";
+import {
+    addPageFlag,
+    deletePageFlags,
+    movePageFlag,
+    stepPageFlag,
+} from "@/db-functions/pageFlags";
 import { setPositionsAtBeatInTransaction } from "@/db-functions/timelinePointMoves";
 import { moveMarchersInRangeInTransaction } from "@/db-functions/timelineMoves";
 import { setExactPath } from "@/db-functions/timelineExactPaths";
@@ -71,6 +82,14 @@ export const makeSteps = (db: DbConnection, rand: Rand) => {
     const pageBox = async (tx: DbTransaction) => {
         const page = pick((await readPageGrid(tx)).pages.slice(1));
         return { start: page.start, end: page.end };
+    };
+    /** A page other than home, while there are more than `keep` */
+    const somePage = async (keep = 0) => {
+        const { pages } = await db.transaction((tx) =>
+            readPageGrid(tx as unknown as DbTransaction),
+        );
+        if (pages.length - 1 <= keep) throw new Error("too few pages");
+        return pick(pages.slice(1));
     };
     const transition = async (tx: DbTransaction) =>
         pick(await tx.select().from(schema.timeline_transitions).all());
@@ -150,6 +169,44 @@ export const makeSteps = (db: DbConnection, rand: Rand) => {
                 });
             }),
         flag: () => movePageFlag({ db, pageId: int(1, 6), beat: int(2, 60) }),
+        stepFlag: async () =>
+            await stepPageFlag({
+                db,
+                pageId: (await somePage()).id,
+                by: pick([-1, 1] as const),
+            }),
+        addPage: () => appendPageOfCounts({ db, counts: int(2, 12) }),
+        splitPage: async () => {
+            const { start, end } = await somePage();
+            await addPageFlag({
+                db,
+                beat: int(start + 1, end - 1),
+                splitMoves: rand() < 0.5,
+            });
+        },
+        deleteFlag: async () =>
+            await deletePageFlags({
+                db,
+                pageIds: new Set([(await somePage(2)).id]),
+            }),
+        deletePage: async () =>
+            await deletePagesWithMoves({
+                db,
+                pageIds: new Set([(await somePage(2)).id]),
+            }),
+        yankPage: async () =>
+            await deletePageYankWithMoves({
+                db,
+                pageId: (await somePage(2)).id,
+            }),
+        // Quick arrow presses: a save and an undo step each, asked for before the last has landed
+        presses: async () => {
+            const asked = Array.from({ length: int(2, 4) }, () =>
+                settled(edit(drop)),
+            );
+            if (rand() < 0.5) asked.push(settled(performUndo(db)));
+            await Promise.all(asked);
+        },
         // A route and its lane
         path: async () => {
             const { snapshot } = await db.transaction((tx) =>
@@ -234,6 +291,15 @@ export const makeSteps = (db: DbConnection, rand: Rand) => {
             }),
         agent: () =>
             runAgentStep(db, "agent", drop, { agent: "A", label: "B" }),
+        // The agent takes its step back; refused when the step isn't there or isn't the newest
+        agentUndone: async () => {
+            const { step } = await runAgentStep(db, "agent", drop, {
+                agent: "A",
+                label: "B",
+            });
+            if (rand() < 0.3) await settled(edit(homes));
+            await undoAgentStep(db, step);
+        },
         undo: () => performUndo(db),
         redo: () => performRedo(db),
         undoTwice: async () => {
