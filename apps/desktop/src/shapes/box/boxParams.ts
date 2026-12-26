@@ -166,8 +166,8 @@ function spacing(way: "across" | "deep"): ToolParam<BoxParams> {
             const field = onField(p, n);
             return (across ? field.across : field.deep) > 1;
         },
-        // An outline's spacing off the half steps shows as about so much; pressed, it goes to
-        // the nearest half step, the rest worked out from it (owner on #459)
+        // An outline's spacing off the grid shows as about so much; pressed, it goes to its
+        // nearest spot, the rest worked out from it (owner on #459)
         unitOf,
         derived: offGrid,
         snap: (p, n, env) =>

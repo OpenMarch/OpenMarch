@@ -10,7 +10,16 @@ import { scaleKeepingRatio, scrubKeepingRatio } from "../frame/scale";
 import { turnShape } from "../frame/gestures";
 import type { ShapeField } from "../field/shapeField";
 import { lineTool } from "../line/lineTool";
-import { lineInterval, type LineParams } from "../line/lineGeometry";
+import {
+    lineInterval,
+    withMeasured,
+    withSpacing,
+    type LineMeasure,
+    type LineParams,
+} from "../line/lineGeometry";
+import { arcTool } from "../arc/arcTool";
+import { resplit } from "../placed/placedBox";
+import { gridUnit, breakTies } from "../tool/stepGrid";
 import { NO_ROLES, shapeNudge, toolEnvFor } from "../tool/toolEnv";
 import type { AnyToolKind, ToolEnv } from "../tool/toolKind";
 import type { ShapeContext, XY } from "../types";
@@ -308,5 +317,203 @@ describe("the tool's settings", () => {
             x: STEP,
             y: 0.25 * STEP,
         });
+    });
+});
+
+/** A line of 6 whose marchers are `x` and `y` steps from the last */
+const slanted = (x: number, y: number): LineParams => ({
+    points: [
+        { ...at(0, 10), tension: 0 },
+        { ...at(5 * x, 10 + 5 * y), tension: 0 },
+    ],
+    spacing: { mode: "fit" },
+});
+const interval = lineTool.params.find((p) => p.key === "interval")!;
+const gapOf = (p: LineParams, n = 6) => {
+    const [a, b] = p.points;
+    return [(b!.x - a!.x) / STEP / (n - 1), (a!.y - b!.y) / STEP / (n - 1)].map(
+        (v) => Math.round(v * 1e6) / 1e6,
+    );
+};
+
+describe("a slanted line, rounding to ¼ step", () => {
+    const env = envWith(QUARTER);
+    const expand = (p: LineParams, by: -1 | 1) =>
+        scaleKeepingRatio(lineTool, p, 6, by, "w", env) as LineParams | null;
+
+    it("expands and shrinks at a shallow or steep slant", () => {
+        expect(gapOf(expand(slanted(2, 0.25), 1)!)).toEqual([2.25, 0.25]);
+        expect(gapOf(expand(slanted(2, 0.25), -1)!)).toEqual([1.75, 0.25]);
+        expect(gapOf(expand(slanted(0.25, 2), 1)!)).toEqual([0.25, 2.25]);
+    });
+
+    it("stops shrinking at half a step apart, still slanted", () => {
+        let p = slanted(2, 0.25);
+        for (;;) {
+            const next = expand(p, -1);
+            if (!next) break;
+            p = next;
+        }
+        expect(gapOf(p)).toEqual([0.5, 0.25]);
+    });
+
+    const measures: (LineMeasure | null)[] = [null, "straight", "x", "y"];
+    it.each(measures)(
+        "stays on the grid through every edit, locked or not, measured %s",
+        (measure) => {
+            for (const lock of [false, true]) {
+                let p = withMeasured(slanted(2, 0.75), 6, measure, env);
+                if (lock) p = withSpacing(p, 6, "keep", env);
+                const edits = [
+                    expand(p, 1)!,
+                    expand(p, -1)!,
+                    ...[40, -8, 100].map(
+                        (dx) =>
+                            interval.scrub(
+                                p,
+                                6,
+                                { dx, dy: 0, axis: "x", roles: NO_ROLES },
+                                env,
+                            ) as LineParams,
+                    ),
+                    interval.snap!(p, 6, env) as LineParams,
+                    // The end dragged, where the lock pins one way
+                    ...(lock && (measure === null || measure === "straight")
+                        ? []
+                        : [
+                              lineTool.dragHandle(
+                                  p,
+                                  6,
+                                  "p1",
+                                  at(13.3, 17.1),
+                                  env,
+                              ) as LineParams,
+                          ]),
+                ];
+                for (const q of edits) {
+                    expectOnGrid(spotsOf(lineTool, q, 6), QUARTER);
+                    expect(q.spacing.mode).toBe(lock ? "keep" : "fit");
+                    expect(q.measured).toBe(p.measured);
+                }
+            }
+        },
+    );
+
+    it("puts one off the grid on it when its ≈ is pressed", () => {
+        const p = slanted(2.1, 0.7);
+        expect(interval.derived!(p, 6, STEP, env)).toBe(true);
+        const q = interval.snap!(p, 6, env) as LineParams;
+        expect(gapOf(q)).toEqual([2, 0.75]);
+        expect(interval.derived!(q, 6, STEP, env)).toBe(false);
+    });
+});
+
+describe("what rounding leaves alone", () => {
+    const env = envWith(QUARTER);
+
+    it("keeps a typed interval and the end it's held by", () => {
+        const p = {
+            ...slanted(2, 0),
+            points: slanted(2, 0).points.map((q) => ({
+                ...q,
+                x: q.x + 0.1 * STEP,
+            })),
+        };
+        const q = interval.type!(p, 6, "2.5", {
+            ...env,
+            pivot: "w",
+        }) as LineParams;
+        expect(lineInterval(q, 6) / STEP).toBeCloseTo(2.5, 9);
+        expect(q.points[0]!.x).toBeCloseTo(p.points[0]!.x, 9);
+    });
+
+    it("keeps an arc's bend and shape through Expand", () => {
+        const arc = arcTool.draw(at(0, 10), at(12, 10), 8, env)!;
+        const bigger = scaleKeepingRatio(
+            arcTool,
+            arc,
+            8,
+            1,
+            "c",
+            env,
+        ) as LineParams;
+        expect(bigger.points[0]!.bend).toBeCloseTo(arc.points[0]!.bend!, 6);
+        // Its interval along the path took the step, not the distance between its ends
+        const by = interval.value!(bigger, 8, STEP);
+        expect(by * 4).toBeCloseTo(Math.round(by * 4), 6);
+        expect(by).toBeGreaterThan(interval.value!(arc, 8, STEP)!);
+    });
+
+    it("breaks a tie on half steps only within float noise", () => {
+        const off = envWith(null);
+        const spot = { x: 0, y: 0 };
+        const near = (unit: number) => ({ x: unit / 2 + 0.005, y: 0 });
+        expect(breakTies(near(STEP / 2), spot, { x: 1, y: 0 }, off)).toEqual(
+            spot,
+        );
+        expect(
+            breakTies(near(STEP / 4), spot, { x: 1, y: 0 }, env),
+        ).not.toEqual(spot);
+    });
+});
+
+describe("other shapes and step sizes", () => {
+    it("finds a length that suits both axes", () => {
+        const unit = (x: number, y: number) =>
+            gridUnit(envWith({ nearestXSteps: x, nearestYSteps: y })) / STEP;
+        expect(unit(1, 0.25)).toBeCloseTo(1, 9);
+        expect(unit(0.5, 0.75)).toBeCloseTo(1.5, 9);
+        expect(unit(0.25, 0)).toBeCloseTo(0.5, 9);
+    });
+
+    it("spaces a shape turned into a line on the grid", () => {
+        const env = envWith(QUARTER);
+        const line = lineTool.fromFrame!(
+            {
+                center: at(6, 10),
+                halfWidth: 6 * STEP,
+                halfDepth: 2 * STEP,
+                rotation: 0,
+                flipX: false,
+                flipY: false,
+            },
+            6,
+            env,
+        ) as LineParams;
+        expect(gapOf(line)).toEqual([2.5, 0]);
+        expectOnGrid(spotsOf(lineTool, line, 6), QUARTER);
+    });
+
+    it("splits a box turned a quarter again on each axis's own grid", () => {
+        const env = envWith(MIXED);
+        const drawn = drawBox(env, 24, at(1, 9), at(14, 20));
+        const p = turnShape(
+            boxTool,
+            drawn,
+            24,
+            Math.PI / 2,
+            "c",
+            env,
+        ) as BoxParams;
+        const marchers = Array.from({ length: 20 }, (_, i) => ({
+            id: i + 1,
+            at: at(i, 0),
+        }));
+        const { params } = resplit(p, 24, marchers, env, ctx);
+        // Turned, its own across runs up the field (¼) and its deep side to side (1)
+        const units = (v: number, unit: number) =>
+            Math.abs(v / STEP / unit - Math.round(v / STEP / unit));
+        expect(units(params.across, 0.25)).toBeLessThan(1e-6);
+        expect(units(params.deep, 1)).toBeLessThan(1e-6);
+    });
+
+    it("draws paths on half steps whatever the rounding", () => {
+        const env = toolEnvFor(field, NO_ROLES, { rounding: null });
+        const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
+        setUiSettings({ ...uiSettings, coordinateRounding: QUARTER });
+        expect(env.rounding).toBeUndefined();
+        expect(
+            toolEnvFor(field, NO_ROLES, { rounding: null }).rounding,
+        ).toBeUndefined();
     });
 });

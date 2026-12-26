@@ -17,6 +17,7 @@ import { boxTool } from "../box/boxTool";
 import { groupTool } from "../group/groupTool";
 import type { AnyToolKind, ToolEnv } from "../tool/toolKind";
 import { SHAPE_TOOLS } from "../tool/shapeTools";
+import { inShapeAxes } from "../tool/stepGrid";
 import type { ShapeContext, XY } from "../types";
 import { frameToField, pivotPoint } from "../frame/frame";
 import { pivotOf } from "../frame/pivot";
@@ -363,7 +364,11 @@ export function resplit(
         { x: frame.halfWidth, y: frame.halfDepth },
         marchers.length,
         // In the box's own axes, where the field's grid and lines don't apply
-        { ...env, gridSnap: (p) => p, fieldLines: undefined },
+        {
+            ...inShapeAxes(env, frame.rotation),
+            gridSnap: (p) => p,
+            fieldLines: undefined,
+        },
     );
     const redrawn = flat
         ? snapToGrid(

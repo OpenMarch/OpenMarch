@@ -25,7 +25,7 @@ import InShort from "@/components/docs/InShort.astro";
 
 ## Choose the grid
 
-Shapes snap to half steps until you set [coordinate rounding](/guides/marchers/move-marchers/#snap-to-a-grid-of-steps). Then they snap to its step size and offset, each axis on its own, as marchers do. With both axes at ¼ step, every marcher in a box square to the field, or in a straight line, stands on the quarter-step grid.
+Shapes snap to half steps until you set [coordinate rounding](/guides/marchers/move-marchers/#snap-to-a-grid-of-steps). Then they snap to its step size and offset, each axis on its own, as marchers do. With both axes at ¼ step, every marcher in a straight line, or in the full ranks of a box square to the field, stands on the quarter-step grid. A short rank centered behind them can stand half a space off it.
 
 - On an axis set to a step size, the grid decides where a shape lands, and yard lines and hashes don't pull it. An axis set to <Ui k="coordinateRoundingSettings.none" /> or <Ui k="coordinateRoundingSettings.lines" /> keeps half steps and the pull.
 - A circle's center and radius go on the grid. The marchers between its front, back and sides stand wherever the ring takes them.

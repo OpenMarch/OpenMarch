@@ -192,7 +192,7 @@ export interface ToolParam<P> {
         env?: ToolEnv,
     ) => boolean;
     /**
-     * The number put on the nearest half step, as an edit of it: what pressing it does while it
+     * The number put on the nearest spot of the grid, as an edit of it: what pressing it does while it
      * shows as about so much ({@link ToolParam.derived}; an outline's spacing: owner on #459)
      */
     readonly snap?: (params: P, n: number, env: ToolEnv) => P;

@@ -125,6 +125,10 @@ export function ratioDriver(
     return all.reduce((best, i) => (steps[i]! > steps[best]! ? i : best));
 }
 
+/** Whether every spacing is at least half a step, the closest marchers can be */
+const eachFits = (steps: readonly number[]): boolean =>
+    steps.every((s) => s >= SCALE_STEP - LADDER_EPS);
+
 /**
  * One Expand (`by` 1) or Shrink (-1) of the spacings across and deep, in steps, keeping their
  * ratio (owner's half-step rule, #489). The driver (`ratioDriver`) goes to its next half step
@@ -133,15 +137,17 @@ export function ratioDriver(
  * when a spacing would go under half a step.
  *
  * With `units`, each spacing's grid from Coordinate Rounding in steps, every one of them lands on
- * its grid, so the ratio is as near as the grid allows ({@link expandOnGrid}).
+ * its grid, so the ratio is as near as the grid allows ({@link expandOnGrid}), stopping where
+ * `fits` says the result is too small.
  */
 export function expandStep(
     steps: readonly number[],
     by: -1 | 1,
     units?: readonly number[],
+    fits = eachFits,
 ): number[] | null {
     if (steps.length === 0) return null;
-    if (units) return expandOnGrid(steps, by, units);
+    if (units) return expandOnGrid(steps, by, units, fits);
     const i = ratioDriver(steps);
     const from = steps[i]!;
     const to = onLadder(from)
@@ -151,18 +157,19 @@ export function expandStep(
     const next = steps.map((s, j) =>
         j === i || Math.abs(s - from) < LADDER_EPS ? to : (s * to) / from,
     );
-    return next.every((s) => s >= SCALE_STEP - LADDER_EPS) ? next : null;
+    return eachFits(next) ? next : null;
 }
 
 /**
  * {@link expandStep} on the grid Coordinate Rounding sets: the larger spacing (or the only one on
  * its grid) goes to its next spot that way and the others to the spot nearest their share of it,
- * never the other way.
+ * never the other way, and never to nought.
  */
 function expandOnGrid(
     steps: readonly number[],
     by: -1 | 1,
     units: readonly number[],
+    fits: (steps: readonly number[]) => boolean,
 ): number[] | null {
     const i = ratioDriver(steps, units);
     const from = steps[i]!;
@@ -170,10 +177,10 @@ function expandOnGrid(
     const next = steps.map((s, j) => {
         const unit = units[j]!;
         if (j === i) return to;
-        const near = toUnit((s * to) / from, unit);
+        const near = toUnit((s * to) / from, unit, unit);
         return (near - s) * by < -LADDER_EPS ? nextUnit(s, unit, by) : near;
     });
-    return next.every((s) => s >= SCALE_STEP - LADDER_EPS) ? next : null;
+    return next.every((s) => s > LADDER_EPS) && fits(next) ? next : null;
 }
 
 /**

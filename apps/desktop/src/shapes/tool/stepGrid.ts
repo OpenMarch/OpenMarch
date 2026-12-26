@@ -30,15 +30,30 @@ export function stepRoundingOf(
     return { ...(x ? { x } : {}), ...(y ? { y } : {}) };
 }
 
+/** The most of the coarser step size {@link commonUnit} tries: ¾ and 5/8 still meet, at 3¾ */
+const MOST_COMMON = 8;
+
+/**
+ * The least length that is a whole number of both step sizes, so it suits both axes: the coarser
+ * one when the finer divides it (1 and ¼), else a few of it (½ and ¾ meet at 1½). The coarser one
+ * where they don't meet within {@link MOST_COMMON}.
+ */
+function commonUnit(a: number, b: number): number {
+    const [fine, coarse] = a < b ? [a, b] : [b, a];
+    for (let k = 1; k <= MOST_COMMON; k++)
+        if (isOnUnit(k * coarse, fine)) return k * coarse;
+    return coarse;
+}
+
 /**
  * How far apart the grid's spots are along `axis`, in field units. With no axis (a length that
- * runs neither way, such as a circle's radius) it's the coarser of the two, so the length suits both.
+ * runs neither way, such as a circle's radius) it's the least that suits both ({@link commonUnit}).
  */
 export function gridUnit(env: GridEnv, axis: Axis | null = null): number {
     const half = env.stepPx / 2;
     if (axis) return env.rounding?.[axis] ?? half;
     return env.rounding
-        ? Math.max(env.rounding.x ?? half, env.rounding.y ?? half)
+        ? commonUnit(env.rounding.x ?? half, env.rounding.y ?? half)
         : half;
 }
 
@@ -75,7 +90,7 @@ export function fieldAxisOf(rotation: number): Axis | null {
 /**
  * `env` with its rounding in the axes of a shape turned by `rotation`: swapped by a quarter turn.
  * Turned off the field's axes, its marchers can't all stand on the grid, so both ways take the
- * coarser size.
+ * size that suits both.
  */
 export function inShapeAxes(env: ToolEnv, rotation: number): ToolEnv {
     if (!env.rounding) return env;
@@ -99,13 +114,15 @@ export const isCleanSteps = (steps: number, unitSteps = 0.5): boolean =>
     isOnUnit(steps, 0.5) || isOnUnit(steps, unitSteps);
 
 /**
- * How near midway between two grid spots, in field units, counts as midway. Snapped coordinates are
- * rounded to thousandths, which moves a quarter-step grid's spots by up to half of one.
+ * How near midway between two grid spots, in field units, counts as midway on Coordinate Rounding's
+ * grid. Snapped coordinates are rounded to thousandths, which moves a quarter-step grid's spots by
+ * up to half of one. Half steps, with no rounding, need no more than float noise.
  */
 const TIE_PX = 0.01;
 
-const isMidway = (d: number, unit: number): boolean =>
-    Math.abs(Math.abs(d) - unit / 2) < TIE_PX;
+const isMidway = (d: number, env: GridEnv, axis: Axis): boolean =>
+    Math.abs(Math.abs(d) - gridUnit(env, axis) / 2) <
+    (env.rounding ? TIE_PX : EPS);
 
 /**
  * `snapped`, the grid point the field rounded `at` to, with each axis where `at` was exactly
@@ -116,10 +133,12 @@ export function breakTies(at: XY, snapped: XY, tie: XY, env: GridEnv): XY {
         const s = snapped[axis];
         const d = at[axis] - s;
         const t = tie[axis];
-        const unit = gridUnit(env, axis);
-        if (t === 0 || !isMidway(d, unit)) return s;
         // The candidate on `t`'s side of `at`
-        return Math.sign(d) === Math.sign(t) ? s + Math.sign(d) * unit : s;
+        if (t === 0 || !isMidway(d, env, axis) || Math.sign(d) !== Math.sign(t))
+            return s;
+        return env.rounding
+            ? s + Math.sign(d) * gridUnit(env, axis)
+            : s + 2 * d;
     };
     return { x: on("x"), y: on("y") };
 }
@@ -139,7 +158,7 @@ export function backToGrid(
     const snapped = env.gridSnap(center);
     const on = (axis: Axis) => {
         const d = center[axis] - snapped[axis];
-        const midway = isMidway(d, gridUnit(env, axis));
+        const midway = isMidway(d, env, axis);
         if (env.rounding) return midway ? -1 : 1;
         return midway ? Math.sign(d) : 0;
     };

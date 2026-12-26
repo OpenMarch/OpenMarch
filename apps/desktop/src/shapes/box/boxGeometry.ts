@@ -586,7 +586,7 @@ export function snapToGrid(
  * (half steps, or Coordinate Rounding's) apart, so snapping its corner would shift them off where they were (#423). A single file or
  * rank has nothing apart.
  */
-function offHalfSteps(p: BoxParams, n: number, env: ToolEnv): HeldAxes {
+function offGridAxes(p: BoxParams, n: number, env: ToolEnv): HeldAxes {
     const { files, ranks } = spanOf(p, n);
     const own = inShapeAxes(env, p.rotation);
     const off = (count: number, interval: number, axis: "x" | "y") =>
@@ -667,7 +667,7 @@ function boxFrom(
             y: anchor.y + (grow.y * (span.ranks - 1) * deep) / 2,
         },
     };
-    return snapToGrid(box, n, env, tie, held ?? offHalfSteps(box, n, env));
+    return snapToGrid(box, n, env, tie, held ?? offGridAxes(box, n, env));
 }
 
 const signOf = (v: number) => (v < 0 ? -1 : 1);
@@ -1038,7 +1038,7 @@ export function stretchBox(
         // steps: the marchers go on the grid, at most a quarter step off the center.
         (out) => {
             // `out` is in the box's own axes, not turned
-            const off = offHalfSteps(out, n, inShapeAxes(env, base.rotation));
+            const off = offGridAxes(out, n, inShapeAxes(env, base.rotation));
             const fixed = !env.fromCenter;
             return {
                 x: (fixed && movesX) || off.x,
@@ -1429,7 +1429,7 @@ export function grownFromPivot(
         n,
         env,
         growthBias(before, moved, n),
-        toFieldAxes(moved, n, offHalfSteps(moved, n, env)),
+        toFieldAxes(moved, n, offGridAxes(moved, n, env)),
     );
 }
 
@@ -1519,5 +1519,5 @@ export const landBox = (
               n,
               env,
               backToGrid(before.center, env),
-              toFieldAxes(after, n, offHalfSteps(after, n, env)),
+              toFieldAxes(after, n, offGridAxes(after, n, env)),
           );

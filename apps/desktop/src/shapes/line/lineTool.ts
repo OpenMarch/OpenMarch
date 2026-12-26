@@ -72,7 +72,10 @@ import {
     landClicked,
     isLineParams,
     lineFrame,
-    lineInFrame,
+    isGapOnGrid,
+    slantedAt,
+    slantedGap,
+    spacedInFrame,
     lineInterval,
     measuredAxis,
     measuredBlock,
@@ -170,22 +173,23 @@ const midpointOf = (p: LineParams, key: string): number => {
 
 /**
  * How far apart the values the line's interval snaps to are, in field units: the grid's along the
- * axis it's measured on or runs along, the coarser axis's for any other line
+ * axis it's measured on or runs along, the one that suits both axes for any other line
  */
 const unitOf = (p: LineParams, _n: number, env: ToolEnv): number =>
     gridUnit(env, measuredAxis(p) ?? straightAlong(p));
 
-/** Whether `interval` (field units) is on half steps, or on the grid `env` rounds to */
-const isClean = (
-    p: LineParams,
-    interval: number,
-    stepPx: number,
-    env?: ToolEnv,
-) =>
-    isCleanSteps(
-        interval / stepPx,
-        env ? unitOf(p, 0, env) / stepPx : undefined,
+/**
+ * Whether the line's interval is on half steps, or on the grid `env` rounds to: along the path of a
+ * slanted line that's where each marcher is from the last, not the distance, which is seldom round
+ */
+const isClean = (p: LineParams, n: number, stepPx: number, env?: ToolEnv) => {
+    const slanted = env && !measuredAxis(p) ? slantedGap(p, n, env) : null;
+    if (slanted && isGapOnGrid(slanted, env!)) return true;
+    return isCleanSteps(
+        spacingOf(p, n) / stepPx,
+        env ? unitOf(p, n, env) / stepPx : undefined,
     );
+};
 
 /**
  * The line with its spacing set to `interval`: a filled line's outline grown to it (#529), else
@@ -199,7 +203,24 @@ const spacedAt = (
 ): LineParams =>
     isFilled(p)
         ? (withFillInterval(p, n, interval, env) ?? p)
-        : landLine(p, withTyped(p, n, [{ interval }], env), n, env);
+        : withTyped(p, n, [{ interval }], env);
+
+/**
+ * The line with its spacing on the grid spot nearest `interval`, its marchers on the grid with
+ * Coordinate Rounding on. What it snaps to with fine or the Snap toggle off is `snapInterval`'s.
+ */
+function snappedAt(
+    p: LineParams,
+    n: number,
+    interval: number,
+    env: ToolEnv,
+): LineParams {
+    const slanted = slantedGap(p, n, env);
+    if (slanted) return slantedAt(p, n, slanted, interval, env);
+    const value = snapInterval(interval, env, false, unitOf(p, n, env));
+    const next = spacedAt(p, n, value, env);
+    return isFilled(p) ? next : landLine(p, next, n, env);
+}
 
 /** The spacing as shown: a filled line's (#529), else the line's interval */
 const spacingOf = (p: LineParams, n: number): number =>
@@ -293,21 +314,23 @@ export const INTERVAL: ToolParam<LineParams> = {
     unitOf,
     derived: (p, n, stepPx, env) =>
         isFilled(p)
-            ? !isClean(p, fillInterval(p, n), stepPx, env)
+            ? !isClean(p, n, stepPx, env)
             : p.spacing.mode === "fit" &&
-              (!isClean(p, lineInterval(p, n), stepPx, env) || isRange(p, n)),
+              (!isClean(p, n, stepPx, env) || isRange(p, n)),
     snap: (p, n, env) =>
-        spacedAt(
-            p,
-            n,
-            snapInterval(
-                spacingOf(p, n),
-                { ...env, snap: true },
-                false,
-                unitOf(p, n, env),
-            ),
-            env,
-        ),
+        isFilled(p) || !env.rounding
+            ? spacedAt(
+                  p,
+                  n,
+                  snapInterval(
+                      spacingOf(p, n),
+                      { ...env, snap: true },
+                      false,
+                      unitOf(p, n, env),
+                  ),
+                  env,
+              )
+            : snappedAt(p, n, spacingOf(p, n), { ...env, snap: true }),
     // A cornered Fit line shows its narrowest and widest segment: "2–2½" (#524)
     display(p, n, stepPx) {
         if (isFilled(p)) return formatSteps(fillInterval(p, n) / stepPx);
@@ -361,12 +384,7 @@ export const INTERVAL: ToolParam<LineParams> = {
         );
         // A drag that ends where it started changes nothing; it doesn't round the value
         if (steps === was) return base;
-        return spacedAt(
-            base,
-            n,
-            snapInterval(steps * env.stepPx, env, false, unitOf(base, n, env)),
-            env,
-        );
+        return snappedAt(base, n, steps * env.stepPx, env);
     },
     widen(p, n, by, env) {
         if (hasGroups(p) && !isFilled(p))
@@ -379,7 +397,7 @@ export const INTERVAL: ToolParam<LineParams> = {
             );
         const steps = spacingOf(p, n) / env.stepPx + by;
         if (steps < 0.5 - 1e-9) return null;
-        return spacedAt(p, n, snapInterval(steps * env.stepPx, env), env);
+        return snappedAt(p, n, steps * env.stepPx, env);
     },
 };
 
@@ -597,7 +615,7 @@ function offsetParam(axis: "x" | "y"): ToolParam<LineParams> {
         const way = offsetStart(p) === "last" ? -1 : 1;
         // Never a stored −0
         const stored = { x: way * next.x || 0, y: way * next.y || 0 };
-        return landLine(p, withOffset(p, n, stored, env), n, env);
+        return withOffset(p, n, stored, env);
     };
     /** `steps` on the grid this way: half steps, or Coordinate Rounding's */
     const onGrid = (steps: number, env: ToolEnv) => {
@@ -1564,7 +1582,7 @@ export const lineToolBase: ToolKind<LineParams> = {
     settle: settleLine,
     land: landLine,
     expand: expandedLine,
-    fromFrame: (frame, n, env) => pivoted(lineInFrame(frame, n, env)),
+    fromFrame: (frame, n, env) => pivoted(spacedInFrame(frame, n, env)),
     startPivot: linePivot,
     ownPivot: lineOwnPivot,
     step: offsetStep,
