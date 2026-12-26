@@ -1936,7 +1936,8 @@
         "deleteWarningNoShortcut": "You are about to delete these marchers: {marchers}. This can be undone.",
         "drillOrder": "Drill Number",
         "drillOrderError": {
-            "exists": "This drill number already exists"
+            "exists": "This drill number already exists",
+            "range": "Enter a whole number from 1 to 9999"
         },
         "drillPrefix": "Drill Prefix",
         "editMarcher": "Edit Marcher",

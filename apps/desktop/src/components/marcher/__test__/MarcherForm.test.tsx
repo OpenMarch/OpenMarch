@@ -205,6 +205,127 @@ describe("MarcherForm drill numbers", () => {
         expect(created()).toEqual([["T8"]]);
     });
 
+    it("keeps the drill number typed when the quantity is changed after it", async () => {
+        const { user, type, created } = await openForm([]);
+        await type(orderInput(), "21");
+        await type(quantityInput(), "3");
+        await user.click(createButton());
+        expect(created()).toEqual([["T21", "T22", "T23"]]);
+    });
+
+    it("starts on a number typed after the quantity, skipping taken ones", async () => {
+        const { user, type, created } = await openForm(inShow(["T", 22]));
+        await type(quantityInput(), "3");
+        await type(orderInput(), "21");
+        await user.click(createButton());
+        expect(created()).toEqual([["T21", "T23", "T24"]]);
+    });
+
+    it("numbers automatically again once the typed number is emptied", async () => {
+        const { user, type, created } = await openForm(inShow(["T", 1]));
+        await type(orderInput(), "21");
+        await user.clear(orderInput());
+        await type(quantityInput(), "2");
+        await user.click(createButton());
+        expect(created()).toEqual([["T2", "T3"]]);
+    });
+
+    it("still won't start on a taken number after the quantity changes", async () => {
+        const { type } = await openForm(inShow(["T", 7]));
+        await type(orderInput(), "7");
+        await type(quantityInput(), "3");
+        expect(orderInput().value).toBe("7");
+        expect(orderInput()).toHaveAccessibleDescription(
+            tolgee.t("marchers.drillOrderError.exists"),
+        );
+        expect(createButton()).toBeDisabled();
+    });
+
+    it("picks a free number for another prefix, dropping the typed one", async () => {
+        const { user, type, created } = await openForm(
+            inShow(["T", 7], ["B", 1]),
+        );
+        await type(orderInput(), "7");
+        await type(prefixInput(), "B");
+        expect(orderInput().value).toBe("2");
+        expect(screen.queryByRole("alert")).toBeNull();
+        await user.click(createButton());
+        expect(created()).toEqual([["B2"]]);
+    });
+
+    it("picks a new section's free numbers, typed number or not", async () => {
+        const { user, type, created } = await openForm(inShow(["T", 1]));
+        // jsdom has no layout, so it lacks what the Select calls to open
+        Element.prototype.scrollIntoView ??= () => {};
+        const choose = async (section: string) => {
+            screen.getByRole("combobox").focus();
+            await user.keyboard("{Enter}");
+            screen.getByRole("option", { name: section }).focus();
+            await user.keyboard("{Enter}");
+        };
+        await type(orderInput(), "21");
+        await choose("Trumpet");
+        expect(orderInput().value).toBe("2");
+        await type(quantityInput(), "2");
+        await user.click(createButton());
+        expect(created()).toEqual([["T2", "T3"]]);
+    });
+
+    it("numbers the next batch automatically after creating a typed one", async () => {
+        const { user, type, created } = await openForm([]);
+        await type(orderInput(), "21");
+        await user.click(createButton());
+        await type(quantityInput(), "2");
+        await user.click(createButton());
+        expect(created()).toEqual([["T21"], ["T1", "T2"]]);
+    });
+
+    it("keeps the typed number when another marcher takes it, and says so", async () => {
+        const user = userEvent.setup();
+        const form = (existing: Marcher[]) => (
+            <MarcherForm existingMarchers={existing} wizardMode />
+        );
+        const { rerender } = render(form([]), { wrapper: Providers });
+        await user.tripleClick(orderInput());
+        await user.keyboard("5");
+
+        // As when an agent adds one while the form is open
+        rerender(form(inShow(["-", 5])));
+
+        expect(orderInput().value).toBe("5");
+        expect(orderInput()).toBeInvalid();
+        expect(createButton()).toBeDisabled();
+    });
+
+    it.each(["99999999999999999999", "10000", "0", "-5", "1.5"])(
+        "refuses %s, before and after the quantity changes",
+        async (typed) => {
+            const { user, type } = await openForm([]);
+            // Pasted, not typed: a lone "-" or "1." reads as an empty field
+            await user.tripleClick(orderInput());
+            await user.paste(typed);
+            expect(orderInput()).toHaveAccessibleDescription(
+                tolgee.t("marchers.drillOrderError.range"),
+            );
+            expect(createButton()).toBeDisabled();
+
+            await type(quantityInput(), "3");
+            expect(orderInput()).toHaveValue(Number(typed));
+            expect(orderInput()).toHaveAccessibleDescription(
+                tolgee.t("marchers.drillOrderError.range"),
+            );
+            expect(createButton()).toBeDisabled();
+        },
+    );
+
+    it("takes 9999, the highest drill number", async () => {
+        const { user, type, created } = await openForm([]);
+        await type(orderInput(), "9999");
+        await type(quantityInput(), "2");
+        await user.click(createButton());
+        expect(created()).toEqual([["T9999", "T10000"]]);
+    });
+
     it("asks for a prefix once it's emptied, and not before", async () => {
         const { user, type } = await openForm([]);
         expect(screen.queryByRole("alert")).toBeNull();
