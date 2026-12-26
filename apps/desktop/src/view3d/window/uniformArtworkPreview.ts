@@ -38,8 +38,8 @@ const PREVIEW_ON_CHANNELS = new Set(["dev", "examples", "lab"]);
 
 /**
  * Whether the build has custom uniforms at all: a dev server and the web builds named "dev",
- * "examples" (the fork's preview) or "lab" do; releases don't: packaged Electron, the stable,
- * nightly (public once upstream) and preview sites. A production web build whose `WEB_CHANNEL`
+ * "examples" (the fork's preview) or "lab" do; releases don't: packaged Electron, the stable
+ * and nightly (public once upstream) sites. A production web build whose `WEB_CHANNEL`
  * wasn't set (it reads as "dev") doesn't either, so a deploy that forgot its channel doesn't show
  * the preview to its users.
  */

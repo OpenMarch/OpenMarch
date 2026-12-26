@@ -111,7 +111,8 @@ describe("WorkingCopySession", () => {
     }
 
     beforeEach(() => {
-        root = fs.mkdtempSync(join(tmpdir(), "openmarch-wc-"));
+        // Resolved, since the app resolves show paths and macOS's temp folder is a symlink
+        root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "openmarch-wc-")));
         showDir = join(root, "OneDrive", "Band");
         fs.mkdirSync(showDir, { recursive: true });
         workingRoot = join(root, "userData", "working-copies");
@@ -255,6 +256,87 @@ describe("WorkingCopySession", () => {
         await waitFor(() => session.status().state === "saved");
         expect(readValues(showPath)).toEqual(["first", "mine"]);
         expect(published.at(-1)?.deferralsBefore).toBe(1);
+    });
+
+    describe("when the show's folder takes no new files", () => {
+        /** Refuses new files in the show's folder, as Windows' Controlled folder access does. */
+        const refuseNewFiles = (code: string) => {
+            const open = fs.promises.open;
+            return vi
+                .spyOn(fs.promises, "open")
+                .mockImplementation((path, flags, mode) =>
+                    String(path).startsWith(showDir) &&
+                    String(flags).startsWith("w")
+                        ? Promise.reject(errno(code))
+                        : open(path, flags, mode),
+                );
+        };
+        afterEach(() => vi.restoreAllMocks());
+
+        it.each([
+            ["ENOENT", "blockedByWindows"],
+            ["EPERM", "folderNotWritable"],
+        ])("says so for %s, and keeps the changes", async (code, problem) => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            const refused = refuseNewFiles(code);
+
+            expect(await session.flush("test")).toMatchObject({
+                ok: false,
+                state: "deferred",
+                folderProblem: problem,
+            });
+            expect(session.status()).toMatchObject({
+                state: "deferred",
+                folderProblem: problem,
+            });
+            expect(session.hasUnsavedChanges).toBe(true);
+            expect(readValues(showPath)).toEqual(["first"]);
+            expect(strayFilesBeside(showPath)).toEqual([]);
+
+            // Allowed again: the same show gets the changes, and the problem is gone
+            refused.mockRestore();
+            expect((await session.flush("test")).ok).toBe(true);
+            expect(session.status().folderProblem).toBeUndefined();
+            expect(readValues(showPath)).toEqual(["first", "mine"]);
+        });
+
+        it("saves everything to another folder with Save As", async () => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            refuseNewFiles("ENOENT");
+            await session.flush("test");
+
+            const elsewhere = join(root, "Show.dots");
+            expect((await session.retarget(elsewhere)).ok).toBe(true);
+            expect(session.status()).toMatchObject({
+                state: "saved",
+                showPath: elsewhere,
+            });
+            expect(session.status().folderProblem).toBeUndefined();
+            expect(readValues(elsewhere)).toEqual(["first", "mine"]);
+            expect(readValues(showPath)).toEqual(["first"]);
+        });
+
+        it("doesn't blame Windows when the folder itself is gone", async () => {
+            const { session } = await openStarted({
+                platform: "win32",
+                retryDelaysMs: [60_000],
+            });
+            edit(session, "mine");
+            const moved = join(root, "Moved");
+            fs.renameSync(showDir, moved);
+            const outcome = await session.flush("test");
+            fs.renameSync(moved, showDir);
+            expect(outcome).toMatchObject({ ok: false });
+            expect(outcome).not.toHaveProperty("folderProblem");
+        });
     });
 
     it("uses the default retry delays of 2, 4, 8, 15 and 30 s", async () => {
@@ -405,6 +487,28 @@ describe("WorkingCopySession", () => {
         );
         expect(entry?.manifest.showPath).toBe(showPath);
     });
+
+    it.skipIf(process.platform === "win32")(
+        "saves through symbolic links to the real show, and leaves the links in place",
+        async () => {
+            const realShow = showPath;
+            const linkedDir = join(root, "linked");
+            fs.symlinkSync(showDir, linkedDir, "dir");
+            // A link to the show, itself reached through the linked folder
+            showPath = join(root, "Alias.dots");
+            fs.symlinkSync(join(linkedDir, basename(realShow)), showPath);
+            const { session } = await openStarted();
+            edit(session, "second");
+
+            const outcome = await session.flush("test");
+
+            expect(outcome.ok).toBe(true);
+            expect(readValues(realShow)).toEqual(["first", "second"]);
+            expect(strayFilesBeside(realShow)).toEqual([]);
+            expect(fs.lstatSync(showPath).isSymbolicLink()).toBe(true);
+            expect(fs.lstatSync(linkedDir).isSymbolicLink()).toBe(true);
+        },
+    );
 
     it("records unsaved changes once a failed manifest write can go through", async () => {
         const { session } = await openStarted();

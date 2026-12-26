@@ -18,6 +18,7 @@ import {
 import { useTranslate } from "@tolgee/react";
 import { RgbaColor } from "@uiw/react-color";
 import ColorPickerMini from "@/components/ui/ColorPickerMini";
+import { sameColor } from "@/components/ui/useColorEdit";
 import {
     AppearanceComponent,
     AppearanceComponentOptional,
@@ -69,6 +70,7 @@ export function AppearanceEditor({
         attribute: "fill_color" | "outline_color",
         color: RgbaColor | null,
     ) {
+        if (sameColor(color, appearance[attribute])) return;
         void handleChange({ [attribute]: color });
     }
 

@@ -117,3 +117,32 @@ test("playback draws the marchers where the show puts them at each moment", asyn
         })
         .toBe(true);
 });
+
+test("holding Space to stop playback keeps it stopped", async ({ show }) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+    const readClock = () =>
+        page
+            .locator("span.font-mono")
+            .allTextContents()
+            .then((values) =>
+                values.find((value) => /^\d\d:\d\d\.\d{3}$/.test(value)),
+            );
+    await expect.poll(readClock).toMatch(/^\d\d:\d\d\.\d{3}$/);
+    const start = await readClock();
+    await page.keyboard.press("Space");
+    await expect.poll(readClock).not.toBe(start);
+
+    await page.keyboard.down("Space");
+    await expect.poll(readClock).toBe(start);
+    // A second keydown before keyup is delivered with KeyboardEvent.repeat.
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await page.waitForTimeout(350);
+    expect(await readClock()).toBe(start);
+
+    await page.keyboard.press("Space");
+    await expect.poll(readClock).not.toBe(start);
+    await page.keyboard.press("Space");
+    await expect.poll(readClock).toBe(start);
+});

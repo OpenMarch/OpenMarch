@@ -1,110 +1,81 @@
-import {
-    readPageGrid,
-    withTimelinePageRipple,
-} from "@/db-functions/timelineRipple";
+import { eq } from "drizzle-orm";
+import { readPageGrid } from "@/db-functions/timelineRipple";
 import {
     transactionWithHistory,
-    createPagesInTransaction,
     updatePagesInTransaction,
-    updateLastPageCounts,
     type DbConnection,
-    type DbTransaction,
 } from "@/db-functions";
-import { splitMovesAtBeatInTransaction } from "@/db-functions/timelinePointMoves";
+import { addPageFlagInTransaction } from "@/db-functions/pageFlags";
 import { isBasicMode } from "@/stores/EditorModeStore";
-import { db } from "@/global/database/db";
+import { db, schema } from "@/global/database/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-    allDatabasePagesQueryOptions,
-    allDatabaseMeasuresQueryOptions,
-    allDatabaseBeatsQueryOptions,
-} from "@/hooks/queries";
+import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries";
+import { invalidatePageQueries } from "@/hooks/queries/usePages";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
-import { splitPage } from "@/global/classes/Page";
+import { splitPageBeat } from "@/global/classes/Page";
 import Page from "@/global/classes/Page";
 import { showDroppedAtFlagToast } from "@/shapes/placed/leftOutToast";
 
 // Types
 export type SplitPageArgs = {
-    page: Pick<Page, "beats" | "nextPageId">;
+    page: Pick<Page, "id" | "beats">;
     /**
-     * Basic (README "Basic's panel"): in timeline mode, also split each marcher's move at the new
-     * page's start, so no simple move crosses the new flag (`splitMovesAtBeatInTransaction`)
+     * Basic (README "Basic's panel"): also split each marcher's move at the new flag, so no simple
+     * move crosses it (`addPageFlagInTransaction`)
      */
     splitMoves?: boolean;
 };
 
 /**
- * With `splitMoves` in timeline mode, splits the moves across `startBeatId` (the new page's start
- * beat) on the page box holding it, before the page rows change.
+ * Split page: the timeline's **+** at the page's middle count, so the page keeps its flag and all
+ * that is on it (notes, tag looks, moves). The number stays with the first half: the new page takes
+ * it, and this page, now the second half, becomes a subset.
  */
-const splitMovesAtNewPage = async (tx: DbTransaction, startBeatId: number) => {
-    const grid = await readPageGrid(tx);
-    const beat = grid.beatIds.indexOf(startBeatId);
-    const box = grid.pages.find((p) => p.start < beat && beat < p.end);
-    if (beat < 0 || !box) return;
-    return await splitMovesAtBeatInTransaction({
-        tx,
-        beat,
-        box: { start: box.start, end: box.end },
-    });
-};
-
 // Database operation function (private, prefixed with _)
 export const _splitPage = async ({
     page,
     splitMoves = false,
     database = db,
 }: SplitPageArgs & { database?: DbConnection }) => {
-    const splitResult = splitPage(page);
-    if (!splitResult) {
+    const middle = splitPageBeat(page);
+    if (!middle) {
         throw new Error("Failed to split page");
     }
 
-    let dropped: number[] | undefined;
-    await transactionWithHistory(
+    const added = await transactionWithHistory(
         database,
         "splitPage",
-        async (tx) =>
-            await withTimelinePageRipple(tx, async () => {
-                if (splitMoves)
-                    dropped = (
-                        await splitMovesAtNewPage(
-                            tx,
-                            splitResult.newPageArgs.start_beat,
-                        )
-                    )?.droppedFromShapes;
-                // Create the new page
-                await createPagesInTransaction({
-                    newPages: [splitResult.newPageArgs],
-                    tx,
-                });
-
-                // Update the original page if needed
-                if (splitResult.modifyPageRequest) {
-                    if (
-                        splitResult.modifyPageRequest.modifiedPagesArgs.length >
-                        0
-                    ) {
-                        await updatePagesInTransaction({
-                            modifiedPages:
-                                splitResult.modifyPageRequest.modifiedPagesArgs,
-                            tx,
-                        });
-                    }
-                    if (splitResult.modifyPageRequest.lastPageCounts != null) {
-                        await updateLastPageCounts({
-                            lastPageCounts:
-                                splitResult.modifyPageRequest.lastPageCounts,
-                            tx,
-                        });
-                    }
-                }
-            }),
+        async (tx) => {
+            const { beatIds, pages } = await readPageGrid(tx);
+            const beat = beatIds.indexOf(middle.id);
+            // The pages on screen can be behind the database: cut only the page asked for
+            const box = pages.find((p) => p.id === page.id);
+            if (!box || beat <= box.start || beat >= box.end)
+                throw new Error(
+                    "The page no longer holds the count to split at",
+                );
+            const row = await tx
+                .select({ isSubset: schema.pages.is_subset })
+                .from(schema.pages)
+                .where(eq(schema.pages.id, page.id))
+                .get();
+            const added = await addPageFlagInTransaction({
+                tx,
+                beat,
+                splitMoves,
+                subset: row?.isSubset === 1,
+            });
+            await updatePagesInTransaction({
+                modifiedPages: [{ id: page.id, is_subset: true }],
+                tx,
+            });
+            return added;
+        },
     );
     // Members of a shape the split's re-cut left in other moves (`droppedFromShapes`)
-    if (dropped) showDroppedAtFlagToast(dropped);
+    if (added.splitMoves?.droppedFromShapes)
+        showDroppedAtFlagToast(added.splitMoves.droppedFromShapes);
 };
 
 // React Query mutation hook
@@ -116,19 +87,16 @@ const useSplitPageMutation = <TArgs>(
     return useMutation({
         mutationFn,
         onSuccess: async () => {
-            // Invalidate all timing object queries
-            await queryClient.invalidateQueries({
-                queryKey: allDatabaseBeatsQueryOptions().queryKey,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: allDatabasePagesQueryOptions().queryKey,
-            });
+            // The last page's counts too, which splitting it changes
+            await invalidatePageQueries(queryClient);
             void queryClient.invalidateQueries({
                 queryKey: allDatabaseMeasuresQueryOptions().queryKey,
             });
         },
         onError: (error) => {
             conToastError(tolgee.t(errorKey), error);
+            // A refusal can mean the page list is behind the show: read it again
+            void invalidatePageQueries(queryClient);
         },
     });
 };

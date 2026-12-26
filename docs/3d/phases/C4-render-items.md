@@ -28,7 +28,7 @@ The 3D View draws what C2 and C3 store: props on and under performers, held and 
 - [../props-spec.md](../props-spec.md): the design spec, sections on silks, uniforms, budgets, geometry and platforms. Ticket numbers on each package are the ones it cites.
 - [ADR 0010](../../adr/0010-3d-view.md) D-15, D-17, D-18, D-19 and D-20 (amendment of 2026-10-11); [../design.md](../design.md) section 9 (budgets)
 - `docs/3d/performer-behavior.md` section 8 (cue branches): window positions, layered animation, prop bones, om-pose
-- Findings: `research/silk-motion`, `task/gpu-benchmark` (harness in `apps/desktop/view3d-web/bench/`), `research/ompose-uniform-limits`; the silk prototype on `prototype/silk-look` (`a7c7974f`)
+- Findings: [silk-motion](../../research/silk-motion.md), `task/gpu-benchmark` (harness in `apps/desktop/view3d-web/bench/`), [ompose-uniform-limits](../../research/ompose-uniform-limits.md); the silk prototype on `prototype/silk-look` (`a7c7974f`)
 
 ## Work packages
 
@@ -218,7 +218,7 @@ Each field is on its own line so that concurrent claims merge cleanly. Edit only
 
 **Goal:** the swing silk at real size. Folded in from the early Phase 6 draft (its P6.2); keeps the map's early exception, so it doesn't wait for C1.1.
 
-**Scope:** `src/view3d/core/instruments/guard.ts`: the swing silk is about half real size (1.2 × 0.9 m). Make it the vendor default swing cut, 44 × 66 in (1.118 m along the pole × 1.676 m fly), and give the swing pole a length that carries that header. The sourced ultralite pole lengths are 24, 30, 36, 42, 48 and 52 in (default 36), and the sourced curved swing has a sleeve of about 40 to 44 in, so a 36 in pole looks short for a 44 in header; pick from the findings (`research/size-standards` branch, `research/size-standards.md`) and say which in the PR. The double swing follows, since it reuses the swing flag; check that the left-hand flag (`LEFT_FLAG`) still clears the body. The 6 ft flag (36 × 54 in on 1.83 m), the 36 in rifle and the 0.8 m sabre (32 in) are already right. Update the swing flag's numbers in `docs/3d/instruments.md`.
+**Scope:** `src/view3d/core/instruments/guard.ts`: the swing silk is about half real size (1.2 × 0.9 m). Make it the vendor default swing cut, 44 × 66 in (1.118 m along the pole × 1.676 m fly), and give the swing pole a length that carries that header. The sourced ultralite pole lengths are 24, 30, 36, 42, 48 and 52 in (default 36), and the sourced curved swing has a sleeve of about 40 to 44 in, so a 36 in pole looks short for a 44 in header; pick from the findings ([size-standards](../../research/size-standards.md)) and say which in the PR. The double swing follows, since it reuses the swing flag; check that the left-hand flag (`LEFT_FLAG`) still clears the body. The 6 ft flag (36 × 54 in on 1.83 m), the 36 in rifle and the 0.8 m sabre (32 in) are already right. Update the swing flag's numbers in `docs/3d/instruments.md`.
 
 **Tickets:** 03, 10.
 

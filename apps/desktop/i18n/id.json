@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Batal",
         "createButtonWithSection": "{quantity, plural, =1 {Buat pemain {section}} other {Buat {quantity} pemain {section}}}",
-        "createInfo": "Pemain baru mungkin belum muncul sebelum aplikasi dimuat ulang",
         "csv": {
             "chooseFile": "Pilih file CSV",
             "copySections": "Salin",
@@ -1988,6 +1987,7 @@
             "addHelp": "Pemain dan instruktur akan dapat memilih file audio ini di aplikasi seluler.",
             "cancel": "Batal",
             "delete": "Hapus",
+            "deleteFailed": "Gagal menghapus file audio. Periksa koneksi internet Anda, lalu coba lagi.",
             "duration": "{minutes} mnt {seconds} dtk",
             "editNickname": "Edit nama panggilan",
             "loadFailed": "Gagal memuat file audio",
@@ -2000,6 +2000,7 @@
             "save": "Simpan",
             "saving": "Menyimpan…",
             "setActive": "Jadikan aktif",
+            "setActiveFailed": "Gagal mengubah file audio aktif. Periksa koneksi internet Anda, lalu coba lagi.",
             "sizeMb": "{size} MB",
             "title": "File audio",
             "uploading": "Mengunggah…"
