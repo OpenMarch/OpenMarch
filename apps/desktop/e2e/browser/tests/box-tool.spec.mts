@@ -11,6 +11,7 @@ import {
     readField,
     selectPage,
     setUiSettings,
+    tap,
     touchDrag,
     twoFingerPan,
     waitForField,
@@ -1697,6 +1698,385 @@ test("change: a Cmd/Ctrl-click on a placed box's member picks just that marcher 
             expect(Math.abs(m.screen.y - was.y)).toBeGreaterThan(20);
         } else expect(m.screen).toEqual(was);
     }
+});
+
+// Ways to one marcher in a placed shape (#1442, owner decision 2026-12-12): a click still selects
+// the whole shape, a second click on a member picks that marcher, a drag still moves the whole
+// shape, $mod-click picks the marcher from anywhere, and while the shape is selected whole its
+// floating editor says so in one line.
+const pickHint = (page: Page) => page.getByTestId("placed-shape-pick-hint");
+
+/** A click that can't be a double click's second: more than the field's 500 ms after the last */
+async function laterClick(page: Page, at: Point) {
+    await page.waitForTimeout(600);
+    await page.mouse.click(at.x, at.y);
+}
+
+/** The member drawn farthest from every handle of the shape selected whole */
+async function memberAwayFromHandles(page: Page): Promise<number> {
+    const overlay = (await shapeOverlay(page))!;
+    const handles = [...overlay.handles, ...overlay.addHandles];
+    const ids = (await readField(page)).selection;
+    let best = { id: ids[0]!, far: -1 };
+    for (const id of ids) {
+        const at = await marcherScreen(page, id);
+        const far = Math.min(
+            ...handles.map((h) => Math.hypot(h.x - at.x, h.y - at.y)),
+        );
+        if (far > best.far) best = { id, far };
+    }
+    return best.id;
+}
+
+test("change: a second click on a member of the box selected whole picks just that marcher, a drag still moves the whole box, and the editor says how (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    // One quiet line under the floating editor, with the platform's key in a cap
+    await expect(pickHint(page)).toBeVisible();
+    await expect(pickHint(page)).toContainText(
+        "To pick one marcher, click it again or",
+    );
+    await expect(pickHint(page).locator("kbd")).not.toHaveCount(0);
+
+    // The second click goes inside, picking that marcher; the hint has done its job
+    await laterClick(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+    await expect(pickHint(page)).toBeHidden();
+    // Inside, a click picks another one
+    const t5 = await marcherScreen(page, 5);
+    await laterClick(page, t5);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([5]);
+    // Escape goes back out to the box selected whole, and the hint shows again
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await expect(pickHint(page)).toBeVisible();
+
+    // A press on the box selected whole that turns into a drag moves every member
+    const before = await savedPositions(show, 0);
+    await page.waitForTimeout(600);
+    await drag(page, t3, { x: t3.x + 40, y: t3.y + 30 });
+    await expect
+        .poll(async () => {
+            const after = await savedPositions(show, 0);
+            return before.every((b) => {
+                const a = after.find((p) => p.id === b.id)!;
+                return Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1;
+            });
+        })
+        .toBe(true);
+    await waitForIdle(page);
+    expect((await readField(page)).selection).toEqual(ALL);
+    await expectCanvasMatchesShow(show);
+});
+
+test("change: two marchers in a placed box swap with a click, a second click and a Shift-click, or a Cmd/Ctrl-click and a Shift-click (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    const t5 = await marcherScreen(page, 5);
+    const start = await savedPositions(show, 0);
+    const at = (ps: Position[], id: number) => ps.find((p) => p.id === id)!;
+    const swapped = (ps: Position[], a: number, b: number) =>
+        Math.hypot(at(ps, a).x - at(start, b).x, at(ps, a).y - at(start, b).y) <
+            CLOSE &&
+        Math.hypot(at(ps, b).x - at(start, a).x, at(ps, b).y - at(start, a).y) <
+            CLOSE;
+
+    // Click, click again, Shift-click the other
+    await page.mouse.click(t3.x, t3.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await laterClick(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+    await page.waitForTimeout(600);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(t5.x, t5.y);
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3, 5]);
+    await page.keyboard.press("ControlOrMeta+Shift+s");
+    await expect
+        .poll(async () => swapped(await savedPositions(show, 0), 3, 5))
+        .toBe(true);
+    await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
+
+    // And back: from nothing selected, Cmd/Ctrl-click one and Shift-click the other, each now
+    // where the other stood
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+    await page.waitForTimeout(600);
+    await page.keyboard.down("ControlOrMeta");
+    await page.mouse.click(t5.x, t5.y);
+    await page.keyboard.up("ControlOrMeta");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+    await page.waitForTimeout(600);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(t3.x, t3.y);
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3, 5]);
+    await page.keyboard.press("ControlOrMeta+Shift+s");
+    await expect
+        .poll(async () => {
+            const now = await savedPositions(show, 0);
+            return (
+                Math.hypot(
+                    at(now, 3).x - at(start, 3).x,
+                    at(now, 3).y - at(start, 3).y,
+                ) < CLOSE &&
+                Math.hypot(
+                    at(now, 5).x - at(start, 5).x,
+                    at(now, 5).y - at(start, 5).y,
+                ) < CLOSE
+            );
+        })
+        .toBe(true);
+    await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
+});
+
+for (const kind of [
+    { name: "circle", key: "o" },
+    { name: "line", key: "l" },
+] as const)
+    test(`change: a second click on a member of a placed ${kind.name} selected whole picks just that marcher (#1442)`, async ({
+        show,
+    }) => {
+        const { page } = show;
+        const grid = await fieldGrid(show);
+        const S = grid.pixelsPerStep;
+        const cf = grid.centerFront;
+        await selectAll(page);
+        await page.keyboard.press(kind.key);
+        const from = { x: cf.x - 10 * S, y: cf.y - 22 * S };
+        await drag(
+            page,
+            await toScreen(page, from),
+            await toScreen(page, { x: from.x + 10 * S, y: from.y }),
+        );
+        await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+        const spots = (await shapeOverlay(page))!.spots;
+        await page.keyboard.press("Enter");
+        await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+        await expect.poll(() => onSpots(show, spots)).toBe(true);
+        await waitForIdle(page);
+        await expectCanvasMatchesShow(show);
+        await page.keyboard.press("Escape");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual([]);
+
+        const t1 = await marcherScreen(page, 1);
+        await page.mouse.click(t1.x, t1.y);
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await expect(pickHint(page)).toBeVisible();
+        const id = await memberAwayFromHandles(page);
+        await laterClick(page, await marcherScreen(page, id));
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual([id]);
+        await expect(pickHint(page)).toBeHidden();
+    });
+
+test("change: on a touch screen, a second tap on a member of the box selected whole picks just that marcher, and the hint says tap (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const stopTouch = await emulateTouchScreen(page);
+    // The touch layout moves the field: read where the marcher is drawn once it's in
+    await expect(page.locator("html")).toHaveAttribute("data-input", "touch");
+    await waitForIdle(page);
+    const t3 = await marcherScreen(page, 3);
+    await tap(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await expect(pickHint(page)).toContainText(
+        "To pick one marcher, tap it again",
+    );
+    await page.waitForTimeout(600);
+    await tap(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+    await stopTouch();
+});
+
+test("change: the pick-one hint stays gone inside the box, even with every member Shift-selected back (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    await laterClick(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+
+    await page.keyboard.down("Shift");
+    for (const id of ALL.filter((id) => id !== 3))
+        await laterClick(page, await marcherScreen(page, id));
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    // The box's editor is back with everyone selected, but you're still inside it
+    await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+    await expect(pickHint(page)).toBeHidden();
+
+    // Out and selected whole again: it says how once more
+    await page.keyboard.press("Escape");
+    await expect(pickHint(page)).toBeVisible();
+});
+
+test("change: a placed shape of one marcher has no pick-one hint (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    const t1 = await marcherScreen(page, 1);
+    await page.mouse.click(t1.x, t1.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([1]);
+    await page.keyboard.press("o");
+    const from = { x: cf.x - 10 * S, y: cf.y - 22 * S };
+    await drag(
+        page,
+        await toScreen(page, from),
+        await toScreen(page, { x: from.x + 10 * S, y: from.y }),
+    );
+    await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+    const spots = (await shapeOverlay(page))!.spots;
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    expect(spots).toHaveLength(1);
+    await expect.poll(() => recipeCount(show)).toBe(1);
+    await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+
+    await page.waitForTimeout(600);
+    const placed = await marcherScreen(page, 1);
+    await page.mouse.click(placed.x, placed.y);
+    await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+    await expect(pickHint(page)).toBeHidden();
+});
+
+/** Pans the field so what's drawn moves `dy` CSS px down the screen (a middle-button drag) */
+async function panDown(page: Page, dy: number) {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const from = { x: field.x + 40, y: field.y + field.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(from.x, from.y + dy, { steps: 8 });
+    await page.mouse.up({ button: "middle" });
+}
+
+/** How far the floating editor's bottom edge is above the field's */
+async function underEditor(page: Page): Promise<number> {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const bar = (await page.getByTestId("placed-box-readout").boundingBox())!;
+    return field.y + field.height - (bar.y + bar.height);
+}
+
+/** Whether the pick-one hint is wholly on the field, which clips what hangs off it */
+async function hintOnField(page: Page): Promise<boolean> {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const hint = (await pickHint(page).boundingBox())!;
+    return hint.y >= field.y && hint.y + hint.height <= field.y + field.height;
+}
+
+test("change: the pick-one hint isn't cut off with the editor near the field's bottom edge (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    const bar = page.getByTestId("placed-box-readout");
+    await expect(bar).toHaveAttribute("data-placement", "below");
+
+    // The editor itself still fits under the shape, its hint no longer does
+    await panDown(page, (await underEditor(page)) - 10);
+    await expect.poll(() => hintOnField(page)).toBe(true);
+    await expect(bar).toHaveAttribute("data-placement", "above");
+});
+
+test("change: with no room for the pick-one hint on either side of a tall shape, it goes on the shape's side of the editor (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    const bar = page.getByTestId("placed-box-readout");
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const { height } = (await bar.boundingBox())!;
+
+    // Zoomed in until the box and an editor under it fill the field's height
+    const ys = async () => {
+        const out: number[] = [];
+        for (const id of ALL) out.push((await marcherScreen(page, id)).y);
+        return out;
+    };
+    const depth = async () => {
+        const all = await ys();
+        return Math.max(...all) - Math.min(...all);
+    };
+    await page.mouse.move(t3.x, t3.y);
+    await page.keyboard.down("Control");
+    while ((await depth()) < field.height - 2 * height - 60)
+        await page.mouse.wheel(0, -40);
+    await page.keyboard.up("Control");
+    // Its front edge a gap and the editor short of the field's bottom: the editor fits under it,
+    // the hint fits neither there nor over it
+    const under = field.y + field.height - Math.max(...(await ys()));
+    await panDown(page, under - 20 - height - 10);
+    await expect(bar).toHaveAttribute("data-placement", "below");
+    await expect.poll(() => hintOnField(page)).toBe(true);
+    const barBox = (await bar.boundingBox())!;
+    const hint = (await pickHint(page).boundingBox())!;
+    expect(hint.y + hint.height).toBeLessThanOrEqual(barBox.y);
 });
 
 test("a selected box's handle stretches it and saves at once, as one undo step", async ({

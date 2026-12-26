@@ -20,7 +20,7 @@ import { animated, to, useSpring } from "@react-spring/web";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import { setShapeEditorRect } from "./shapeEditorRect";
 import { MirrorControls } from "./MirrorControls";
-import { clearPlacement, oneRowRoom } from "./editorPlacement";
+import { clearPlacement, hangFits, oneRowRoom } from "./editorPlacement";
 import {
     coverInset,
     fieldLayersIn,
@@ -31,7 +31,10 @@ import {
     useFieldLayerRef,
     type Rect,
 } from "@/components/canvas/fieldLayers";
-import { usePlacedBoxPreviewStore } from "../placed/boxSelectionStore";
+import {
+    useBoxSelectionStore,
+    usePlacedBoxPreviewStore,
+} from "../placed/boxSelectionStore";
 import { useMenuOffShape } from "./useMenuOffShape";
 import { keepInView } from "./keepInView";
 import { glideTo, isGliding } from "@/field/three/fieldNavigation";
@@ -120,6 +123,7 @@ import {
 import { useShapeHidden, useShapeToolStore } from "../tool/shapeToolStore";
 import { ShapeAwayChip } from "./ShapeAwayChip";
 import { PasteFitNotice } from "../clipboard/PasteFitNotice";
+import { PickOneHint } from "../placed/PickOneHint";
 import { GlyphText } from "./GlyphText";
 import { useShapePointerOver } from "../tool/shapeToolMode";
 import "./ShapeEditorSurface.css";
@@ -500,6 +504,12 @@ function ShapeEditorBar({
     chips.current = { layout, anchor };
     const numbers = useMemo(() => numberActions(live, run, chips), [live]);
     const frame = kind.frameOf(params, spots);
+    // A placed shape says how to pick one marcher only with several in it, and only from
+    // outside: from inside, every member can be selected again (#1442)
+    const severalToPickFrom = useBoxSelectionStore(
+        (s) =>
+            s.inside === null && (s.selected?.recipe.members.length ?? 0) > 1,
+    );
 
     // A mirrored paste's flip keys switch which ways it mirrors through its point (Paste mirrored)
     const flip = (axis: "across" | "deep") =>
@@ -899,6 +909,15 @@ function ShapeEditorBar({
             {picking && <PickBar target={target} />}
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
+            {/* A placed shape selected whole says how to get to one marcher (#1442) */}
+            {testId === "placed-box-readout" &&
+                !picking &&
+                severalToPickFrom && (
+                    <PickOneHint
+                        over={place.hangsOver}
+                        onHang={place.setHang}
+                    />
+                )}
         </animated.div>
     );
 }
@@ -2641,6 +2660,10 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         fieldWidth: Infinity,
         fieldHeight: Infinity,
     });
+    // What hangs off it away from the shape (the pick-one hint, #1442), and whether that side has
+    // no room for it, so it goes on the shape's side instead
+    const [hang, setHang] = useState(0);
+    const [hangNear, setHangNear] = useState(false);
     // Its own size and the field's, as they change
     useLayoutEffect(() => {
         const el = ref.current;
@@ -2732,6 +2755,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                         : [],
                 width: room.width,
                 height: room.height,
+                hang,
                 fieldWidth: room.fieldWidth,
                 fieldHeight: room.fieldHeight,
             },
@@ -2913,6 +2937,9 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
             prefersReducedMotion();
         shown.current = { view, placed: true, gliding, held: false };
         setAbove(target.above);
+        setHangNear(
+            hang > 0 && !hangFits(target, room.height, hang, room.fieldHeight),
+        );
         // Where it's going, for the path bar to stack clear of (pathways interaction round 4)
         setShapeEditorRect({
             left: target.left,
@@ -2975,6 +3002,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         api,
         held,
         room,
+        hang,
         outline,
         measureObstacles,
         picking,
@@ -3007,6 +3035,9 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         ref,
         above,
         held,
+        setHang,
+        // Away from the shape, or on its side of the editor with no room there
+        hangsOver: above !== hangNear,
         fieldWidth: room.fieldWidth,
         rowRoom: Math.min(room.fieldWidth, rowRoom),
         noteEdit,

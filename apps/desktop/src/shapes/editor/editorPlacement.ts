@@ -45,6 +45,11 @@ export interface PlacementInput {
     /** The editor's size */
     readonly width: number;
     readonly height: number;
+    /**
+     * How far something hangs off the editor on its side away from the shape (the pick-one hint,
+     * #1442): the side it goes to has room for both where one does
+     */
+    readonly hang?: number;
     /** The field element's size */
     readonly fieldWidth: number;
     readonly fieldHeight: number;
@@ -75,18 +80,34 @@ function shapeExtent(input: PlacementInput) {
 
 export function editorPlacement(input: PlacementInput): Placement {
     const pad = GAP_PX + CLEAR_PX;
-    const { width, height, fieldWidth } = input;
+    const { width, height, fieldWidth, fieldHeight, hang = 0 } = input;
     const xs = input.outline.map((p) => p.x);
     const { ys } = shapeExtent(input);
     const x = (Math.min(...xs) + Math.max(...xs)) / 2;
     const below = Math.max(...ys) + pad;
     const over = Math.min(...ys) - pad - height;
-    const above = below + height > input.fieldHeight && over > 0;
+    // With neither side having room for what hangs off it too, as the editor alone would go
+    const noRoomBelow = (more: number) => below + height + more > fieldHeight;
+    const above =
+        (noRoomBelow(hang) && over - hang > 0) || (noRoomBelow(0) && over > 0);
     const left = Math.max(
         MARGIN_PX,
         Math.min(x - width / 2, fieldWidth - width - MARGIN_PX),
     );
     return { left, top: above ? over : below, above };
+}
+
+/**
+ * Whether what hangs off the placed editor (`PlacementInput.hang`) is wholly on the field on the
+ * side away from the shape; the field clips it where it isn't
+ */
+export function hangFits(
+    { top, above }: Pick<Placement, "top" | "above">,
+    height: number,
+    hang: number,
+    fieldHeight: number,
+): boolean {
+    return above ? top - hang >= 0 : top + height + hang <= fieldHeight;
 }
 
 /** Another floating bar on the field, in the field element's px */
