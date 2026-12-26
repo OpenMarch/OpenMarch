@@ -231,6 +231,11 @@ export interface TimelineSelectionState {
      * window the beat after it; beat 0 is home. A non-finite beat is ignored.
      */
     readonly seek: (beat: number) => void;
+    /**
+     * Puts the start flag and the playhead back together, as a Revert does: unlike `seek`, Expert
+     * doesn't swap them (UI-26). In Basic the start flag still follows the playhead (UI-10).
+     */
+    readonly setLines: (startBeat: number, playheadBeat: number) => void;
     /** Moves the playhead and leaves S where it is. */
     readonly seekKeepingStart: (beat: number) => void;
     /**
@@ -828,6 +833,18 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                     selection: { kind: "none" },
                     isolation: null,
                     cursorBeat: null,
+                }),
+            setLines: (startBeat, playheadBeat) =>
+                set((s) => {
+                    const playhead = clamp(s, playheadBeat);
+                    return {
+                        ...windowFields(
+                            startFor(s, startBeat, playhead),
+                            playhead,
+                            s.pageBoxes,
+                        ),
+                        playheadRevision: s.playheadRevision + 1,
+                    };
                 }),
             seek: (beat) => {
                 if (!Number.isFinite(beat)) return;

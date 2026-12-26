@@ -37,6 +37,7 @@ import { selectPage } from "@/stores/SelectedPageStore";
 import {
     displayedBeat,
     isMarcherDimmed,
+    selectedStoredTimeline,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -512,11 +513,14 @@ async function runControlPlayback(
             result: refuse("playing", tolgee.t("commands.refusals.playing")),
         };
     }
+    // The loop's ends move the window, and the page with it. Read before the checks, so playback
+    // or a mode change during the read is still refused
+    const pages =
+        loop && typeof loop === "object"
+            ? (await readShowTiming(db)).pages
+            : null;
     const loopRefusal = validateControlPlaybackLoop(loop);
     if (loopRefusal) return loopRefusal;
-    // The loop's ends move the window, and the page with it
-    const pages =
-        typeof loop === "object" ? (await readShowTiming(db)).pages : null;
     if (signal.aborted) {
         return {
             result: refuse(
@@ -769,14 +773,19 @@ type WindowBefore = Pick<
     | "loop"
     | "isolation"
     | "windowTimelineId"
+    | "storedTimelines"
 >;
 
-/** Whether the window is where `before` had it: its lines, its kind and the move isolated */
+/**
+ * Whether the window is where `before` had it: its lines, its kind, the move isolated and the move
+ * selected (several can share one range, UI-25)
+ */
 const sameWindow = (before: WindowBefore, now: WindowBefore): boolean =>
     before.startBeat === now.startBeat &&
     before.playheadBeat === now.playheadBeat &&
     before.selection.kind === now.selection.kind &&
-    before.isolation?.timelineId === now.isolation?.timelineId;
+    before.isolation?.timelineId === now.isolation?.timelineId &&
+    selectedStoredTimeline(before)?.id === selectedStoredTimeline(now)?.id;
 
 /**
  * The isolated move's plan goes when isolation does: the editor clears it once React renders,
@@ -836,7 +845,8 @@ function restoreWindow(
                 before.windowTimelineId ?? undefined,
             );
         else {
-            store().seek(playheadBeat);
+            // Both lines at once: in Expert, `seek` would swap them around the start flag
+            store().setLines(before.startBeat, playheadBeat);
             store().selectNothing();
         }
     }
@@ -887,6 +897,11 @@ async function applyIsolate(
             ? { ...refusal, param: `isolate.${refusal.param}` }
             : refusal;
     }
+    // Playback or a mode change may have started while the move was read
+    if (getIsPlaying())
+        return refuse("playing", tolgee.t("commands.refusals.playing"));
+    const modeRefusal = goToModeRefusal({ isolate });
+    if (modeRefusal) return modeRefusal;
     store.isolate(found.id);
     if (useTimelineSelectionStore.getState().isolation?.timelineId !== found.id)
         return refuse("edit_refused", tolgee.t("timeline.errors.notReady"));

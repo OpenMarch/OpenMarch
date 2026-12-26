@@ -21,6 +21,7 @@ import {
     mergeMovesInTransaction,
     splitMarchersIntoNewMoveInTransaction,
     splitMembershipBlocker,
+    refuseSplitLanes,
     splitRefusal,
 } from "@/db-functions/timelineSplitMoves";
 import { readShowTiming } from "@/timeline/showTiming";
@@ -678,6 +679,8 @@ async function splitOutPlan(
                 : "commands.splitMarchersOut.refusedFollow",
             { param: "performers", ids: shared.leaving },
         );
+    // The split's own drawn-path refusals, as the write makes them
+    await refuseSplitLanes(db as DbTransaction, move.id, chosen);
     return { move, chosen: ids(new Set(chosen)) };
 }
 
