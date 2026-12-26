@@ -46,61 +46,106 @@ jobs:
           echo "version=${BASE}-nightly.$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           echo "signed=${{ github.repository == 'OpenMarch/OpenMarch' }}" >> "$GITHUB_OUTPUT"
 
-  build:
+  # The app's own code is the same on every platform, so it's compiled (and its source maps sent
+  # to Sentry) once, on the fastest runner. The packaging jobs only wrap it in each platform's app.
+  bundle:
     needs: version
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The zip is what a Mac nightly updates from; the dmg is for installing by hand
-          - os: macos-15
-            platform: --mac dmg zip
-          - os: macos-15-intel
-            platform: --mac dmg zip
-          - os: ubuntu-latest
-            platform: --linux AppImage
-          - os: ubuntu-24.04-arm
-            platform: --linux AppImage
-          - os: windows-latest
-            platform: --win nsis
+    runs-on: ubuntu-latest
     steps:
       - name: Check out Git repository
         uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
 
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4.1.0
-
       - name: Create Sentry env file
         working-directory: apps/desktop
-        shell: bash
         run: echo "SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}" > .env.sentry-build-plugin
 
       - name: Install pnpm dependencies
-        run: pnpm install
+        run: pnpm install --filter '@openmarch/desktop...'
         env:
           CI: true
           ADBLOCK: true
 
       - name: Set nightly version
         working-directory: apps/desktop
-        shell: bash
-        run: |
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = '${{ needs.version.outputs.version }}';
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
+        run: npm pkg set version='${{ needs.version.outputs.version }}'
 
       - name: Build for production
-        shell: bash
         run: pnpm turbo run build --filter='@openmarch/desktop...'
+
+      - name: Upload the compiled app
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: |
+            apps/desktop/dist/
+            apps/desktop/dist-electron/
+            packages/*/dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    needs: [version, bundle]
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The zip is what a Mac nightly updates from; the dmg is for installing by hand.
+          # Both Macs are packaged on Apple Silicon: nothing the app loads is native, so the Intel
+          # one only differs in the Electron it wraps, and Intel runners take twice as long
+          - name: macos-arm64
+            os: macos-15
+            platform: --mac dmg zip --arm64
+          - name: macos-x64
+            os: macos-15
+            platform: --mac dmg zip --x64
+          - name: linux-x64
+            os: ubuntu-latest
+            platform: --linux AppImage
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            platform: --linux AppImage
+          - name: windows-x64
+            os: windows-latest
+            platform: --win nsis
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install pnpm dependencies
+        run: pnpm install --filter "@openmarch/desktop..."
+        env:
+          CI: true
+          ADBLOCK: true
+          # electron-builder downloads the Electron it packs itself
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Download the compiled app
+        uses: actions/download-artifact@v4
+        with:
+          name: bundle
+
+      - name: Set nightly version
+        working-directory: apps/desktop
+        shell: bash
+        run: npm pkg set version='${{ needs.version.outputs.version }}'
 
       - name: Replace package name in package.json - ubuntu
         working-directory: apps/desktop
@@ -140,10 +185,23 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
+      # An installer carries only the packages in package.json's `dependencies`; this starts the
+      # packaged app and loads each one. The other platforms pack the same list
+      - name: Check the packaged app
+        if: matrix.name == 'linux-x64'
+        working-directory: apps/desktop
+        run: xvfb-run -a node scripts/check-packaged-app.mjs release/*/linux-unpacked/openmarch-nightly
+
+      # On this Apple Silicon runner, a native package would get files the Intel app can't load
+      - name: Check the Intel app has no native files
+        if: matrix.name == 'macos-x64'
+        working-directory: apps/desktop
+        run: node scripts/check-no-native-files.mjs release
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-${{ matrix.os }}
+          name: nightly-${{ matrix.name }}
           # The update feed (*.yml), the Mac update zip and the block maps for partial downloads
           # exist only in signed builds
           path: |
