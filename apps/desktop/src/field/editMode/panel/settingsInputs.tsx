@@ -34,7 +34,11 @@ export function CommitInput<T>({
     current: T;
     /** What the text means, or null when it isn't valid */
     parse: (text: string) => { value: T } | null;
-    onCommit: (value: T) => void;
+    /**
+     * Saves the value. Return a promise of `false` when it was refused: the typing goes back to
+     * the stored value instead of staying in the box.
+     */
+    onCommit: (value: T) => void | Promise<boolean | void>;
     unit?: string;
     /** An explanation, under the label */
     hint?: ReactNode;
@@ -63,7 +67,11 @@ export function CommitInput<T>({
             setDraft(stored);
             return;
         }
-        onCommit(parsed.value);
+        const saving = onCommit(parsed.value);
+        if (saving)
+            void saving.then((saved) => {
+                if (saved === false) setDraft(stored);
+            });
     };
     const box = (
         <SettingBox

@@ -42,6 +42,8 @@ export type FieldEditIssueCode =
     | "duplicate-id"
     /** Two checkpoints on an axis would sit at the same steps */
     | "duplicate-position"
+    /** setFieldSize: the new size would put an outer line at or inside another line */
+    | "size-inside-lines"
     /** A Y checkpoint would be in front of the front (steps > 0) */
     | "y-in-front"
     /** The step size would be 0 or less */
@@ -314,6 +316,17 @@ export interface SetFieldSettingsArgs {
     readonly patch: FieldSettingsPatch;
 }
 
+/** Give `width`, `depth` or both */
+export interface SetFieldSizeArgs {
+    /**
+     * Steps, side to side, > 0. The outermost X lines move to ±width/2 (symmetric about center
+     * front), keeping their names.
+     */
+    readonly width?: number;
+    /** Steps, front to back, > 0. The back Y line moves; it keeps its name */
+    readonly depth?: number;
+}
+
 /**
  * What applyTemplate keeps from the current field:
  * - "none": everything comes from the template (the old Apply Field Type).
@@ -356,6 +369,7 @@ export interface FieldEditArgsMap {
     moveCheckpoints: MoveCheckpointsArgs;
     updateCheckpoints: UpdateCheckpointsArgs;
     setFieldSettings: SetFieldSettingsArgs;
+    setFieldSize: SetFieldSizeArgs;
     applyTemplate: ApplyTemplateArgs;
 }
 

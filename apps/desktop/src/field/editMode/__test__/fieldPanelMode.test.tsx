@@ -1,4 +1,10 @@
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    waitFor,
+} from "@testing-library/react";
 import { TolgeeProvider } from "@tolgee/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -15,6 +21,8 @@ import {
 } from "../useFieldEditModeActions";
 import { CommitInput, parseNumber } from "../panel/settingsInputs";
 import { LinesTab } from "../panel/LinesTab";
+import { SizeSection } from "../panel/FieldSettings";
+import { fieldEditIssueMessage } from "@/field/edits/messages";
 import { LineDetail } from "../panel/LineDetail";
 import { lineRows } from "../panel/LinesList";
 import { FieldEditOverlay } from "../FieldEditOverlay";
@@ -499,5 +507,60 @@ describe("the Line section", () => {
         const position = view.getByTestId("field-line-position");
         expect(document.activeElement).toBe(position);
         expect(fieldEditMode.get().focusPosition).toBe(false);
+    });
+});
+
+describe("the Size section (#904)", () => {
+    const typeInto = (testId: string, value: string) => {
+        const input = document.querySelector<HTMLInputElement>(
+            `[data-testid=${testId}]`,
+        )!;
+        input.focus();
+        fireEvent.change(input, { target: { value } });
+        act(() => input.blur());
+        return input;
+    };
+    const renderSize = () =>
+        render(
+            <Providers>
+                <SizeSection fp={college} />
+            </Providers>,
+        );
+
+    it("shows the width and depth as boxes, and typing a width applies one size edit", async () => {
+        renderSize();
+        const width = document.querySelector<HTMLInputElement>(
+            "[data-testid=field-width]",
+        )!;
+        expect(width.value).toBe("160");
+        typeInto("field-width", "150");
+        await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+        expect(apply).toHaveBeenCalledWith({
+            edit: "setFieldSize",
+            args: { width: 150 },
+        });
+        typeInto("field-depth", "90");
+        await waitFor(() => expect(apply).toHaveBeenCalledTimes(2));
+        expect(apply).toHaveBeenLastCalledWith({
+            edit: "setFieldSize",
+            args: { depth: 90 },
+        });
+    });
+
+    it("puts the field's size back in the box when the edit is refused", async () => {
+        apply.mockResolvedValueOnce({ diff: { ok: false } });
+        renderSize();
+        const width = typeInto("field-width", "10");
+        expect(width.value).toBe("10");
+        await waitFor(() => expect(width.value).toBe("160"));
+    });
+
+    it("has words for a refused size", () => {
+        const text = fieldEditIssueMessage(
+            { code: "size-inside-lines", message: "x", axis: "x" },
+            (key, params) => tolgee.t(key, params as never),
+            true,
+        );
+        expect(text).toContain("outer line");
     });
 });
