@@ -35,6 +35,7 @@ import {
 } from "../media-kit/app.mjs";
 import { contactSheet, encodeClip, toWebp } from "../media-kit/encode.mjs";
 import { writePreload } from "../media-kit/page-setup.mjs";
+import { waitForRest } from "../media-kit/view3d.mjs";
 import { loadShots, showPath } from "./shot-list.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -258,12 +259,15 @@ for (const shot of chosen) {
                 kind: shot.kind,
             };
             const target = prepared.target ?? page;
-            // The view settles before anything is filmed (#766, #767)
-            const steady = () =>
-                waitUntilSteady(app, target, box).then(
-                    (ok) =>
-                        ok || log("   warning: the view never stopped moving"),
-                );
+            // The view settles before anything is filmed (#766, #767). A 3D View drawn in
+            // software can take longer over one frame than the gap between the captures compared,
+            // and look still while it moves: it stops drawing first
+            const steady = async () => {
+                if (await target.getByTestId("view3d-scene").count())
+                    await waitForRest(target);
+                if (!(await waitUntilSteady(app, target, box)))
+                    log("   warning: the view never stopped moving");
+            };
             if (shot.kind === "clip") {
                 const framesDir = path.join(WORK, `${shot.id}-${theme}-frames`);
                 fs.rmSync(framesDir, { recursive: true, force: true });
@@ -275,6 +279,7 @@ for (const shot of chosen) {
                     framesDir,
                     fps: FPS,
                     maxFrames: options.maxFrames,
+                    drawOnce: prepared.drawOnce,
                 });
                 await steady();
                 await film.freeze();

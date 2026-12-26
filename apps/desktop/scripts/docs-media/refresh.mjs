@@ -69,14 +69,18 @@ function leaves(obj, prefix = "", out = new Map()) {
     return out;
 }
 
-/** How long a shot takes to record, relative to a still in one theme (for balancing shards). */
+/**
+ * How long a shot takes to record, relative to a still in one theme (for balancing shards).
+ * A shot's own `cost` overrides it: the 3D View's take minutes in software.
+ */
 const COST = { still: 1, clip: 3 };
 /**
- * About this many still-equivalents per shard. At up to 2 minutes each on a GitHub runner, and
- * recorded twice when everything changed, that fits the time limits in docs-media.yaml.
+ * About this many still-equivalents per shard. A full run fills MAX_SHARDS with about 100 each:
+ * at about 20 seconds each on a GitHub runner, recorded twice when everything changed, that fits
+ * the time limits in docs-media.yaml.
  */
 const SHARD_COST = 20;
-/** At most this many parallel jobs: a full run of 256 still-equivalents takes 13. */
+/** At most this many parallel jobs: a full run has more to do, and fills them all. */
 const MAX_SHARDS = 14;
 
 /**
@@ -361,17 +365,23 @@ export async function plan({
                 id: shot.id,
                 chapter: shot.chapter,
                 kind: shot.kind,
+                cost: shot.cost,
                 themes: shot.themes ?? ["light", "dark"],
                 why: [...new Set(why)].slice(0, 5),
             });
     }
 
     // Shards balanced by cost, chapters kept in order inside each
-    const cost = (s) => COST[s.kind] * s.themes.length;
+    const cost = (s) => (s.cost ?? COST[s.kind]) * s.themes.length;
     const total = chosen.reduce((sum, s) => sum + cost(s), 0);
     const count = Math.max(
         1,
-        Math.min(Number(maxShards), Math.ceil(total / SHARD_COST)),
+        // No more shards than shots: one with none would record every shot (capture.mjs)
+        Math.min(
+            Number(maxShards),
+            chosen.length,
+            Math.ceil(total / SHARD_COST),
+        ),
     );
     const bins = Array.from({ length: chosen.length ? count : 0 }, () => ({
         cost: 0,

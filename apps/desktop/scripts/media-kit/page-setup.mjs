@@ -8,6 +8,10 @@ import { OVERLAY } from "./overlay.mjs";
 //   it instead of real time. The app's playback reads its time from the AudioContext, and the
 //   3D View extrapolates from performance.now(), so stepping this clock in every window moves
 //   the show by exactly that much, and animations step with it.
+// - Animation frames on request. While held (holdFrames), a window draws only when frame() lets
+//   one frame through, not at every display frame. The 3D View keeps drawing for 1.5 s of clock
+//   time after any input; with the clock stopped between a clip's frames that never ends, and it
+//   drew each one six times over, at seconds a draw in software (timeline#1206).
 // - The 3D View on High quality. On Auto (the default) it drops to Low once if frames are slow,
 //   which in software drawing happens on some runs and not others (#766).
 // - The field draws a simpler view when WebGL runs in software (SwiftShader); recordings should
@@ -17,9 +21,53 @@ export const PAGE_SETUP = `(() => {
     const realNow = performance.now.bind(performance);
     const origin = performance.timeOrigin;
     let wallMs = null;
+    const realRequest = window.requestAnimationFrame.bind(window);
+    const realCancel = window.cancelAnimationFrame.bind(window);
+    // Held callbacks by id; ids count down from -1, so they never match a real one
+    let held = null;
+    let running = null;
+    let lastHeldId = 0;
+    window.requestAnimationFrame = (callback) => {
+        if (!held) return realRequest(callback);
+        held.set(--lastHeldId, callback);
+        return lastHeldId;
+    };
+    window.cancelAnimationFrame = (id) => {
+        if (id >= 0) return realCancel(id);
+        held?.delete(id);
+        running?.delete(id);
+    };
     window.__whatsNewClock = {
         set(ms) { wallMs = ms; },
-        release() { wallMs = null; },
+        release() {
+            wallMs = null;
+            const waiting = held;
+            held = null;
+            waiting?.forEach((callback) => realRequest(callback));
+        },
+        get holding() { return held !== null; },
+        // WebGL draw calls so far: how a wait tells that a frame drew a scene
+        draws: 0,
+        holdFrames() { held ??= new Map(); },
+        // Runs what's held once, in a display frame; resolves on the next, when it's on screen.
+        // With thenMs, the clock moves there as soon as they have run, before any promise or
+        // timer they set off: what those change counts from the new time
+        frame(thenMs) {
+            return new Promise((resolve) =>
+                realRequest((time) => {
+                    if (held) {
+                        running = held;
+                        held = new Map();
+                        // A Map skips entries deleted while it's walked: canceled in this frame
+                        for (const callback of running.values())
+                            try { callback(time); } catch (error) { reportError(error); }
+                        running = null;
+                    }
+                    if (thenMs !== undefined) wallMs = thenMs;
+                    realRequest(() => resolve());
+                }),
+            );
+        },
     };
     performance.now = () => (wallMs === null ? realNow() : wallMs - origin);
     const time = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime");
@@ -39,6 +87,14 @@ export const PAGE_SETUP = `(() => {
             localStorage.setItem("view3d.quality", "high");
     } catch {}
     for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+        for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+            const draw = C.prototype[name];
+            if (draw)
+                C.prototype[name] = function (...args) {
+                    window.__whatsNewClock.draws++;
+                    return draw.apply(this, args);
+                };
+        }
         const get = C.prototype.getParameter;
         C.prototype.getParameter = function (p) {
             const v = get.call(this, p);
