@@ -6,6 +6,7 @@ covers:
   - apps/desktop/src/components/items
   - apps/desktop/src/items
   - apps/desktop/src/field/editor/propTool.ts
+  - apps/desktop/src/field/three/StackedPropPicker.tsx
   - apps/desktop/src/field/editor/itemTransform.ts
   - apps/desktop/src/view3d/window/props
   - apps/desktop/src/view3d/core/props
@@ -265,6 +266,8 @@ While the handles show, a drag on one resizes or turns the prop, even where it c
 ## Move a prop during the show
 
 A prop moves the way a marcher does. Select it and drag it on a later page, or use the alignment tools ([Move marchers](/guides/marchers/move-marchers/)). It travels there during that page's <Term id="move">move</Term>, and it's held in place when nothing moves it. Props aren't in the marcher list.
+
+Where props overlap, such as a riser on a tarp, a click opens a <Ui k="field.stackedProps.title" plain /> menu beside the pointer that lists every prop and unlocked piece of equipment there, the top one first. Choose the one you want. Hold <Kbd keys="Shift" /> as you click to add the one you choose to the selection, or to take out one that's already selected. Press <Kbd keys="Escape" /> or click anywhere else to leave the selection as it was. The prop you choose is the one that a drag moves and a right-click acts on there until you select something else. If a tarp or backdrop keeps getting in the way, [lock it](#lock-a-prop) and clicks go to the props on it.
 
 Select props together with marchers and they share the same tools. A [shape](/guides/shapes/) gives a prop a spot like any marcher, a path takes it along with the others, and align, distribute and swap treat it as one more dot. A box or a lasso picks props up with marchers, and so does <Ui k="actions.select.selectAll" plain />. To select every prop, open the <Ui k="inspector.shape.selectTab" plain /> tab, set <Ui k="toolbar.select.selectByText" plain /> to <Ui k="toolbar.select.selectBy.section" plain /> and choose <Ui k="section.prop" plain /> ([Select marchers](/guides/marchers/select-marchers/#select-a-whole-section-tag-family-or-drill-prefix)).
 
