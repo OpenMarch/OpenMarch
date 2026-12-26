@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import Page from "@/global/classes/Page";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
+import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { timedCuts } from "@/cameraLane/cameraLaneModel";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { hiddenPropsOf } from "@/view3d/sync/protocol";
@@ -77,6 +78,7 @@ async function openPicture(args: Picture3dArgs): Promise<OffscreenScene> {
         hiddenItemIds: new Set(
             hiddenPropsOf(
                 useUiSettingsStore.getState().uiSettings.hiddenPropIds,
+                await args.queryClient.fetchQuery(allItemsQueryOptions()),
             ).hiddenItemIds,
         ),
     });

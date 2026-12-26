@@ -291,8 +291,8 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.j
 
 `WEB_CHANNEL` (`stable`, `nightly`, or `dev` by default) names a build's
 channel. `preview` is the editor on preview.openmarch.com, at `/editor/`, next to
-the website (`apps/website/preview/README.md`). The fork adds `examples` and
-`lab` (below).
+the website (`apps/website/preview/README.md`). The fork `AlexDumo/OpenMarch-timeline` deploys
+`examples` and `lab` (below) until OpenMarch/OpenMarch#1101 moves them here.
 
 ### The fork's examples build
 
