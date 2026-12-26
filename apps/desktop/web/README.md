@@ -102,7 +102,7 @@ API clients and Mobile export are the same code as on the desktop.
   The session is Clerk's own, shared by every app on openmarch.com, and the
   API gets Clerk's short-lived session token. om-online's editor API allows
   the editor's origins (CORS).
-- The sites (stable, nightly, preview.openmarch.com and lab) sign in with
+- The sites (stable, nightly and lab) sign in with
   the production Clerk instance, which only runs on openmarch.com (so not on
   the `workers.dev` URL of a branch). Its publishable key is
   `VITE_CLERK_PUBLISHABLE_KEY` in `.env.production`, and their builds refuse
@@ -312,9 +312,8 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.j
 ```
 
 `WEB_CHANNEL` (`stable`, `nightly`, or `dev` by default) names a build's
-channel. `preview` is the editor on preview.openmarch.com, at `/editor/`, next to
-the website (`apps/website/preview/README.md`). The fork `AlexDumo/OpenMarch-timeline` deploys
-`examples` and `lab` (below) until OpenMarch/OpenMarch#1101 moves them here.
+channel. The fork `AlexDumo/OpenMarch-timeline` deploys `examples` and `lab`
+(below) until OpenMarch/OpenMarch#1101 moves them here.
 
 ### The fork's examples build
 
@@ -342,8 +341,7 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.p
 ```
 
 with the build variables `WEB_CHANNEL=examples` and `NODE_VERSION=24`.
-(This channel was called `preview` until preview.openmarch.com took the name.) The
-Worker's name in the dashboard must match `openmarch-editor-preview`.
+The Worker's name in the dashboard must match `openmarch-editor-preview`.
 
 ### The fork's lab builds
 

@@ -21,12 +21,10 @@ import { worksOffline } from "./web/offline/channels";
  *   pnpm run web:build   # static site in dist-web/
  *
  * Environment:
- * `WEB_CHANNEL` ("stable", "nightly" or "preview"; "dev" if unset) names the
- * release channel; the nightly build says so next to the version. "preview"
- * is the editor on preview.openmarch.com, built from a `prerelease/*` branch
- * and served from `WEB_BASE` (`/editor/` there; see
- * `apps/website/preview/README.md`). The fork's "examples" channel also
- * offers the example shows in `web/public/demos/` on the start page.
+ * `WEB_CHANNEL` ("stable" or "nightly"; "dev" if unset) names the release
+ * channel; the nightly build says so next to the version. The fork's
+ * "examples" channel also offers the example shows in `web/public/demos/` on
+ * the start page.
  *
  * The fork's "lab" channel is a test build for lab.openmarch.com (see
  * `web/LAB.md`): it offers the example shows too, loads everything relative
@@ -38,14 +36,6 @@ import { worksOffline } from "./web/offline/channels";
 
 const channel = process.env.WEB_CHANNEL ?? "dev";
 const isLab = channel === "lab";
-/**
- * Where the site serves the editor: "/" on its own domain, "/editor/" on
- * preview.openmarch.com, next to the website. Lab builds ignore it and load
- * everything relative to their folder.
- */
-const webBase = process.env.WEB_BASE ?? "/";
-if (!webBase.startsWith("/") || !webBase.endsWith("/"))
-    throw new Error(`WEB_BASE must start and end with "/", not "${webBase}"`);
 const labTestId = process.env.LAB_TEST_ID ?? "";
 if (isLab && !/^[a-z0-9-]+$/.test(labTestId))
     throw new Error(
@@ -112,7 +102,7 @@ const storageNamespace = isLab
  *   localhost. Point `VITE_EDITOR_API_URL` at an API that trusts it.
  * - The examples build leaves sign-in out.
  */
-const siteChannels = ["stable", "nightly", "preview", "lab"];
+const siteChannels = ["stable", "nightly", "lab"];
 function webClerkPublishableKey(mode: string, command: string): string {
     if (!siteChannels.includes(channel) && channel !== "dev") return "";
     // An empty variable counts as unset, so the .env files decide (loadEnv
@@ -203,37 +193,26 @@ const writeHeaders = (): Plugin => ({
     closeBundle() {
         // Each worker's own policy (fork #998, #1011): a URL worker takes its CSP from its own
         // response, never from the page
-        const workerRules = (base: string) =>
-            WORKER_POLICIES.flatMap(({ file, csp }) => [
-                `${base}assets/${file}-*`,
-                `  Content-Security-Policy: ${csp}`,
-            ]);
+        const workerRules = WORKER_POLICIES.flatMap(({ file, csp }) => [
+            `/assets/${file}-*`,
+            `  Content-Security-Policy: ${csp}`,
+        ]);
         fs.writeFileSync(
             path.join(outDir, "_headers"),
             [
                 ...(isLab
-                    ? workerRules("/")
+                    ? workerRules
                     : [
-                          `${webBase}assets/*`,
+                          "/assets/*",
                           "  Cache-Control: public, max-age=31536000, immutable",
-                          `${webBase}*`,
+                          "/*",
                           "  X-Content-Type-Options: nosniff",
                           "  Referrer-Policy: strict-origin-when-cross-origin",
-                          ...workerRules(webBase),
+                          ...workerRules,
                       ]),
                 "",
             ].join("\n"),
         );
-        // The home-screen manifest's paths are written for "/".
-        if (!isLab && webBase !== "/") {
-            const file = path.join(outDir, "manifest.webmanifest");
-            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
-            manifest.start_url = webBase;
-            manifest.scope = webBase;
-            for (const icon of manifest.icons)
-                icon.src = webBase + icon.src.replace(/^\//, "");
-            fs.writeFileSync(file, JSON.stringify(manifest, null, 4) + "\n");
-        }
     },
 });
 
@@ -348,8 +327,8 @@ const WEB_VIEWPORT =
  * Screen, so a change needs the app removed and added again.
  */
 const HOME_SCREEN_TAGS = [
-    `<link rel="manifest" href="${webBase}manifest.webmanifest" />`,
-    `<link rel="apple-touch-icon" href="${webBase}apple-touch-icon.png" />`,
+    '<link rel="manifest" href="/manifest.webmanifest" />',
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
     '<meta name="mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-capable" content="yes" />',
     '<meta name="apple-mobile-web-app-title" content="OpenMarch" />',
@@ -363,7 +342,7 @@ export default defineConfig(({ mode, command }) => {
     const clerkPublishableKey = webClerkPublishableKey(mode, command);
     return {
         // A lab build is served from a folder, so its URLs are relative.
-        base: isLab ? "./" : webBase,
+        base: isLab ? "./" : "/",
         resolve: {
             alias: [
                 {

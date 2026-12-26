@@ -38,8 +38,7 @@ export type FromServiceWorker = {
 export const BUILD_META_NAME = "openmarch-build";
 
 /**
- * This scope's caches. Several builds can share an origin (the editor at `/editor/` on
- * preview.openmarch.com, next to the website), so the scope is in the name.
+ * This scope's caches. Several builds can share an origin, so the scope is in the name.
  */
 export const cacheNames = (scope: string) => ({
     /** Files named by their content, shared by the versions that need them */

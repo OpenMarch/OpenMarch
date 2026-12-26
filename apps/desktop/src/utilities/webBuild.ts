@@ -13,8 +13,7 @@ export const hasUpdater =
     !isWebBuild || import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
 
 /**
- * "stable", "nightly", "preview" (preview.openmarch.com) or "dev" in the web
- * build (the fork adds "examples", and
+ * "stable", "nightly" or "dev" in the web build (the fork adds "examples", and
  * "lab" for lab.openmarch.com test builds); undefined in Electron.
  */
 export const webChannel: string | undefined = import.meta.env
