@@ -35,10 +35,12 @@ export default function ClearPageMenuItems({
         enabled: scope === "all",
     });
     const performers = useUnlockedOnly(allPerformers);
+    // Locked ones are left where they are, so they name no page moving back
+    const unlockedSelection = useUnlockedOnly(selection);
     const marcherIds = useMemo(
         () =>
-            ((scope === "all" ? performers : selection) ?? []).map((m) => m.id),
-        [scope, performers, selection],
+            (scope === "all" ? performers : unlockedSelection).map((m) => m.id),
+        [scope, performers, unlockedSelection],
     );
     const page = useClearPagePage(selectedPage);
     const labels = useClearPageLabels(page, marcherIds);
