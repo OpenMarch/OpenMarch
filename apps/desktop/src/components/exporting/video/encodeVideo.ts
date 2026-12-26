@@ -11,7 +11,6 @@ import { isWebBuild } from "@/utilities/webBuild";
 import { lazyAudioSlices, type AudioSlices } from "./videoExportAudio";
 import { chooseEncodingTarget } from "./encodingTarget";
 import type { AacEncoding, AacTrack } from "./aacWorker";
-import { AAC_PRIMING_SAMPLES } from "./aacEncodeProtocol";
 
 const KEYFRAME_INTERVAL_SECONDS = 2;
 const AUDIO_SLICE_SECONDS = 1;
@@ -184,11 +183,7 @@ export async function encodeVideo(
         const audio = audioCodec
             ? await prepareAudio(
                   args.audioData,
-                  // The in-page AAC encoder's priming, dropped as the worker drops it
-                  encodingTarget.audio === "wasm"
-                      ? args.audioOffsetSeconds -
-                            AAC_PRIMING_SAMPLES / EXPORT_SAMPLE_RATE
-                      : args.audioOffsetSeconds,
+                  args.audioOffsetSeconds,
                   durationSeconds,
               ).catch((error: unknown) => {
                   // The drill is worth having without its music; the dialog says it's missing

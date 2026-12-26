@@ -693,3 +693,72 @@ test.describe("with music the app can't decode", () => {
         expect(streams.toString().trim()).toBe("video");
     });
 });
+
+// cspell:ignore Efmt aresample
+/** Seconds into the show's music where it clicks. */
+const CLICKS = [1, 2.5];
+
+/** A WAV of the show's length, silent but for a short click at each of `CLICKS`, as hex. */
+function clickTrackHex() {
+    const rate = 8000;
+    const samples = new Int16Array(SHOW_SECONDS * rate);
+    for (const at of CLICKS)
+        samples.fill(20_000, at * rate, at * rate + rate / 100);
+    const header = Buffer.alloc(44);
+    header.write("RIFF", 0);
+    header.writeUInt32LE(36 + samples.byteLength, 4);
+    header.write("WAVEfmt ", 8);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20); // PCM
+    header.writeUInt16LE(1, 22); // mono
+    header.writeUInt32LE(rate, 24);
+    header.writeUInt32LE(rate * 2, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write("data", 36);
+    header.writeUInt32LE(samples.byteLength, 40);
+    return Buffer.concat([header, Buffer.from(samples.buffer)]).toString("hex");
+}
+
+/** Seconds into a video where each click starts, as a player hears it. */
+function clicksIn(file: string) {
+    const rate = 48_000;
+    const pcm = execFileSync(
+        "ffmpeg",
+        [
+            ...["-v", "error", "-i", file, "-ac", "1", "-ar", String(rate)],
+            ...["-af", "aresample=async=1:first_pts=0", "-f", "s16le", "-"],
+        ],
+        { maxBuffer: rate * 2 * (SHOW_SECONDS + 2) },
+    );
+    const clicks: number[] = [];
+    for (let i = 0; i < pcm.length / 2; i++) {
+        const at = i / rate;
+        if (Math.abs(pcm.readInt16LE(i * 2)) < 6000) continue;
+        if (at - (clicks.at(-1) ?? -1) > 0.3) clicks.push(at);
+    }
+    return clicks;
+}
+
+test.describe("with music that clicks", () => {
+    test.use({
+        seedSql: [
+            ...seed,
+            `INSERT INTO audio_files (path, nickname, data, selected) VALUES ('/music/clicks.wav', 'clicks.wav', x'${clickTrackHex()}', 1)`,
+        ],
+    });
+
+    test("the sound starts with the picture, without the encoder's lead-in", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await openVideoExport(page);
+        await exportVideo(page);
+        const heard = clicksIn(show.videoExportPath);
+        expect(heard).toHaveLength(CLICKS.length);
+        // An encoder's lead-in is 21 ms or more
+        heard.forEach((at, i) =>
+            expect(Math.abs(at - CLICKS[i])).toBeLessThan(0.008),
+        );
+    });
+});

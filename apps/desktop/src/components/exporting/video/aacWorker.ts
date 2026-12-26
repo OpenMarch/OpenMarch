@@ -48,7 +48,7 @@ export function aacWorkerWorks(): Promise<boolean> {
 
 export interface AacTrack {
     decoderConfig: AudioDecoderConfig;
-    /** In decode order, timestamps from 0 */
+    /** In decode order; the encoder's lead-in comes before 0 */
     packets: EncodedPacket[];
 }
 
