@@ -101,6 +101,19 @@ jobs:
         working-directory: apps/desktop
         run: pnpm run web:build
 
+      # Without it, browsers keep the version they stored and never update (ADR 0028)
+      - name: Check the web editor has a service worker
+        run: test -s apps/desktop/dist-web/sw.js
+
+      # Nightly's, the one that keeps the editor on the device, must list the editor's files
+      - name: Check the nightly web editor works offline
+        working-directory: apps/desktop
+        env:
+          WEB_CHANNEL: nightly
+        run: |
+          pnpm run web:build
+          grep -Eq 'assets/index-[^"]+\.js' dist-web/sw.js
+
   # Desktop unit tests, split in four so they run side by side
   desktop-test:
     needs: check-changes
