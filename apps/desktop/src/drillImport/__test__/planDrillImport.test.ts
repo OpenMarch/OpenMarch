@@ -42,6 +42,7 @@ import {
     routePointsOf,
     withPropModels,
 } from "../planDrillImport";
+import { MIN_PROP_DEPTH_M } from "../drillPropShapes";
 import { planDrillCues } from "../planDrillCues";
 import {
     distanceToPolyline,
@@ -1572,6 +1573,9 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
             ["q", null],
             ["r", null],
         ]);
+        expect(some.notices.filter((n) => n.kind === "propsModeled")).toEqual([
+            { kind: "propsModeled", page: "", label: "props", amount: 1 },
+        ]);
         expect(
             some.notices.filter((n) => n.kind.startsWith("picture")),
         ).toEqual([
@@ -1601,6 +1605,62 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
         );
         expect(all.notices.filter((n) => n.kind.startsWith("picture"))).toEqual(
             [],
+        );
+        // Props, not models: two props sharing a model count twice
+        expect(all.notices.filter((n) => n.kind === "propsModeled")).toEqual([
+            { kind: "propsModeled", page: "", label: "props", amount: 3 },
+        ]);
+        // No model made: nothing to say
+        expect(
+            withPropModels(
+                planDrillImport(drill, field),
+                drill,
+                new Map(),
+            ).notices.filter((n) => n.kind === "propsModeled"),
+        ).toEqual([]);
+        // A plain generated shape (a sphere with no picture) gets its model, but isn't news
+        const plain = {
+            ...drill,
+            props: [
+                ...drill.props,
+                { ...prop("s", "Ball 1"), propModel: 12008 },
+            ],
+        };
+        const shaped = withPropModels(
+            planDrillImport(plain, field),
+            plain,
+            new Map([
+                ["p", tree],
+                ["s", "library:sphere@" + "c".repeat(64)],
+            ]),
+        );
+        expect(shaped.items.find((i) => i.key === "s")?.model).toBe(
+            "library:sphere@" + "c".repeat(64),
+        );
+        expect(shaped.items.find((i) => i.key === "s")?.outline).toBe("circle");
+        // A shape made without its unreadable picture is modeled, but its picture isn't on it
+        const bare = withPropModels(
+            planDrillImport(drill, field),
+            drill,
+            new Map([
+                ["p", tree],
+                ["q", tree],
+                ["r", cloud],
+            ]),
+            1,
+            new Set(["r"]),
+        );
+        expect(bare.items.find((i) => i.key === "r")?.model).toBe(cloud);
+        expect(
+            bare.notices
+                .filter((n) => /^(picture|propsModeled)/.test(n.kind))
+                .map((n) => [n.kind, n.label, n.amount]),
+        ).toEqual([
+            ["pictureNotApplied", "Panel C", 1],
+            ["propsModeled", "props", 2],
+        ]);
+        expect(shaped.notices.filter((n) => n.kind === "propsModeled")).toEqual(
+            [{ kind: "propsModeled", page: "", label: "props", amount: 1 }],
         );
     });
 
@@ -1660,6 +1720,334 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
         expect(
             planDrillImport(show({}), field).notices.map((n) => n.kind),
         ).not.toContain("styleNotApplied");
+    });
+
+    it("draws a round prop (shape 12006) as a circle as wide as its diameter, every other shape as a rectangle", () => {
+        const base = show({});
+        const prop = (id: string, propModel?: number) => ({
+            id,
+            label: `Panel ${id}`,
+            drill_prefix: "",
+            drill_order: 0,
+            // Its depth the file gives apart from its width, to show which is the diameter
+            propSize: { width: 1, depth: 0.5, height: 2 },
+            propSizeSource: "file" as const,
+            ...(propModel === undefined ? {} : { propModel }),
+        });
+        const plan = planDrillImport(
+            {
+                ...base,
+                props: [prop("A", 12006), prop("B", 12001), prop("C")],
+            },
+            field,
+        );
+        const [round, box, plain] = plan.items;
+        expect(plan.items.map((i) => i.outline)).toEqual([
+            "circle",
+            "rectangle",
+            "rectangle",
+        ]);
+        expect(round!.depth).toBe(round!.width);
+        expect(box!.depth).toBeLessThan(box!.width);
+        expect(plain!.depth).toBe(box!.depth);
+        expect(propItemSize(prop("A", 12006), base.grid)).toEqual({
+            width: round!.width,
+            depth: round!.width,
+            height: round!.height,
+        });
+    });
+
+    it("dresses a guessed pit prop as its built-in front ensemble model, at the file's footprint", () => {
+        const base = show({});
+        const prop = (id: string, propModel?: number) => ({
+            id,
+            label: `Pit ${id}`,
+            drill_prefix: "",
+            drill_order: 0,
+            propSize: { width: 0.7, depth: 0.27, height: 0.35 },
+            propSizeSource: "file" as const,
+            ...(propModel === undefined ? {} : { propModel }),
+        });
+        const plan = planDrillImport(
+            {
+                ...base,
+                props: [
+                    prop("A", 12204),
+                    prop("B", 12214),
+                    prop("C", 12201),
+                    prop("D", 12299),
+                    prop("E", 12001),
+                    prop("F"),
+                ],
+            },
+            field,
+        );
+        expect(plan.items.map((i) => i.model)).toEqual([
+            "pit/marimba-4.3",
+            "pit/drum-set-cage",
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+        ]);
+        // Its outline is the file's, as a block's would be
+        const [marimba, , block] = plan.items;
+        expect(marimba!.outline).toBe("rectangle");
+        expect([marimba!.width, marimba!.depth, marimba!.height]).toEqual([
+            block!.width,
+            block!.depth,
+            block!.height,
+        ]);
+    });
+
+    it("says how many props of each kind came in as a stand-in because OpenMarch can't draw them yet", () => {
+        const base = show({});
+        const prop = (id: string, propModel?: number) => ({
+            id,
+            label: `Prop ${id}`,
+            drill_prefix: "",
+            drill_order: 0,
+            propSize: { width: 1, depth: 1, height: 1 },
+            propSizeSource: "file" as const,
+            ...(propModel === undefined ? {} : { propModel }),
+        });
+        const standIns = (ids: (number | undefined)[]) =>
+            planDrillImport(
+                { ...base, props: ids.map((m, i) => prop(`${i}`, m)) },
+                field,
+            ).notices.filter((n) => n.kind === "propsStandIn");
+        // Two podiums and a timpani set still drawn as blocks, a pedal glockenspiel the xylophone
+        // stands in for, an id with no row: a notice per kind, in the order each first appears
+        expect(
+            standIns([
+                12410,
+                12207,
+                12008,
+                12410,
+                12211,
+                12001,
+                12299,
+                undefined,
+                12003,
+            ]),
+        ).toEqual([
+            { kind: "propsStandIn", page: "", label: "podium2Tier", amount: 2 },
+            { kind: "propsStandIn", page: "", label: "timpaniSet", amount: 1 },
+            {
+                kind: "propsStandIn",
+                page: "",
+                label: "pedalGlockenspiel",
+                amount: 1,
+            },
+            {
+                kind: "propsStandIn",
+                page: "",
+                label: "unknownPitPiece",
+                amount: 1,
+            },
+        ]);
+        // None for props drawn as themselves (generated, built-in or a box), nor for props with
+        // no shape id
+        expect(
+            standIns([
+                12001,
+                12003,
+                12004,
+                12005,
+                12006,
+                12008,
+                12009,
+                12204,
+                12205,
+                12208,
+                12214,
+                12404,
+                12409,
+                undefined,
+            ]),
+        ).toEqual([]);
+    });
+
+    it("outlines a round prop's footprint as a circle, the rest as rectangles", () => {
+        const base = show({});
+        const items = planDrillImport(
+            {
+                ...base,
+                props: [12006, 12008, 12012, 12005, 12404, 12010].map(
+                    (propModel, i) => ({
+                        id: `${i}`,
+                        label: `Prop ${i}`,
+                        drill_prefix: "",
+                        drill_order: 0,
+                        propSize: { width: 1, depth: 1, height: 1 },
+                        propSizeSource: "file" as const,
+                        propModel,
+                    }),
+                ),
+            },
+            field,
+        ).items;
+        expect(items.map((i) => i.outline)).toEqual([
+            "circle",
+            "circle",
+            "circle",
+            "rectangle",
+            "rectangle",
+            "rectangle",
+        ]);
+    });
+
+    it("never makes a round prop thinner than a box's thinnest depth, nor of a size that isn't a number", () => {
+        const base = show({});
+        const sized = (width: number) => ({
+            propSize: { width, depth: width, height: 2 },
+            propSizeSource: "file" as const,
+            propModel: 12006,
+        });
+        for (const width of [0, -1, NaN, Infinity]) {
+            const { width: w, depth: d } = propItemSize(
+                sized(width),
+                base.grid,
+            );
+            expect([w, d]).toEqual([MIN_PROP_DEPTH_M, MIN_PROP_DEPTH_M]);
+        }
+        // A box keeps its floor on depth alone, as before (a sized flat panel gets more)
+        expect(
+            propItemSize(
+                { ...sized(0), propModel: 12001, propSizeSource: "inferred" },
+                base.grid,
+            ),
+        ).toMatchObject({ width: 0, depth: MIN_PROP_DEPTH_M });
+    });
+
+    it("says once how many performers wear a picture, and no longer calls their pictures unused", () => {
+        const base = show({});
+        const performer = (id: string, wornImage?: string) => ({
+            id,
+            label: `T${id}`,
+            drill_prefix: "T",
+            drill_order: Number(id),
+            ...(wornImage ? { wornImage } : {}),
+        });
+        const picture = (name: string) => ({
+            name,
+            data: new Uint8Array(1),
+            role: "prop" as const,
+        });
+        const plan = planDrillImport(
+            {
+                ...base,
+                performers: [
+                    performer("1", "uniform.png"),
+                    performer("2", "uniform.png"),
+                    performer("3"),
+                    performer("4"),
+                ],
+                changes: [
+                    // A swap after the start; one for a performer who also wears one from the
+                    // start, and one for someone who isn't a performer, aren't counted again
+                    {
+                        kind: "picture",
+                        performerId: "3",
+                        count: 4,
+                        image: "cape.png",
+                    },
+                    {
+                        kind: "picture",
+                        performerId: "1",
+                        count: 4,
+                        image: "cape.png",
+                    },
+                    {
+                        kind: "picture",
+                        performerId: "x",
+                        count: 4,
+                        image: "cape.png",
+                    },
+                ],
+                images: [
+                    picture("uniform.png"),
+                    picture("cloud.png"),
+                    picture("cape.png"),
+                ],
+            },
+            field,
+        );
+        expect(plan.notices.filter((n) => n.kind !== "merged")).toEqual([
+            {
+                kind: "pictureUnused",
+                page: "",
+                label: "prop picture 2",
+                amount: 0,
+            },
+            {
+                kind: "performerPictures",
+                page: "",
+                label: "performers",
+                amount: 3,
+            },
+        ]);
+        // A picture change has no cue
+        expect(plan.cues).toEqual([]);
+        // Nobody wearing one: no notice
+        expect(
+            planDrillImport(base, field).notices.map((n) => n.kind),
+        ).not.toContain("performerPictures");
+    });
+
+    it("counts a picture only supplemental performers wear as worn, but only performers in the notice", () => {
+        const base = show({});
+        const person = (id: string, wornImage?: string) => ({
+            id,
+            label: `T${id}`,
+            drill_prefix: "T",
+            drill_order: Number(id),
+            ...(wornImage ? { wornImage } : {}),
+        });
+        const picture = (name: string) => ({
+            name,
+            data: new Uint8Array(1),
+            role: "prop" as const,
+        });
+        const swap = (performerId: string, image: string) => ({
+            kind: "picture" as const,
+            performerId,
+            count: 4,
+            image,
+        });
+        const images = [picture("flag.png"), picture("cape.png")];
+        // Only supplemental performers wear them, one from the start and one from a swap
+        const onlySupplemental = planDrillImport(
+            {
+                ...base,
+                supplemental: [person("8", "flag.png"), person("9")],
+                changes: [swap("9", "cape.png")],
+                images,
+            },
+            field,
+        );
+        expect(
+            onlySupplemental.notices.filter((n) => n.kind !== "merged"),
+        ).toEqual([]);
+        // With a performer wearing one too, the notice counts the performer alone
+        const mixed = planDrillImport(
+            {
+                ...base,
+                performers: [person("1", "flag.png")],
+                supplemental: [person("8", "flag.png"), person("9")],
+                changes: [swap("9", "cape.png")],
+                images,
+            },
+            field,
+        );
+        expect(mixed.notices.filter((n) => n.kind !== "merged")).toEqual([
+            {
+                kind: "performerPictures",
+                page: "",
+                label: "performers",
+                amount: 1,
+            },
+        ]);
     });
 });
 
@@ -1881,6 +2269,54 @@ describe("planDrillImport instruments", () => {
         expect(plan.notices).toEqual([]);
     });
 
+    it("gives batons and piccolos their sections, and names equipment no cue carries in the notice", () => {
+        const piece = (
+            performerId: string,
+            count: number,
+            source: string,
+            instrument?: "baton" | "drum major baton" | "piccolo",
+        ) => ({
+            kind: "equipment" as const,
+            performerId,
+            count,
+            ...(instrument === "piccolo" ? { carry: "winds" as const } : {}),
+            ...(instrument ? { instrument } : {}),
+            source,
+        });
+        const plan = planDrillImport(
+            cast(
+                [undefined, "Color Guard", undefined, "Color Guard", undefined],
+                [
+                    piece("a", 0, "5:5014", "baton"),
+                    piece("b", 0, "5:7002", "drum major baton"),
+                    piece("c", 0, "2:2001", "piccolo"),
+                    // an air blade has no section: the named one stays
+                    piece("d", 0, "5:6002"),
+                    piece("e", 4, "5:9999"),
+                ],
+            ),
+            field,
+        );
+        expect(plan.marchers.map((m) => m.section)).toEqual([
+            "Twirler",
+            "Drum Major",
+            "Piccolo",
+            "Color Guard",
+            "Other",
+        ]);
+        // nothing cues a baton or an air blade: each is named once, an unknown id by its number
+        expect(
+            plan.notices
+                .filter((n) => n.kind === "equipment")
+                .map((n) => [n.label, n.amount]),
+        ).toEqual([
+            ["baton", 1],
+            ["drum major baton", 1],
+            ["air blade", 1],
+            ["5:9999", 1],
+        ]);
+    });
+
     it("colors the instrument's section", () => {
         const show = cast(
             [undefined, undefined],
@@ -1896,5 +2332,240 @@ describe("planDrillImport instruments", () => {
         expect([...planDrillImport(show, field).sectionColors]).toEqual([
             ["Trumpet", "rgba(255, 0, 0, 1)"],
         ]);
+    });
+});
+
+describe("planDrillImport props standing on props", () => {
+    // Source units are 10 ft (see oneSpot)
+    const field = {
+        centerFront: [1000, 500] as [number, number],
+        pixelsPerStep: 10,
+        stepSizeInches: 22.5,
+    };
+    /** A prop `w` × `d` × `h` units, at (x, y) on the only set */
+    const prop = (
+        id: string,
+        [w, d, h]: [number, number, number],
+        extra: Partial<DrillShow["props"][number]> = {},
+    ) => ({
+        id,
+        label: id.toUpperCase(),
+        drill_prefix: "P",
+        drill_order: 1,
+        propSize: { width: w, depth: d, height: h },
+        propSizeSource: "file" as const,
+        ...extra,
+    });
+    const showOf = (
+        props: DrillShow["props"],
+        at: Record<string, { x: number; y: number }>,
+    ): DrillShow => {
+        const base = oneSpot(0, 0);
+        return {
+            ...base,
+            props,
+            sets: [
+                {
+                    ...base.sets[0]!,
+                    coordinates: { ...base.sets[0]!.coordinates, ...at },
+                },
+            ],
+        };
+    };
+    const surfaces = (show: DrillShow) =>
+        Object.fromEntries(
+            planDrillImport(show, field).items.map((i) => [
+                i.key,
+                i.surfaceType,
+            ]),
+        );
+
+    // A 3 ft high deck 20 ft by 10 ft, and a 5 ft drum set, 4 ft square
+    const deck = prop("deck", [2, 1, 0.3]);
+    const drums = prop("drums", [0.4, 0.4, 0.5], { propModel: 12214 });
+
+    it("makes a larger, lower prop a Platform when another's center is on it", () => {
+        expect(
+            surfaces(
+                showOf([deck, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0.9, y: 4.4 },
+                }),
+            ),
+        ).toEqual({ deck: "platform", drums: "obstacle" });
+    });
+
+    it("leaves both Obstacles when the center is off the footprint", () => {
+        expect(
+            surfaces(
+                showOf([deck, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 1.1, y: 4 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", drums: "obstacle" });
+    });
+
+    it("reads the footprint as the prop is turned", () => {
+        // Turned a quarter, the deck runs front to back: 10 ft across, 20 ft deep
+        const turned = { ...deck, propAngle: 90 };
+        expect(
+            surfaces(
+                showOf([turned, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0, y: 4.9 },
+                }),
+            ),
+        ).toEqual({ deck: "platform", drums: "obstacle" });
+        expect(
+            surfaces(
+                showOf([turned, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0.9, y: 4 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", drums: "obstacle" });
+    });
+
+    it("reads a round prop's footprint as a circle", () => {
+        // A 20 ft round riser (shape 12006 is a cylinder): its square's corner is off it
+        const riser = prop("deck", [2, 2, 0.3], { propModel: 12006 });
+        expect(
+            surfaces(
+                showOf([riser, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0.9, y: 4.9 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", drums: "obstacle" });
+        expect(
+            surfaces(
+                showOf([riser, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0.6, y: 4.6 },
+                }),
+            ),
+        ).toEqual({ deck: "platform", drums: "obstacle" });
+    });
+
+    it("needs the prop beneath to be both larger and lower", () => {
+        // 9 ft, taller than any stage and than what stands in it: a wall around it, not a deck
+        const tall = prop("deck", [2, 1, 0.9]);
+        expect(
+            surfaces(
+                showOf([tall, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0, y: 4 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", drums: "obstacle" });
+        // Smaller than what stands on it
+        const small = prop("deck", [0.3, 0.3, 0.3]);
+        expect(
+            surfaces(
+                showOf([small, drums], {
+                    deck: { x: 0, y: 4 },
+                    drums: { x: 0, y: 4 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", drums: "obstacle" });
+    });
+
+    it("stands a crate on a stage taller than the crate", () => {
+        // 2 ft on a 4 ft stage: left on the ground it would be drawn inside it
+        const stage = prop("deck", [0.8, 0.8, 0.4]);
+        const crate = prop("crate", [0.2, 0.2, 0.2]);
+        const at = { deck: { x: 0, y: 4 }, crate: { x: 0, y: 4 } };
+        expect(surfaces(showOf([stage, crate], at))).toEqual({
+            deck: "platform",
+            crate: "obstacle",
+        });
+    });
+
+    it.each([
+        ["a whole front ensemble", 12221],
+        ["a marimba", 12204],
+        ["a tunnel", 12407],
+        ["an arch", 12403],
+        ["a room", 12405],
+        ["a ramp", 12404],
+    ])("never puts a prop on top of %s", (_, propModel) => {
+        const around = prop("deck", [2, 1, 0.3], { propModel });
+        const at = { deck: { x: 0, y: 4 }, drums: { x: 0, y: 4 } };
+        expect(surfaces(showOf([around, drums], at)).deck).toBe("obstacle");
+    });
+
+    it("makes a low box a Platform, but not a low ramp or stairs, which slope", () => {
+        const low = (propModel: number) =>
+            surfaces(
+                showOf([prop("low", [0.4, 0.6, 0.15], { propModel })], {
+                    low: { x: 0, y: 4 },
+                }),
+            ).low;
+        expect(low(12001)).toBe("platform");
+        expect(low(12404)).toBe("obstacle");
+        expect(low(12409)).toBe("obstacle");
+    });
+
+    it("says how many props turn later, and which shapes got no model", () => {
+        const at = { a: { x: 0, y: 4 }, b: { x: 3, y: 4 }, c: { x: 6, y: 4 } };
+        const show = showOf(
+            [
+                prop("a", [0.3, 0.3, 0.3], {
+                    propModel: 12001,
+                    propTurnsLater: true,
+                }),
+                prop("b", [0.3, 0.3, 0.3], { propModel: 12404 }),
+                prop("c", [0.3, 0.3, 0.3], { propModel: 12008 }),
+            ],
+            at,
+        );
+        const planned = planDrillImport(show, field);
+        const turn = {
+            kind: "propTurnNotApplied",
+            page: "",
+            label: "props",
+            amount: 1,
+        };
+        expect(planned.notices).toContainEqual(turn);
+        const kinds = (models: Map<string, string>) =>
+            withPropModels(planned, show, models).notices.filter(
+                (n) => n.kind === "shapeNotMade",
+            );
+        const missing = (amount: number) => [
+            { kind: "shapeNotMade", page: "", label: "props", amount },
+        ];
+        expect(kinds(new Map())).toEqual(missing(2));
+        expect(kinds(new Map([["b", "library:x"]]))).toEqual(missing(1));
+        expect(
+            kinds(
+                new Map([
+                    ["b", "library:x"],
+                    ["c", "library:y"],
+                ]),
+            ),
+        ).toEqual([]);
+    });
+
+    it("neither stands a Floor prop on anything nor stands anything on one", () => {
+        const tarp = prop("tarp", [3, 3, 0]);
+        expect(
+            surfaces(
+                showOf([tarp, drums, deck], {
+                    tarp: { x: 0, y: 4 },
+                    drums: { x: 0, y: 4 },
+                    deck: { x: 5, y: 4 },
+                }),
+            ),
+        ).toEqual({ tarp: "floor", drums: "obstacle", deck: "obstacle" });
+        const mat = prop("mat", [0.2, 0.2, 0]);
+        expect(
+            surfaces(
+                showOf([deck, mat], {
+                    deck: { x: 0, y: 4 },
+                    mat: { x: 0, y: 4 },
+                }),
+            ),
+        ).toEqual({ deck: "obstacle", mat: "floor" });
     });
 });

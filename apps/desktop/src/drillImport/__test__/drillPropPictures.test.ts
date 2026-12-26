@@ -23,6 +23,7 @@ import {
     type PropPictureModelDeps,
 } from "../drillPropPictures";
 import { propItemSize } from "../planDrillImport";
+import { PLAIN_GRAY_SRGB, type RgbColor } from "../pictureBoxGlb";
 import { MIN_PROP_HEIGHT } from "@/view3d/core/props/propBlocks";
 import { TEN_FOOT_GRID } from "./fixtures";
 
@@ -67,12 +68,15 @@ const fakeCodec = ({
 } = {}): PictureCodec & {
     decodes: number;
     redraws: [number, number, string][];
+    /** The color each redraw filled the see-through parts with, or null */
+    fills: (RgbColor | null)[];
     alphaChecks: number;
 } => {
     const codec = {
         decodes: 0,
         alphaChecks: 0,
         redraws: [] as [number, number, string][],
+        fills: [] as (RgbColor | null)[],
         async decode(bytes: Uint8Array) {
             const header = readImageHeader(bytes);
             if (!header) throw new Error("not a picture");
@@ -89,8 +93,10 @@ const fakeCodec = ({
                     width: number,
                     height: number,
                     type: "image/png" | "image/jpeg",
+                    under?: RgbColor,
                 ) {
                     codec.redraws.push([width, height, type]);
+                    codec.fills.push(under ?? null);
                     if (type === "image/png")
                         return solidPng(width, height, [0, 0, 255, 255]);
                     return new Uint8Array([0xff, 0xd8, 0xff]);
@@ -150,7 +156,7 @@ describe("propPictureGroups", () => {
             ],
         );
         const groups = propPictureGroups(show, new Set(["u"]));
-        expect(groups.map((g) => [g.picture.name, g.props, g.size])).toEqual([
+        expect(groups.map((g) => [g.picture?.name, g.props, g.size])).toEqual([
             ["tree.png", ["p", "q"], propItemSize(prop("p"), grid)],
             ["tree.png", ["r"], propItemSize(prop("r", undefined, tall), grid)],
             ["cloud.png", ["s"], propItemSize(prop("s"), grid)],
@@ -188,6 +194,22 @@ describe("preparePicture", () => {
         expect(codec.alphaChecks).toBe(1);
         expect((await preparePicture(jpeg, codec))?.cutout).toBe(false);
         expect(codec.alphaChecks).toBe(1);
+    });
+
+    it("fills a see-through picture's clear parts with a color when given one, so nothing is cut out", async () => {
+        const clear = await solidPng(8, 4, [0, 0, 0, 0]);
+        const opaque = await solidPng(8, 4, [0, 0, 0, 255]);
+        const codec = fakeCodec({ seeThrough: new Set([clear]) });
+        const red = { r: 255, g: 0, b: 0 };
+        const filled = await preparePicture(clear, codec, red);
+        expect(filled?.cutout).toBe(false);
+        expect(filled?.mimeType).toBe("image/png");
+        expect(filled?.bytes).not.toBe(clear);
+        expect(codec.redraws).toEqual([[8, 4, "image/png"]]);
+        expect(codec.fills).toEqual([red]);
+        // An opaque picture has nothing to fill: kept as it is
+        expect((await preparePicture(opaque, codec, red))?.bytes).toBe(opaque);
+        expect(codec.redraws).toHaveLength(1);
     });
 
     it("shrinks a picture whose longer side is past the cap, in its own format", async () => {
@@ -278,7 +300,7 @@ describe("makePropPictureModels", () => {
         );
         const using = deps();
         const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-        const models = await makePropPictureModels(show, {
+        const { models } = await makePropPictureModels(show, {
             skip: new Set(["t"]),
             deps: using,
         });
@@ -303,8 +325,8 @@ describe("makePropPictureModels", () => {
         );
         // One picture at two sizes: two models, told apart by their size
         expect(using.saved.map((m) => m.name)).toEqual([
-            "tree 3.0 × 3.0 m",
-            "tree 3.0 × 6.1 m",
+            "tree 10' 0\" × 10' 0\"",
+            "tree 10' 0\" × 20' 0\"",
         ]);
         // Each picture is decoded once, however many sizes wear it
         expect((using.codec as ReturnType<typeof fakeCodec>).decodes).toBe(1);
@@ -318,11 +340,224 @@ describe("makePropPictureModels", () => {
         );
         const using = deps();
         await makePropPictureModels(show, { deps: using });
-        expect(using.saved.map((m) => m.name)).toEqual(["mat 6.1 × 3.0 m"]);
+        expect(using.saved.map((m) => m.name)).toEqual([
+            "mat 20' 0\" × 10' 0\"",
+        ]);
         // Its width and depth are the prop's; the box is the thinnest block tall
         expect(using.saved[0]!.sidecar.sizeM).toMatchObject({
             width: 6.096,
             depth: 3.048,
+            height: MIN_PROP_HEIGHT,
+        });
+    });
+
+    it("names a model in feet and inches to the nearest inch, but keeps sizes that round alike apart", async () => {
+        // 1 source unit is 10 ft here: 0.7 units is 7 ft, 0.6 units 6 ft, and 0.6004 units
+        // 6 ft and a fraction of an inch more
+        const show = showWith(
+            [
+                prop("p", "tree.png", { width: 0.7, depth: 0, height: 0.6 }),
+                prop("q", "tree.png", {
+                    width: 0.7,
+                    depth: 0,
+                    height: 0.6004,
+                }),
+                prop("r", "tree.png", { width: 0.05, depth: 0, height: 0.6 }),
+            ],
+            [{ name: "tree.png", data: await solidPng(4, 2, [0, 0, 0, 255]) }],
+        );
+        const using = deps();
+        const { models } = await makePropPictureModels(show, { deps: using });
+        expect(using.saved.map((m) => m.name)).toEqual([
+            "tree 7' 0\" × 6' 0\"",
+            "tree 7' 0\" × 6' 0\"",
+            'tree 6" × 6\' 0"',
+        ]);
+        // Grouped by the exact size, not by the name
+        expect(new Set(models.values()).size).toBe(3);
+    });
+
+    it("puts no picture on a pit prop: the source never pictures one", async () => {
+        const size = { width: 1, depth: 1, height: 1 };
+        const show = showWith(
+            [
+                { ...prop("p", "tree.png", size), propModel: 12204 },
+                { ...prop("q", "tree.png", size), propModel: 12201 },
+                { ...prop("r", "tree.png", size), propModel: 12299 },
+                { ...prop("s", "tree.png", size), propModel: 12401 },
+            ],
+            [{ name: "tree.png", data: await solidPng(4, 2, [0, 0, 0, 255]) }],
+        );
+        expect(propPictureGroups(show).map((g) => g.props)).toEqual([["s"]]);
+    });
+
+    it("makes a round prop's picture a cylinder at its size, apart from a box wearing it at that size", async () => {
+        const size = { width: 1, depth: 1, height: 2 };
+        const show = showWith(
+            [
+                { ...prop("p", "tree.png", size), propModel: 12006 },
+                { ...prop("q", "tree.png", size), propModel: 12001 },
+                { ...prop("r", "tree.png", size), propModel: 12006 },
+            ],
+            [{ name: "tree.png", data: await solidPng(4, 2, [0, 0, 0, 255]) }],
+        );
+        expect(propPictureGroups(show).map((g) => g.props)).toEqual([
+            ["p", "r"],
+            ["q"],
+        ]);
+        const using = deps();
+        const { models } = await makePropPictureModels(show, { deps: using });
+        expect(new Set(models.values()).size).toBe(2);
+        expect(models.get("p")).toBe(models.get("r"));
+        // Named by its size as a box is, and told apart from the box
+        expect(using.saved.map((m) => m.name)).toEqual([
+            "tree round 10' 0\" × 20' 0\"",
+            "tree 10' 0\" × 20' 0\"",
+        ]);
+        const [round, box] = using.saved;
+        // A cylinder has many more faces than a box's 12 triangles
+        expect(box!.sidecar.triangles).toBe(12);
+        expect(round!.sidecar.triangles).toBeGreaterThan(100);
+        expect(round!.sidecar.sizeM).toEqual(box!.sidecar.sizeM);
+    });
+
+    it("wraps a see-through round prop's picture over its body: the prop's color, else gray", async () => {
+        const tree = await solidPng(4, 2, [0, 128, 0, 255]);
+        const using = deps();
+        const codec = fakeCodec({ seeThrough: new Set([tree]) });
+        using.codec = codec;
+        const size = { width: 1, depth: 1, height: 2 };
+        const round = (id: string, color?: string): DrillPerformer => ({
+            ...prop(id, "tree.png", size),
+            propModel: 12006,
+            ...(color ? { color } : {}),
+        });
+        const show = showWith(
+            [
+                round("p", "rgb(255, 0, 0)"),
+                round("q"),
+                round("r", "rgb(255, 0, 0)"),
+                round("s", "rgb(0, 0, 255)"),
+                // A box keeps its cut-out, whatever its color
+                { ...prop("t", "tree.png", size), color: "rgb(0, 0, 255)" },
+            ],
+            [{ name: "tree.png", data: tree }],
+        );
+        // One model per body color; the box's color doesn't split it
+        expect(propPictureGroups(show).map((g) => g.props)).toEqual([
+            ["p", "r"],
+            ["q"],
+            ["s"],
+            ["t"],
+        ]);
+        const { models } = await makePropPictureModels(show, { deps: using });
+        expect(models.get("p")).toBe(models.get("r"));
+        expect(new Set(models.values()).size).toBe(4);
+        // Filled under each body color once; the box's picture is never filled
+        expect(codec.fills).toEqual([
+            { r: 255, g: 0, b: 0 },
+            PLAIN_GRAY_SRGB,
+            { r: 0, g: 0, b: 255 },
+        ]);
+        expect(codec.decodes).toBe(4);
+        // Wrapped cylinders at the prop's size, named as one
+        const [red, gray, blue, box] = using.saved;
+        for (const m of [red!, gray!, blue!]) {
+            expect(m.name).toBe("tree round 10' 0\" × 20' 0\"");
+            expect(m.sidecar.triangles).toBeGreaterThan(100);
+            expect(m.sidecar.sizeM).toEqual(box!.sidecar.sizeM);
+        }
+    });
+
+    it("makes a generated shape wearing its picture over its body, and one with none plain in its color", async () => {
+        const tree = await solidPng(4, 2, [0, 128, 0, 255]);
+        const using = deps();
+        const codec = fakeCodec({ seeThrough: new Set([tree]) });
+        using.codec = codec;
+        const size = { width: 1, depth: 1, height: 1 };
+        const shaped = (
+            id: string,
+            propModel: number,
+            picture?: string,
+            color?: string,
+        ): DrillPerformer => ({
+            ...prop(id, picture, size),
+            propModel,
+            ...(color ? { color } : {}),
+        });
+        const show = showWith(
+            [
+                shaped("sphere", 12008, "tree.png", "rgb(255, 0, 0)"),
+                shaped("ramp", 12404, undefined, "rgb(0, 0, 255)"),
+                shaped("stairs", 12409),
+                shaped("stairs2", 12409),
+                // A box and a cylinder with no picture stay blocks, as before
+                shaped("box", 12001),
+                shaped("column", 12006),
+                // A stand-in block is never made a model
+                shaped("podium", 12410),
+            ],
+            [{ name: "tree.png", data: tree }],
+        );
+        expect(
+            propPictureGroups(show).map((g) => [
+                g.shape,
+                g.picture?.name ?? null,
+                g.body,
+                g.props,
+            ]),
+        ).toEqual([
+            ["sphere", "tree.png", { r: 255, g: 0, b: 0 }, ["sphere"]],
+            ["ramp", null, { r: 0, g: 0, b: 255 }, ["ramp"]],
+            ["stairs", null, null, ["stairs", "stairs2"]],
+        ]);
+        const { models } = await makePropPictureModels(show, { deps: using });
+        expect([...models.keys()]).toEqual([
+            "sphere",
+            "ramp",
+            "stairs",
+            "stairs2",
+        ]);
+        // The see-through picture is filled with the body's color, never cut out
+        expect(codec.fills).toEqual([{ r: 255, g: 0, b: 0 }]);
+        expect(using.saved.map((m) => m.name)).toEqual([
+            "tree sphere 10' 0\" × 10' 0\"",
+            "ramp 10' 0\" × 10' 0\"",
+            "stairs 10' 0\" × 10' 0\"",
+        ]);
+        for (const m of using.saved)
+            expect(m.sidecar.sizeM).toEqual(using.saved[0]!.sidecar.sizeM);
+    });
+
+    it("makes a generated shape plain when its picture can't be read, and says which", async () => {
+        const using = deps();
+        const ramp = { ...prop("ramp", "bad.png"), propModel: 12404 };
+        const { models, withoutPicture } = await makePropPictureModels(
+            showWith(
+                // A box is nothing without its picture: it stays a block
+                [ramp, prop("panel", "bad.png")],
+                [{ name: "bad.png", data: new Uint8Array([1, 2, 3]) }],
+            ),
+            { deps: using },
+        );
+        expect([...models.keys()]).toEqual(["ramp"]);
+        expect([...withoutPicture]).toEqual(["ramp"]);
+    });
+
+    it("names a round floor piece by its diameter twice, picture on top", async () => {
+        const disc = { width: 2, depth: 2, height: 0 };
+        const show = showWith(
+            [{ ...prop("p", "mat.png", disc), propModel: 12006 }],
+            [{ name: "mat.png", data: await solidPng(4, 4, [0, 0, 0, 255]) }],
+        );
+        const using = deps();
+        await makePropPictureModels(show, { deps: using });
+        expect(using.saved.map((m) => m.name)).toEqual([
+            "mat round 20' 0\" × 20' 0\"",
+        ]);
+        expect(using.saved[0]!.sidecar.sizeM).toMatchObject({
+            width: 6.096,
+            depth: 6.096,
             height: MIN_PROP_HEIGHT,
         });
     });
@@ -344,7 +579,7 @@ describe("makePropPictureModels", () => {
             return importModel(files, choices, env);
         };
         const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-        const models = await makePropPictureModels(show, { deps: using });
+        const { models } = await makePropPictureModels(show, { deps: using });
         expect(errors).toHaveBeenCalled();
         errors.mockRestore();
         expect([...models.keys()]).toEqual(["q"]);
@@ -376,7 +611,7 @@ describe("makePropPictureModels", () => {
             return importModel(files, choices, env);
         };
         const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-        const models = await makePropPictureModels(show, { deps: using });
+        const { models } = await makePropPictureModels(show, { deps: using });
         expect(errors).toHaveBeenCalledTimes(1);
         errors.mockRestore();
         expect([...models.keys()]).toEqual(["q"]);

@@ -113,6 +113,11 @@ export interface DrillOmExtras {
     /** The pictures the source bundles: name and layer, not the bytes */
     images?: { name: string; role: string }[];
     /**
+     * Written performer's .om id -> the name of the `images` entry they wear at the start
+     * (`DrillPerformer.wornImage`); later changes are in `changes`
+     */
+    wornImages?: Record<number, string>;
+    /**
      * Written move instructions: the written performers' .om ids they are for, and the name of
      * the page their set became (absent when the phrase has no set or the set has no page)
      */
@@ -255,6 +260,7 @@ export function drillShowToOm(show: DrillShow): {
         ...(show.images?.length && {
             images: show.images.map((i) => ({ name: i.name, role: i.role })),
         }),
+        ...wornImagesOf(cast),
         ...continuityOf(show, pages, sourceIds),
         ...changesOf(show, sourceIds),
         ...(show.notCarried?.length && { notCarried: [...show.notCarried] }),
@@ -297,6 +303,17 @@ function continuityOf(
         });
     }
     return out.length > 0 ? { continuity: out } : {};
+}
+
+/** The pictures the written performers (`cast`, .om ids from 1) wear; empty when none does. */
+function wornImagesOf(
+    cast: DrillPerformer[],
+): Pick<DrillOmExtras, "wornImages"> {
+    const out: Record<number, string> = {};
+    cast.forEach((p, i) => {
+        if (p.wornImage) out[i + 1] = p.wornImage;
+    });
+    return Object.keys(out).length > 0 ? { wornImages: out } : {};
 }
 
 /**
