@@ -451,6 +451,9 @@ const secondBeatHasPage = async ({
  *
  * Shows whose second page starts later (e.g. a count-in before it) are left alone. Otherwise,
  * deleting any page would pull the second page back to the second beat and add those counts to it.
+ *
+ * When the last page is pulled back to the second beat it keeps its end: the counts it gains are
+ * added to `last_page_counts`.
  */
 export const keepSecondBeatPageInTransaction = async <T>({
     tx,
@@ -461,7 +464,26 @@ export const keepSecondBeatPageInTransaction = async <T>({
 }): Promise<T> => {
     const hadPageOnSecondBeat = await secondBeatHasPage({ tx });
     const result = await operation();
-    if (hadPageOnSecondBeat) await ensureSecondBeatHasPage({ tx });
+    if (!hadPageOnSecondBeat) return result;
+
+    const lastPageBeforePullBack = await getLastPage({ tx });
+    await ensureSecondBeatHasPage({ tx });
+    // No pages at all: nothing was pulled back
+    if (!lastPageBeforePullBack) return result;
+
+    const lastPageAfterPullBack = await getLastPage({ tx });
+    assert(lastPageAfterPullBack != null, "Last page not found");
+    const gained =
+        lastPageBeforePullBack.beats.position -
+        lastPageAfterPullBack.beats.position;
+    if (gained > 0) {
+        const utility = await tx.select().from(schema.utility).get();
+        assert(utility != null, "Utility record not found");
+        await updateLastPageCounts({
+            tx,
+            lastPageCounts: utility.last_page_counts + gained,
+        });
+    }
     return result;
 };
 

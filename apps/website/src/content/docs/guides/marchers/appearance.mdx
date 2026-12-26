@@ -98,13 +98,15 @@ The look starts at that <Term id="pages-flag">page's flag</Term>, where the marc
 
 ## Which look wins
 
-A marcher can have a section style and several tag appearances at once. For each part of the look (fill, outline, shape, drill numbers shown or hidden), OpenMarch uses the first of these that sets it:
+A marcher can have a section style and several tag appearances at once. For each part of the look (fill, outline, shape), OpenMarch uses the first of these that sets it:
 
 1. The tag appearances on that page, from the top of the page's list down. Drag a tag appearance by its handle to move it up or down the list.
 2. The marcher's section style.
 3. The field's default look.
 
 So a tag appearance that only sets a fill color changes the fill and keeps the section's outline and shape.
+
+Drill numbers work differently: they show only if neither the section style nor any of the tag appearances hides them.
 
 ## Related
 
