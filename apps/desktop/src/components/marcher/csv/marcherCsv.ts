@@ -1,6 +1,7 @@
 import { SECTIONS } from "@/global/classes/Sections";
 import tolgee from "@/global/singletons/Tolgee";
 import type { NewMarcherArgs } from "@/db-functions";
+import { normalizeCsvHeader, parseCsv } from "@/utilities/csvFile";
 
 /**
  * Importing marchers from a CSV file.
@@ -27,7 +28,8 @@ export type MarcherCsvErrorCode =
     | "unknownPrefix"
     | "ambiguousPrefix"
     | "duplicateInFile"
-    | "duplicateInShow";
+    | "duplicateInShow"
+    | "badQuotes";
 
 export interface MarcherCsvRowError {
     code: MarcherCsvErrorCode;
@@ -63,12 +65,7 @@ export const sectionPrefixTable = () =>
             tName: s.tName,
         }));
 
-const BOM = new RegExp(`^${String.fromCharCode(0xfeff)}`);
 const normalize = (value: string) => value.trim().toLowerCase();
-const normalizeHeader = (value: string) =>
-    normalize(value)
-        .replace(BOM, "")
-        .replace(/[\s-]+/g, "_");
 
 const HEADER_ALIASES: Record<string, string> = {
     drill: "drill_number",
@@ -82,7 +79,7 @@ const HEADER_ALIASES: Record<string, string> = {
 };
 
 const canonicalHeader = (raw: string) => {
-    const h = normalizeHeader(raw);
+    const h = normalizeCsvHeader(raw);
     return HEADER_ALIASES[h] ?? h;
 };
 
@@ -117,51 +114,6 @@ export function splitDrillNumber(value: string) {
     const order = parseInt(match[2], 10);
     if (!Number.isSafeInteger(order) || order < 1) return undefined;
     return { prefix: match[1].trim(), order };
-}
-
-/**
- * Parses CSV text (RFC 4180: quoted fields, doubled quotes, newlines inside quotes, CRLF or LF).
- * Fully blank lines are skipped.
- */
-export function parseCsv(text: string): { line: number; cells: string[] }[] {
-    const records: { line: number; cells: string[] }[] = [];
-    let cells: string[] = [];
-    let cell = "";
-    let inQuotes = false;
-    let line = 1;
-    let recordLine = 1;
-    const endRecord = () => {
-        cells.push(cell);
-        if (cells.some((c) => c.trim() !== ""))
-            records.push({ line: recordLine, cells });
-        cells = [];
-        cell = "";
-    };
-    const src = text.replace(BOM, "");
-    for (let i = 0; i < src.length; i++) {
-        const ch = src[i];
-        if (inQuotes) {
-            if (ch === '"' && src[i + 1] === '"') {
-                cell += '"';
-                i++;
-            } else if (ch === '"') inQuotes = false;
-            else {
-                if (ch === "\n") line++;
-                cell += ch;
-            }
-        } else if (ch === '"') inQuotes = true;
-        else if (ch === ",") {
-            cells.push(cell);
-            cell = "";
-        } else if (ch === "\n" || ch === "\r") {
-            if (ch === "\r" && src[i + 1] === "\n") i++;
-            endRecord();
-            line++;
-            recordLine = line;
-        } else cell += ch;
-    }
-    if (cell !== "" || cells.length > 0) endRecord();
-    return records;
 }
 
 type RowResult = { marcher: NewMarcherArgs } | { error: MarcherCsvRowError };
@@ -277,7 +229,11 @@ export function planMarcherCsv(
     const inFile = new Set<string>();
     const planRow = mode === "section" ? planSectionRow : planDrillNumberRow;
 
-    for (const { line, cells } of records.slice(1)) {
+    for (const { line, cells, badQuotes } of records.slice(1)) {
+        if (badQuotes) {
+            plan.rows.push({ line, error: { code: "badQuotes" } });
+            continue;
+        }
         const col = (name: string) => {
             const i = header.indexOf(name);
             return i === -1 ? "" : (cells[i] ?? "").trim();

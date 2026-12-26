@@ -63,6 +63,7 @@ export const CHECK_FOR_UPDATES_MENU_ACTION = {
 /** File menu items the renderer runs: they need the open show */
 export const FILE_MENU_ACTIONS: readonly MenuAction[] = [
     { action: "importDrillIntoShow", labelKey: "menu.file.importDrill" },
+    { action: "importPagesFromCsv", labelKey: "menu.file.importPages" },
 ];
 
 /**

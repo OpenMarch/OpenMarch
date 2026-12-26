@@ -377,6 +377,14 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // Adds the pages a CSV file lists after the last page (#251, pages/ImportPagesDialog)
+    importPagesFromCsv: {
+        labelKey: "actions.file.importPages",
+        keywordsKey: "actions.file.importPagesKeywords",
+        category: "file",
+        scope: "global",
+        defaultBindings: [],
+    },
     launchInsertAudioFileDialogue: {
         labelKey: "actions.file.insertAudio",
         category: "file",

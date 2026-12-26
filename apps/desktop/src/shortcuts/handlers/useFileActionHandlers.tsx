@@ -7,6 +7,7 @@ import AudioFile from "@/global/classes/AudioFile";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import { useAlertModalStore } from "@/stores/AlertModalStore";
 import { useHelpDialogStore } from "@/stores/HelpDialogStore";
+import { useImportPagesDialogStore } from "@/stores/ImportPagesDialogStore";
 import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
 import { isWebBuild } from "@/utilities/webBuild";
 import { canSendReports, openReport } from "@/feedback/openReport";
@@ -167,6 +168,13 @@ export function useFileActionHandlers() {
                 return;
             }
             return chooseDrillToAdd();
+        });
+    });
+
+    useActionHandler("importPagesFromCsv", () => {
+        void window.electron.databaseIsReady().then((dbReady) => {
+            if (dbReady) useImportPagesDialogStore.getState().setOpen(true);
+            else toast.error(t("fileTab.toasts.noFileOpen"));
         });
     });
 

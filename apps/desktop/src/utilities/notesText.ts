@@ -280,3 +280,12 @@ export function notesHtmlToPlainText(html: string): string {
 
     return text.replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/** Plain text as the notes editor stores it: every character kept as text, and its line breaks */
+export function plainTextToNotesHtml(text: string): string {
+    const escaped = text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    return `<p>${escaped.replace(/\r\n?|\n/g, "<br>")}</p>`;
+}

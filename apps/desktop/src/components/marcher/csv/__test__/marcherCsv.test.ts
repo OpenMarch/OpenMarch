@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
     exampleMarcherCsv,
-    parseCsv,
     planMarcherCsv,
     sectionPrefixTable,
     splitDrillNumber,
@@ -12,22 +11,6 @@ const ok = (plan: ReturnType<typeof planMarcherCsv>) =>
     plan.rows.map((r) => r.marcher);
 const errors = (plan: ReturnType<typeof planMarcherCsv>) =>
     plan.rows.map((r) => r.error?.code);
-
-describe("parseCsv", () => {
-    it("handles quotes, doubled quotes, embedded newlines, CRLF and a BOM", () => {
-        const rows = parseCsv('﻿a,b\r\n"x, y","say ""hi"""\r\n"l1\nl2",z\n');
-        expect(rows.map((r) => r.cells)).toEqual([
-            ["a", "b"],
-            ["x, y", 'say "hi"'],
-            ["l1\nl2", "z"],
-        ]);
-        expect(rows.map((r) => r.line)).toEqual([1, 2, 3]);
-    });
-
-    it("skips blank lines", () => {
-        expect(parseCsv("a\n\n,\nb")).toHaveLength(2);
-    });
-});
 
 describe("splitDrillNumber", () => {
     it("splits prefix and number", () => {
@@ -199,5 +182,17 @@ describe("examples and reference", () => {
     it("gives every section its own prefix", () => {
         const prefixes = sectionPrefixTable().map((s) => s.prefix);
         expect(new Set(prefixes).size).toBe(prefixes.length);
+    });
+});
+
+describe("planMarcherCsv with a quote out of place", () => {
+    it("names the row instead of taking the rows after it into its cell", () => {
+        const plan = planMarcherCsv(
+            'section,name\nFlute,Ada\nFlute,"Lou\nTrumpet,Jo\n',
+            "section",
+            [],
+        );
+        expect(errors(plan)).toEqual([undefined, "badQuotes"]);
+        expect(plan.rows[1]?.line).toBe(3);
     });
 });
