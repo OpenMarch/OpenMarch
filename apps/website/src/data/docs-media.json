@@ -205,6 +205,25 @@
         "height": 780,
         "seconds": 4.3
     },
+    "director-cut-here": {
+        "chapter": "3d-view",
+        "kind": "clip",
+        "width": 1280,
+        "height": 1308,
+        "seconds": 6.9
+    },
+    "director-mode": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
+    },
+    "director-transition": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1260,
+        "height": 352
+    },
     "field-appearance": {
         "chapter": "field",
         "kind": "still",
