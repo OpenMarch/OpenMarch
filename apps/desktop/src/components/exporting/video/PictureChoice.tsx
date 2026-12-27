@@ -12,13 +12,25 @@ import {
 } from "@openmarch/ui";
 import { cameraLaneAvailable } from "@/cameraLane/available";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
-import { useVenueCameraNames } from "@/cameraLane/useVenueCameraNames";
+import type { VenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import type { Picture3d } from "./exportVideo3d";
 
 /** What the video shows: the 2D field, or the 3D View filmed (fork #1522). */
 export type VideoPicture = { readonly kind: "field" } | Picture3d;
 
 export const FIELD_PICTURE: VideoPicture = { kind: "field" };
+
+/** `picture`, or the 2D field once its camera isn't one of the venue's. `cameras` null: loading. */
+export function availablePicture(
+    picture: VideoPicture,
+    cameras: readonly { readonly id: string }[] | null,
+): VideoPicture {
+    const gone =
+        picture.kind === "camera" &&
+        cameras !== null &&
+        !cameras.some((camera) => camera.id === picture.cameraId);
+    return gone ? FIELD_PICTURE : picture;
+}
 
 const valueOf = (picture: VideoPicture) =>
     picture.kind === "camera" ? `camera:${picture.cameraId}` : picture.kind;
@@ -36,15 +48,17 @@ function pictureOf(value: string): VideoPicture {
  */
 export default function PictureChoice({
     value,
+    cameras,
     onChange,
     className,
 }: {
     value: VideoPicture;
+    /** The venue's, or null while they load */
+    cameras: VenueCameraNames["cameras"];
     onChange: (picture: VideoPicture) => void;
     className?: string;
 }) {
     const { t } = useTranslate();
-    const { cameras } = useVenueCameraNames(true);
     const laneAvailable = cameraLaneAvailable();
     const { data: cuts } = useQuery({
         ...cameraCutsQueryOptions(),
@@ -56,8 +70,7 @@ export default function PictureChoice({
             ? t("exportCoordinates.videoPictureField")
             : value.kind === "director"
               ? t("cameraLane.name")
-              : (cameras?.find((c) => c.id === value.cameraId)?.name ??
-                t("cameraLane.missingCamera"));
+              : (cameras?.find((c) => c.id === value.cameraId)?.name ?? "");
 
     return (
         <Form.Field

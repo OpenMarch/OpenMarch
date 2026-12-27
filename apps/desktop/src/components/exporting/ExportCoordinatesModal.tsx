@@ -61,11 +61,11 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
+import { useVenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import PictureChoice, {
-    FIELD_PICTURE,
+    availablePicture,
     QualityChoice,
     type Quality3d,
-    type VideoPicture,
 } from "./video/PictureChoice";
 import { exportVideo3d } from "./video/exportVideo3d";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
@@ -1250,7 +1250,13 @@ function VideoExport() {
     const { theme } = useTheme();
     const queryClient = useQueryClient();
     // The 2D field, or the 3D View filmed (fork #1522)
-    const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
+    const { cameras } = useVenueCameraNames(true);
+    const chosenPicture = useExportOptionsStore((s) => s.videoPicture);
+    const setPicture = useExportOptionsStore((s) => s.setVideoPicture);
+    const picture = useMemo(
+        () => availablePicture(chosenPicture, cameras),
+        [chosenPicture, cameras],
+    );
     const is3d = picture.kind !== "field";
     const [quality3d, setQuality3d] = useState<Quality3d>("full");
 
@@ -1506,6 +1512,8 @@ function VideoExport() {
     const canExport3d =
         pages.length > 1 &&
         (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
+        // Until the cameras load, the one chosen before may be gone
+        (picture.kind !== "camera" || cameras !== null) &&
         !noWebGL &&
         (!isWebBuild || encodingSupport.state === "ok");
     const canExport2d =
@@ -1721,6 +1729,7 @@ function VideoExport() {
             <Form.Root className="grid grid-cols-2 gap-24">
                 <PictureChoice
                     value={picture}
+                    cameras={cameras}
                     onChange={setPicture}
                     className="col-span-2"
                 />
