@@ -62,6 +62,19 @@ describe("the workers' license notices", () => {
             "node_modules/@mediabunny/aac-encoder/package.json",
         );
         expect(source).toContain("## FFmpeg");
+        // Kept in a folder of the package
+        expect(source).toContain(
+            fs
+                .readFileSync(
+                    path.join(
+                        DESKTOP,
+                        "node_modules/@mediabunny/aac-encoder",
+                        "licenses/ffmpeg/COPYING.LGPLv2.1",
+                    ),
+                    "utf8",
+                )
+                .trim(),
+        );
     });
 
     it("copies a package's notices along with its license", () => {

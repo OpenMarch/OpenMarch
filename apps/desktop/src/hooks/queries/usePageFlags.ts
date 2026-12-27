@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import {
     mutationOptions,
@@ -163,10 +163,17 @@ export const movePageFlagMutationOptions = (
                       by: -1 | 1;
                       /** Told where the step put the flag, before the pages show it */
                       landed?: (beat: number) => void;
+                      /** The step before it, until the views show it (`stepPageFlag`) */
+                      after?: Promise<unknown>;
                   },
         ): Promise<MovedPageFlag | null> =>
             "by" in move
-                ? await stepPageFlag({ db, pageId: move.pageId, by: move.by })
+                ? await stepPageFlag({
+                      db,
+                      pageId: move.pageId,
+                      by: move.by,
+                      after: move.after,
+                  })
                 : await movePageFlag({ db, ...move }),
         // Settles as the views are given the pages it left, so a dragged flag isn't drawn back
         // meanwhile, nor drawn there still once the pages show a later move
@@ -179,6 +186,40 @@ export const movePageFlagMutationOptions = (
         },
         onError: (e) => toastTimelineError(e),
     });
+
+/**
+ * Moves page flags for the timeline: a drop at once, arrow key steps one at a time, each once the
+ * views show the one before it. A refusal is shown as a toast, so neither rejects.
+ */
+export function useMovePageFlag(onMoved?: (moved: MovedPageFlag) => void) {
+    const { mutateAsync: movePageFlag } = useMutation(
+        movePageFlagMutationOptions(useQueryClient(), onMoved),
+    );
+    const lastStep = useRef<Promise<void>>(Promise.resolve());
+    const dropPageFlag = useCallback(
+        async (pageId: number, beat: number) => {
+            await movePageFlag({ pageId, beat }).catch(() => {});
+        },
+        [movePageFlag],
+    );
+    const stepPageFlag = useCallback(
+        (pageId: number, by: -1 | 1, landed?: (beat: number) => void) => {
+            const after = lastStep.current;
+            lastStep.current = movePageFlag({
+                pageId,
+                by,
+                landed,
+                after,
+            }).then(
+                () => {},
+                () => {},
+            );
+            return lastStep.current;
+        },
+        [movePageFlag],
+    );
+    return { dropPageFlag, stepPageFlag };
+}
 
 /**
  * **+** for the paused playhead (UI-9): what it would add at `playheadBeat`, or null where it isn't

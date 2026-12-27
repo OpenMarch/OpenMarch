@@ -35,6 +35,8 @@ export interface LaneCamera {
 export interface VenueCameraNames {
     readonly kitId: VenueKitId | null;
     readonly cameras: readonly LaneCamera[] | null;
+    /** They couldn't load; `cameras` stays null */
+    readonly failed: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export function useVenueCameraNames(enabled: boolean): VenueCameraNames {
     const { t } = useTranslate();
     const { data: venue } = useVenueSettings();
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
-    const { data: showCameras } = useShowCameras();
+    const { data: showCameras, isError: listFailed } = useShowCameras();
     const kitId =
         venue && fieldProperties ? shownKit(venue.kit, fieldProperties) : null;
     const cacheKey =
@@ -83,6 +85,7 @@ export function useVenueCameraNames(enabled: boolean): VenueCameraNames {
         key: string;
         cameras: CameraSeat[];
     } | null>(null);
+    const [failedKey, setFailedKey] = useState<string | null>(null);
     useEffect(() => {
         if (!enabled || !cacheKey || !kitId || !fieldProperties || !venue)
             return;
@@ -96,23 +99,28 @@ export function useVenueCameraNames(enabled: boolean): VenueCameraNames {
         }
         building
             .then((cameras) => {
-                if (live) setBuilt({ key: cacheKey, cameras });
+                if (!live) return;
+                setBuilt({ key: cacheKey, cameras });
+                setFailedKey(null);
             })
-            .catch((error: unknown) =>
-                console.warn("The venue's cameras couldn't load", error),
-            );
+            .catch((error: unknown) => {
+                console.warn("The venue's cameras couldn't load", error);
+                if (live) setFailedKey(cacheKey);
+            });
         return () => {
             live = false;
         };
     }, [enabled, cacheKey, kitId, fieldProperties, venue]);
 
     const kitCameras = built && built.key === cacheKey ? built.cameras : null;
+    const failed = listFailed || (cacheKey !== null && failedKey === cacheKey);
     return useMemo(() => {
         if (!kitId || !kitCameras || !showCameras)
-            return { kitId, cameras: null };
+            return { kitId, cameras: null, failed };
         const list = showCameras.venues[kitId]?.list;
         return {
             kitId,
+            failed: false,
             cameras: resolveCameras(kitCameras, list).map((camera) => ({
                 id: camera.id,
                 name: camera.name ?? t(camera.labelKey),
@@ -124,5 +132,5 @@ export function useVenueCameraNames(enabled: boolean): VenueCameraNames {
                 ...(camera.follow ? { follow: camera.follow } : {}),
             })),
         };
-    }, [kitId, kitCameras, showCameras, t]);
+    }, [kitId, kitCameras, showCameras, failed, t]);
 }
