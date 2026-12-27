@@ -1,6 +1,12 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "../../../src/global/singletons/Tolgee";
-import { leaveDecision, leaveQuestion } from "../leave";
+import { WORKER_ERRORS } from "../../protocol";
+import {
+    alreadyAgreed,
+    flushOnceSettled,
+    leaveDecision,
+    leaveQuestion,
+} from "../leave";
 
 beforeAll(async () => {
     await tolgee.run();
@@ -60,5 +66,37 @@ describe("leaveDecision", () => {
                 flush: { safe: false, memoryOnly: true },
             }).ask,
         ).toBe(true);
+    });
+});
+
+describe("alreadyAgreed", () => {
+    it("holds only for the changes the person agreed to lose", () => {
+        const flush = { safe: false, error: "full", changes: 4 };
+        expect(alreadyAgreed(undefined, flush)).toBe(false);
+        expect(alreadyAgreed({ count: 4 }, flush)).toBe(true);
+        expect(alreadyAgreed({ count: 3 }, flush)).toBe(false);
+        expect(alreadyAgreed({ count: null }, flush)).toBe(false);
+        expect(alreadyAgreed({ count: null }, null)).toBe(true);
+    });
+});
+
+describe("flushOnceSettled", () => {
+    it("lets an edit that's being saved finish", async () => {
+        const flush = vi
+            .fn()
+            .mockResolvedValueOnce({
+                safe: false,
+                error: WORKER_ERRORS.midChange.messageKey,
+            })
+            .mockResolvedValue({ safe: true });
+        expect(await flushOnceSettled(flush)).toEqual({ safe: true });
+        expect(flush).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports any other problem at once", async () => {
+        const full = { safe: false, error: "QuotaExceededError" };
+        const flush = vi.fn().mockResolvedValue(full);
+        expect(await flushOnceSettled(flush)).toBe(full);
+        expect(flush).toHaveBeenCalledOnce();
     });
 });

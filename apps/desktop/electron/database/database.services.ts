@@ -12,7 +12,13 @@ import * as fs from "fs";
 import type AudioFile from "../../src/global/classes/AudioFile";
 import type { ModifiedAudioFileArgs } from "../../src/global/classes/AudioFile";
 import { getOrm } from "./db";
-import { handleSqlProxyWithDb, handleSqlReadBatchWithDb } from "./sqlProxy";
+import {
+    handleSqlExecBatchWithDb,
+    handleSqlProxyWithDb,
+    handleSqlReadBatchWithDb,
+    parseSqlExecBatch,
+} from "./sqlProxy";
+import { closeStatementCache, openStatementCache } from "./statementCache";
 import { parseSqlReadBatch } from "../main/view3dSql";
 import {
     decideFileVersion,
@@ -67,6 +73,7 @@ let persistentConnectionPath: string | null = null;
 
 /** Closes the long-lived SQL proxy connection so the database file can be moved or deleted. */
 export function closePersistentConnection() {
+    if (persistentConnection) closeStatementCache(persistentConnection);
     persistentConnection?.close();
     persistentConnection = null;
     persistentConnectionPath = null;
@@ -349,6 +356,7 @@ function getPersistentConnection(): DatabaseSync {
     if (!persistentConnection) {
         persistentConnection = connect();
         persistentConnection.prepare("PRAGMA foreign_keys = ON").run();
+        openStatementCache(persistentConnection);
         persistentConnectionPath = DB_PATH;
     }
     return persistentConnection;
@@ -359,7 +367,7 @@ let sqlProxySuspension: { token: number; reason: string } | null = null;
 let lastSqlProxySuspensionToken = 0;
 
 /**
- * Refuses the renderer's SQL (`sql:proxy`, `unsafeSql:proxy`) until
+ * Refuses the renderer's SQL (`sql:proxy`, `sql:exec-batch`, `unsafeSql:proxy`) until
  * `resumeSqlProxy` is called with the returned token. Convert on open (P9.3)
  * suspends it for an open, so the page still showing the previous file can't
  * reach the file being opened and converted; it resumes once the window has
@@ -579,6 +587,28 @@ export function handleSqlReadBatch(queries: unknown) {
     );
 }
 
+/**
+ * Runs several of an edit's statements in one call (`handleSqlExecBatchWithDb`, ADR 0027), inside
+ * the transaction the editor opened over `sql:proxy` on the same shared connection. Only the
+ * editor's preload has it.
+ */
+export function handleSqlExecBatch(
+    _: unknown,
+    statements: unknown,
+    options: unknown,
+) {
+    assertSqlProxyNotSuspended();
+    return handleSqlExecBatchWithDb(
+        getPersistentConnection(),
+        parseSqlExecBatch(statements),
+        {
+            stopAtMissingRow:
+                (options as { stopAtMissingRow?: unknown } | undefined)
+                    ?.stopAtMissingRow === true,
+        },
+    );
+}
+
 /** Directly executes the SQL query without any parameters */
 export async function handleUnsafeSqlProxy(_: any, sql: string) {
     assertSqlProxyNotSuspended();
@@ -600,6 +630,7 @@ export async function handleUnsafeSqlProxy(_: any, sql: string) {
 export function initHandlers() {
     // Generic SQL proxy handler for Drizzle ORM
     ipcMain.handle("sql:proxy", trackingActivity(handleSqlProxy));
+    ipcMain.handle("sql:exec-batch", trackingActivity(handleSqlExecBatch));
     ipcMain.handle("unsafeSql:proxy", trackingActivity(handleUnsafeSqlProxy));
     ipcMain.handle("sql:read-batch", (_, queries: unknown) =>
         handleSqlReadBatch(queries),

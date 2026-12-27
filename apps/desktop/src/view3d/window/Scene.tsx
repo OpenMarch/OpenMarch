@@ -77,6 +77,7 @@ import {
     waitForFieldFonts,
     type FieldSurface,
 } from "@/view3d/core/field";
+import { syncCrowdLevel } from "./crowdLevel";
 import { syncLightPools } from "./fieldLightPools";
 import { KIT_FIELD_ART, KIT_FIELD_TURF } from "@/view3d/core/kits/fieldLook";
 import { kitFieldStyle } from "@/view3d/core/kits/fieldStyle";
@@ -1040,6 +1041,7 @@ export function SceneContents({
         let cancelled = false;
         let cancelPauseWait = () => {};
         let crowd: ReturnType<typeof buildCrowd> | null = null;
+        let stopLevel = () => {};
         const softwareGl = useView3dSceneStore.getState().softwareGl;
         const hasParallelExtension = gl.extensions.has(
             "KHR_parallel_shader_compile",
@@ -1114,6 +1116,7 @@ export function SceneContents({
                         crowd = builtCrowd;
                         // Seat rows are in kit-root space, so the crowd lives under the root.
                         kit.root.add(crowd.object);
+                        stopLevel = syncCrowdLevel(crowd);
                         clearAroundCamera(crowd, kit, camera);
                         crowdLoadedOnceRef.current = true;
                         recordStageMark("crowd-mount");
@@ -1146,6 +1149,7 @@ export function SceneContents({
             cancelled = true;
             cancelPauseWait();
             cancelPaint();
+            stopLevel();
             if (crowd) {
                 kit.root.remove(crowd.object);
                 const store = useView3dSceneStore.getState();

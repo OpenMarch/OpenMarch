@@ -3,8 +3,10 @@
  * take, how big they are, how often they're retried, deferred or meet a conflict, and how often
  * recovery is offered and taken. Never a path, a show name or show contents.
  *
- * Each publish adds a breadcrumb (it travels with any error report); each session sends one
- * summary event when it ends, rather than one event per publish. Nothing is sent when analytics
+ * Each publish adds a breadcrumb (it travels with any error report). A session in which something
+ * went wrong sends one summary event when it ends. One that saved normally sends nothing: every
+ * event counts against the monthly error quota. Nothing is
+ * sent when analytics
  * are opted out. The summary is a diagnostic event (`privateDiagnostics.ts`): it goes without
  * the console breadcrumbs, which name files.
  */
@@ -135,14 +137,14 @@ export function createWorkingCopyTelemetry({
                     errorCode: event.errorCode ?? "",
                 });
         },
-        /** Sends the session's summary, if it published or tried to. */
+        /** Sends the session's summary, if a save failed or recovery was offered. */
         sessionEnded() {
             const s = session;
             session = null;
             if (!s || !enabled()) return;
-            const tried = s.publishes + s.deferrals + s.conflicts + s.readOnly;
+            const problems = s.deferrals + s.conflicts + s.readOnly;
             if (
-                tried === 0 &&
+                problems === 0 &&
                 recoveriesOffered === 0 &&
                 s.tempFilesFound === 0
             )

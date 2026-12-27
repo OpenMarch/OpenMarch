@@ -2,6 +2,7 @@ import { inArray, sql } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { DbTransaction } from "./types";
 import { TimelineCommitViolationError } from "./timelineChanges";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { holdReachBack } from "@/timeline/holdExtent";
 import { joinedHoldStyle, type HoldStyle } from "@/timeline/holdStyle";
 import {
@@ -121,24 +122,37 @@ const arrivalsOf = (
         ]),
     );
 
+/** The most ids one statement lists, so its text stays short enough to keep prepared. */
+const ID_CHUNK = 500;
+
 /** The rows of the marchers in `marcherIds`, with their moves and counts. */
 async function readRows(
     tx: DbTransaction,
     marcherIds: readonly number[],
 ): Promise<RowCounts[]> {
-    if (marcherIds.length === 0) return [];
     const A = schema.timeline_assignments;
-    return await tx
-        .select({
-            id: A.id,
-            marcherId: A.marcher_id,
-            transitionId: A.transition_id,
-            start: A.start_beat,
-            end: A.end_beat,
-        })
-        .from(A)
-        .where(inArray(A.marcher_id, [...new Set(marcherIds)]))
-        .all();
+    const ids = [...new Set(marcherIds)];
+    const chunks = Array.from(
+        { length: Math.ceil(ids.length / ID_CHUNK) },
+        (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK),
+    );
+    return (
+        await batchInTransaction(
+            tx,
+            chunks.map((chunk) =>
+                tx
+                    .select({
+                        id: A.id,
+                        marcherId: A.marcher_id,
+                        transitionId: A.transition_id,
+                        start: A.start_beat,
+                        end: A.end_beat,
+                    })
+                    .from(A)
+                    .where(inArray(A.marcher_id, chunk)),
+            ),
+        )
+    ).flat();
 }
 
 /** The rows of the marchers with `marks`, by row id. */
@@ -158,11 +172,14 @@ const readRowsById = async (
 /**
  * What the upkeep after an edit compares against: the marks' arrival rows, and the counts of the
  * rows of the marchers with marks (so it can tell a re-timed row). Nothing when there are no marks.
+ *
+ * @param hasTable true when the caller knows the file has the Held marks table
  */
 export async function readHeldUpkeepBefore(
     tx: DbTransaction,
+    hasTable = false,
 ): Promise<HeldUpkeepBefore> {
-    const marks = await readHeldMarkArrivals(tx);
+    const marks = await readHeldMarkArrivals(tx, hasTable);
     if (marks.length === 0)
         return { arrivals: new Map(), marks: new Map(), rows: new Map() };
     const rows = await readRowsById(tx, marks);
@@ -257,12 +274,15 @@ interface KeptMark {
  * arrivals, drops marks whose arrival went, trims marks re-timed rows now cover and merges marks
  * that touch, or refuses (`E-H1`) an edit that left an arrival row ending somewhere it no longer
  * arrives. Writes nothing when every mark is as it was.
+ *
+ * @param hasTable true when the caller knows the file has the Held marks table
  */
 export async function keepHeldMarksTrueInTransaction(
     tx: DbTransaction,
     before: HeldUpkeepBefore,
+    hasTable = false,
 ): Promise<void> {
-    const marks = await readHeldMarkArrivals(tx);
+    const marks = await readHeldMarkArrivals(tx, hasTable);
     if (marks.length === 0) return;
     const rows = await readRows(
         tx,

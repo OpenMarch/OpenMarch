@@ -23,6 +23,7 @@ import { showAssetRefValue } from "@/showAssets/ref";
 import { tableNamesToQueryKeys } from "@/hooks/queries/utils";
 import SidebarModal from "@/components/sidebar/SidebarModal";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
+import { propViewKey } from "@/items/propViewSettings";
 import { openItemEditor } from "@/components/items/openItemEditor";
 import { PropListContents } from "@/components/items/PropsModal";
 import PropReplaceContents from "@/components/items/propReplace/PropReplaceContents";
@@ -112,12 +113,12 @@ const firstBeat = async (db: DbConnection) =>
         .get())!.id;
 
 /** Hides the prop and shows its name, as its eye and the Show names switch do */
-const hideAndName = (itemId: number) => {
+const hideAndName = (item: Parameters<typeof propViewKey>[0]) => {
     const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
     setUiSettings({
         ...uiSettings,
-        hiddenPropIds: { [itemId]: true },
-        propNameOverrides: { [itemId]: true },
+        hiddenPropIds: { [propViewKey(item)]: true },
+        propNameOverrides: { [propViewKey(item)]: true },
     });
 };
 const displaySettings = () => {
@@ -255,7 +256,7 @@ describeDbTests("Change model", (it) => {
             db,
             newItems: [box(await firstBeat(db))],
         });
-        hideAndName(old!.id);
+        hideAndName(old!);
         const before = displaySettings();
         await setUpFeature(<SidebarModal />, PAGE, []);
 
