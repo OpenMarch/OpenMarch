@@ -35,9 +35,9 @@ import {
     ClipSet,
     clipName,
     livePoolFor,
-    liveRowClip,
     type MarcherAssets,
 } from "../marchers/useMarcherBodies";
+import { liveRowClip } from "../marchers/bakeClips";
 import { LIVE_ROWS, LiveChanges } from "../marchers/liveChange";
 import { LiveSiteIndex, silkMemory } from "../marchers/liveSites";
 import { hornRowSpec, hornRowsOf } from "../marchers/hornRows";

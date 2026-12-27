@@ -35,6 +35,7 @@ import {
     releaseAfterUpload,
     writeBone,
     writeTurnData,
+    type BakeExcerpt,
     type BakeFormat,
     type BakeImage,
     type BakeLimits,
@@ -258,15 +259,83 @@ export class BakeRowWriter {
 /** Samples in a clip's rows: a count's {@link SAMPLES_PER_COUNT}, by its length. */
 export const clipFrames = (clip: THREE.AnimationClip) => framesOf(clip);
 
-// eslint-disable-next-line max-lines-per-function -- one sampling loop per row kind, kept together
+/**
+ * A bake's texels and where its rows are, as plain data: what the motion
+ * worker hands back (`motion.worker.ts`), and what `finishBake` makes a
+ * `ChannelBake` from on the thread that draws.
+ */
+export interface BakedChannels {
+    data: Float32Array;
+    layout: BakeLayout;
+    limits: BakeLimits;
+    cpuCopy: CpuCopy;
+    /** The CPU readers' bones, when `cpuCopy` is `excerpt`. */
+    excerpt: BakeExcerpt | null;
+    /** Bones per row: the skeleton's plus the prop bone. */
+    stride: number;
+    prop: number;
+}
+
+/** A full bake on this thread: `bakeChannelData`, then `finishBake`. */
 export function bakeChannels(
     root: THREE.Object3D,
     spec: ChannelBakeSpec,
     opts: ChannelBakeOptions = {},
 ): ChannelBake {
+    const writer = new BakeRowWriter(root);
+    return finishBake(bakeChannelData(root, spec, opts, writer), writer);
+}
+
+/** The texture and the rest of a `ChannelBake` around baked texels; `rig` is a writer on the same skeleton. */
+export function finishBake(
+    baked: BakedChannels,
+    rig: Pick<BakeRowWriter, "turn" | "boneNames">,
+): ChannelBake {
+    const { data, layout, limits, cpuCopy, stride, prop } = baked;
+    const img: BakeImage = {
+        data,
+        width: layout.width,
+        rowsPerColumn: layout.rowsPerColumn,
+    };
+    const texture = bakeTexture(
+        THREE,
+        data,
+        layout.width,
+        layout.rowsPerColumn,
+    );
+    let cpu: BakeSource = img;
+    if (cpuCopy === "excerpt") {
+        cpu = baked.excerpt!;
+        releaseAfterUpload(texture);
+    }
+    return {
+        format: BAKE_FORMAT,
+        texture,
+        limits,
+        image: cpuCopy === "full" ? img : null,
+        cpu,
+        cpuCopy,
+        cpuBytes: cpu.data.byteLength,
+        layout,
+        rows: layout.rows,
+        bones: stride,
+        propBone: prop,
+        rowsPerColumn: layout.rowsPerColumn,
+        bytes: data.byteLength,
+        turn: rig.turn,
+        boneNames: rig.boneNames,
+    };
+}
+
+// eslint-disable-next-line max-lines-per-function -- one sampling loop per row kind, kept together
+export function bakeChannelData(
+    root: THREE.Object3D,
+    spec: ChannelBakeSpec,
+    opts: ChannelBakeOptions = {},
+    writer: BakeRowWriter = new BakeRowWriter(root),
+): BakedChannels {
     const limits: BakeLimits = { ...BASE_LIMITS, ...opts.limits };
     const cpuCopy = opts.cpuCopy ?? "full";
-    const writer = new BakeRowWriter(root);
     const { bones, stride, prop } = writer;
 
     const horn = spec.horn ?? [];
@@ -372,39 +441,21 @@ export function bakeChannels(
     // the pool's rows get theirs as they're filled
     writer.writeTurns(img, 0, layout.baked);
 
-    const texture = bakeTexture(THREE, data, width, layout.rowsPerColumn);
-    let cpu: BakeSource = img;
-    if (cpuCopy === "excerpt") {
-        cpu = bakeExcerpt(
-            img,
-            stride,
-            layout.total,
-            excerptBones(
-                boneNames,
-                turn?.root ?? null,
-                layout.channels.body.rows > 0,
-                opts.keep,
-            ),
-        );
-        releaseAfterUpload(texture);
-    }
-    return {
-        format: BAKE_FORMAT,
-        texture,
-        limits,
-        image: cpuCopy === "full" ? img : null,
-        cpu,
-        cpuCopy,
-        cpuBytes: cpu.data.byteLength,
-        layout,
-        rows: layout.rows,
-        bones: stride,
-        propBone: prop,
-        rowsPerColumn: layout.rowsPerColumn,
-        bytes: data.byteLength,
-        turn,
-        boneNames,
-    };
+    const excerpt =
+        cpuCopy === "excerpt"
+            ? bakeExcerpt(
+                  img,
+                  stride,
+                  layout.total,
+                  excerptBones(
+                      boneNames,
+                      turn?.root ?? null,
+                      layout.channels.body.rows > 0,
+                      opts.keep,
+                  ),
+              )
+            : null;
+    return { data, layout, limits, cpuCopy, excerpt, stride, prop };
 }
 
 /**
