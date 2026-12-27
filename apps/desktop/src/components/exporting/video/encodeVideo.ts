@@ -4,6 +4,7 @@ import {
     CanvasSource,
     EncodedAudioPacketSource,
     Output,
+    Quality,
     QUALITY_HIGH,
     StreamTarget,
 } from "mediabunny";
@@ -232,7 +233,9 @@ export async function encodeVideo(
 
         const videoSource = new CanvasSource(frameCanvas, {
             codec: encodingTarget.videoCodec,
-            bitrate: QUALITY_HIGH,
+            // By bitrate: Chrome takes several times longer to encode at a constant quality,
+            // which mediabunny chooses otherwise
+            quality: new Quality({ quality: "high", preferBitrate: true }),
         });
         const audioSource = aacTrack
             ? new EncodedAudioPacketSource("aac")
