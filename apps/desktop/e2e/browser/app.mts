@@ -634,3 +634,12 @@ export async function emulateTouchScreen(page: Page) {
         await cdp.detach();
     };
 }
+
+/** Picks one of the 3D View's cameras as the picture in the Export dialog's Video tab. */
+export async function chooseVideoCamera(page: Page, camera: string) {
+    await page.getByTestId("video-picture").click();
+    // The cameras are listed once their venue is built
+    await page
+        .getByRole("option", { name: camera, exact: true })
+        .click({ timeout: 60_000 });
+}
