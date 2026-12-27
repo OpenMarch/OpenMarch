@@ -81,6 +81,8 @@ import type { CloudSyncService } from "@om-electron/main/cloudSyncFolder";
 import type { FolderProblem } from "@om-electron/database/atomicFile";
 import type {
     SqlBatchQuery,
+    SqlExecBatchOptions,
+    SqlExecStatement,
     SqlReadBatchResult,
 } from "@om-electron/database/sqlProxy";
 import type { ConvertProgress } from "@om-electron/database/convertOnOpenProtocol";
@@ -932,6 +934,17 @@ const APP_API = {
             "sql:read-batch",
             queries,
         ) as Promise<SqlReadBatchResult>,
+    /**
+     * Runs several of an edit's statements in one call, inside the transaction already open
+     * (ADR 0027). Use `batchInTransaction`, not this.
+     */
+    sqlExecBatch: (
+        statements: SqlExecStatement[],
+        options?: SqlExecBatchOptions,
+    ) =>
+        ipcRenderer.invoke("sql:exec-batch", statements, options) as Promise<
+            { rows: any }[]
+        >,
     /** Only needed for the triggers */
     unsafeSqlProxy: (sql: string) =>
         ipcRenderer.invoke("unsafeSql:proxy", sql) as Promise<{

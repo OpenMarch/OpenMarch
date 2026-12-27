@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    ExportCodeError,
+    findExportCodeError,
+} from "../../../src/components/exporting/utils/exportCodeError";
 import type { FromWorker, ToWorker } from "../../protocol";
 
 /** A worker the test speaks for */
@@ -56,4 +60,17 @@ describe("calls while the worker starts", () => {
         await expect(ipc.invokeWorker("later")).rejects.toThrow();
         expect(FakeWorker.last.terminate).toHaveBeenCalled();
     });
+});
+
+it("words a handler's error as Electron does, and keeps the error itself", async () => {
+    const { handleInPage, ipcRenderer } = await import("../ipc");
+    const gone = new ExportCodeError("updated");
+    handleInPage("test:fails", () => Promise.reject(gone));
+    const error = await ipcRenderer
+        .invoke("test:fails")
+        .catch((e: unknown) => e);
+    expect(String(error)).toContain(
+        "Error invoking remote method 'test:fails': ",
+    );
+    expect(findExportCodeError(error)).toBe(gone);
 });
