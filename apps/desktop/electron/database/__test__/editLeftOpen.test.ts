@@ -12,6 +12,7 @@ import {
     handleSqlExecBatch,
     handleSqlProxy,
     handleWritePerformerFigures,
+    insertAudioFileBetweenEdits,
     resumeSqlProxy,
     suspendSqlProxy,
 } from "../database.services";
@@ -169,6 +170,31 @@ describe.each(["WAL", "DELETE"])("an edit left open, %s journal", (journal) => {
         expect(await notes()).toEqual([]);
         await main.sql("INSERT INTO notes VALUES ('next')");
         expect(await notes()).toEqual(["next"]);
+    });
+
+    it("doesn't keep the next page out when its page reloads before giving up", async () => {
+        await begin();
+        open("other.dots");
+        main.navigate();
+        await main.sql("BEGIN");
+        await main.sql("INSERT INTO notes VALUES ('next')");
+        await main.sql("COMMIT");
+        expect(await notes()).toEqual(["next"]);
+    });
+
+    it("lets music picked during it in as soon as its page goes", async () => {
+        await main.sql(
+            "CREATE TABLE audio_files (id INTEGER PRIMARY KEY, path TEXT, nickname TEXT, data BLOB, selected INTEGER, created_at TEXT, updated_at TEXT)",
+        );
+        await begin();
+        const picked = insertAudioFileBetweenEdits(
+            { path: "a.mp3", nickname: "a" },
+            join(folder, "show.dots"),
+            500,
+        );
+        main.navigate();
+        expect(await picked).toMatchObject({ success: true });
+        expect(await notes()).toEqual([]);
     });
 
     it("is known to be over when it gives up while SQL is suspended", async () => {
