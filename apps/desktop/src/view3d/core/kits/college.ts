@@ -30,6 +30,7 @@ import {
     OCCLUSION,
     OcclusionDecals,
     pathCoverShade,
+    LAMP_WHITE,
     setLightIntensity,
     setFlushBacking,
     setGroundLayer,
@@ -581,7 +582,7 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
     const spots: SpotLight[] = banks.map((b) => {
         // The cutoff keeps the light in the bowl, off the trees and lots.
         const reach = 2.4 * (halfX + halfZ);
-        const spot = new SpotLight(0xfff3e0, 0, reach, 0.98, 0.8, 0);
+        const spot = new SpotLight(LAMP_WHITE, 0, reach, 0.98, 0.8, 0);
         spot.name = "college.bankSpot";
         spot.position.set(...b.at);
         spot.target.position.set(...b.aim);
@@ -601,7 +602,8 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
 
     const setLighting = (preset: LightingPreset) => {
         if (!PRESETS.includes(preset)) return;
-        const k = lightingValues(preset).kit;
+        const values = lightingValues(preset);
+        const k = values.kit;
         const night = k.lampsOn ? k.lampScale : 0;
         spots.forEach((s) =>
             setLightIntensity(s, k.lampsOn ? LAMP_SPOT * k.lampScale : 0),
@@ -611,11 +613,15 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         glassMat.emissiveIntensity = k.lampsOn
             ? 0.45 + 0.45 * k.lampScale
             : 0.2;
+        // The seats dim with their crowd, so the field stays brightest.
+        const stands = values.standsLevel ?? 1;
+        for (const m of [seatingMat, seatMat, structureMat])
+            m.color.setScalar(stands);
         // What keeps the building from going black after dark: a faint glow
         // on the concrete, lit arches outside, and the gates and cornices.
-        seatingMat.emissiveIntensity = 0.1 * night;
-        seatMat.emissiveIntensity = 0.1 * night;
-        structureMat.emissiveIntensity = 0.13 * night;
+        seatingMat.emissiveIntensity = 0.05 * night;
+        seatMat.emissiveIntensity = 0.05 * night;
+        structureMat.emissiveIntensity = 0.07 * night;
         facadeMat.emissiveIntensity = night;
         litMat.emissiveIntensity = 1.5 * night;
         site.setNight(night);

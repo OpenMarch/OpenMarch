@@ -9,6 +9,7 @@ import type {
     CoordinateSheet,
     CoordinateSheetPdfArgs,
 } from "./coordinateSheetPdf";
+import { localDay } from "@/utilities/webLibrary";
 
 /** What the renderer sends to export coordinate sheets (`export:pdf`). */
 export type CoordinateSheetExportRequest = Omit<
@@ -76,5 +77,5 @@ export function coordinateSheetFiles({
     return files;
 }
 
-/** Today as YYYY-MM-DD, as the files have always been named. */
-export const exportDate = (now = new Date()) => now.toISOString().split("T")[0];
+/** The day by this computer's clock, as export file names write it ("YYYY-MM-DD") */
+export const exportDate = (now = new Date()) => localDay(now.getTime());

@@ -87,7 +87,7 @@ const performers = z
             }),
     ])
     .describe(
-        'The marchers and props, by id like m_41, or "all" for every marcher (props and equipment are left alone).',
+        'The marchers and props, by id like m_41, or "all" for every unlocked marcher (locked marchers, props and equipment are left alone).',
     );
 
 type Performers = z.infer<typeof performers>;
@@ -113,7 +113,8 @@ const styleSchema = z
 
 /**
  * The marchers `who` names, or the refusal for ids that aren't in the show (`not_found`) or are
- * locked items (`locked`), as every agent position edit refuses them (`positionEdit.ts`)
+ * locked (`locked`), as every agent position edit refuses them (`positionEdit.ts`). "all" is every
+ * unlocked performer.
  */
 async function performerIds(
     db: DbConnection,
@@ -122,7 +123,7 @@ async function performerIds(
     const rows = await getMarcherRowsIncludingItems({ db });
     if (who === "all")
         return rows
-            .filter((row) => row.type !== "item")
+            .filter((row) => row.type !== "item" && !row.locked)
             .map((row) => row.id)
             .sort((a, b) => a - b);
     const known = new Set(rows.map((row) => row.id));

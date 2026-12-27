@@ -177,7 +177,7 @@ async function expectSplit(
 }
 
 test.describe("with a mouse", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
@@ -302,7 +302,7 @@ test.describe("with a mouse", () => {
 });
 
 test.describe("from the keyboard", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
@@ -343,7 +343,6 @@ test.describe("with a finger", () => {
         // A touch screen, in the touch layout; the line is placed with the mouse
         touchScreen: true,
         initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
-        allowedPageErrors: [/Audio worklet error/],
     });
 
     test.beforeEach(async ({ show }) => {

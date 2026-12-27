@@ -59,10 +59,11 @@ export interface DrillChartPdfArgs {
 }
 
 // Modified from Page.ts for export purposes
-const measureRangeString = (page: DrillChartPage): string => {
+const measureRangeString = (page: DrillChartPage, index: number): string => {
     try {
-        if (!page.measures || page.measures.length === 0) return "START";
-        else return _measureRangeString(page);
+        // Only the first page is the start; a show with no measures has "-" on the rest
+        if (index === 0 && !page.measures?.length) return "START";
+        return _measureRangeString(page);
     } catch (err) {
         return "N/A";
     }
@@ -655,7 +656,7 @@ export async function renderDrillChartPdf(
         const page = pages?.[i];
         const setNumber = page?.name ?? "END";
         const counts = page?.counts != null ? String(page.counts) : "END";
-        const measureNumbers = measureRangeString(page);
+        const measureNumbers = measureRangeString(page, i);
         const prevCoord = marcherCoordinates[i - 1] ?? "N/A";
         const currCoord = marcherCoordinates[i] ?? "N/A";
         const nextCoord = marcherCoordinates[i + 1] ?? "N/A";

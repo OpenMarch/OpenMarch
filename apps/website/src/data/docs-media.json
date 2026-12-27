@@ -51,7 +51,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 972,
-        "height": 1116
+        "height": 1320
     },
     "3d-front-ensemble-summary": {
         "chapter": "3d-view",
@@ -320,6 +320,12 @@
         "width": 1436,
         "height": 660
     },
+    "files-mobile-signing-in": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 992,
+        "height": 604
+    },
     "files-video-overlay": {
         "chapter": "files",
         "kind": "clip",
@@ -412,7 +418,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1668
+        "height": 1868
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -443,7 +449,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1104,
-        "height": 1608
+        "height": 1808
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -462,7 +468,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 396
+        "height": 468
     },
     "marchers-facing-setting": {
         "chapter": "marchers",
@@ -540,7 +546,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1100,
-        "height": 1328
+        "height": 1528
     },
     "marchers-select-tab": {
         "chapter": "marchers",
@@ -1266,12 +1272,26 @@
         "width": 1600,
         "height": 924
     },
+    "whats-new-copy": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 6.98
+    },
     "whats-new-follow": {
         "chapter": "start",
         "kind": "clip",
         "width": 1280,
         "height": 800,
         "seconds": 10.45
+    },
+    "whats-new-mirror": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.3
     },
     "window-command-palette": {
         "chapter": "workspace",
@@ -1353,19 +1373,5 @@
         "kind": "still",
         "width": 360,
         "height": 136
-    },
-    "whats-new-copy": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 6.98
-    },
-    "whats-new-mirror": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 10.3
     }
 }
