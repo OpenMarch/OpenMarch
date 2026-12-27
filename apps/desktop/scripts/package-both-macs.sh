@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# cspell:words endgroup
 # Packages the Apple Silicon and the Intel Mac app at the same time, on one Mac.
 #
 #   bash scripts/package-both-macs.sh [electron-builder args]
