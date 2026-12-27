@@ -4883,6 +4883,8 @@
     "exportCoordinates.coordinateSheetsWebReadyZip": "Message when coordinate sheets made in the web version are finished: {count} PDFs (one per section or one per marcher) packed in a single .zip file waiting to be saved. {count} is always more than one.",
     "exportCoordinates.coordinateSheetsWebSave": "Button in the web version that saves the finished coordinate sheets to the device (downloads them or opens the share sheet). Verb phrase.",
     "exportCoordinates.coordinateSheetsWebSaved": "Success notification in the web version after the finished coordinate sheets were saved to the device.",
+    "exportCoordinates.webOffline": "Error notification in the web version when an export can't start because the browser has no internet connection.",
+    "exportCoordinates.webUpdated": "Error notification in the web version when an export can't start because a newer version of OpenMarch was released while this browser tab was open. A Reload button (titlebar.reload) sits beside it; use the same verb.",
     "exportCoordinates.videoPicture": "Label of a choice in the Export video dialog: what the video shows, the 2D field drawing or the 3D View filmed by cameras. Short noun.",
     "exportCoordinates.videoPictureField": "Choice under Picture in the Export video dialog: the show drawn as the flat 2D field, as the video export always did.",
     "exportCoordinates.videoPictureNoCuts": "Greyed-out choice under Picture in the Export video dialog: the 3D View filmed by the Director cameras lane, which has no cuts yet. 'Director cameras' must match cameraLane.name.",

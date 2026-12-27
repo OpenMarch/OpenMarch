@@ -16,20 +16,23 @@
  * it is; several go in one zip.
  */
 import type { DrillChartPdfArgs } from "../../src/components/exporting/utils/drillChartPdf";
+import { WorkerLoadError } from "./drillChartPool";
+import { explainLoadFailure } from "./exportCode";
 
-type DrillChartRender = typeof import("./drillChartRender");
+type DrillChartRender = Pick<
+    typeof import("./drillChartRender"),
+    | "prepareWorkers"
+    | "renderDrillChartPdf"
+    | "drillChartPdfFileName"
+    | "loadFieldImageDataUri"
+    | "zipFiles"
+>;
 
 export interface DrillChartExportDeps {
     /** Loads the PDF code (a separate chunk). */
-    load: () => Promise<
-        Pick<
-            DrillChartRender,
-            | "renderDrillChartPdf"
-            | "drillChartPdfFileName"
-            | "loadFieldImageDataUri"
-            | "zipFiles"
-        >
-    >;
+    load: () => Promise<DrillChartRender>;
+    /** The error to report when that code didn't load (see ./exportCode.ts). */
+    explainLoadFailure: (cause: unknown) => Promise<unknown>;
     /** Offers the share sheet (see ./filePicking.ts `shareFile`). */
     share: (
         file: File,
@@ -41,6 +44,8 @@ export interface DrillChartExportDeps {
 }
 
 interface Session {
+    /** Loaded once, as the export starts: a deploy since can't take it away. */
+    lib: DrillChartRender;
     exportName: string;
     files: File[];
     fieldImage: Promise<string | null> | null;
@@ -65,21 +70,32 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
 
     async function fileToSave(session: Session): Promise<File> {
         if (session.files.length === 1) return session.files[0];
-        const lib = await deps.load();
-        return lib.zipFiles(
+        return session.lib.zipFiles(
             session.files,
             `${session.exportName}-drill-charts.zip`,
         );
     }
 
     return {
-        /** Starts an export (Electron asks for a folder here). */
-        createExportDirectory(defaultName: string | null | undefined) {
+        /**
+         * Starts an export (Electron asks for a folder here). Throws if the
+         * code for it can't be loaded, before anything is drawn.
+         */
+        async createExportDirectory(defaultName: string | null | undefined) {
             // One export at a time, as with video: drop earlier ones
             sessions.clear();
+            let lib: DrillChartRender;
+            try {
+                lib = await deps.load();
+                await lib.prepareWorkers();
+            } catch (error) {
+                console.error("Loading the drill chart code failed:", error);
+                throw await deps.explainLoadFailure(error);
+            }
             const exportDir = `${ID_PREFIX}${deps.newId()}`;
             const exportName = exportNameFor(defaultName);
             sessions.set(exportDir, {
+                lib,
                 exportName,
                 files: [],
                 fieldImage: null,
@@ -88,7 +104,10 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
             return { exportName, exportDir };
         },
 
-        /** Draws one PDF and keeps it for saving. */
+        /**
+         * Draws one PDF and keeps it for saving. Throws, which stops the
+         * export, if a worker's code can't be loaded.
+         */
         async generateDocForMarcher(
             args: Omit<DrillChartPdfArgs, "fieldImageDataUri"> & {
                 exportDir: string;
@@ -97,8 +116,8 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
             const session = sessions.get(args.exportDir);
             if (!session)
                 return { success: false, error: "This export has ended" };
+            const { lib } = session;
             try {
-                const lib = await deps.load();
                 // Read once per export, as Electron caches it
                 session.fieldImage ??= lib.loadFieldImageDataUri();
                 const { exportDir: _exportDir, ...drawArgs } = args;
@@ -120,6 +139,9 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
                 return { success: true };
             } catch (error) {
                 console.error("Drawing a drill chart failed:", error);
+                // The rest would fail the same way
+                if (error instanceof WorkerLoadError)
+                    throw await deps.explainLoadFailure(error);
                 return {
                     success: false,
                     error: error instanceof Error ? error.message : "",
@@ -175,6 +197,7 @@ export function browserDrillChartExportDeps(
 ): DrillChartExportDeps {
     return {
         load: () => import("./drillChartRender"),
+        explainLoadFailure,
         download,
         newId: newExportId,
         ...overrides,

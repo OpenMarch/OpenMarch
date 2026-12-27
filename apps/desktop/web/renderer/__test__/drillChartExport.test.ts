@@ -3,10 +3,13 @@ import {
     createDrillChartExportHandlers,
     type DrillChartExportDeps,
 } from "../drillChartExport";
+import { WorkerLoadError } from "../drillChartPool";
+import { ExportCodeError } from "../../../src/components/exporting/utils/exportCodeError";
 
 function setup(overrides: Partial<DrillChartExportDeps> = {}) {
     let id = 0;
     const lib = {
+        prepareWorkers: vi.fn(async () => {}),
         renderDrillChartPdf: vi.fn(async (args: { drillNumber: string }) =>
             new TextEncoder().encode(`%PDF ${args.drillNumber}`),
         ),
@@ -23,6 +26,7 @@ function setup(overrides: Partial<DrillChartExportDeps> = {}) {
     };
     const deps: DrillChartExportDeps = {
         load: vi.fn(async () => lib),
+        explainLoadFailure: vi.fn(async (cause: unknown) => cause),
         share: vi.fn(async () => "shared" as const),
         download: vi.fn(),
         appleTouch: false,
@@ -46,7 +50,7 @@ describe("drill chart export on the web", () => {
     it("downloads a single chart as a PDF", async () => {
         const { deps, lib, handlers } = setup();
         const { exportName, exportDir } =
-            handlers.createExportDirectory("Fall Show");
+            await handlers.createExportDirectory("Fall Show");
         expect(exportName).toBe("Fall Show");
         expect(handlers.owns(exportDir)).toBe(true);
 
@@ -73,7 +77,7 @@ describe("drill chart export on the web", () => {
 
     it("zips one PDF per marcher, reading the field image once", async () => {
         const { deps, lib, handlers } = setup();
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
         for (const drill of ["T1", "T2", "S1"])
             await handlers.generateDocForMarcher(doc(exportDir, drill));
 
@@ -92,19 +96,19 @@ describe("drill chart export on the web", () => {
         );
     });
 
-    it("names an untitled show, without characters files can't have", () => {
+    it("names an untitled show, without characters files can't have", async () => {
         const { handlers } = setup();
-        expect(handlers.createExportDirectory("").exportName).toBe(
+        expect((await handlers.createExportDirectory("")).exportName).toBe(
             "OpenMarch show",
         );
-        expect(handlers.createExportDirectory("A/B: C?").exportName).toBe(
-            "AB C",
-        );
+        expect(
+            (await handlers.createExportDirectory("A/B: C?")).exportName,
+        ).toBe("AB C");
     });
 
     it("offers the share sheet first on iPads", async () => {
         const { deps, handlers } = setup({ appleTouch: true });
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
         await handlers.generateDocForMarcher(doc(exportDir, "MAIN"));
 
         await expect(handlers.deliver(exportDir)).resolves.toBe("saved");
@@ -119,7 +123,7 @@ describe("drill chart export on the web", () => {
             .mockResolvedValueOnce("cancelled")
             .mockResolvedValueOnce("shared");
         const { lib, handlers } = setup({ appleTouch: true, share });
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
         await handlers.generateDocForMarcher(doc(exportDir, "T1"));
         await handlers.generateDocForMarcher(doc(exportDir, "T2"));
 
@@ -136,7 +140,7 @@ describe("drill chart export on the web", () => {
             appleTouch: true,
             share: vi.fn(async () => "unavailable" as const),
         });
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
         await handlers.generateDocForMarcher(doc(exportDir, "MAIN"));
 
         await expect(handlers.deliver(exportDir)).resolves.toBe("saved");
@@ -145,9 +149,10 @@ describe("drill chart export on the web", () => {
 
     it("forgets an export once another starts", async () => {
         const { handlers } = setup();
-        const first = handlers.createExportDirectory("Fall Show").exportDir;
+        const { exportDir: first } =
+            await handlers.createExportDirectory("Fall Show");
         await handlers.generateDocForMarcher(doc(first, "MAIN"));
-        handlers.createExportDirectory("Fall Show");
+        await handlers.createExportDirectory("Fall Show");
 
         await expect(handlers.deliver(first)).resolves.toBe("missing");
         await expect(
@@ -157,7 +162,7 @@ describe("drill chart export on the web", () => {
 
     it("has nothing to save before a chart is drawn", async () => {
         const { handlers } = setup();
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
         await expect(handlers.deliver(exportDir)).resolves.toBe("missing");
         expect(handlers.owns("Fall Show-2026-01-15.mp4")).toBe(false);
     });
@@ -166,11 +171,56 @@ describe("drill chart export on the web", () => {
         const { lib, handlers } = setup();
         lib.renderDrillChartPdf.mockRejectedValueOnce(new Error("bad svg"));
         const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-        const { exportDir } = handlers.createExportDirectory("Fall Show");
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
 
         await expect(
             handlers.generateDocForMarcher(doc(exportDir, "T1")),
         ).resolves.toEqual({ success: false, error: "bad svg" });
+        errors.mockRestore();
+    });
+
+    it("loads its code once, as the export starts", async () => {
+        const { deps, lib, handlers } = setup();
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
+        expect(lib.prepareWorkers).toHaveBeenCalledTimes(1);
+        await handlers.generateDocForMarcher(doc(exportDir, "T1"));
+        await handlers.generateDocForMarcher(doc(exportDir, "T2"));
+        await handlers.deliver(exportDir);
+        expect(deps.load).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["the export code", "the workers' code"])(
+        "doesn't start when %s can't be loaded",
+        async (part) => {
+            const updated = new ExportCodeError("updated");
+            const { deps, lib, handlers } = setup({
+                explainLoadFailure: async () => updated,
+            });
+            const gone = new Error("404");
+            if (part === "the export code")
+                vi.mocked(deps.load).mockRejectedValue(gone);
+            else lib.prepareWorkers.mockRejectedValue(gone);
+            const errors = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            await expect(
+                handlers.createExportDirectory("Fall Show"),
+            ).rejects.toBe(updated);
+            errors.mockRestore();
+        },
+    );
+
+    it("stops the export when another worker's code can't be loaded", async () => {
+        const updated = new ExportCodeError("updated");
+        const { lib, handlers } = setup({
+            explainLoadFailure: async () => updated,
+        });
+        lib.renderDrillChartPdf.mockRejectedValueOnce(new WorkerLoadError());
+        const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { exportDir } = await handlers.createExportDirectory("Fall Show");
+        await expect(
+            handlers.generateDocForMarcher(doc(exportDir, "T1")),
+        ).rejects.toBe(updated);
         errors.mockRestore();
     });
 });

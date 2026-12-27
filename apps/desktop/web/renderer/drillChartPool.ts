@@ -10,6 +10,8 @@ import type { DrillChartPdfArgs } from "../../src/components/exporting/utils/dri
 export type PdfWorkerRequest<Args> = { id: number; args: Args };
 export type DrillChartPdfRequest = PdfWorkerRequest<DrillChartPdfArgs>;
 export type DrillChartPdfResponse =
+    /** Sent once, when the worker's code has loaded */
+    | { ready: true }
     | { id: number; ok: true; pdf: Uint8Array }
     | { id: number; ok: false; error: string };
 
@@ -29,12 +31,20 @@ interface Job<Args> {
     reject: (error: Error) => void;
 }
 
+/** A worker stopped before its code had loaded */
+export class WorkerLoadError extends Error {}
+
 interface Slot<Args> {
     worker: WorkerLike<Args>;
+    /** Its code has loaded */
+    loaded: boolean;
+    /** `prepare` calls waiting for that */
+    onLoaded: { resolve: () => void; reject: (error: Error) => void }[];
     job: Job<Args> | null;
     idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
+// eslint-disable-next-line max-lines-per-function -- one pool, one closure over its workers
 export function createDrillChartPool<Args = DrillChartPdfArgs>({
     makeWorker,
     maxWorkers,
@@ -60,21 +70,33 @@ export function createDrillChartPool<Args = DrillChartPdfArgs>({
         slot.worker.postMessage({ id: nextId++, args: job.args });
     };
 
+    const rest = (slot: Slot<Args>) => {
+        slot.idleTimer = setTimeout(() => stop(slot), idleMs);
+    };
+
     const finished = (slot: Slot<Args>) => {
         slot.job = null;
         const next = waiting.shift();
         if (next) return run(slot, next);
-        slot.idleTimer = setTimeout(() => stop(slot), idleMs);
+        rest(slot);
     };
 
     const start = (): Slot<Args> => {
         const slot: Slot<Args> = {
             worker: makeWorker(),
+            loaded: false,
+            onLoaded: [],
             job: null,
             idleTimer: null,
         };
         slot.worker.addEventListener("message", (event) => {
             const job = slot.job;
+            if ("ready" in event.data) {
+                slot.loaded = true;
+                for (const { resolve } of slot.onLoaded.splice(0)) resolve();
+                if (!job) rest(slot);
+                return;
+            }
             if (!job) return;
             if (event.data.ok) job.resolve(event.data.pdf);
             else job.reject(new Error(event.data.error));
@@ -86,13 +108,15 @@ export function createDrillChartPool<Args = DrillChartPdfArgs>({
             const job = slot.job;
             event.preventDefault?.();
             stop(slot);
-            job?.reject(
-                new Error(
-                    event instanceof ErrorEvent && event.message
-                        ? event.message
-                        : "The PDF worker stopped",
-                ),
-            );
+            const message =
+                event instanceof ErrorEvent && event.message
+                    ? event.message
+                    : "The PDF worker stopped";
+            const error = slot.loaded
+                ? new Error(message)
+                : new WorkerLoadError(message);
+            job?.reject(error);
+            for (const { reject } of slot.onLoaded.splice(0)) reject(error);
             const next = waiting.shift();
             if (next) run(start(), next);
         });
@@ -101,6 +125,14 @@ export function createDrillChartPool<Args = DrillChartPdfArgs>({
     };
 
     return {
+        /** Starts a worker if none is running, and resolves once its code has loaded. */
+        prepare(): Promise<void> {
+            return new Promise((resolve, reject) => {
+                const slot = slots[0] ?? start();
+                if (slot.loaded) resolve();
+                else slot.onLoaded.push({ resolve, reject });
+            });
+        },
         /** Draws one PDF on a free worker. */
         render(args: Args): Promise<Uint8Array> {
             return new Promise((resolve, reject) => {
@@ -118,6 +150,8 @@ export function createDrillChartPool<Args = DrillChartPdfArgs>({
             for (const slot of [...slots]) {
                 if (slot.idleTimer) clearTimeout(slot.idleTimer);
                 slot.job?.reject(new Error("Export stopped"));
+                for (const { reject } of slot.onLoaded.splice(0))
+                    reject(new Error("Export stopped"));
                 stop(slot);
             }
         },

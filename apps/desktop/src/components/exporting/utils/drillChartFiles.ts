@@ -1,3 +1,5 @@
+import { findExportCodeError } from "./exportCodeError";
+
 /** What the main process answers for one drill chart PDF */
 export type DrillChartPdfResult = { success: boolean; error?: string };
 
@@ -12,6 +14,11 @@ const pdfFailureReason = (error: unknown): string | undefined => {
     return undefined;
 };
 
+/** What stops the export when asking for a PDF throws `error` */
+const stoppingError = (error: unknown, unknownErrorMessage: string): Error =>
+    findExportCodeError(error) ??
+    new Error(pdfFailureReason(error) || unknownErrorMessage);
+
 /**
  * Makes the drill chart PDFs: one combined chart, or one per marcher when `individualCharts`
  * is on. Returns how many PDFs were made.
@@ -22,6 +29,8 @@ const pdfFailureReason = (error: unknown): string | undefined => {
  *   renderer as a rejected IPC call and would fail every marcher after it the same way, so
  *   the export stops at the first one rather than reporting each marcher;
  * - individual charts are on and none was made.
+ *
+ * An `ExportCodeError` (the web build couldn't load its code) is thrown as it is.
  *
  * Otherwise, with individual charts, each skipped marcher or `{ success: false }` answer is
  * reported through `onFailed` and the rest still get their PDFs.
@@ -62,15 +71,14 @@ export async function makeDrillChartFiles({
     concurrency?: number;
 }): Promise<number> {
     if (!individualCharts) {
-        let reason: string | undefined;
+        let result: DrillChartPdfResult;
         try {
-            const result = await makePdf(0);
-            if (result.success) return 1;
-            reason = result.error;
+            result = await makePdf(0);
         } catch (error) {
-            reason = pdfFailureReason(error);
+            throw stoppingError(error, unknownErrorMessage);
         }
-        throw new Error(reason || unknownErrorMessage);
+        if (result.success) return 1;
+        throw new Error(result.error || unknownErrorMessage);
     }
 
     let made = 0;
@@ -84,7 +92,7 @@ export async function makeDrillChartFiles({
         try {
             result = await makePdf(index);
         } catch (error) {
-            throw new Error(pdfFailureReason(error) || unknownErrorMessage);
+            throw stoppingError(error, unknownErrorMessage);
         }
         if (result.success) made += 1;
         onAttempted(index);
