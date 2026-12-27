@@ -559,6 +559,136 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
         });
     });
 
+    // An undo is asked for the moment a flag move has asked for its turn to write
+    describe("an undo pressed right after a flag move takes back that move", () => {
+        /** An edit before them all, for an undo that comes too early to take back by mistake */
+        const setUpWithEarlierEdit = async (db: DbConnection) => {
+            await setUp(db);
+            await movePageFlag({ db, pageId: 5, beat: 36 });
+        };
+        const flags = async (db: DbConnection) =>
+            (await grid(db)).slice(1).map(([, , flag]) => flag);
+        const START_FLAGS = [9, 17, 25, 33, 36, 49];
+        const never = new Promise<void>(() => {});
+
+        it("a drop on another flag than the arrow key pressed before it, during a save", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUpWithEarlierEdit(db);
+            expect(await flags(db)).toEqual(START_FLAGS);
+            const save = withTimelineWriteLock(
+                () => new Promise((resolve) => setTimeout(resolve, 20)),
+            );
+            const step = stepPageFlag({ db, pageId: 1, by: 1 });
+            const drop = movePageFlag({ db, pageId: 3, beat: 27 });
+            // Pressed as soon as the drop has had its turn to read
+            const undo = withTimelineWriteLock(async () => {}).then(() =>
+                performUndo(db),
+            );
+            await Promise.all([save, step, drop, undo]);
+            expect(await flags(db)).toEqual([10, 17, 25, 33, 36, 49]);
+            await performUndo(db);
+            expect(await flags(db)).toEqual(START_FLAGS);
+        });
+
+        it("a drop after a run of arrow keys that are still waiting", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUpWithEarlierEdit(db);
+            await stepPageFlag({ db, pageId: 1, by: 1 });
+            // The first isn't shown yet, so the others have asked for nothing
+            const run = [1, 2].map(() =>
+                stepPageFlag({ db, pageId: 1, by: 1, after: never }),
+            );
+            const drop = movePageFlag({ db, pageId: 3, beat: 27 });
+            const undo = withTimelineWriteLock(async () => {}).then(() =>
+                performUndo(db),
+            );
+            const moved = await Promise.all([...run, drop]);
+            expect(moved.map((m) => m && [m.from, m.to])).toEqual([
+                [10, 11],
+                [11, 12],
+                [25, 27],
+            ]);
+            await undo;
+            expect(await flags(db)).toEqual([12, 17, 25, 33, 36, 49]);
+        });
+
+        it("another edit during a run of arrow keys: the undo takes back that edit, and the run goes on", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUpWithEarlierEdit(db);
+            let shown = () => {};
+            const after = new Promise<void>((resolve) => (shown = resolve));
+            await stepPageFlag({ db, pageId: 1, by: 1 });
+            const next = stepPageFlag({ db, pageId: 1, by: 1, after });
+            const [marcher] = await db.select().from(schema.marchers).all();
+            const notes = async () =>
+                (await db.query.marchers.findFirst({
+                    where: eq(schema.marchers.id, marcher!.id),
+                }))!.notes;
+            const before = await notes();
+            await transactionWithHistory(db, "setNotes", async (tx) => {
+                await tx
+                    .update(schema.marchers)
+                    .set({ notes: "edited" })
+                    .where(eq(schema.marchers.id, marcher!.id));
+            });
+            for (let i = 0; i < 4; i++)
+                await withTimelineWriteLock(async () => {});
+            await performUndo(db);
+            expect(await notes()).toBe(before);
+            expect(await flags(db)).toEqual([10, 17, 25, 33, 36, 49]);
+            shown();
+            expect(await next).toEqual({ pageId: 1, from: 10, to: 11 });
+        });
+
+        it("a step whose write was asked for by a later drop isn't stopped by its own failing read, and a refused one stops nothing", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUpWithEarlierEdit(db);
+            let fails = false;
+            const readFails = new Proxy(db, {
+                get: (target, key) => {
+                    if (key === "select" && fails)
+                        return () => {
+                            throw new Error("the read failed");
+                        };
+                    const value = Reflect.get(target, key) as unknown;
+                    return typeof value === "function"
+                        ? value.bind(target)
+                        : value;
+                },
+            });
+            const step = stepPageFlag({ db: readFails, pageId: 1, by: 1 });
+            // Its second read fails, by when the first drop has asked for both writes
+            void withTimelineWriteLock(async () => {
+                fails = true;
+            });
+            const sent = await Promise.allSettled([
+                step,
+                // Past page 2's flag
+                movePageFlag({ db, pageId: 1, beat: 20 }),
+                movePageFlag({ db, pageId: 3, beat: 27 }),
+            ]);
+            expect(sent.map((m) => m.status)).toEqual([
+                "fulfilled",
+                "rejected",
+                "fulfilled",
+            ]);
+            expect(await flags(db)).toEqual([10, 17, 27, 33, 36, 49]);
+            expect(await stepPageFlag({ db, pageId: 1, by: 1 })).toEqual({
+                pageId: 1,
+                from: 10,
+                to: 11,
+            });
+        });
+    });
+
     // The edits before it that join the queue late: they ask for their turn once something is over
     describe("a flag moved right after other edits is saved after them", () => {
         const START_FLAG = 17;
