@@ -12,7 +12,13 @@ import * as fs from "fs";
 import type AudioFile from "../../src/global/classes/AudioFile";
 import type { ModifiedAudioFileArgs } from "../../src/global/classes/AudioFile";
 import { getOrm } from "./db";
-import { handleSqlProxyWithDb, handleSqlReadBatchWithDb } from "./sqlProxy";
+import {
+    handleSqlExecBatchWithDb,
+    handleSqlProxyWithDb,
+    handleSqlReadBatchWithDb,
+    parseSqlExecBatch,
+} from "./sqlProxy";
+import { closeStatementCache, openStatementCache } from "./statementCache";
 import { parseSqlReadBatch } from "../main/view3dSql";
 import {
     decideFileVersion,
@@ -69,6 +75,7 @@ let persistentConnectionPath: string | null = null;
 export function closePersistentConnection() {
     if (editIsOpen()) cutOffPage = editPage;
     editPage = null;
+    if (persistentConnection) closeStatementCache(persistentConnection);
     persistentConnection?.close();
     persistentConnection = null;
     persistentConnectionPath = null;
@@ -351,6 +358,7 @@ function getPersistentConnection(): DatabaseSync {
     if (!persistentConnection) {
         persistentConnection = connect();
         persistentConnection.prepare("PRAGMA foreign_keys = ON").run();
+        openStatementCache(persistentConnection);
         persistentConnectionPath = DB_PATH;
     }
     return persistentConnection;
@@ -361,7 +369,7 @@ let sqlProxySuspension: { token: number; reason: string } | null = null;
 let lastSqlProxySuspensionToken = 0;
 
 /**
- * Refuses the renderer's SQL (`sql:proxy`, `unsafeSql:proxy`) until
+ * Refuses the renderer's SQL (`sql:proxy`, `sql:exec-batch`, `unsafeSql:proxy`) until
  * `resumeSqlProxy` is called with the returned token. Convert on open (P9.3)
  * suspends it for an open, so the page still showing the previous file can't
  * reach the file being opened and converted; it resumes once the window has
@@ -468,9 +476,12 @@ function watchPage(page: WebContents) {
         if (cutOffPage === page) cutOffPage = null;
         if (editPage !== page) return;
         editPage = null;
-        if (!editIsOpen()) return;
+        if (!persistentConnection?.isTransaction) return;
         try {
-            persistentConnection?.exec("ROLLBACK");
+            // A rollback can put an older schema back, which the kept statements don't know of
+            closeStatementCache(persistentConnection);
+            persistentConnection.exec("ROLLBACK");
+            openStatementCache(persistentConnection);
         } catch (error) {
             // Closing the connection ends the edit too; the next statement opens another
             console.error("Couldn't roll back a page's edit:", error);
@@ -484,8 +495,11 @@ function watchPage(page: WebContents) {
     page.once("destroyed", gone);
 }
 
-/** Refuses a statement of an edit that has already been rolled back: it would save on its own */
-function assertEditNotCutOff(event: IpcMainInvokeEvent | null, sql: string) {
+/**
+ * Refuses a call of an edit that has already been rolled back: a statement would save on its own,
+ * and a batch would join the edit the next page has open. `sql` is the statement, if it's only one.
+ */
+function assertEditNotCutOff(event: IpcMainInvokeEvent | null, sql = "") {
     // No sender in the tests, nor in the web worker, which ends with its page
     if (!event?.sender) return;
     // A replaced document's last calls can arrive after its edit was rolled back. Compared with the
@@ -643,6 +657,29 @@ export function handleSqlReadBatch(queries: unknown) {
     );
 }
 
+/**
+ * Runs several of an edit's statements in one call (`handleSqlExecBatchWithDb`, ADR 0027), inside
+ * the transaction the editor opened over `sql:proxy` on the same shared connection. Only the
+ * editor's preload has it.
+ */
+export function handleSqlExecBatch(
+    event: IpcMainInvokeEvent | null,
+    statements: unknown,
+    options: unknown,
+) {
+    assertEditNotCutOff(event);
+    assertSqlProxyNotSuspended();
+    return handleSqlExecBatchWithDb(
+        getPersistentConnection(),
+        parseSqlExecBatch(statements),
+        {
+            stopAtMissingRow:
+                (options as { stopAtMissingRow?: unknown } | undefined)
+                    ?.stopAtMissingRow === true,
+        },
+    );
+}
+
 /** Directly executes the SQL query without any parameters */
 export async function handleUnsafeSqlProxy(_: any, sql: string) {
     assertSqlProxyNotSuspended();
@@ -664,6 +701,7 @@ export async function handleUnsafeSqlProxy(_: any, sql: string) {
 export function initHandlers() {
     // Generic SQL proxy handler for Drizzle ORM
     ipcMain.handle("sql:proxy", trackingActivity(handleSqlProxy));
+    ipcMain.handle("sql:exec-batch", trackingActivity(handleSqlExecBatch));
     ipcMain.handle("unsafeSql:proxy", trackingActivity(handleUnsafeSqlProxy));
     ipcMain.handle("sql:read-batch", (_, queries: unknown) =>
         handleSqlReadBatch(queries),

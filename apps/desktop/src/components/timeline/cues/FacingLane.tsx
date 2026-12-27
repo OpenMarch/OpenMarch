@@ -340,7 +340,8 @@ export function FacingLaneView({
     const popoverCueId = useTurnPopoverStore((s) => s.cueId);
     const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const sides = useFieldProperties()?.sideDescriptions;
-    const names: Record<FacingDirection, string> = {
+    const names: Record<FacingDirection | "travel", string> = {
+        travel: t("cues.facing.travel"),
         front: t("cues.facing.front"),
         back: t("cues.facing.back"),
         side1: sides?.verboseLeft ?? t("cues.facing.side1"),
@@ -373,8 +374,18 @@ export function FacingLaneView({
         );
         if (!landed) return;
         useFacingSplitStore.getState().followed();
+        // A popover that saved as it closed stays closed, and a cue picked since stays picked
+        const from = landing.popover;
+        const open = useTurnPopoverStore.getState().cueId === from;
+        if (
+            from !== null &&
+            !open &&
+            useCueSelectionStore.getState().cueId !== from
+        )
+            return;
         pickCue(landed);
-        if (landing.popover) useTurnPopoverStore.getState().open(landed.id);
+        if (from !== null && open)
+            useTurnPopoverStore.getState().open(landed.id);
     }, [landing, show, beats, pickCue]);
     // A split's rest stays drawn until the selection changes
     const restSelection = useFacingSplitStore((s) => s.rest?.selection);
@@ -425,6 +436,7 @@ export function FacingLaneView({
                 cues,
                 show.values,
                 show.propIds,
+                show.travelHeadings,
             ).compiled,
             cues,
             marcherIds: facingMarcherIds(show),
@@ -717,7 +729,7 @@ export function FacingLaneView({
                       beatId: landsOn,
                       rest: cue.marcherIds.filter((id) => !part.includes(id)),
                       selectedIds,
-                      popover: false,
+                      popover: null,
                   })
             : undefined;
         follow(
@@ -1031,9 +1043,19 @@ export function FacingLaneView({
             : undefined;
     const popoverPart = popoverCue ? partOf(popoverCue, selectedIds) : null;
     // Who it turns, on the lane: the first of them faces as they all do
-    const popoverFirst = popoverCue?.marcherIds.find((id) =>
+    const popoverFirst = (popoverPart ?? popoverCue?.marcherIds)?.find((id) =>
         allRows.some((r) => r.marcherIds.includes(id)),
     );
+    const popoverTurn =
+        popoverFirst === undefined
+            ? undefined
+            : show?.compiled
+                  .segments(popoverFirst, "facing")
+                  .find(
+                      (seg) =>
+                          seg.cueId === popoverCueId &&
+                          seg.kind === "transition",
+                  );
     /**
      * A diamond's name, read out and its tooltip's first line: where it is, who changes there,
      * and which of its groups are selected when only some are ("Trumpets selected")
@@ -1544,16 +1566,11 @@ export function FacingLaneView({
                         // Where they face as the turn starts: the turn's own start, which an
                         // instant turn has no bar for
                         fromDegrees={
-                            show.compiled
-                                .segments(popoverFirst, "facing")
-                                .find(
-                                    (seg) =>
-                                        seg.cueId === popoverCueId &&
-                                        seg.kind === "transition",
-                                )?.fromDegrees ??
+                            popoverTurn?.fromDegrees ??
                             popoverPiece?.fromDegrees ??
                             0
                         }
+                        to={popoverTurn?.degrees ?? popoverPiece?.degrees ?? 0}
                         whereOf={(count) => {
                             const where = beatWhere(
                                 countToSpecBeat(count, show.beatIds, specOf),

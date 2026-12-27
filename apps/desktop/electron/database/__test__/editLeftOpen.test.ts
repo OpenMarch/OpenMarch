@@ -9,6 +9,7 @@ import {
     closeDatabase,
     connectToWorkingCopy,
     handleReadPerformerFigures,
+    handleSqlExecBatch,
     handleSqlProxy,
     handleWritePerformerFigures,
     resumeSqlProxy,
@@ -30,6 +31,17 @@ class FakePage extends EventEmitter {
     sql(statement: string, frame: object | null = this.mainFrame) {
         const event = { sender: this, senderFrame: frame };
         return handleSqlProxy(event, statement, [], "all");
+    }
+    /** Adds `note` as an edit's batched writes do (ADR 0027) */
+    batch(note: string, frame: object | null = this.mainFrame) {
+        const event = { sender: this, senderFrame: frame };
+        const sql = "INSERT INTO notes VALUES (?)";
+        const statements = [{ sql, method: "run", paramSets: [[note]] }];
+        return handleSqlExecBatch(
+            event as unknown as Parameters<typeof handleSqlExecBatch>[0],
+            statements,
+            undefined,
+        );
     }
     /** The document is replaced; returns the old one */
     navigate() {
@@ -105,6 +117,17 @@ describe.each(["WAL", "DELETE"])("an edit left open, %s journal", (journal) => {
         expect(await notes()).toEqual([]);
     });
 
+    it("never puts the old page's batched writes in the next page's edit", async () => {
+        await begin();
+        const old = main.navigate();
+        await main.sql("BEGIN");
+        for (const frame of [old, null])
+            expect(() => main.batch("stray", frame)).toThrow("has gone");
+        main.batch("next");
+        await main.sql("COMMIT");
+        expect(await notes()).toEqual(["next"]);
+    });
+
     it("stays open while its page only starts a navigation, or moves within the document", async () => {
         await begin();
         main.emit("did-start-navigation");
@@ -140,6 +163,7 @@ describe.each(["WAL", "DELETE"])("an edit left open, %s journal", (journal) => {
         await expect(
             main.sql("INSERT INTO notes VALUES ('stray')"),
         ).rejects.toThrow();
+        expect(() => main.batch("stray")).toThrow("closed during this edit");
         // The edit's own way of giving up, which has nothing left to roll back
         await expect(main.sql("rollback")).rejects.toThrow();
         expect(await notes()).toEqual([]);

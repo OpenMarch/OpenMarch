@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "キャンセル",
         "createButtonWithSection": "{quantity, plural, =1 {{section}のメンバーを作成} other {{section}のメンバーを{quantity}人作成}}",
-        "createInfo": "新しいメンバーは、再読み込みするまで表示されない場合があります",
         "csv": {
             "chooseFile": "CSVファイルを選択",
             "copySections": "コピー",
@@ -1988,6 +1987,7 @@
             "addHelp": "メンバーとインストラクターがモバイルアプリでこのオーディオファイルを選択できるようになります。",
             "cancel": "キャンセル",
             "delete": "削除",
+            "deleteFailed": "オーディオファイルを削除できませんでした。インターネット接続を確認して、もう一度お試しください。",
             "duration": "{minutes}分{seconds}秒",
             "editNickname": "ニックネームを編集",
             "loadFailed": "オーディオファイルを読み込めませんでした",
@@ -2000,6 +2000,7 @@
             "save": "保存",
             "saving": "保存中…",
             "setActive": "アクティブに設定",
+            "setActiveFailed": "アクティブなオーディオファイルを変更できませんでした。インターネット接続を確認して、もう一度お試しください。",
             "sizeMb": "{size} MB",
             "title": "オーディオファイル",
             "uploading": "アップロード中…"

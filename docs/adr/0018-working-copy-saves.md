@@ -35,7 +35,9 @@ off while it was tested); turning it off goes back to editing in place.
 before. Recovery of existing working copies works whatever the setting.
 
 1. **Open.** Check that the show exists, is readable and writable, and that its folder accepts a
-   new file, without writing to the show. Copy it into `userData/working-copies/<uuid>/show.dots`
+   new file, without writing to the show. A folder Windows' Controlled folder access blocks
+   doesn't stop the open: the show can be read, edits stay in the working copy, and saving says
+   what's wrong (6). Copy it into `userData/working-copies/<uuid>/show.dots`
    with SQLite's backup API on a connection to the show. That connection plays back a hot journal
    first, after the usual backup of the show and its journal; when it can't, the open is refused
    with the leftover-journal status and "Recover and open" works as before. Migrations and other
@@ -80,6 +82,9 @@ before. Recovery of existing working copies works whatever the setting.
    question or picks a file for Save As, these automatic publishes wait, and the one that came
    due runs after the question closes; what the person chooses (Try Again, Keep my version, Save
    As) runs at once. A read-only show isn't published over; the person is offered Save As.
+   A folder that exists but takes no new files (Windows' Controlled folder access, or no
+   permission) is named as the problem, and Save As is offered there too, starting in the home
+   folder; the publish is still retried, in case the folder is allowed again.
 7. **Temp files.** Temp files beside a show that match its name are deleted when it opens (with
    the setting on or off), before and after each publish, when it closes and, after Save As,
    beside the old file, whatever their age: only OpenMarch makes them. Sync apps can hold a new
@@ -112,9 +117,12 @@ before. Recovery of existing working copies works whatever the setting.
    usual conflict check.
 10. **Turning the setting off** first publishes the open show, and offers recovery for any working
     copy left with unpublished changes.
-11. **Telemetry.** When analytics aren't opted out, each publish reports to Sentry its duration,
-    size, rename attempts, deferrals and conflicts, and each open the recoveries offered and taken
-    and the temp files found. No paths, names or show contents.
+11. **Telemetry.** When analytics aren't opted out, each publish leaves a breadcrumb with its
+    duration, size and rename attempts, which travels with any later error report. A session
+    sends a summary to Sentry only when a save was deferred, met a conflict or a read-only show,
+    recovery was offered, or temp files were found. No paths, names or show contents. (Up to
+    0.2.1 every session sent one: over 1,000 events from 0.2.0 by 2026-12-20, all counted
+    against the monthly error quota.)
 12. **Fixes regardless of the setting.** Close File, switching shows and quitting close the SQL
     connection. Save As Copy builds its snapshot in the app's user data and renames a finished
     file over the target, instead of deleting the target first; a copy over the open show does

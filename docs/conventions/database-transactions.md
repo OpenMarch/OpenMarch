@@ -168,8 +168,9 @@ await withTimelineWriteLock(() =>
 The connection is main's, so it outlives the page. When a page reloads, crashes or closes in the middle
 of an edit, main rolls that edit back (`watchPage` in `database.services.ts`), and only the page that
 began it can cause that. It happens on `did-navigate`, not `did-start-navigation`: the old page still
-runs in between, and a navigation may come to nothing. Main also refuses statements from a replaced page,
-and the rest of an edit whose show was closed under it, since each would save on its own. A
+runs in between, and a navigation may come to nothing. Main also refuses statements and batches
+from a replaced page, and the rest of an edit whose show was closed under it, since they would save on
+their own or join the next page's edit. A
 reload or crash needs none of this in the web editor: its database is in a worker that ends with the
 page, and only finished edits are copied to browser storage.
 

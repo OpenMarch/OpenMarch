@@ -285,8 +285,8 @@ palette uniforms.
 - **The setting.** _Custom uniforms (preview)_ is a switch in the 3D View settings' Preferences tab,
   saved on this computer. Its description says the feature is a preview and that uniform files may
   change.
-  - **Hidden in releases** (owner decision, 2026-11-25): packaged Electron, and the stable,
-    nightly and preview sites don't have it at all. Preferences doesn't show the switch, the
+  - **Hidden in releases** (owner decision, 2026-11-25): packaged Electron, and the stable and
+    nightly sites don't have it at all. Preferences doesn't show the switch, the
     setting reads as off whatever was saved, and nothing offers to turn it on, so the Band uniform
     picker offers the built-in uniforms only. The nightly is public once this is upstream, so it
     counts as a release. `customUniformsAvailable` in `uniformArtworkPreview.ts` decides; to ship

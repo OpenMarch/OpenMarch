@@ -110,7 +110,7 @@ Add a "Tablet" line to "How it was checked":
 
 - **Touch path:** how each new action is reached on a tablet (control, menu, pill
   toggle, palette), or
-- **Desktop-only for now:** the gap is filed as a fork issue with the `tablet` label,
+- **Desktop-only for now:** the gap is filed as an issue on `OpenMarch/OpenMarch`,
   linked here. Gaps are allowed; hidden gaps are not.
 
 Reviewers check the table in section 2 against the diff: any new `onContextMenu`,

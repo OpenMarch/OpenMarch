@@ -61,12 +61,11 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
-import { cameraLaneAvailable } from "@/cameraLane/available";
+import { useVenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import PictureChoice, {
-    FIELD_PICTURE,
+    availablePicture,
     QualityChoice,
     type Quality3d,
-    type VideoPicture,
 } from "./video/PictureChoice";
 import { exportVideo3d } from "./video/exportVideo3d";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
@@ -84,10 +83,12 @@ import {
     OverlayTimeline,
 } from "./video/videoOverlay";
 import OverlayPreview from "./video/OverlayPreview";
+import Picture3dPreview from "./video/Picture3dPreview";
 import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
 import { useShowFieldItems } from "@/hooks/useShowFieldItems";
+import type { SilentVideoReason } from "./video/encodeVideo";
 import type { VideoTheme } from "./video/videoTheme";
 import {
     clampFieldFraming,
@@ -1248,8 +1249,16 @@ function VideoExport() {
     });
     const { theme } = useTheme();
     const queryClient = useQueryClient();
-    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
-    const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
+    // The 2D field, or the 3D View filmed (fork #1522)
+    const { cameras, failed: camerasFailed } = useVenueCameraNames(true);
+    const chosenPicture = useExportOptionsStore((s) => s.videoPicture);
+    const setPicture = useExportOptionsStore((s) => s.setVideoPicture);
+    const picture = useMemo(
+        // Cameras that can't load can't be filmed either: the 2D field
+        () => availablePicture(chosenPicture, camerasFailed ? [] : cameras),
+        [chosenPicture, cameras, camerasFailed],
+    );
+    const camerasLoading = picture.kind === "camera" && cameras === null;
     const is3d = picture.kind !== "field";
     const [quality3d, setQuality3d] = useState<Quality3d>("full");
 
@@ -1278,7 +1287,7 @@ function VideoExport() {
     /** Web only: the finished video, waiting for a tap to save it. */
     const [finishedVideo, setFinishedVideo] = useState<{
         path: string;
-        hasAudio: boolean;
+        silentBecause: SilentVideoReason | null;
     } | null>(null);
     const [savingVideo, setSavingVideo] = useState(false);
     const videoTheme: VideoTheme =
@@ -1505,6 +1514,8 @@ function VideoExport() {
     const canExport3d =
         pages.length > 1 &&
         (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
+        // Until the cameras load, the one chosen before may be gone
+        !camerasLoading &&
         !noWebGL &&
         (!isWebBuild || encodingSupport.state === "ok");
     const canExport2d =
@@ -1625,7 +1636,7 @@ function VideoExport() {
             setCurrentStep(t("exportCoordinates.exportComplete"));
             reportMilestone("export finished", {
                 kind: "video",
-                audio: result.hasAudio,
+                audio: result.silentBecause === null,
             });
             if (isWebBuild) {
                 // Saving needs a fresh tap (the share sheet won't open
@@ -1633,13 +1644,29 @@ function VideoExport() {
                 finishedOnWeb = true;
                 setFinishedVideo({
                     path: result.path,
-                    hasAudio: result.hasAudio,
+                    silentBecause: result.silentBecause,
                 });
                 return;
             }
             toast.success(t("exportCoordinates.videoExported"), {
-                description: noRoom ?? undefined,
-                duration: ACTION_TOAST_DURATION_MS,
+                description:
+                    [
+                        result.silentBecause === "music" &&
+                            t("exportCoordinates.videoMusicNotLoaded"),
+                        noRoom,
+                    ]
+                        .filter(Boolean)
+                        .join(" ") || undefined,
+                // Missing music stays up: an export can finish while nobody is looking
+                ...(result.silentBecause === "music"
+                    ? {
+                          duration: Infinity,
+                          cancel: {
+                              label: t("field.quality.dismiss"),
+                              onClick: () => {},
+                          },
+                      }
+                    : { duration: ACTION_TOAST_DURATION_MS }),
                 action: {
                     label: t("exportCoordinates.openVideo"),
                     onClick: () =>
@@ -1702,13 +1729,12 @@ function VideoExport() {
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
-                {cameraLaneAvailable() && (
-                    <PictureChoice
-                        value={picture}
-                        onChange={setPicture}
-                        className="col-span-2"
-                    />
-                )}
+                <PictureChoice
+                    value={picture}
+                    cameras={cameras}
+                    onChange={setPicture}
+                    className="col-span-2"
+                />
                 {is3d && (
                     <QualityChoice
                         value={quality3d}
@@ -1773,37 +1799,40 @@ function VideoExport() {
                     </Select>
                 </Form.Field>
 
-                <Form.Field
-                    name="videoTheme"
-                    className="col-span-2 flex w-full items-center justify-between gap-12"
-                >
-                    <Form.Label className="text-body">
-                        <T keyName="exportCoordinates.videoBackground" />
-                    </Form.Label>
-                    <ToggleGroup.Root
-                        type="single"
-                        value={videoTheme}
-                        onValueChange={(value) => {
-                            if (value) setVideoTheme(value as VideoTheme);
-                        }}
-                        className="flex h-fit w-fit gap-8"
+                {/* A 3D picture has its own sky and grass */}
+                {!is3d && (
+                    <Form.Field
+                        name="videoTheme"
+                        className="col-span-2 flex w-full items-center justify-between gap-12"
                     >
-                        <ToggleGroup.Item
-                            value="light"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
+                        <Form.Label className="text-body">
+                            <T keyName="exportCoordinates.videoBackground" />
+                        </Form.Label>
+                        <ToggleGroup.Root
+                            type="single"
+                            value={videoTheme}
+                            onValueChange={(value) => {
+                                if (value) setVideoTheme(value as VideoTheme);
+                            }}
+                            className="flex h-fit w-fit gap-8"
                         >
-                            <SunIcon size={20} />
-                            <T keyName="settings.general.appearance.light" />
-                        </ToggleGroup.Item>
-                        <ToggleGroup.Item
-                            value="dark"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
-                        >
-                            <MoonIcon size={20} />
-                            <T keyName="settings.general.appearance.dark" />
-                        </ToggleGroup.Item>
-                    </ToggleGroup.Root>
-                </Form.Field>
+                            <ToggleGroup.Item
+                                value="light"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <SunIcon size={20} />
+                                <T keyName="settings.general.appearance.light" />
+                            </ToggleGroup.Item>
+                            <ToggleGroup.Item
+                                value="dark"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <MoonIcon size={20} />
+                                <T keyName="settings.general.appearance.dark" />
+                            </ToggleGroup.Item>
+                        </ToggleGroup.Root>
+                    </Form.Field>
+                )}
                 {!is3d && (
                     <ViewFromChoice
                         value={viewFrom}
@@ -1821,6 +1850,17 @@ function VideoExport() {
                     />
                 )}
             </Form.Root>
+
+            {is3d && canExport3d && (
+                <Picture3dPreview
+                    picture={picture}
+                    quality={quality3d}
+                    beats={beats}
+                    videoTheme={videoTheme}
+                    showVersion={resolverVersion}
+                    paused={isLoading}
+                />
+            )}
 
             {/* Overlay options; the 3D View's picture has none (fork #1522) */}
             {!is3d && (
@@ -2028,7 +2068,7 @@ function VideoExport() {
 
             {isWebBuild && <WebVideoNotes support={encodingSupport} />}
 
-            {!canExport && (
+            {!canExport && !camerasLoading && (
                 <div className="flex flex-col items-center justify-center gap-12 py-20">
                     <h4 className="text-h4">
                         <T keyName="exportCoordinates.exportNotAvailable" />
@@ -2172,7 +2212,7 @@ function WebFinishedVideo({
     saving,
     setSaving,
 }: {
-    video: { path: string; hasAudio: boolean };
+    video: { path: string; silentBecause: SilentVideoReason | null };
     /** Direction changes that didn't fit and snap in this video */
     note: string | null;
     saving: boolean;
@@ -2206,9 +2246,11 @@ function WebFinishedVideo({
             <p className="text-body">
                 {t("exportCoordinates.videoWebReady", { name: video.path })}
             </p>
-            {!video.hasAudio && (
+            {video.silentBecause && (
                 <p className="text-sub text-text/75">
-                    {t("exportCoordinates.videoWebReadySilent")}
+                    {video.silentBecause === "music"
+                        ? t("exportCoordinates.videoMusicNotLoaded")
+                        : t("exportCoordinates.videoWebReadySilent")}
                 </p>
             )}
             {note && <p className="text-sub text-text/75">{note}</p>}
