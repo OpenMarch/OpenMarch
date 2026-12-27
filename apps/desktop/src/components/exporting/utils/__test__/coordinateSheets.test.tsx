@@ -139,14 +139,10 @@ const columnsOf = (options: CoordinateSheetOptions) =>
 
 /** Text inside an HTML fragment, as it reads. */
 const plain = (html: string) =>
-    html
-        .replace(/<[^>]*>/g, "")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .replace(/&#x27;/g, "'")
-        .trim();
+    (
+        new DOMParser().parseFromString(html, "text/html").body.textContent ??
+        ""
+    ).trim();
 
 const htmlText = (html: string, testId: string) =>
     plain(
