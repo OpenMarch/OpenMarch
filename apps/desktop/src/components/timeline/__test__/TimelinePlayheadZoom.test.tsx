@@ -39,16 +39,18 @@ afterEach(() => {
 
 function Playing({
     live = 10.5,
+    positionBeat = 10,
     isPlaying = true,
 }: {
-    live?: number;
+    live?: number | null;
+    positionBeat?: number;
     isPlaying?: boolean;
 }) {
     const [pixelsPerBeat, setPixelsPerBeat] = useState(16);
     return (
         <ExpandedTimeline
             model={timelineStoryModel}
-            positionBeat={10}
+            positionBeat={positionBeat}
             isPlaying={isPlaying}
             livePositionBeat={isPlaying ? () => live : undefined}
             pixelsPerBeat={pixelsPerBeat}
@@ -92,7 +94,17 @@ describe("the playhead while playing", () => {
         expect(drawnLeft(playhead)).toBeCloseTo(10.5 * pixelsPerBeat, 0);
     });
 
-    it("moves by a paused animation where the browser has them, until playback stops", () => {
+    /** Renders with a stand-in for the browser's animations; `drawn` is where the line is seen. */
+    const withAnimations = (
+        run: (setup: {
+            animate: ReturnType<typeof vi.fn>;
+            animation: {
+                pause: ReturnType<typeof vi.fn>;
+                cancel: ReturnType<typeof vi.fn>;
+            };
+            drawn: () => number;
+        }) => void,
+    ) => {
         const animation = {
             currentTime: 0,
             pause: vi.fn(),
@@ -108,24 +120,46 @@ describe("the playhead while playing", () => {
             value: animate,
         });
         try {
+            run({
+                animate,
+                animation,
+                // The animation's time is the way along from its first keyframe to its last
+                drawn: () => {
+                    const [keyframes, { duration }] = animate.mock
+                        .calls[0] as unknown as [
+                        { transform: string[] },
+                        { duration: number },
+                    ];
+                    const [from, to] = keyframes.transform.map((transform) =>
+                        Number(/^translateX\((.+)px\)$/.exec(transform)![1]),
+                    );
+                    return (
+                        parseFloat(
+                            screen.getByTestId("timeline-playhead").style.left,
+                        ) +
+                        from +
+                        ((to - from) * animation.currentTime) / duration
+                    );
+                },
+            });
+        } finally {
+            if (original)
+                Object.defineProperty(
+                    HTMLElement.prototype,
+                    "animate",
+                    original,
+                );
+            else
+                delete (HTMLElement.prototype as { animate?: unknown }).animate;
+        }
+    };
+
+    it("moves by a paused animation where the browser has them, until playback stops", () => {
+        withAnimations(({ animate, animation, drawn }) => {
             const { rerender } = render(<Playing live={10.5} />);
             const playhead = screen.getByTestId("timeline-playhead");
             expect(animate.mock.contexts).toEqual([playhead]);
             expect(animation.pause).toHaveBeenCalledOnce();
-
-            // The animation's time is the way along from its first keyframe to its last
-            const [keyframes, { duration }] = animate.mock
-                .calls[0] as unknown as [
-                { transform: string[] },
-                { duration: number },
-            ];
-            const [from, to] = keyframes.transform.map((transform) =>
-                Number(/^translateX\((.+)px\)$/.exec(transform)![1]),
-            );
-            const drawn = () =>
-                parseFloat(playhead.style.left) +
-                from +
-                ((to - from) * animation.currentTime) / duration;
             expect(drawn()).toBe(10.5 * 16);
 
             rerender(<Playing live={13.25} />);
@@ -141,15 +175,30 @@ describe("the playhead while playing", () => {
             expect(animation.cancel).not.toHaveBeenCalled();
             rerender(<Playing isPlaying={false} />);
             expect(animation.cancel).toHaveBeenCalledOnce();
-        } finally {
-            if (original)
-                Object.defineProperty(
-                    HTMLElement.prototype,
-                    "animate",
-                    original,
-                );
-            else
-                delete (HTMLElement.prototype as { animate?: unknown }).animate;
-        }
+        });
+    });
+
+    it("rests at the playhead while there is no live position yet", () => {
+        withAnimations(({ drawn }) => {
+            const { rerender } = render(<Playing live={null} />);
+            expect(drawn()).toBe(10 * 16);
+            act(() => runFrame());
+            expect(drawn()).toBe(10 * 16);
+            rerender(<Playing live={null} positionBeat={12} />);
+            expect(drawn()).toBe(12 * 16);
+            rerender(<Playing live={12.5} positionBeat={12} />);
+            expect(drawn()).toBe(12.5 * 16);
+        });
+    });
+
+    it("stays where it is when the live position goes away, until it rests elsewhere", () => {
+        withAnimations(({ drawn }) => {
+            const { rerender } = render(<Playing live={13.25} />);
+            rerender(<Playing live={null} />);
+            act(() => runFrame());
+            expect(drawn()).toBe(13.25 * 16);
+            rerender(<Playing live={null} positionBeat={11} />);
+            expect(drawn()).toBe(11 * 16);
+        });
     });
 });

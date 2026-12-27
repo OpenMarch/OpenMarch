@@ -3295,12 +3295,15 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     const restingLeft = useRef(left);
     restingLeft.current = left;
     const liveOffset = useRef<ReturnType<typeof createLiveOffset> | null>(null);
+    // The resting place that offset was set for; null before it is set
+    const offsetFrom = useRef<number | null>(null);
     const following = livePositionBeat !== undefined;
     useLayoutEffect(() => {
         const element = anchorRef.current;
         if (!following || !element) return;
         const offset = createLiveOffset(element);
         liveOffset.current = offset;
+        offsetFrom.current = null;
         return () => {
             liveOffset.current = null;
             offset.clear();
@@ -3310,10 +3313,19 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     // timeline (a press that may still be a click, a scrub not yet suspended), under it
     const placeLive = useCallback(() => {
         const beat = scrubLine?.get() ?? livePositionBeat?.() ?? null;
-        if (beat === null) return;
+        if (beat === null) {
+            // No live position, as while the audio loads: the line stays where it is, until it
+            // rests somewhere else
+            if (offsetFrom.current !== restingLeft.current) {
+                offsetFrom.current = restingLeft.current;
+                liveOffset.current?.set(0);
+            }
+            return;
+        }
         // Device pixels while playing: crisp, and still smooth on a high-density screen
         const ratio = window.devicePixelRatio || 1;
         const x = Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio;
+        offsetFrom.current = restingLeft.current;
         liveOffset.current?.set(x - restingLeft.current);
     }, [livePositionBeat, pixelsPerBeat, scrubLine]);
     // Layout effects, as the played waveform's: a commit (a new `positionBeat`, or a zoom's
