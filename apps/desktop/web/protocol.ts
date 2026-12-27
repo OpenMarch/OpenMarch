@@ -73,6 +73,8 @@ export const WEB_CHANNELS = {
     readPreviousDots: "web:readPreviousDots",
     /** (data: ArrayBuffer, name: string) => LegacyDatabaseResponse */
     insertAudio: "web:insertAudio",
+    /** () => void: loads the code that makes coordinate sheets. Throws if it can't. */
+    prepareCoordinateSheets: "web:prepareCoordinateSheets",
 
     /** () => LibraryState */
     library: "web:library",

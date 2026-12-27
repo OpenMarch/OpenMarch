@@ -16,18 +16,24 @@ import {
     type CoordinateSheetExportRequest,
 } from "../../src/components/exporting/utils/coordinateSheetFiles";
 import type { CoordinateSheetPdfArgs } from "../../src/components/exporting/utils/coordinateSheetPdf";
+import { WorkerLoadError } from "./drillChartPool";
+
+interface CoordinateSheetRender {
+    prepareWorkers: () => Promise<void>;
+    renderCoordinateSheetPdf: (
+        args: CoordinateSheetPdfArgs,
+    ) => Promise<Uint8Array>;
+    zipPaths: (
+        files: { path: string; bytes: Uint8Array }[],
+        name: string,
+    ) => File;
+}
 
 export interface CoordinateSheetExportDeps {
     /** Loads the PDF code (a separate chunk). */
-    load: () => Promise<{
-        renderCoordinateSheetPdf: (
-            args: CoordinateSheetPdfArgs,
-        ) => Promise<Uint8Array>;
-        zipPaths: (
-            files: { path: string; bytes: Uint8Array }[],
-            name: string,
-        ) => File;
-    }>;
+    load: () => Promise<CoordinateSheetRender>;
+    /** The error to report when that code didn't load (see ./exportCode.ts). */
+    explainLoadFailure: (cause: unknown) => Promise<unknown>;
     /** Offers the share sheet (see ./filePicking.ts `shareFile`). */
     share: (
         file: File,
@@ -40,6 +46,7 @@ export interface CoordinateSheetExportDeps {
 }
 
 interface Session {
+    lib: CoordinateSheetRender;
     /** The zip's name, without ".zip". */
     name: string;
     files: { path: string; bytes: Uint8Array }[];
@@ -64,8 +71,30 @@ export function createCoordinateSheetExportHandlers(
 ) {
     const sessions = new Map<string, Session>();
 
+    async function loadLib(): Promise<CoordinateSheetRender> {
+        try {
+            const lib = await deps.load();
+            await lib.prepareWorkers();
+            return lib;
+        } catch (error) {
+            console.error("Loading the coordinate sheet code failed:", error);
+            throw await deps.explainLoadFailure(error);
+        }
+    }
+
     return {
-        /** Draws every PDF and keeps them for saving. */
+        /**
+         * Loads the code for an export as it starts, before the sheets are
+         * read and their fonts loaded. Throws if it can't.
+         */
+        async prepare(): Promise<void> {
+            await loadLib();
+        },
+
+        /**
+         * Draws every PDF and keeps them for saving. Throws if the code for
+         * that can't be loaded.
+         */
         async exportSheets(request: CoordinateSheetExportRequest): Promise<{
             success: boolean;
             path: string;
@@ -74,8 +103,8 @@ export function createCoordinateSheetExportHandlers(
         }> {
             // One export at a time: drop earlier ones
             sessions.clear();
+            const lib = await loadLib();
             try {
-                const lib = await deps.load();
                 const { organizeBySection, ...drawArgs } = request;
                 const exportedOn = deps.now?.() ?? new Date();
                 // Exports with other layouts don't save over each other
@@ -104,10 +133,12 @@ export function createCoordinateSheetExportHandlers(
                     })),
                 );
                 const path = `${ID_PREFIX}${deps.newId()}`;
-                sessions.set(path, { name, files, ready: null });
+                sessions.set(path, { lib, name, files, ready: null });
                 return { success: true, path, files: files.length };
             } catch (error) {
                 console.error("Drawing coordinate sheets failed:", error);
+                if (error instanceof WorkerLoadError)
+                    throw await deps.explainLoadFailure(error);
                 return {
                     success: false,
                     path: "",
@@ -137,7 +168,7 @@ export function createCoordinateSheetExportHandlers(
                               only.path,
                               { type: "application/pdf" },
                           )
-                        : (await deps.load()).zipPaths(
+                        : session.lib.zipPaths(
                               session.files,
                               `${session.name}.zip`,
                           );

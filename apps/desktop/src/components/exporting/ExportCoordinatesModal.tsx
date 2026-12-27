@@ -118,6 +118,7 @@ import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MobileExportModalContents } from "@/components/mobile/MobileExportModal";
 import WebMobileUnavailable from "@/components/mobile/WebMobileUnavailable";
 import { isWebBuild } from "@/utilities/webBuild";
+import { WEB_CHANNELS } from "../../../web/protocol";
 import { isSignInEnabled } from "@/global/auth/constants";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { hasOpfs, isAppleTouchDevice } from "@/utilities/device";
@@ -157,14 +158,16 @@ function warnMarchersWithoutPositions(
     );
 }
 
-/** Says why the drill charts stopped. After an update, only a reload can fix it. */
-function toastDrillChartsFailed(error: unknown) {
+/**
+ * If an export stopped because the web build couldn't load its code, says so and returns true.
+ * After an update, only a reload can fix it.
+ */
+function toastExportCodeError(error: unknown): boolean {
     const codeError = findExportCodeError(error);
-    if (codeError) {
-        if (codeError.reason === "offline") {
-            toast.error(tolgee.t("exportCoordinates.webOffline"));
-            return;
-        }
+    if (!codeError) return false;
+    if (codeError.reason === "offline")
+        toast.error(tolgee.t("exportCoordinates.webOffline"));
+    else
         toast.error(tolgee.t("exportCoordinates.webUpdated"), {
             duration: ACTION_TOAST_DURATION_MS,
             action: {
@@ -172,8 +175,12 @@ function toastDrillChartsFailed(error: unknown) {
                 onClick: () => window.location.reload(),
             },
         });
-        return;
-    }
+    return true;
+}
+
+/** Says why the drill charts stopped. */
+function toastDrillChartsFailed(error: unknown) {
+    if (toastExportCodeError(error)) return;
     toast.error(
         tolgee.t("exportCoordinates.pdfExportFailed", {
             error:
@@ -296,6 +303,12 @@ function CoordinateSheetExport() {
             startPhraseRotation();
             setProgress(5);
 
+            // The web fetches the export's code now, and stops here if it can't
+            if (isWebBuild)
+                await window.electron.invoke(
+                    WEB_CHANNELS.prepareCoordinateSheets,
+                );
+
             // Read positions first, before the pauses below: samples the resolver at each
             // page's end beat and checks that `pages` and `marchers` match that snapshot (P7.7)
             const positions = await readExportPositions({
@@ -384,8 +397,9 @@ function CoordinateSheetExport() {
                 });
             }, 100);
 
-            const result = await pdfGenerationPromise;
-            clearInterval(progressInterval);
+            const result = await pdfGenerationPromise.finally(() =>
+                clearInterval(progressInterval),
+            );
 
             if (!result.success) {
                 if (result.cancelled) {
@@ -441,14 +455,15 @@ function CoordinateSheetExport() {
             if (!isCancelled.current)
                 reportMilestone("export failed", { kind: "coordinate_sheets" });
             setCurrentStep(t("exportCoordinates.exportFailed"));
-            toast.error(
-                t("exportCoordinates.exportFailedToast", {
-                    error:
-                        error instanceof Error
-                            ? error.message
-                            : t("exportCoordinates.unknownError"),
-                }),
-            );
+            if (!toastExportCodeError(error))
+                toast.error(
+                    t("exportCoordinates.exportFailedToast", {
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : t("exportCoordinates.unknownError"),
+                    }),
+                );
         } finally {
             stopPhraseRotation();
             // Keep the completed state visible for a moment before hiding

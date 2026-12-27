@@ -1,6 +1,6 @@
 // cspell:words fflate Zippable
 /**
- * Loaded on the first coordinate sheet export (see ./coordinateSheetExport.ts).
+ * Loaded when a coordinate sheet export starts (see ./coordinateSheetExport.ts).
  * The PDFs are drawn by workers (./coordinateSheetPdf.worker.ts), which load
  * PDFKit themselves, so the page never does.
  */
@@ -17,6 +17,17 @@ const pool = createDrillChartPool<CoordinateSheetPdfArgs>({
         }),
     maxWorkers: drillChartWorkerCount(),
 });
+
+/**
+ * Loads the workers' code, before anything is drawn, and the list of fonts,
+ * which the dialog then has if the show's text needs one.
+ */
+export const prepareWorkers = async () => {
+    await Promise.all([
+        pool.prepare(),
+        import("../../src/components/exporting/utils/pdfFontFiles"),
+    ]);
+};
 
 /** Draws one coordinate sheet PDF on a worker. */
 export const renderCoordinateSheetPdf = (args: CoordinateSheetPdfArgs) =>

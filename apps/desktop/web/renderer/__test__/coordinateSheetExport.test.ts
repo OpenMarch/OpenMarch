@@ -1,15 +1,18 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     createCoordinateSheetExportHandlers,
     type CoordinateSheetExportDeps,
 } from "../coordinateSheetExport";
+import { WorkerLoadError } from "../drillChartPool";
+import { ExportCodeError } from "../../../src/components/exporting/utils/exportCodeError";
 import type { CoordinateSheet } from "../../../src/components/exporting/utils/coordinateSheetPdf";
 import type { CoordinateSheetExportRequest } from "../../../src/components/exporting/utils/coordinateSheetFiles";
 
 function setup(overrides: Partial<CoordinateSheetExportDeps> = {}) {
     let id = 0;
     const lib = {
+        prepareWorkers: vi.fn(async () => {}),
         renderCoordinateSheetPdf: vi.fn(
             async (args: { sheets: CoordinateSheet[] }) =>
                 new TextEncoder().encode(
@@ -25,6 +28,7 @@ function setup(overrides: Partial<CoordinateSheetExportDeps> = {}) {
     };
     const deps: CoordinateSheetExportDeps = {
         load: vi.fn(async () => lib),
+        explainLoadFailure: vi.fn(async (cause: unknown) => cause),
         share: vi.fn(async () => "shared" as const),
         download: vi.fn(),
         appleTouch: false,
@@ -130,5 +134,53 @@ describe("coordinate sheet export on the web", () => {
             error: "boom",
         });
         await expect(handlers.deliver(first.path)).resolves.toBe("missing");
+    });
+
+    describe("when its code can't be loaded", () => {
+        const updated = new ExportCodeError("updated");
+        beforeEach(() => {
+            vi.spyOn(console, "error").mockImplementation(() => {});
+        });
+        afterEach(() => vi.restoreAllMocks());
+
+        it.each(["load", "prepareWorkers"] as const)(
+            "stops as the export starts (%s)",
+            async (part) => {
+                const { deps, lib, handlers } = setup({
+                    explainLoadFailure: async () => updated,
+                });
+                const gone = new Error("404");
+                if (part === "load")
+                    vi.mocked(deps.load).mockRejectedValue(gone);
+                else lib.prepareWorkers.mockRejectedValue(gone);
+
+                await expect(handlers.prepare()).rejects.toBe(updated);
+                await expect(handlers.exportSheets(request())).rejects.toBe(
+                    updated,
+                );
+                expect(lib.renderCoordinateSheetPdf).not.toHaveBeenCalled();
+            },
+        );
+
+        it("stops when another worker's can't", async () => {
+            const { lib, handlers } = setup({
+                explainLoadFailure: async () => updated,
+            });
+            lib.renderCoordinateSheetPdf.mockRejectedValueOnce(
+                new WorkerLoadError(),
+            );
+            await expect(
+                handlers.exportSheets(request({ organizeBySection: true })),
+            ).rejects.toBe(updated);
+        });
+
+        it("still saves sheets that were already made", async () => {
+            const { deps, handlers } = setup();
+            const { path } = await handlers.exportSheets(
+                request({ organizeBySection: true }),
+            );
+            vi.mocked(deps.load).mockRejectedValue(new Error("404"));
+            await expect(handlers.deliver(path)).resolves.toBe("saved");
+        });
     });
 });

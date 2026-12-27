@@ -44,3 +44,5 @@ scope.addEventListener("message", (event) => {
             }),
     );
 });
+
+scope.postMessage({ ready: true });

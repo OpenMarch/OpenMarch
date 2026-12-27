@@ -61,6 +61,7 @@ import {
     download,
     newExportId,
 } from "./drillChartExport";
+import { explainLoadFailure } from "./exportCode";
 import { createCoordinateSheetExportHandlers } from "./coordinateSheetExport";
 import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 
@@ -767,11 +768,15 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // tap (see ./coordinateSheetExport.ts).
     const coordinateSheets = createCoordinateSheetExportHandlers({
         load: () => import("./coordinateSheetRender"),
+        explainLoadFailure,
         download,
         newId: newExportId,
         appleTouch,
         share: shareFile,
     });
+    handleInPage(WEB_CHANNELS.prepareCoordinateSheets, () =>
+        coordinateSheets.prepare(),
+    );
     handleInPage("export:pdf", (request: CoordinateSheetExportRequest) =>
         coordinateSheets.exportSheets(request),
     );
