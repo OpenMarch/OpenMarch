@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     installBuild,
     isAppRequest,
     pruneOtherBuilds,
     storedResponse,
 } from "../appCache";
+import {
+    drop3dFiles,
+    ROOM_FOR_SHOWS,
+    store3dFiles,
+    WAIT_AFTER_FULL_MS,
+} from "../threeD";
 import { cacheNames, type AppBuild } from "../protocol";
 
 const scope = "https://editor.test/";
@@ -38,6 +44,7 @@ const build = (id: string, ...files: string[]): AppBuild => ({
     id,
     version: id,
     files: files.map((file) => ({ url: `assets/${file}`, bytes: 10 })),
+    threeD: [],
 });
 
 describe("the stored app", () => {
@@ -61,8 +68,8 @@ describe("the stored app", () => {
         },
     );
     const deps = () => ({ caches, fetch, scope });
-    const files = () => [
-        ...(opened.get(cacheNames(scope).files)?.entries.keys() ?? []),
+    const files = (store: "files" | "threeD" = "files") => [
+        ...(opened.get(cacheNames(scope)[store])?.entries.keys() ?? []),
     ];
     const navigate = (url: string) =>
         ({ url, mode: "navigate", method: "GET" }) as const;
@@ -200,6 +207,110 @@ describe("the stored app", () => {
         expect(
             await storedResponse(deps(), two, navigate(scope)),
         ).toBeDefined();
+    });
+
+    describe("the 3D View's files", () => {
+        const wanted = build("", "body.glb", "clips.glb").files;
+        const urls = wanted.map(({ url }) => scope + url);
+        let now: number;
+        let estimate: StorageEstimate;
+        /** One at a time, as the browser's */
+        let last: Promise<unknown>;
+        const locks = {
+            request: (_name: string, use: () => Promise<unknown>) =>
+                (last = last.then(use)),
+        } as unknown as LockManager;
+        const store = () =>
+            store3dFiles(
+                {
+                    ...deps(),
+                    storage: { estimate: async () => estimate },
+                    locks,
+                    now: () => now,
+                },
+                wanted,
+                () => {},
+            );
+        beforeEach(() => {
+            last = Promise.resolve();
+            now = 0;
+            estimate = {};
+            vi.spyOn(console, "warn").mockImplementation(() => {});
+        });
+        afterEach(() => void vi.restoreAllMocks());
+
+        it("answer the 3D View, and stay for an update that still needs them", async () => {
+            const one = { ...build("one", "a.js"), threeD: wanted };
+            await installBuild(deps(), one);
+            // They aren't part of what makes a version whole
+            expect(files("threeD")).toEqual([]);
+            expect(await store()).toBe(true);
+            served = "two";
+            const two = {
+                ...build("two", "b.js"),
+                threeD: wanted.slice(0, 1),
+            };
+            await installBuild(deps(), two);
+            await pruneOtherBuilds(deps(), two);
+            expect(files("threeD")).toEqual([urls[0]]);
+            const answer = await storedResponse(deps(), two, {
+                url: urls[0],
+                mode: "cors",
+                method: "GET",
+            });
+            expect(await answer?.text()).toBe(urls[0]);
+        });
+
+        it("are left on the site when shows would be short of room", async () => {
+            const quota = 1e9;
+            const usage = quota - ROOM_FOR_SHOWS - 19;
+            estimate = { quota, usage };
+            expect(await store()).toBe(false);
+            expect(fetched).toEqual([]);
+            estimate = { quota, usage: usage - 1 };
+            expect(await store()).toBe(true);
+            // Already there, they need no more room
+            estimate = { quota, usage: quota };
+            expect(await store()).toBe(true);
+        });
+
+        it("go on from where a lost connection cut them off", async () => {
+            broken.add(urls[1]);
+            expect(await store()).toBe(false);
+            broken.clear();
+            fetched.length = 0;
+            expect(await store()).toBe(true);
+            expect(fetched).toEqual([urls[1]]);
+        });
+
+        it("download once for two windows", async () => {
+            expect(await Promise.all([store(), store()])).toEqual([true, true]);
+            expect(fetched).toHaveLength(2);
+        });
+
+        it("make room again on a device that is full after all, and wait a week", async () => {
+            storage.room = 1;
+            expect(await store()).toBe(false);
+            expect(files("threeD")).toEqual([]);
+            storage.room = Infinity;
+            fetched.length = 0;
+            now = WAIT_AFTER_FULL_MS - 1;
+            expect(await store()).toBe(false);
+            expect(fetched).toEqual([]);
+            now = WAIT_AFTER_FULL_MS;
+            expect(await store()).toBe(true);
+        });
+
+        it("go when a show needs the room, and the editor's stay", async () => {
+            await installBuild(deps(), build("one", "a.js"));
+            await store();
+            expect(await drop3dFiles(deps(), now)).toBe(true);
+            expect(files("threeD")).toEqual([]);
+            expect(files()).toEqual([`${scope}assets/a.js`]);
+            expect(await store()).toBe(false);
+            // Nothing left to give
+            expect(await drop3dFiles(deps(), now)).toBe(false);
+        });
     });
 
     it("looks up only this site's reads", () => {

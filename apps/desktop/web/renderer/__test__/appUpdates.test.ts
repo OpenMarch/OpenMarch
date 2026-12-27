@@ -25,6 +25,7 @@ class FakeWorker extends EventTarget {
             this.answer = () => ports?.[0].postMessage(this.build);
             if (!this.slow) this.answer();
         }
+        if (message.type === "which-3d-files") ports?.[0].postMessage([]);
         if (message.type === "activate") this.onActivate();
     }
 }
@@ -51,6 +52,7 @@ function setup({
     const prepareReload = vi.fn<AppUpdatesDeps["prepareReload"]>(async () => ({
         go: !stay,
     }));
+    const store3d = vi.fn<AppUpdatesDeps["store3d"]>(async () => true);
     const updates = createAppUpdates({
         serviceWorkers: container as unknown as ServiceWorkerContainer,
         scope: "https://editor.test/",
@@ -59,8 +61,16 @@ function setup({
         onState: () => {},
         prepareReload,
         reload,
+        store3d,
     });
-    return { updates, registration, container, reload, prepareReload };
+    return {
+        updates,
+        registration,
+        container,
+        reload,
+        prepareReload,
+        store3d,
+    };
 }
 
 /** What the browser does with a new version it found: a worker that starts downloading */
@@ -83,7 +93,13 @@ function found(
 
 const progressOf = (build: BuildName, source?: FakeWorker) => {
     const event = new MessageEvent("message", {
-        data: { type: "download-progress", build, transferred: 5, total: 10 },
+        data: {
+            type: "download-progress",
+            build,
+            transferred: 5,
+            total: 10,
+            threeD: 30,
+        },
     });
     if (source) Object.defineProperty(event, "source", { value: source });
     return event;
@@ -238,22 +254,78 @@ describe("the web editor's updater", () => {
         expect((await checked).phase.kind).toBe("downloaded");
     });
 
-    it("says how the first download goes, and that it finished", async () => {
-        const { updates, registration, container } = setup();
+    /** A first visit whose editor has downloaded, with its 3D files to come */
+    async function firstVisit() {
+        const all = setup();
+        const { updates, registration, container, store3d } = all;
+        let progress!: (transferred: number, total: number) => void;
+        let finish!: (whole: boolean) => void;
+        store3d.mockImplementation((_files, onProgress) => {
+            progress = onProgress;
+            return new Promise((resolve) => (finish = resolve));
+        });
         registration.active = null as unknown as FakeWorker;
         const first = found(registration, one);
         await updates.start();
         container.dispatchEvent(progressOf(one, first.worker));
         expect(updates.getState().offline).toEqual({
             kind: "downloading",
-            percent: 50,
+            percent: 12.5,
         });
         registration.installing = null;
         registration.active = first.worker;
         first.worker.become("activated");
+        await vi.waitFor(() => expect(store3d).toHaveBeenCalledOnce());
+        return { ...all, progress, finish };
+    }
+
+    it("counts the editor and the 3D files as one download, ready once both are here", async () => {
+        const { updates, progress, finish } = await firstVisit();
+        expect(updates.getState().offline?.kind).toBe("downloading");
+        progress(10, 30);
+        expect(updates.getState().offline).toEqual({
+            kind: "downloading",
+            percent: 50,
+        });
+        finish(true);
+        await vi.waitFor(() =>
+            expect(updates.getState().offline).toEqual({
+                kind: "ready",
+                threeD: true,
+                justFinished: true,
+            }),
+        );
+    });
+
+    it("says the 3D files are missing, and tries again when the page comes back", async () => {
+        const { updates, finish, store3d } = await firstVisit();
+        finish(false);
+        await vi.waitFor(() =>
+            expect(updates.getState().offline).toEqual({
+                kind: "ready",
+                threeD: false,
+                justFinished: true,
+            }),
+        );
+        store3d.mockResolvedValue(true);
+        updates.checkIfDue();
+        await vi.waitFor(() =>
+            expect(updates.getState().offline).toMatchObject({ threeD: true }),
+        );
+    });
+
+    it("doesn't start a download's ring when it opens offline without the 3D files", async () => {
+        const { updates, store3d } = setup();
+        store3d.mockImplementation(async (_files, onProgress) => {
+            onProgress(0, 30);
+            return false;
+        });
+        await updates.start();
+        await vi.waitFor(() => expect(store3d).toHaveBeenCalled());
         expect(updates.getState().offline).toEqual({
             kind: "ready",
-            justFinished: true,
+            threeD: false,
+            justFinished: false,
         });
     });
 
@@ -269,9 +341,12 @@ describe("the web editor's updater", () => {
     it("has nothing new to say about offline use on a later visit", async () => {
         const { updates } = setup();
         await updates.start();
-        expect(updates.getState().offline).toEqual({
-            kind: "ready",
-            justFinished: false,
-        });
+        await vi.waitFor(() =>
+            expect(updates.getState().offline).toEqual({
+                kind: "ready",
+                threeD: true,
+                justFinished: false,
+            }),
+        );
     });
 });

@@ -2692,7 +2692,8 @@
         "general.updates.readyWeb": "OpenMarch {version} is ready. It installs once every OpenMarch window is closed, or now from the update button in the title bar.",
         "general.offlineUse": "Offline use",
         "general.offlineUse.downloading": "Downloading: {percent}%",
-        "general.offlineUse.ready": "Ready, except 3D models.",
+        "general.offlineUse.ready": "Ready.",
+        "general.offlineUse.readyExcept3d": "Ready, except 3D models.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
@@ -4395,7 +4396,8 @@
     "offline": {
         "pill": {
             "downloading": "Downloading for offline use: {percent}%",
-            "ready": "Ready offline, except 3D models",
+            "ready": "Ready offline",
+            "readyExcept3d": "Ready offline, except 3D models",
             "failed": "Not available offline"
         },
         "failedBody": "OpenMarch couldn't download for offline use. It still works online."

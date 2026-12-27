@@ -10,6 +10,7 @@ import { thirdPartyNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
 import { WORKER_POLICIES } from "./src/security/appCsp";
 import { DEMOS } from "./web/demos";
+import { packed3dAssets } from "./vite.web3dAssets.mts";
 import { buildVersion, offlineApp } from "./vite.webOffline.mts";
 import { worksOffline } from "./web/offline/channels";
 
@@ -380,6 +381,7 @@ export default defineConfig(({ mode, command }) => {
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
         plugins: [
+            packed3dAssets(),
             modelImportWorker(),
             resolveElectron(),
             tailwindcss(),
@@ -400,7 +402,11 @@ export default defineConfig(({ mode, command }) => {
         ],
         worker: {
             format: "es",
-            plugins: () => [resolveElectron(), modelImportWorker()],
+            plugins: () => [
+                packed3dAssets(),
+                resolveElectron(),
+                modelImportWorker(),
+            ],
         },
         define: {
             // The preload reads these from Node's `process` under Electron.
