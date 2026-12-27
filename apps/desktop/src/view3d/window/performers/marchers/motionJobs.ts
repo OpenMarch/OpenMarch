@@ -77,7 +77,7 @@ export class MotionJobs {
         } catch (e) {
             // as on the render thread (`LiveScheduler`): this change swaps, the rest go on
             // eslint-disable-next-line no-console -- say why it swaps
-            console.warn(`3D View: direction change ${row} failed`, e);
+            console.warn("3D View: direction change failed", row, e);
         }
         const entries = liveRowSources(row).flatMap(
             (name) => (name && assets.live.entry(name)) || [],
