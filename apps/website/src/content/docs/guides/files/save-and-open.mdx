@@ -20,6 +20,9 @@ covers:
   - action:saveNow
   - i18n:fileTab
   - i18n:launchpage.files
+  - i18n:launchpage.whatsNew
+  - i18n:launchpage.learn
+  - apps/desktop/src/startFeed
   - i18n:web.library
 sidebar:
   order: 1
@@ -46,6 +49,22 @@ When no show is open, OpenMarch shows the start page. Select <Ui k="launchpage.f
 />
 
 In the desktop app, <Ui k="launchpage.files.title" plain /> lists the shows you've opened, with a preview of each field; select one to open it. A show that was moved or deleted is marked <Ui k="launchpage.files.movedOrMissing" plain />. Each show has a button to <Ui k="launchpage.files.removeFile" plain />, and <Ui k="launchpage.files.clearMissingRecentFiles" /> and <Ui k="launchpage.files.clearAllRecentFiles" /> tidy the list. None of these delete files from your computer.
+
+### New videos, posts and tutorials
+
+Beside your shows, the <Ui k="launchpage.whatsNew.title" plain /> panel has OpenMarch's newest videos and blog posts. Select one to open it in your browser.
+
+<Media
+  id="files-whats-new"
+  alt="The start page with the What's New panel at the right of Recent Files: the latest video with a large picture, three more below it, and See all."
+/>
+
+To give your shows the whole page, select the panel's X (<Ui k="launchpage.whatsNew.close" plain />). The latest video or post moves to a small card in the sidebar, and the button on the card (<Ui k="launchpage.whatsNew.expand" plain />) brings the panel back. OpenMarch remembers which one you chose. A window too narrow for the panel shows the card.
+
+- The <Ui k="launchpage.whatsNew.title" plain /> tab lists everything, and <Ui k="launchpage.whatsNew.videos" /> or <Ui k="launchpage.whatsNew.posts" /> shows only that kind. A dot on the tab means there's something new since you last looked.
+- The <Ui k="launchpage.learn.title" plain /> tab has video tutorials, links into this guide and troubleshooting tips. A tutorial marked with a version number was recorded in that older OpenMarch, so some things look different.
+
+The lists come from openmarch.com. Without an internet connection, you see the ones from last time.
 
 ## The File tab and the File menu
 

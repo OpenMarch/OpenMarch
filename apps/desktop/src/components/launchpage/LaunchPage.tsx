@@ -1,20 +1,28 @@
 import { Button, ListItem } from "@openmarch/ui";
 import TitleBar from "../titlebar/TitleBar";
 import RecoverableShows from "./RecoverableShows";
-import clsx from "clsx";
 import {
     BugIcon,
     DiscordLogoIcon,
     FolderIcon,
     GearSixIcon,
     GithubLogoIcon,
-    LightbulbIcon,
+    GraduationCapIcon,
+    InstagramLogoIcon,
+    NewspaperIcon,
     PatreonLogoIcon,
     PlusIcon,
     TShirtIcon,
 } from "@phosphor-icons/react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type MouseEvent,
+    type ReactNode,
+} from "react";
 import { T, useTranslate } from "@tolgee/react";
 import { runAction } from "@/shortcuts/registry";
 import FilesContent from "./files/FilesContent";
@@ -22,7 +30,17 @@ import WebShowLibrary from "../web/WebShowLibrary";
 import { isWebBuild } from "@/utilities/webBuild";
 import { canSendReports } from "@/feedback/openReport";
 import LearnContent from "./learn/LearnContent";
+import WhatsNewContent from "./whatsNew/WhatsNewContent";
+import { WhatsNewCard, WhatsNewPanel } from "./whatsNew/WhatsNewPanel";
+import { panelItems } from "@/startFeed/startFeed";
+import {
+    useStartFeed,
+    useUnseenNews,
+    useWhatsNewPanel,
+} from "@/startFeed/useStartFeed";
+import { useWindowSize } from "@/hooks/useWindowSize";
 import MacOS12Notice from "./MacOS12Notice";
+import { Tip } from "../ui/Tip";
 import Toaster from "../ui/Toaster";
 import NewShowDialog from "./NewShowDialog";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,8 +61,10 @@ interface LaunchPageProps {
     setDatabaseIsReady: (isReady: boolean) => void;
 }
 
+/** Narrower than this, the files would have no room beside the What's New panel */
+const PANEL_MIN_WINDOW_WIDTH = 960;
+
 export default function LaunchPage({ setDatabaseIsReady }: LaunchPageProps) {
-    const [selectedTab, setSelectedTab] = useState("files");
     const [newShowOpen, setNewShowOpen] = useState(false);
     const queryClient = useQueryClient();
 
@@ -138,22 +158,7 @@ export default function LaunchPage({ setDatabaseIsReady }: LaunchPageProps) {
                 <WelcomeFlow onFinish={handleWelcomeFinish} />
             ) : (
                 editorModeLoaded && (
-                    <Tabs.Root
-                        value={selectedTab}
-                        onValueChange={setSelectedTab}
-                        className={clsx(
-                            "text-text z-10 flex h-full min-h-0 w-full min-w-0 gap-8 p-8",
-                        )}
-                    >
-                        <Sidebar
-                            setDatabaseIsReady={setDatabaseIsReady}
-                            onCreateNew={() => void requestOpenNewShowDialog()}
-                            selectedTab={selectedTab}
-                        />
-                        {/* The web editor lists the shows kept in this browser */}
-                        {isWebBuild ? <WebShowLibrary /> : <FilesContent />}
-                        <LearnContent />
-                    </Tabs.Root>
+                    <StartPageTabs setDatabaseIsReady={setDatabaseIsReady} />
                 )
             )}
             <NewShowDialog
@@ -166,13 +171,119 @@ export default function LaunchPage({ setDatabaseIsReady }: LaunchPageProps) {
     );
 }
 
+/** The start page itself: the sidebar, the tab it shows and the What's New panel. */
+function StartPageTabs({ setDatabaseIsReady }: LaunchPageProps) {
+    const [selectedTab, setSelectedTab] = useState("files");
+    const feed = useStartFeed();
+    const { unseen, markSeen } = useUnseenNews(feed);
+    const panel = useWhatsNewPanel();
+    const { width } = useWindowSize();
+    const news = panelItems(feed);
+    const hasRoom = width >= PANEL_MIN_WINDOW_WIDTH;
+    const onFiles = selectedTab === "files" && news.length > 0;
+    const panelShown = onFiles && hasRoom && panel.open;
+
+    // Closing the panel takes its button away, and opening it the card's: the keyboard moves
+    // to the one that undoes it. Not after a mouse click, where focus would open its tooltip.
+    const closeRef = useRef<HTMLButtonElement>(null);
+    const expandRef = useRef<HTMLButtonElement>(null);
+    const moveFocus = useRef(false);
+    const setPanelOpen = (open: boolean, event: MouseEvent) => {
+        moveFocus.current = event.detail === 0;
+        panel.setOpen(open);
+    };
+    useEffect(() => {
+        if (!moveFocus.current) return;
+        moveFocus.current = false;
+        (panelShown ? closeRef : expandRef).current?.focus();
+    }, [panelShown]);
+
+    // Also when a newer feed arrives while the tab is open
+    useEffect(() => {
+        if (selectedTab === "whatsNew") markSeen();
+    }, [selectedTab, markSeen]);
+
+    return (
+        <Tabs.Root
+            value={selectedTab}
+            onValueChange={setSelectedTab}
+            orientation="vertical"
+            className="text-text z-10 flex h-full min-h-0 w-full min-w-0 gap-8 p-8"
+        >
+            <Sidebar
+                setDatabaseIsReady={setDatabaseIsReady}
+                onCreateNew={() => void requestOpenNewShowDialog()}
+                selectedTab={selectedTab}
+                hasNews={unseen && selectedTab !== "whatsNew"}
+            >
+                {onFiles && !panelShown && (
+                    <WhatsNewCard
+                        item={news[0]}
+                        onExpand={
+                            hasRoom
+                                ? (event) => setPanelOpen(true, event)
+                                : undefined
+                        }
+                        expandRef={expandRef}
+                    />
+                )}
+            </Sidebar>
+            {/* The web editor lists the shows kept in this browser */}
+            {isWebBuild ? <WebShowLibrary /> : <FilesContent />}
+            <LearnContent feed={feed} />
+            <WhatsNewContent feed={feed} />
+            {panelShown && (
+                <WhatsNewPanel
+                    items={news}
+                    onClose={(event) => setPanelOpen(false, event)}
+                    onSeeAll={() => setSelectedTab("whatsNew")}
+                    closeRef={closeRef}
+                />
+            )}
+        </Tabs.Root>
+    );
+}
+
+const LINKS = [
+    // i18n-ignore: service names, the same in every language
+    {
+        service: "Discord",
+        url: "https://discord.gg/eTsQ98uZzq",
+        Icon: DiscordLogoIcon,
+    },
+    {
+        service: "Instagram",
+        url: "https://www.instagram.com/openmarchapp/",
+        Icon: InstagramLogoIcon,
+    },
+    {
+        service: "GitHub",
+        url: "https://github.com/OpenMarch/OpenMarch",
+        Icon: GithubLogoIcon,
+    },
+    {
+        service: "Patreon",
+        url: "https://www.patreon.com/openmarch",
+        Icon: PatreonLogoIcon,
+    },
+];
+
+const ICON_LINK_CLASS =
+    "rounded-6 border-stroke text-text bg-fg-2 hover:border-accent touch:h-44 flex h-36 min-w-0 flex-1 items-center justify-center border transition-colors duration-150";
+
 function Sidebar({
     setDatabaseIsReady,
     onCreateNew,
     selectedTab,
+    hasNews,
+    children,
 }: LaunchPageProps & {
     onCreateNew: () => void;
     selectedTab: string;
+    /** Marks the What's New tab */
+    hasNews: boolean;
+    /** Above the links at the bottom */
+    children?: ReactNode;
 }) {
     const { t } = useTranslate();
     async function handleOpenExisting() {
@@ -189,28 +300,22 @@ function Sidebar({
         }
     }
     return (
-        <Tabs.List className="bg-fg-1 border-stroke rounded-6 flex h-full w-[350px] flex-col justify-between border p-12">
+        <Tabs.List className="bg-fg-1 border-stroke rounded-6 flex h-full w-[260px] shrink-0 flex-col justify-between gap-12 overflow-y-auto border p-12">
             <section className="flex flex-col gap-12">
-                <p className="text-body text-text/60">
-                    <T keyName="launchpage.title" />
-                </p>
-                <div className="flex min-w-0 gap-8">
-                    <Button
-                        className="h-fit w-full min-w-0 flex-shrink px-8 leading-tight"
-                        onClick={onCreateNew}
-                    >
-                        <PlusIcon size={24} className="flex-shrink-0" />
-                        <span className="h-fit min-w-0 leading-tight break-words">
+                <div className="flex min-w-0 flex-col gap-8">
+                    <Button className="w-full px-12 py-8" onClick={onCreateNew}>
+                        <PlusIcon size={24} className="shrink-0" />
+                        <span className="min-w-0 break-words">
                             <T keyName="launchpage.files.createNew" />
                         </span>
                     </Button>
                     <Button
                         onClick={() => void handleOpenExisting()}
-                        className="h-fit w-full min-w-0 flex-shrink px-8 leading-tight"
+                        className="w-full px-12 py-8"
                         variant="secondary"
                     >
-                        <FolderIcon size={24} className="flex-shrink-0" />
-                        <span className="h-fit min-w-0 leading-tight break-words">
+                        <FolderIcon size={24} className="shrink-0" />
+                        <span className="min-w-0 break-words">
                             <T keyName="launchpage.files.openFile" />
                         </span>
                     </Button>
@@ -218,7 +323,7 @@ function Sidebar({
                 <div className="flex min-w-0 flex-col">
                     <Tabs.Trigger value="files">
                         <ListItem selected={selectedTab === "files"}>
-                            <FolderIcon size={24} className="flex-shrink-0" />
+                            <FolderIcon size={24} className="shrink-0" />
                             <span className="min-w-0 break-words">
                                 {isWebBuild ? (
                                     <T keyName="web.library.tab" />
@@ -230,95 +335,79 @@ function Sidebar({
                     </Tabs.Trigger>
                     <Tabs.Trigger value="learn">
                         <ListItem selected={selectedTab === "learn"}>
-                            <LightbulbIcon
-                                size={24}
-                                className="flex-shrink-0"
-                            />
+                            <GraduationCapIcon size={24} className="shrink-0" />
                             <span className="min-w-0 break-words">
                                 <T keyName="launchpage.learn.title" />
                             </span>
                         </ListItem>
                     </Tabs.Trigger>
+                    <Tabs.Trigger value="whatsNew">
+                        <ListItem selected={selectedTab === "whatsNew"}>
+                            <NewspaperIcon size={24} className="shrink-0" />
+                            <span className="min-w-0 break-words">
+                                <T keyName="launchpage.whatsNew.title" />
+                            </span>
+                            {hasNews && (
+                                <span
+                                    role="img"
+                                    aria-label={t("launchpage.whatsNew.unseen")}
+                                    className="bg-accent ml-auto size-8 shrink-0 rounded-full"
+                                />
+                            )}
+                        </ListItem>
+                    </Tabs.Trigger>
                 </div>
             </section>
             <section className="flex flex-col gap-8">
-                <div className="flex flex-col">
-                    <MacOS12Notice />
+                <MacOS12Notice />
+                {children}
+                <div className="flex gap-6">
+                    {LINKS.map(({ service, url, Icon }) => (
+                        <a
+                            key={service}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={t("launchpage.social.link", {
+                                service,
+                            })}
+                            className={ICON_LINK_CLASS}
+                        >
+                            <Icon size={24} />
+                        </a>
+                    ))}
+                    <Tip label={t("launchpage.merch")} side="top">
+                        <a
+                            href="https://store.openmarch.com"
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={t("launchpage.merch")}
+                            className={ICON_LINK_CLASS}
+                        >
+                            <TShirtIcon size={24} />
+                        </a>
+                    </Tip>
+                </div>
+                <div className="flex min-w-0 flex-col">
                     {canSendReports && (
                         <button
                             type="button"
                             onClick={() => runAction("reportFeedback")}
-                            className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex min-h-[2.5rem] w-full min-w-0 items-center justify-start gap-8 overflow-hidden border px-12 duration-150 ease-out`}
                         >
-                            <BugIcon size={24} className="flex-shrink-0" />
-                            <span className="min-w-0 break-words">
-                                <T keyName="actions.ui.reportFeedback" />
-                            </span>
+                            <ListItem>
+                                <BugIcon size={24} className="shrink-0" />
+                                <span className="min-w-0 text-left break-words">
+                                    <T keyName="actions.ui.reportFeedback" />
+                                </span>
+                            </ListItem>
                         </button>
                     )}
-                    <div className="flex gap-8">
-                        <a
-                            href="https://discord.gg/eTsQ98uZzq"
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={t("launchpage.social.link", {
-                                // i18n-ignore: service name, the same in every language
-                                service: "Discord",
-                            })}
-                            className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
-                        >
-                            <DiscordLogoIcon size={24} />
-                        </a>
-                        <a
-                            href="https://github.com/OpenMarch/OpenMarch"
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={t("launchpage.social.link", {
-                                // i18n-ignore: service name, the same in every language
-                                service: "GitHub",
-                            })}
-                            className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
-                        >
-                            <GithubLogoIcon size={24} />
-                        </a>
-                        <a
-                            href="https://www.patreon.com/openmarch"
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={t("launchpage.social.link", {
-                                // i18n-ignore: service name, the same in every language
-                                service: "Patreon",
-                            })}
-                            className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
-                        >
-                            <PatreonLogoIcon size={24} />
-                        </a>
-                    </div>
-                    <a
-                        href="https://store.openmarch.com"
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex min-h-[2.5rem] w-full min-w-0 items-center justify-start gap-8 overflow-hidden border px-12 duration-150 ease-out`}
-                    >
-                        <TShirtIcon size={24} className="flex-shrink-0" />
-                        <span className="min-w-0 break-words">
-                            <T keyName="launchpage.merch" />
-                        </span>
-                        {/* A decorative glow behind the button, sized by its classes */}
-                        <div
-                            aria-hidden="true"
-                            className="bg-accent absolute right-[5%] bottom-[-15%] -z-10 h-[1rem] w-[6rem] rounded-full opacity-75 blur-xl"
-                        />
-                    </a>
-                </div>
-                <hr className="border-stroke w-full border" />
-                <div className="flex min-w-0 flex-col">
                     <button
                         type="button"
                         onClick={() => void runAction("openSettings")}
                     >
                         <ListItem>
-                            <GearSixIcon size={24} className="flex-shrink-0" />
+                            <GearSixIcon size={24} className="shrink-0" />
                             <span className="min-w-0 break-words">
                                 <T keyName="launchpage.settings.title" />
                             </span>

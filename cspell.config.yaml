@@ -413,6 +413,9 @@ words:
   - texel
   - texels
 ignorePaths:
+  # The start page's video ids and hand-written titles
+  - apps/website/src/data/start-page.json
+  - apps/desktop/scripts/docs-media/assets/start-feed/**
   # Color-vision simulation script and its output: hex codes and paper names
   - docs/accessibility/assessment-2026-11/scripts/**
   # Third-party MusicXML test files, their credits and their file names

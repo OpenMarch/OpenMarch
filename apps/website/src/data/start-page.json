@@ -1,0 +1,67 @@
+{
+    "hide": [
+        "RMUIpgwapp4",
+        "JI4MO1MeId4",
+        "eayecBpCPUk",
+        "a477VGeCfxE",
+        "I0B2L0N3XfY",
+        "ys5z8peS9Bk"
+    ],
+    "pin": [],
+    "titles": {
+        "J9P7BZxK21E": "How to Write Marching Band Drill for Beginners",
+        "iN9hYwGzTDs": "James Madison University teaches drill in OpenMarch",
+        "MByLVvuAR7w": "Follow the Leader in OpenMarch 0.2",
+        "8-NJxCUNbmU": "Creating Sets & Pages",
+        "TMZlxT-H2bE": "Exporting Drill Charts & Coordinate Sheets",
+        "XHerWRpzips": "Creating & Moving Marchers",
+        "LNUtk2POhAo": "Edit Marcher Appearance"
+    },
+    "firstTutorial": {
+        "id": "J9P7BZxK21E",
+        "title": "How to Write Marching Band Drill for Beginners",
+        "published": "2026-12-23T19:36:11Z"
+    },
+    "guides": [
+        {
+            "title": "Write your first show",
+            "path": "/guides/start/first-show/"
+        },
+        {
+            "title": "The window",
+            "path": "/guides/workspace/the-window/"
+        },
+        {
+            "title": "Marchers",
+            "path": "/guides/marchers/add-marchers/"
+        },
+        {
+            "title": "Timeline",
+            "path": "/guides/timeline/how-the-timeline-works/"
+        },
+        {
+            "title": "Shapes",
+            "path": "/guides/shapes/"
+        },
+        {
+            "title": "Follow the leader",
+            "path": "/guides/paths/follow-the-leader/"
+        },
+        {
+            "title": "Music",
+            "path": "/guides/music/counts-and-music/"
+        },
+        {
+            "title": "The field",
+            "path": "/guides/field/edit-the-field/"
+        },
+        {
+            "title": "3D View",
+            "path": "/guides/3d-view/open-the-3d-view/"
+        },
+        {
+            "title": "Save, print and export",
+            "path": "/guides/files/save-and-open/"
+        }
+    ]
+}

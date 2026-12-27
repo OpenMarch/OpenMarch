@@ -1686,21 +1686,6 @@
             "title": "Fail terkini"
         },
         "learn": {
-            "guides": {
-                "title": "Panduan",
-                "customizeField": {
-                    "description": "Sesuaikan padang mengikut ukuran anda, dan edit tema.",
-                    "title": "Sesuaikan padang"
-                },
-                "gettingStarted": {
-                    "description": "Panduan pemula tentang cara memulakan persembahan.",
-                    "title": "Bermula"
-                },
-                "music": {
-                    "description": "Masukkan muzik anda secara manual atau melalui tap tempo.",
-                    "title": "Muzik"
-                }
-            },
             "title": "Pembelajaran",
             "troubleshooting": {
                 "clearCache": "Kosongkan cache",
@@ -1710,10 +1695,6 @@
                 "title": "Petua penyelesaian masalah",
                 "cacheFolder": "{system}: <folder></folder>",
                 "refreshHint": "Jika ragu-ragu, muat semula halaman (<keys></keys>). Jika OpenMarch kelihatan rosak, memuat semula selalunya dapat membetulkannya."
-            },
-            "videoGuides": {
-                "description": "Tonton panduan video untuk belajar cara menggunakan OpenMarch.",
-                "title": "Panduan video"
             }
         },
         "macOS12": {
@@ -1827,7 +1808,6 @@
         "settings": {
             "title": "Tetapan"
         },
-        "title": "Laman mula",
         "social": {
             "link": "OpenMarch di {service}"
         }

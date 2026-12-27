@@ -1686,21 +1686,6 @@
             "title": "Mga kamakailang file"
         },
         "learn": {
-            "guides": {
-                "title": "Mga gabay",
-                "customizeField": {
-                    "description": "I-customize ang field ayon sa iyong mga dimensyon, at baguhin ang tema.",
-                    "title": "I-customize ang field"
-                },
-                "gettingStarted": {
-                    "description": "Gabay para sa baguhan kung paano magsimula ng palabas.",
-                    "title": "Pagsisimula"
-                },
-                "music": {
-                    "description": "Ilagay ang iyong musika nang mano-mano o gamit ang tap tempo.",
-                    "title": "Musika"
-                }
-            },
             "title": "Pag-aaral",
             "troubleshooting": {
                 "clearCache": "I-clear ang cache",
@@ -1710,10 +1695,6 @@
                 "title": "Mga tip sa pag-troubleshoot",
                 "cacheFolder": "{system}: <folder></folder>",
                 "refreshHint": "Kapag hindi sigurado, i-refresh ang page (<keys></keys>). Kung mukhang sira ang OpenMarch, kadalasang naaayos ito ng pag-refresh."
-            },
-            "videoGuides": {
-                "description": "Manood ng mga video guide para matutunan kung paano gamitin ang OpenMarch.",
-                "title": "Mga video guide"
             }
         },
         "macOS12": {
@@ -1827,7 +1808,6 @@
         "settings": {
             "title": "Mga Setting"
         },
-        "title": "Panimulang screen",
         "social": {
             "link": "OpenMarch sa {service}"
         }

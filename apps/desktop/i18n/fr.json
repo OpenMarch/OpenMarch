@@ -1686,21 +1686,6 @@
             "title": "Fichiers récents"
         },
         "learn": {
-            "guides": {
-                "title": "Guides",
-                "customizeField": {
-                    "description": "Adaptez le terrain à vos dimensions et modifiez son thème.",
-                    "title": "Personnaliser le terrain"
-                },
-                "gettingStarted": {
-                    "description": "Guide du débutant pour bien démarrer un spectacle.",
-                    "title": "Premiers pas"
-                },
-                "music": {
-                    "description": "Ajoutez votre musique manuellement ou en tap tempo.",
-                    "title": "Musique"
-                }
-            },
             "title": "Apprentissage",
             "troubleshooting": {
                 "clearCache": "Vider le cache",
@@ -1710,10 +1695,6 @@
                 "title": "Conseils de dépannage",
                 "cacheFolder": "{system} : <folder></folder>",
                 "refreshHint": "En cas de doute, actualisez la page (<keys></keys>). Si OpenMarch semble ne plus fonctionner, l’actualiser résout souvent le problème."
-            },
-            "videoGuides": {
-                "description": "Regardez des guides vidéo pour apprendre à utiliser OpenMarch.",
-                "title": "Guides vidéo"
             }
         },
         "macOS12": {
@@ -1827,7 +1808,6 @@
         "settings": {
             "title": "Paramètres"
         },
-        "title": "Page d’accueil",
         "social": {
             "link": "OpenMarch sur {service}"
         }

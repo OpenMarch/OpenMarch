@@ -1,0 +1,35 @@
+# Keeps the app's start page (What's New and Learn) in step with OpenMarch's YouTube channel.
+# The feed is part of the website's build, so a new video needs a rebuild; this asks for one
+# only when YouTube has something the live feed doesn't. Blog posts already rebuild the site.
+#
+# Setup (repository secret):
+#   WEBSITE_DEPLOY_HOOK_URL  the website's Cloudflare Pages deploy hook, the one the CMS uses
+name: Start Page Feed
+
+on:
+  schedule:
+    # Off the top of the hour: GitHub delays, and sometimes drops, runs at :00 under load.
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    # Forks get the schedule too; only the main repository deploys.
+    if: github.repository == 'OpenMarch/OpenMarch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            apps/website/scripts
+            apps/website/src/lib/startFeed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node apps/website/scripts/refresh-start-feed.ts
+        env:
+          WEBSITE_DEPLOY_HOOK_URL: ${{ secrets.WEBSITE_DEPLOY_HOOK_URL }}

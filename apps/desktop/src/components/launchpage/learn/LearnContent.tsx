@@ -1,46 +1,93 @@
 import * as Tabs from "@radix-ui/react-tabs";
-import Guides from "./Guides";
-import TroubleshootingTips from "./TroubleshootingTips";
+import { BookOpenIcon, YoutubeLogoIcon } from "@phosphor-icons/react";
 import { T } from "@tolgee/react";
-import { YoutubeLogoIcon } from "@phosphor-icons/react";
+import { siteUrl } from "@/global/siteUrl";
+import type { StartFeed } from "@/startFeed/startFeed";
+import { FeedCard, FeedRow } from "../whatsNew/FeedItems";
+import TroubleshootingTips from "./TroubleshootingTips";
 
-export default function LearnContent() {
+const TUTORIALS_URL =
+    "https://www.youtube.com/playlist?list=PLQYV6VxuRWjz-1XwK9aDtEvHqdBJunZHn";
+
+const LINK_ROW_CLASS =
+    "text-body hover:bg-fg-2 touch:min-h-44 flex items-center gap-8 p-12";
+
+export default function LearnContent({
+    feed,
+}: {
+    feed: StartFeed | undefined;
+}) {
+    const [first, ...tutorials] = feed?.tutorials ?? [];
+    const guides = feed?.guides ?? [];
     return (
         <Tabs.Content
             value="learn"
-            className="flex w-full min-w-0 flex-col items-center overflow-y-auto p-6 select-text"
+            className="@container flex w-full min-w-0 flex-col gap-24 overflow-y-auto p-12 select-text"
         >
-            <div className="flex h-fit w-full max-w-[512px] flex-col gap-16">
-                <h3 className="text-h3">
-                    <T keyName="launchpage.learn.title" />
+            <h2 className="text-h3 font-medium">
+                <T keyName="launchpage.learn.title" />
+            </h2>
+            {first && (
+                <FeedRow
+                    item={first}
+                    pictureClassName="w-[240px] max-w-[50%]"
+                />
+            )}
+            <section className="flex flex-col gap-12">
+                <h3 className="text-h5">
+                    <T keyName="launchpage.learn.tutorials.title" />
                 </h3>
-                <div className="flex flex-col gap-8">
-                    <h4 className="text-h4">
-                        <T keyName="launchpage.learn.videoGuides.title" />
-                    </h4>
+                {tutorials.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-12 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1630px]:grid-cols-5">
+                        {tutorials.map((item) => (
+                            <FeedCard key={item.id} item={item} />
+                        ))}
+                    </div>
+                ) : (
+                    // No feed has ever loaded here
                     <a
-                        href="https://www.youtube.com/playlist?list=PLQYV6VxuRWjz-1XwK9aDtEvHqdBJunZHn"
+                        href={TUTORIALS_URL}
                         target="_blank"
                         rel="noreferrer"
-                        className="bg-fg-1 border-stroke rounded-6 hover:border-accent flex flex-col overflow-clip border duration-150"
+                        className={`${LINK_ROW_CLASS} border-stroke rounded-6 border`}
                     >
-                        <div className="relative h-64">
-                            <div
-                                aria-hidden="true"
-                                className="bg-accent absolute top-[-15%] right-[5%] -z-10 h-[3rem] w-[7rem] rounded-full text-transparent opacity-75 blur-2xl"
-                            />
-                        </div>
-                        <div className="flex flex-col gap-6 p-8">
-                            <YoutubeLogoIcon size={24} />
-                            <p className="text-body">
-                                <T keyName="launchpage.learn.videoGuides.description" />
-                            </p>
-                        </div>
+                        <YoutubeLogoIcon size={16} className="shrink-0" />
+                        <T keyName="launchpage.learn.tutorials.onYouTube" />
                     </a>
-                </div>
-                <Guides />
-                <TroubleshootingTips />
-            </div>
+                )}
+            </section>
+            <section className="flex flex-col gap-12">
+                <h3 className="text-h5">
+                    <T keyName="launchpage.learn.userGuide.title" />
+                </h3>
+                <ul className="border-stroke rounded-6 divide-stroke flex flex-col divide-y border">
+                    {guides.map((guide) => (
+                        <li key={guide.url}>
+                            <a
+                                href={guide.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={LINK_ROW_CLASS}
+                            >
+                                <BookOpenIcon size={16} className="shrink-0" />
+                                {guide.title}
+                            </a>
+                        </li>
+                    ))}
+                    <li>
+                        <a
+                            href={siteUrl("/guides/")}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={LINK_ROW_CLASS}
+                        >
+                            <BookOpenIcon size={16} className="shrink-0" />
+                            <T keyName="launchpage.learn.userGuide.all" />
+                        </a>
+                    </li>
+                </ul>
+            </section>
+            <TroubleshootingTips />
         </Tabs.Content>
     );
 }
