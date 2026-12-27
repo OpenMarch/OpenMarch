@@ -85,46 +85,44 @@ async function fetchWithTimeout(
 }
 
 /**
- * Initiates the OAuth PKCE flow.
- * Generates PKCE values and opens the system browser to Clerk.
- * @returns The pending auth flow data to be stored
+ * Starts a new OAuth PKCE sign-in: fresh PKCE values and state, valid for
+ * AUTH_FLOW_TIMEOUT_MS. Opens nothing; see `authorizationUrl`.
  */
-export async function initiateOAuthFlow(): Promise<PendingAuthFlow> {
-    const config = getClerkConfig();
-
-    // Generate PKCE values
-    // 32 bytes = 256 bits of entropy for code verifier
-    const codeVerifier = generateRandomString(32);
-    const codeChallenge = generateCodeChallenge(codeVerifier);
-    // 16 bytes = 128 bits of entropy for state
-    const state = generateRandomString(16);
-
-    const now = Date.now();
-    const pendingFlow: PendingAuthFlow = {
-        codeVerifier,
-        state,
+export function createPendingFlow(now = Date.now()): PendingAuthFlow {
+    return {
+        // 32 bytes = 256 bits of entropy for code verifier
+        codeVerifier: generateRandomString(32),
+        // 16 bytes = 128 bits of entropy for state
+        state: generateRandomString(16),
         initiatedAt: now,
         expiresAt: now + AUTH_FLOW_TIMEOUT_MS,
     };
+}
 
-    // Build authorization URL
+/**
+ * The Clerk sign-in page for a pending flow. The same flow always gives the
+ * same link, so opening it again (or by hand) completes the same sign-in.
+ */
+export function authorizationUrl(flow: PendingAuthFlow): string {
+    const config = getClerkConfig();
     const authUrl = new URL(config.authorizationEndpoint);
     authUrl.searchParams.set("client_id", config.clientId);
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("redirect_uri", config.redirectUri);
     authUrl.searchParams.set("scope", config.scopes.join(" "));
-    authUrl.searchParams.set("state", state);
-    authUrl.searchParams.set("code_challenge", codeChallenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-
-    console.log(
-        "[Auth] Opening browser for OAuth authorization -",
-        authUrl.toString(),
+    authUrl.searchParams.set("state", flow.state);
+    authUrl.searchParams.set(
+        "code_challenge",
+        generateCodeChallenge(flow.codeVerifier),
     );
+    authUrl.searchParams.set("code_challenge_method", "S256");
+    return authUrl.toString();
+}
 
-    await shell.openExternal(authUrl.toString());
-
-    return pendingFlow;
+/** Opens a sign-in page in the system browser. */
+export async function openInBrowser(url: string): Promise<void> {
+    console.log("[Auth] Opening browser for OAuth authorization -", url);
+    await shell.openExternal(url);
 }
 
 /**

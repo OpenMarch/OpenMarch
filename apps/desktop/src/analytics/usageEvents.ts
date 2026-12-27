@@ -205,7 +205,9 @@ export type Milestone =
     /** A drill from another app couldn't be imported (`source`, `format`) */
     | "drill import failed"
     /** The answer to "Does your drill look right?" after an import (`answer`, `source`) */
-    | "drill import checked";
+    | "drill import checked"
+    /** A MusicXML score couldn't be imported (`source`) */
+    | "music import failed";
 
 /**
  * Milestones that change a show. They count only while a show is open: the new-show wizard

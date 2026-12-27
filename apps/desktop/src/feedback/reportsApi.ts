@@ -9,6 +9,7 @@ import { OPENMARCH_APP_BASE_URL } from "@/global/Constants";
 import type { ReportPayload } from "./reportDraft";
 import { editorDiagnosticsEntries } from "./editorDiagnostics";
 import type { ReportDrillFile } from "./drillReportFiles";
+import type { ReportScoreFile } from "./scoreReportFiles";
 
 /** The reporter's list of their reports on app.openmarch.com */
 export const MY_REPORTS_URL = `${OPENMARCH_APP_BASE_URL}reports`;
@@ -24,6 +25,8 @@ export interface ReportAttachments {
     readonly recording?: { readonly blob: Blob; readonly seconds: number };
     /** Drill import reports: the drill, and charts to compare it with */
     readonly drillFiles?: readonly ReportDrillFile[];
+    /** Music import reports: the score */
+    readonly scoreFile?: ReportScoreFile;
 }
 
 export async function submitReport(
@@ -46,6 +49,7 @@ export async function submitReport(
         recording,
         diagnostics: editorDiagnosticsEntries(),
         drillFiles: attachments.drillFiles,
+        scoreFile: attachments.scoreFile,
     });
     if (!result.ok) throw new ReportSendError(result.message, result.status);
     return {

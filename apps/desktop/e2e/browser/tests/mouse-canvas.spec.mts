@@ -138,7 +138,7 @@ test("a click just outside a small dot, within 5 px of its center, still selects
     const { page } = show;
     // Zoomed out until the dot and its outline (6 field units) draw under 4 px
     for (let i = 0; i < 8 && 6 * (await canvasScale(page)) >= 4; i++) {
-        await page.getByTitle("Zoom Out").click();
+        await page.getByTestId("field-zoom-out").click();
         await page.waitForTimeout(100);
     }
     expect(6 * (await canvasScale(page))).toBeLessThan(4);
@@ -154,7 +154,7 @@ test("resizing the window keeps a zoomed-in view of empty field, without fitting
 }) => {
     test.skip(target !== "browser", "Resizes the page's viewport");
     const { page } = show;
-    for (let i = 0; i < 5; i++) await page.getByTitle("Zoom In").click();
+    for (let i = 0; i < 5; i++) await page.getByTestId("field-zoom-in").click();
     const box = await page.getByTestId("fieldCanvas").boundingBox();
     if (!box) throw new Error("The field is not on screen");
     // Right-drag the view so empty field, toward the bottom right, is in the middle

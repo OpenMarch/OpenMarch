@@ -10,6 +10,8 @@ covers:
   - packages/musicxml-parser
   - i18n:tempoMode.importScore
   - i18n:music.importChecksTitle
+  - i18n:music.importSomethingWrong
+  - i18n:music.importFailed
 sidebar:
   order: 4
 ---
@@ -84,6 +86,8 @@ Each line names what to check and the measures it's in, numbered as the score nu
 - A rit. or accel. with no tempo marking after it: it isn't applied; make the gradual change yourself.
 - A measure longer or shorter than its time signature, or a pickup that isn't a whole number of counts: check that the counts match the music.
 - A time signature OpenMarch can't count, or one with no grouping (such as 7/8): check the counts in those measures, and fix them with the time signature menu.
+
+If the score came in wrong, or wouldn't import at all, send it to us with <Ui k="music.importSomethingWrong" /> (on the notice or in the list) or <Ui k="music.importFailed.send" />, so we can fix the importer: see [Report a score that didn't import right](/guides/start/get-help/#report-a-score-that-didnt-import-right).
 
 ## After importing
 

@@ -22,11 +22,20 @@ import {
     drillUpload,
     type ReportDrillFile,
 } from "../../src/feedback/drillReportFiles";
+import {
+    scoreFileProblem,
+    scoreUpload,
+    type ReportScoreFile,
+} from "../../src/feedback/scoreReportFiles";
 
 export const REPORT_CHANNELS = {
     showInfo: "report:show-info",
     /** The drill file last picked for importing, to send with a drill import report */
     lastDrillFile: "report:last-drill-file",
+    /** Editor → main: a MusicXML score was just picked for importing */
+    rememberScoreFile: "report:remember-score-file",
+    /** The score last picked for importing, to send with a music import report */
+    lastScoreFile: "report:last-score-file",
     submit: "report:submit",
     /** Main → editor: which step of sending is under way */
     progress: "report:progress",
@@ -51,10 +60,12 @@ export interface ReportSubmitRequest {
     readonly diagnostics: readonly unknown[];
     /** Drill import reports: the drill, and charts to compare it with */
     readonly drillFiles?: readonly ReportDrillFile[];
+    /** Music import reports: the score */
+    readonly scoreFile?: ReportScoreFile;
 }
 
 /** Refused before anything is uploaded (like the API's 422) */
-export const DRILL_FILE_REFUSED_STATUS = 422;
+export const IMPORT_FILE_REFUSED_STATUS = 422;
 
 /**
  * The drill file last picked in a drill file dialog. Main keeps the path, not the bytes, so a
@@ -66,6 +77,13 @@ let lastDrillFilePath: string | null = null;
 export function rememberDrillFile(filePath: string) {
     lastDrillFilePath = filePath;
 }
+
+/**
+ * The MusicXML score last picked for importing. The editor picks it in the page (a file input),
+ * so main never learns its path: the editor hands over the bytes, which main keeps in memory so a
+ * music import report can still send them after the new show's window reloads.
+ */
+let lastScoreFile: { name: string; bytes: Uint8Array } | null = null;
 
 const ensureSlash = (url: string) => (url.endsWith("/") ? url : `${url}/`);
 const EDITOR_API_BASE = ensureSlash(
@@ -134,6 +152,37 @@ interface ReportOptions {
 /** The open show isn't the one the drawer showed (409, like the API's conflicts). */
 export const SHOW_CHANGED_STATUS = 409;
 
+/** A drill or music import report's files (the drill and charts, or the score), written for upload */
+function writeImportFiles(
+    request: ReportSubmitRequest,
+    dir: string,
+): ReportFileToSend[] {
+    const files: ReportFileToSend[] = [];
+    for (const [index, drillFile] of (request.drillFiles ?? []).entries()) {
+        const upload = drillUpload(drillFile);
+        if (!upload)
+            throw new ReportSubmitError(
+                `The ${drillFile.slot} can't be sent`,
+                IMPORT_FILE_REFUSED_STATUS,
+            );
+        const file = path.join(dir, `drill-${index}-${upload.filename}`);
+        fs.writeFileSync(file, Buffer.from(drillFile.bytes));
+        files.push({ slot: drillFile.slot, path: file, ...upload });
+    }
+    if (request.scoreFile) {
+        const upload = scoreUpload(request.scoreFile);
+        if (!upload)
+            throw new ReportSubmitError(
+                "The score_file can't be sent",
+                IMPORT_FILE_REFUSED_STATUS,
+            );
+        const file = path.join(dir, upload.filename);
+        fs.writeFileSync(file, Buffer.from(request.scoreFile.bytes));
+        files.push({ slot: "score_file", path: file, ...upload });
+    }
+    return files;
+}
+
 /**
  * The show copy, the recording and the diagnostics, written into `dir` for
  * upload. A copy over the server's 1 GB cap is left out (`showFileTooLarge`)
@@ -187,17 +236,7 @@ async function gatherReportFiles(
             durationSeconds: request.recording.seconds,
         });
     }
-    for (const [index, drillFile] of (request.drillFiles ?? []).entries()) {
-        const upload = drillUpload(drillFile);
-        if (!upload)
-            throw new ReportSubmitError(
-                `The ${drillFile.slot} can't be sent`,
-                DRILL_FILE_REFUSED_STATUS,
-            );
-        const file = path.join(dir, `drill-${index}-${upload.filename}`);
-        fs.writeFileSync(file, Buffer.from(drillFile.bytes));
-        files.push({ slot: drillFile.slot, path: file, ...upload });
-    }
+    files.push(...writeImportFiles(request, dir));
     const diagnostics = path.join(dir, "diagnostics.json");
     fs.writeFileSync(
         diagnostics,
@@ -284,6 +323,26 @@ export function registerReports(options: ReportOptions) {
             return null;
         }
     });
+
+    ipcMain.handle(
+        REPORT_CHANNELS.rememberScoreFile,
+        (event, file: { name: unknown; bytes: unknown }) => {
+            if (!isEditor(event.sender)) return;
+            const { name, bytes } = file ?? {};
+            // Only a score that could be sent is kept
+            if (
+                typeof name !== "string" ||
+                !(bytes instanceof Uint8Array) ||
+                scoreFileProblem(name, bytes.byteLength)
+            )
+                return;
+            lastScoreFile = { name: path.basename(name), bytes };
+        },
+    );
+
+    ipcMain.handle(REPORT_CHANNELS.lastScoreFile, (event) =>
+        isEditor(event.sender) ? lastScoreFile : null,
+    );
 
     ipcMain.handle(
         REPORT_CHANNELS.submit,

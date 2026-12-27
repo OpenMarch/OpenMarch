@@ -124,6 +124,13 @@ export const newLayout = (box: PlacedBox, params: unknown): boolean =>
     layoutOf(box.kind, params, box.spots) !==
     layoutOf(box.kind, box.params, box.spots);
 
+/** Whether a marcher at `m` stands on `at`: positions are saved to three decimals */
+const onSpot = (m: XY, at: XY) => Math.hypot(m.x - at.x, m.y - at.y) < 0.01;
+
+/** Whether a marcher of `live`'s box stands on `at` (#1700) */
+export const marcherOn = (live: LiveBox, at: XY): boolean =>
+    live.box.recipe.members.some((m) => onSpot(m, at));
+
 /**
  * A click as the field editor tells it: `double` for a double-click's second click, and `ownFirst`
  * when its first click was this box's too, not the editor's click that selected the box (absent:
@@ -146,7 +153,9 @@ export type LiveClick = {
  * editor's (the click on a member that selected the box) is no handle's: it goes inside the box.
  * A plain click on a member of the box selected whole goes inside too, picking that marcher, as a
  * second click on a group does in Slides or Keynote (pathways sim round 3: a double-click was the
- * only way in, and nobody found it). A handle a click selects or acts on keeps its click.
+ * only way in, and nobody found it). A handle a click acts on keeps its click. A Line's point a
+ * marcher stands on is the marcher's to a click and a double-click (owner on #1700): it goes inside
+ * at that marcher, and only a drag moves the point; its menu still does all a selected point does.
  */
 export function releaseLive(
     live: LiveBox,
@@ -155,14 +164,32 @@ export function releaseLive(
     live: LiveBox;
     changed: boolean;
     enter: boolean;
+    /** Where to go inside when not at the pointer: the point a marcher stands on (#1700) */
+    enterAt?: XY;
 } {
     const { kind, spots } = live.box;
     const g = live.gesture;
+    const handle =
+        g?.type === "handle"
+            ? kind
+                  .handles(g.base, spots, live.selected ?? null)
+                  .find((h) => h.key === g.key)
+            : undefined;
     if (click?.double && click.ownFirst === false && g?.type === "handle")
         return {
             live: { ...live, gesture: null },
             changed: false,
             enter: true,
+        };
+    // A click on a point a marcher stands on picks that marcher, a double-click too (#1700)
+    const point =
+        click?.onDot === true && handle?.selects === true ? handle.at : null;
+    if (point && marcherOn(live, point))
+        return {
+            live: { ...live, gesture: null },
+            changed: false,
+            enter: true,
+            enterAt: point,
         };
     const doubled =
         click?.double && g?.type === "handle"
@@ -180,15 +207,9 @@ export function releaseLive(
         ? selectionAfter(kind, spots, g, click, live.selected, params)
         : (live.selected ?? null);
     const changed = !sameShape(kind, spots, params, live.box.params);
-    const handle =
-        g?.type === "handle"
-            ? kind
-                  .handles(g.base, spots, live.selected ?? null)
-                  .find((h) => h.key === g.key)
-            : undefined;
     // A single click on a member goes inside, on the shape's body or on a handle that takes no
-    // clicks (a Box's corner); a Line's point, the pivot and the center dot keep their click
-    // (review of #900: the pivot's double-click back to the center needs its first click)
+    // clicks (a Box's corner); the pivot and the center dot keep their click (review of #900: the
+    // pivot's double-click back to the center needs its first click)
     const clickEnters =
         !!click &&
         !click.double &&

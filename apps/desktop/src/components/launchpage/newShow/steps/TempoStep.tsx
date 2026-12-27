@@ -10,6 +10,7 @@ import {
 import { WizardFormField } from "@/components/ui/FormField";
 import { T, useTranslate } from "@tolgee/react";
 import MusicXmlSelector from "@/components/music/MusicXmlSelector";
+import type { LeaveForReport } from "@/components/music/MusicXmlImportNotices";
 import { useQuery } from "@tanstack/react-query";
 import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries/useMeasures";
 import type {
@@ -38,9 +39,15 @@ function parseTempoInput(raw: string): number | null {
 interface TempoStepProps {
     tempo: NewShowTempoData | null;
     onChange: (tempo: NewShowTempoData) => void;
+    /** Leaves the setup, so a failed score import can be reported */
+    leaveForReport?: LeaveForReport;
 }
 
-export default function TempoStep({ tempo, onChange }: TempoStepProps) {
+export default function TempoStep({
+    tempo,
+    onChange,
+    leaveForReport,
+}: TempoStepProps) {
     const { t } = useTranslate();
     const [databaseReady, setDatabaseReady] = useState(false);
     const [checkingDatabase, setCheckingDatabase] = useState(true);
@@ -241,7 +248,9 @@ export default function TempoStep({ tempo, onChange }: TempoStepProps) {
                             <T keyName="launchpage.newShow.steps.tempo.dbNotReady" />
                         </WarningNote>
                     )}
-                    {databaseReady && <MusicXmlSelector />}
+                    {databaseReady && (
+                        <MusicXmlSelector leaveForReport={leaveForReport} />
+                    )}
                 </div>
             )}
 

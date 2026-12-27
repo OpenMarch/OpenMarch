@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTravelHeadings } from "@/cues/useTravelHeadings";
 import { allCuesQueryOptions } from "@/hooks/queries/useCues";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { DatabaseItem } from "@/db-functions/items";
@@ -46,6 +47,7 @@ export function usePropTurns(
     const cuesQuery = useQuery(allCuesQueryOptions());
     const cues = cuesQuery.isError ? undefined : cuesQuery.data;
     const beats = useTimingObjects()?.beats;
+    const travel = useTravelHeadings(beats, cues);
     return useMemo(() => {
         if (!items || !beats) return NO_TURNS;
         return propTurns(
@@ -54,6 +56,7 @@ export function usePropTurns(
             items
                 .filter((item) => item.kind === "prop")
                 .map((item) => item.marcher_id),
+            travel,
         );
-    }, [items, beats, cues]);
+    }, [items, beats, cues, travel]);
 }

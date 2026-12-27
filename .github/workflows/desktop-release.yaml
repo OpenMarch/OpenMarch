@@ -83,16 +83,6 @@ jobs:
         uses: pnpm/action-setup@v4.1.0
 
       ############ MACOS ############
-      # The app icon (build/icon.icon) compiles with Xcode 26's actool; the image's default
-      # Xcode is older, so pick the newest installed Xcode 26
-      - name: Use Xcode 26
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -ivE 'beta|release_candidate' | sort -V | tail -1)
-          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner; build/icon.icon needs it"; exit 1; }
-          sudo xcode-select -s "$XCODE"
-          xcrun actool --version
-
       - name: Prepare for app notarization
         if: startsWith(matrix.os, 'macos')
         run: |
@@ -158,6 +148,13 @@ jobs:
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
 
+      # Snapcraft builds the core24 Snap inside an LXD container
+      - name: Set up LXD
+        if: matrix.os == 'ubuntu-latest' && github.repository == 'OpenMarch/OpenMarch'
+        uses: canonical/setup-lxd@v1
+        with:
+          channel: 5.21/stable
+
       # The tag picks the channels: a beta goes to beta and edge, a final version to stable and
       # everything below it (scripts/snap-channels.sh). The store never moves a revision to a
       # more stable channel by itself.
@@ -168,18 +165,18 @@ jobs:
           set -euo pipefail
           CHANNELS=$(../../scripts/snap-channels.sh "$TAG")
           echo "Releasing the Snap to: $CHANNELS"
-          pnpm exec electron-builder --linux snap --publish always "-c.snap.publish.channels=$CHANNELS"
+          pnpm exec electron-builder --linux snap --publish always "-c.snapcraft.publish.channels=$CHANNELS"
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-          SNAPCRAFT_BUILD_ENVIRONMENT: lxd
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         if: always() # Upload even if previous steps fail
         with:
           name: ${{ matrix.os }}-artifacts
-          path: apps/desktop/release/*
+          # The installers and their update feed, not the unpacked apps they were made from
+          path: apps/desktop/release/*/*.*
           retention-days: 30
           if-no-files-found: warn
 
@@ -237,7 +234,8 @@ jobs:
         if: always() # Upload even if previous steps fail
         with:
           name: windows-latest-artifacts
-          path: apps/desktop/release/*
+          # The installers and their update feed, not the unpacked apps they were made from
+          path: apps/desktop/release/*/*.*
           retention-days: 30
           if-no-files-found: warn
 

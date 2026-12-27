@@ -2,15 +2,22 @@
  * The bug and feedback report form (fork #801; fields and limits from
  * OpenMarch/om-online#91): which questions each kind of report asks, what
  * must be filled in, and the report as it's sent. A drill import report
- * (om-online#117) carries the drill file that didn't come in right.
+ * (om-online#117) carries the drill file that didn't come in right, a music
+ * import report the MusicXML score.
  */
-export type ReportType = "broken" | "feature" | "feedback" | "drill_import";
+export type ReportType =
+    | "broken"
+    | "feature"
+    | "feedback"
+    | "drill_import"
+    | "music_import";
 
 export const REPORT_TYPES: readonly ReportType[] = [
     "broken",
     "feature",
     "feedback",
     "drill_import",
+    "music_import",
 ];
 
 /** "What came in wrong?" on a drill import report, in the order the boxes show */
@@ -26,6 +33,18 @@ export const DRILL_PROBLEMS = [
 ] as const;
 export type DrillProblem = (typeof DRILL_PROBLEMS)[number];
 
+/** "What came in wrong?" on a music import report, in the order the boxes show */
+export const MUSIC_PROBLEMS = [
+    "counts_off",
+    "tempo_wrong",
+    "meter_wrong",
+    "repeats_wrong",
+    "measures_wrong",
+    "marks_wrong",
+    "would_not_import",
+] as const;
+export type MusicProblem = (typeof MUSIC_PROBLEMS)[number];
+
 export type AnswerKey =
     | "whatWentWrong"
     | "expected"
@@ -33,7 +52,8 @@ export type AnswerKey =
     | "feature"
     | "ideas"
     | "feedback"
-    | "drillNotes";
+    | "drillNotes"
+    | "scoreNotes";
 
 export interface Question {
     readonly key: AnswerKey;
@@ -53,6 +73,8 @@ export const QUESTIONS: Readonly<Record<ReportType, readonly Question[]>> = {
     feedback: [{ key: "feedback", required: true }],
     // The drill file is the report; the boxes say what to look for
     drill_import: [{ key: "drillNotes", required: false }],
+    // Likewise the score file
+    music_import: [{ key: "scoreNotes", required: false }],
 };
 
 export const TITLE_MAX_LENGTH = 120;
@@ -63,6 +85,8 @@ export const MAX_SHOW_FILE_BYTES = 1024 * 1024 * 1024;
 /** Drill import file caps from om-online#117 */
 export const MAX_DRILL_FILE_BYTES = 500 * 1024 * 1024;
 export const MAX_DRILL_CHART_BYTES = 100 * 1024 * 1024;
+/** The music import report's score file cap */
+export const MAX_SCORE_FILE_BYTES = 50 * 1024 * 1024;
 
 export interface ReportDraft {
     readonly type: ReportType | null;
@@ -74,12 +98,16 @@ export interface ReportDraft {
     readonly includeModels: boolean;
     /** Drill import reports: the ticked "What came in wrong?" boxes */
     readonly drillProblems: readonly DrillProblem[];
+    /** Music import reports: the ticked "What came in wrong?" boxes */
+    readonly musicProblems: readonly MusicProblem[];
     readonly consent: {
         readonly videoPublic: boolean;
         readonly showFilePublic: boolean;
         readonly creditByName: boolean;
         /** Drill import reports: the drill may become one of OpenMarch's public test files */
         readonly drillTestPublic: boolean;
+        /** Music import reports: the score may become one of OpenMarch's public test files */
+        readonly scoreTestPublic: boolean;
     };
 }
 
@@ -91,11 +119,13 @@ export const EMPTY_DRAFT: ReportDraft = {
     includeMusic: false,
     includeModels: false,
     drillProblems: [],
+    musicProblems: [],
     consent: {
         videoPublic: false,
         showFilePublic: false,
         creditByName: false,
         drillTestPublic: false,
+        scoreTestPublic: false,
     },
 };
 
@@ -128,6 +158,7 @@ export const API_ANSWER_KEYS: Readonly<Record<AnswerKey, string>> = {
     ideas: "ideas",
     feedback: "message",
     drillNotes: "what_went_wrong",
+    scoreNotes: "what_went_wrong",
 };
 
 /** The API's `report` object, without `files` (the main process adds those after uploading). */
@@ -138,6 +169,8 @@ export interface ReportPayload {
     readonly answers: Record<string, string>;
     /** Drill import reports only, in checkbox order */
     readonly drill_problems?: readonly DrillProblem[];
+    /** Music import reports only, in checkbox order */
+    readonly music_problems?: readonly MusicProblem[];
     readonly context: {
         readonly app_version: string;
         readonly platform: string;
@@ -149,6 +182,7 @@ export interface ReportPayload {
         readonly show_file_public: boolean;
         readonly credit_name: boolean;
         readonly drill_test_public?: boolean;
+        readonly score_test_public?: boolean;
     };
 }
 
@@ -163,7 +197,13 @@ export function buildPayload(
         hasVideo,
         hasShowFile,
         hasDrillFile = false,
-    }: { hasVideo: boolean; hasShowFile: boolean; hasDrillFile?: boolean },
+        hasScoreFile = false,
+    }: {
+        hasVideo: boolean;
+        hasShowFile: boolean;
+        hasDrillFile?: boolean;
+        hasScoreFile?: boolean;
+    },
 ): ReportPayload {
     if (draftProblems(draft).length > 0 || !draft.type)
         throw new Error("The report isn't ready to send");
@@ -173,6 +213,7 @@ export function buildPayload(
         if (value) answers[API_ANSWER_KEYS[q.key]] = value;
     }
     const drillImport = draft.type === "drill_import";
+    const musicImport = draft.type === "music_import";
     return {
         kind: draft.type,
         channel: context.channel,
@@ -182,6 +223,13 @@ export function buildPayload(
             ? {
                   drill_problems: DRILL_PROBLEMS.filter((p) =>
                       draft.drillProblems.includes(p),
+                  ),
+              }
+            : {}),
+        ...(musicImport
+            ? {
+                  music_problems: MUSIC_PROBLEMS.filter((p) =>
+                      draft.musicProblems.includes(p),
                   ),
               }
             : {}),
@@ -203,6 +251,12 @@ export function buildPayload(
                 ? {
                       drill_test_public:
                           hasDrillFile && draft.consent.drillTestPublic,
+                  }
+                : {}),
+            ...(musicImport
+                ? {
+                      score_test_public:
+                          hasScoreFile && draft.consent.scoreTestPublic,
                   }
                 : {}),
         },

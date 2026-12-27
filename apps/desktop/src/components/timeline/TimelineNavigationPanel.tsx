@@ -3,7 +3,7 @@ import { useTimingObjects } from "@/hooks";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { jumpTimelinePlayback } from "@/timeline/timelineTransport";
+import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import {
     peaksByBeat,
     useAudioEnvelopeStore,
@@ -70,11 +70,7 @@ function useWaveformLane(
 function useGoToPage(countGrid: CountGrid) {
     const { isPlaying } = useIsPlaying()!;
     return (next: TimelineSelection) => {
-        if (isPlaying && next?.kind === "home") {
-            jumpTimelinePlayback(countGrid, 0);
-            return;
-        }
-        if (isPlaying) return;
+        if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
         if (next?.kind === "home") store.selectHome();
         else if (next?.kind === "range")

@@ -23,6 +23,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SegmentedTextSwitch, Button } from "@openmarch/ui";
 import { SpinnerGapIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
+import { solidifyOpaqueBlends } from "@/view3d/core/solidBlends";
 
 /** One version to show: its GLB bytes, or null while it loads */
 export interface CompareVersion {
@@ -70,6 +71,7 @@ function useParsed(bytes: Uint8Array | null): {
             .parseAsync(bytes.slice().buffer, "")
             .then((gltf) => {
                 parsed = gltf.scene;
+                solidifyOpaqueBlends(parsed);
                 if (live) setScene(parsed);
                 else disposeScene(parsed);
             })

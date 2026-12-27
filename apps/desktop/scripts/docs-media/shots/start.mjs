@@ -799,6 +799,71 @@ const shots = [
         },
     },
     {
+        id: "start-report-drawer-score",
+        kind: "still",
+        // The report drawer signed in (the session is stubbed) on "A score didn't import right",
+        // with the last imported score attached (main's remembered score is stubbed too)
+        async setup({ app, page, around, wait }) {
+            await wait(2000);
+            await tidy(page);
+            await app.evaluate(({ ipcMain, BrowserWindow }) => {
+                const state = {
+                    isAuthenticated: true,
+                    isLoading: false,
+                    user: {
+                        id: "user_docs",
+                        email: "director@example.com",
+                        firstName: "Sam",
+                        lastName: "Rivera",
+                        imageUrl: null,
+                    },
+                    error: null,
+                };
+                ipcMain.removeHandler("auth:get-state");
+                ipcMain.handle("auth:get-state", () => state);
+                ipcMain.removeHandler("report:last-score-file");
+                ipcMain.handle("report:last-score-file", () => ({
+                    name: "Fall Show.mxl",
+                    bytes: new Uint8Array(184_000),
+                }));
+                for (const w of BrowserWindow.getAllWindows())
+                    w.webContents.send("auth:state-changed", state);
+            });
+            await wait(800);
+            await page
+                .getByRole("button", { name: "Submit bug or feedback" })
+                .click();
+            const drawer = page.getByRole("dialog", {
+                name: "Report a bug or send feedback",
+            });
+            await drawer.waitFor({ timeout: 10000 });
+            await wait(800);
+            await drawer
+                .getByText("A score didn't import right", { exact: true })
+                .click();
+            await drawer
+                .getByTestId("report-score-file")
+                .waitFor({ timeout: 10000 });
+            await drawer.getByLabel("Tempo wrong").click();
+            await drawer.getByLabel("Repeats or jumps played wrong").click();
+            // The chosen type at the top, then the score, the boxes and the notes
+            await drawer
+                .getByText("A score didn't import right", { exact: true })
+                .evaluate((el) => {
+                    const card = el.closest("label");
+                    card?.scrollIntoView({ block: "start" });
+                    // Room above it for the drawer's Hide and Close buttons
+                    let box = card?.parentElement;
+                    while (box && box.scrollHeight <= box.clientHeight)
+                        box = box.parentElement;
+                    if (box) box.scrollTop -= 56;
+                });
+            await page.mouse.move(5, 500);
+            await wait(500);
+            return { box: await around(drawer, 8) };
+        },
+    },
+    {
         id: "start-help-window",
         kind: "still",
         // The Help window from the title bar's question mark, with a question typed in

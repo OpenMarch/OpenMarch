@@ -10,6 +10,7 @@ import {
     type SettingsSectionId,
 } from "./sections";
 import SettingsSidebar from "./SettingsSidebar";
+import SettingsHeader from "./SettingsHeader";
 
 /** Root of the #settings window: sidebar of sections, selected section on the right. */
 export default function SettingsWindow() {
@@ -39,6 +40,12 @@ export default function SettingsWindow() {
     return (
         <main className="bg-bg-1 text-text @container flex h-screen w-screen min-w-0 flex-col overflow-hidden font-sans">
             <TitleBar variant="settings" />
+            {/* Maximized or full screen on macOS, the window's own close button is out of sight */}
+            <SettingsHeader
+                title={<h2 className="text-h4">{title}</h2>}
+                onBack={() => window.electron.closeWindow()}
+                backShortcut="$mod+W"
+            />
             <SettingsBody />
             <Toaster />
         </main>

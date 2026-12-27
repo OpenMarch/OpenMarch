@@ -53,6 +53,59 @@ async function exportDialog(page, tab) {
 
 const shots = [
     {
+        id: "files-mobile-signing-in",
+        kind: "still",
+        // Export to Mobile after selecting Sign In, waiting for the browser. Main is stubbed:
+        // signed out, and Sign in waits without opening a browser.
+        async setup({ app, page, around, union, wait }) {
+            await tidy(page);
+            await app.evaluate(({ ipcMain, BrowserWindow }) => {
+                const state = {
+                    isAuthenticated: false,
+                    isLoading: false,
+                    user: null,
+                    error: null,
+                };
+                ipcMain.removeHandler("auth:get-state");
+                ipcMain.handle("auth:get-state", () => state);
+                ipcMain.removeHandler("auth:login");
+                ipcMain.handle("auth:login", () => ({
+                    success: true,
+                    authUrl: "https://clerk.openmarch.com/oauth/authorize",
+                }));
+                for (const w of BrowserWindow.getAllWindows())
+                    w.webContents.send("auth:state-changed", state);
+            });
+            await wait(800);
+            await page.locator("#sidebar-launcher-mobile-export").click();
+            const panel = page
+                .locator("section")
+                .filter({
+                    has: page.getByRole("heading", {
+                        name: "Export to Mobile",
+                    }),
+                })
+                .first();
+            await panel.waitFor({ timeout: 10000 });
+            await panel.getByText("Sign In", { exact: true }).click();
+            const waiting = panel.locator("section").filter({
+                has: page.getByRole("heading", {
+                    name: "Finish signing in in your browser",
+                }),
+            });
+            await waiting.waitFor({ timeout: 10000 });
+            await page.mouse.move(1596, 996);
+            await wait(600);
+            // The panel's title and the waiting view, without the empty panel below
+            return {
+                box: union(
+                    await around(panel.locator("header"), 8),
+                    await around(waiting, 8),
+                ),
+            };
+        },
+    },
+    {
         id: "files-launch",
         kind: "still",
         // The start page with the show in Recent Files, after closing it
@@ -143,7 +196,7 @@ const shots = [
     {
         id: "files-video-settings",
         kind: "still",
-        // The top of the Video tab: the dialog's tabs and the Resolution, Frame rate and Video
+        // The top of the Video tab: the dialog's tabs and the Picture, Resolution, Frame rate and Video
         // background settings, down to the top of the preview
         async setup({ page, around, wait }) {
             const dialog = await exportDialog(page, "Video");
@@ -161,6 +214,34 @@ const shots = [
             return {
                 box: { x: d.x, y: d.y, width: d.width, height: bottom - d.y },
             };
+        },
+    },
+    {
+        id: "files-video-3d",
+        kind: "still",
+        // The Video tab with a 3D View camera as the picture, and the preview of what it films
+        async setup({ page, around, wait }) {
+            const dialog = await exportDialog(page, "Video");
+            await page.getByTestId("video-picture").click();
+            // The cameras are listed once their venue is built
+            await page
+                .getByRole("option", { name: "Press box", exact: true })
+                .click({ timeout: 60_000 });
+            // The sample show's music is named by the path on the computer it came from
+            await dialog
+                .getByText(/^Audio track: /)
+                .evaluate((el) => (el.textContent = "Audio track: Opener.mp3"));
+            await page
+                .locator('[data-testid="video-3d-preview"][data-drawn="true"]')
+                .waitFor({ timeout: 120_000 });
+            // The dialog scrolls: from Picture down, with most of the preview
+            await page
+                .getByTestId("video-picture")
+                .evaluate((el) => el.scrollIntoView({ block: "start" }));
+            await dialog.evaluate((el) => el.scrollBy(0, -16));
+            await page.mouse.move(4, 996);
+            await wait(800);
+            return { box: await settledBox(page, around, dialog, 4) };
         },
     },
     {

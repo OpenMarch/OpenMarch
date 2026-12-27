@@ -250,28 +250,6 @@ export function clearPendingFlow(): void {
 }
 
 /**
- * Validates the state parameter from callback.
- * Returns the pending flow if valid, null otherwise.
- */
-export function validateState(receivedState: string): PendingAuthFlow | null {
-    const flow = getPendingFlow();
-
-    if (!flow) {
-        console.error("[Auth] No pending auth flow found");
-        return null;
-    }
-
-    if (flow.state !== receivedState) {
-        // Keep the pending flow: any web page can open an openmarch:// link,
-        // and a stray one shouldn't cancel the sign-in the user started.
-        console.error("[Auth] State mismatch - possible CSRF attack");
-        return null;
-    }
-
-    return flow;
-}
-
-/**
  * Refreshes the tokens, sharing one request between all callers.
  *
  * Returns the new tokens, or null when the refresh failed. Only a rejection

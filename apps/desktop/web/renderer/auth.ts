@@ -186,6 +186,10 @@ export function createWebAuth(options: WebAuthOptions) {
     let clerkPromise: Promise<ClerkJs> | null = null;
     /** A sign-in tab is open: check again when this tab is back in front. */
     let waitingForSignIn = false;
+    /** Counts sign-ins started and cancelled: a stale one stops where it is. */
+    let signInAttempt = 0;
+    /** Cancel was pressed: a sign-in auth-done.html reports is ignored. */
+    let signInCancelled = false;
     let lastUserId: string | null | undefined;
 
     function notify(state: AuthState) {
@@ -253,6 +257,9 @@ export function createWebAuth(options: WebAuthOptions) {
                   `${AUTH_DONE_CHANNEL_PREFIX}${options.namespace}`,
               );
     channel?.addEventListener("message", () => {
+        // Cancelled: the user said not to sign in. Signing in from another
+        // editor tab, with no Cancel here, still lands.
+        if (signInCancelled) return;
         waitingForSignIn = false;
         void refresh().catch((error) =>
             console.error("[Auth] Couldn't pick up the sign-in", error),
@@ -298,8 +305,15 @@ export function createWebAuth(options: WebAuthOptions) {
             const tab = options.sameTabOnly
                 ? null
                 : window.open("about:blank", "_blank");
+            const attempt = ++signInAttempt;
+            signInCancelled = false;
             try {
                 const instance = await clerk();
+                // Cancelled while ClerkJS loaded: don't start waiting.
+                if (attempt !== signInAttempt) {
+                    tab?.close();
+                    return { success: true };
+                }
                 const signInUrl = (redirectUrl: string) =>
                     instance.buildSignInUrl({
                         redirectUrl,
@@ -326,6 +340,15 @@ export function createWebAuth(options: WebAuthOptions) {
                 tab?.close();
                 return { success: false, error: unavailable(error) };
             }
+        },
+
+        "auth:cancel-login": async () => {
+            // The sign-in tab stays open; coming back no longer checks it,
+            // and auth-done.html's message is ignored.
+            waitingForSignIn = false;
+            signInAttempt++;
+            signInCancelled = true;
+            return { success: true };
         },
 
         "auth:logout": async () => {

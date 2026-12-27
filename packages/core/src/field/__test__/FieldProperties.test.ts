@@ -172,6 +172,74 @@ describe("FieldProperties", () => {
         expect(field.centerFrontPoint.yPixels).toBeCloseTo(expectedHeight);
     });
 
+    describe("fields that aren't football fields", () => {
+        /** Lines at these steps from the center front, with ids of their own */
+        const lines = (axis: "x" | "y", steps: number[]): Checkpoint[] =>
+            steps.map((stepsFromCenterFront, id) => ({
+                id,
+                name: `${axis} ${stepsFromCenterFront}`,
+                axis,
+                terseName: `${stepsFromCenterFront}`,
+                stepsFromCenterFront,
+                useAsReference: true,
+                visible: true,
+            }));
+        const field = (
+            x: number[],
+            y: number[],
+            more: Partial<
+                ConstructorParameters<typeof FieldProperties>[0]
+            > = {},
+        ) =>
+            new FieldProperties({
+                name: "Test Field",
+                xCheckpoints: lines("x", x),
+                yCheckpoints: lines("y", y),
+                ...more,
+            });
+
+        it.each([
+            ["a gym floor", [-26, -13, 0, 13, 26], [0, 16, 32], 30],
+            ["a narrow, deep stage", [-8, 0, 8], [0, 50, 100], 22.5],
+            ["lines out of order", [10, -20, 0, 20, -10], [40, 0, 20], 24],
+            ["only the outer lines", [-12, 12], [0, 24], 36],
+        ])(
+            "sizes %s by its outermost lines and step",
+            (_name, x, y, stepSizeInches) => {
+                const made = field(x, y, { stepSizeInches });
+                const step = stepSizeInches * FieldProperties.PIXELS_PER_INCH;
+                const width = 2 * Math.max(...x) * step;
+                const height = Math.max(...y) * step;
+                expect(made.width).toBeCloseTo(width);
+                expect(made.height).toBeCloseTo(height);
+                expect(made.centerFrontPoint.xPixels).toBeCloseTo(width / 2);
+                expect(made.centerFrontPoint.yPixels).toBeCloseTo(height);
+            },
+        );
+
+        it("counts the lines in front of the front sideline in the height", () => {
+            const step = 22.5 * FieldProperties.PIXELS_PER_INCH;
+            expect(field([-10, 10], [-4, 0, 20]).height).toBeCloseTo(24 * step);
+        });
+
+        // The Field panel warns about such a field, and it is drawn off-center
+        it("puts the center halfway across when the sides don't match", () => {
+            const made = field([-10, 0, 30], [0, 20]);
+            const step = 22.5 * FieldProperties.PIXELS_PER_INCH;
+            expect(made.width).toBeCloseTo(40 * step);
+            expect(made.centerFrontPoint.xPixels).toBeCloseTo(20 * step);
+        });
+
+        it("needs no yard numbers", () => {
+            const plain = field([-10, 10], [0, 20]);
+            expect(plain.yardNumberCoordinates).toEqual({});
+            const read = new FieldProperties(JSON.parse(JSON.stringify(plain)));
+            expect(read.yardNumberCoordinates).toEqual({});
+            expect(read.width).toBe(plain.width);
+            expect(read.centerFrontPoint).toEqual(plain.centerFrontPoint);
+        });
+    });
+
     it("should calculate pixelsPerStep correctly", () => {
         const field = new FieldProperties({
             name: "Test Field",

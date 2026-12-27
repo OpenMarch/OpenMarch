@@ -40,7 +40,14 @@ import { pickMarchers } from "../camera/inputMath";
 import { pickPerformerIndex } from "../camera/followMath";
 import { useFollowStore } from "../camera/followStore";
 import { performersMoved, setPerformerSource } from "../camera/performerTrack";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { recheckUniformPack } from "@/hooks/queries/useUniformPack";
@@ -48,7 +55,6 @@ import {
     type CueHoldStyle,
     type CueSection,
     type FieldProperties,
-    type RgbaColor,
 } from "@openmarch/core";
 import {
     Color,
@@ -62,7 +68,6 @@ import {
 } from "three";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
-import { allSectionAppearancesQueryOptions } from "@/hooks/queries/useSectionAppearances";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import { cueSectionsOf } from "./cueSections";
@@ -104,7 +109,6 @@ import {
     CLASS_HEIGHT_M,
     defaultPerformerBody,
     bassOptions,
-    fillToNumber,
     sectionUniform,
     type BodyType,
     type HeightClass,
@@ -157,10 +161,14 @@ import {
     useMarcherAssets,
     bakeOptionsFor,
     livePoolFor,
-    liveRowClip,
     useContextRestores,
+    useHeld,
     useMarcherBodies,
 } from "./marchers/useMarcherBodies";
+import MotionWorker from "./marchers/motion.worker.ts?worker";
+import { MotionClient } from "./marchers/motionClient";
+import { LiveBuilder } from "./marchers/liveBuilder";
+import { liveRowClip } from "./marchers/bakeClips";
 import { useMarcherFlats } from "./marchers/useMarcherFlats";
 import { useFlatsWear } from "@/view3d/window/uniformPack/useFlatsWear";
 import { clipsToLoad, flatsBody } from "./marchers/marcherBodies";
@@ -184,6 +192,7 @@ import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
 import { useFlagArtworkAtlas } from "./marchers/flagArtworkAtlas";
 import { SilkMotion } from "./marchers/silkMotion";
+import { performersLoading } from "./performersLoading";
 import {
     installPlaybackProbe,
     probeFrame,
@@ -194,6 +203,8 @@ import {
 const LIVE_PROGRESS_MS = 250;
 /** How soon to look again for changes to build when there were none (ms). */
 const LIVE_IDLE_MS = 100;
+/** While playing, the gap between two changes copied in from the motion worker (ms): about one a frame. */
+const LIVE_PLACE_GAP_MS = 12;
 /** An export frame builds this long at most before letting the page breathe (ms). */
 const LIVE_EXPORT_SLICE_MS = 50;
 /** Pool sizes are rounded up to these, so a small edit doesn't bake the show again. */
@@ -214,7 +225,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         (s) => s.selection.selectedPageId,
     );
     const { data: marchers } = useQuery(allMarchersQueryOptions());
-    const { positions } = useShowPositions();
+    const { positions, isLoading: showLoading } = useShowPositions();
     const { data: appearances } = useQuery({
         ...marcherAppearancesQueryOptions(selectedPageId, queryClient),
         // Keep the last page's colors while the next page's load.
@@ -269,46 +280,32 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const brassFinish = brassFinishOf(venue?.brassFinish);
     const tuba = tubaModelOf(venue?.tuba);
     // om-pose marchers (ADR 0010 D-7); the cylinders stand in until they load.
-    const { data: sectionAppearances } = useQuery(
-        allSectionAppearancesQueryOptions(),
-    );
-    // Keyed on what a look depends on (marcher IDs, sections, section fills),
-    // not on the positions: a drill edit must not rebuild every mesh. The
-    // uniform ignores the fill (it comes from the show's preset); only what a
-    // section carries, its drum shells and flag silks, takes the fill.
+    // Keyed on what a look depends on (marcher IDs and sections), not on the
+    // positions: a drill edit must not rebuild every mesh. A section's 2D fill
+    // reaches nothing here: the uniform, its drum shells and its flag silks
+    // come from the show's presets (ADR 0015, amendment 2026-12-08).
     const looksKey = useMemo(() => {
-        if (!marchers || !sectionAppearances) return null;
+        if (!marchers) return null;
         const sectionById = new Map(marchers.map((m) => [m.id, m.section]));
-        const fillBySection = new Map(
-            sectionAppearances.map((a) => [a.section, a.fill_color]),
-        );
         return JSON.stringify(
-            slots.ids.map((id) => {
-                const section = sectionById.get(id) ?? "";
-                return [id, section, fillBySection.get(section) ?? null];
-            }),
+            slots.ids.map((id) => [id, sectionById.get(id) ?? ""]),
         );
-    }, [marchers, sectionAppearances, slots.ids]);
+    }, [marchers, slots.ids]);
     // Each slot's uniform: its own or, given `dress`, in what its cues dress
     // it in (`performerLook`).
     const uniformOf = useMemo(() => {
         if (!looksKey) return null;
-        const rows = JSON.parse(looksKey) as [
-            number,
-            string,
-            RgbaColor | null,
-        ][];
+        const rows = JSON.parse(looksKey) as [number, string][];
         const options = bassOptions(
             rows.map((r) => r[0]),
             rows.map((r) => r[1]),
         );
         return (i: number, dress?: Dress) => {
-            const [, section, fill] = rows[i];
+            const [, section] = rows[i];
             return sectionUniform(
                 section,
                 DEFAULT_HOLD,
                 options[i],
-                fill ? fillToNumber(fill) : undefined,
                 undefined,
                 uniformPreset,
                 guardUniformPreset,
@@ -335,8 +332,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             // varied heights at high quality; one height (one bake class) at low
             body: defaultPerformerBody(id, { varyHeight: quality === "high" }),
             uniform: uniformOf(i),
-            // no Silk cues yet: the silks take the uniform's carry (the
-            // section's 2D fill, else the preset's color and pattern)
+            // no Silk cues yet: the silks take the uniform's carry (a show
+            // flag's design, else the preset's color and pattern)
         }));
     }, [looksKey, quality, uniformOf]);
     const heightClasses = useMemo(
@@ -358,7 +355,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const crabs = useMemo(
         () =>
             looksKey && percussionTravel === "crab"
-                ? (JSON.parse(looksKey) as [number, string, unknown][]).map(
+                ? (JSON.parse(looksKey) as [number, string][]).map(
                       ([, section]) => isPercussionSection(section),
                   )
                 : null,
@@ -368,7 +365,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const eyesFront = useMemo(
         () =>
             looksKey
-                ? (JSON.parse(looksKey) as [number, string, unknown][]).map(
+                ? (JSON.parse(looksKey) as [number, string][]).map(
                       ([, section]) => isEyesFrontSection(section),
                   )
                 : [],
@@ -712,7 +709,18 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         }),
         [deviceBake, restores, poolChanges, poolNeed],
     );
-    const marcherBodies = useMarcherBodies(
+    // The marchers' motion is sampled on a worker of this view's own, ended with it. A video
+    // export's scene makes everything on this thread, so no frame can miss any of it.
+    const [motionClient] = useState(() =>
+        useView3dSceneStore.getState().exporting
+            ? null
+            : new MotionClient(() => new MotionWorker()),
+    );
+    useEffect(() => {
+        motionClient?.start();
+        return () => motionClient?.close();
+    }, [motionClient]);
+    const { bodies: marcherBodies, waiting: bakeWaiting } = useMarcherBodies(
         marcherAssets,
         clipNames,
         slotLooks,
@@ -723,12 +731,45 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         marcherFlats,
         flagTiles,
         bakeOptions,
+        motionClient && {
+            motion: motionClient,
+            keep: `${slots.ids.join(",")}|${restores}|${[...flagTiles.keys()].join(",")}`,
+        },
     );
+    // What the bodies play: these belong to one bake, so while the next one is sampled the
+    // performers go on as they were, on their current dots, and then all of it changes at once
+    const played = useHeld(
+        useMemo(
+            () => ({
+                assets: marcherAssets,
+                assetsFull,
+                looks: marcherLooks,
+                plans: showPlans,
+                liveIndex,
+                hornSlots,
+                eyesFront,
+                crabs,
+            }),
+            [
+                marcherAssets,
+                assetsFull,
+                marcherLooks,
+                showPlans,
+                liveIndex,
+                hornSlots,
+                eyesFront,
+                crabs,
+            ],
+        ),
+        bakeWaiting,
+    );
+    const playedAssets = played.assets;
+    const playedIndex = played.liveIndex;
     // The bake's pool, which the changes near the playhead are built into
     const bake = marcherBodies?.bake ?? null;
     const livePool = useMemo(
         () =>
-            marcherAssets && bake ? livePoolFor(marcherAssets, bake, gl) : null,
+            playedAssets && bake ? livePoolFor(playedAssets, bake, gl) : null,
         // the assets that made the bake
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [bake, gl],
@@ -736,20 +777,36 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     useEffect(() => () => livePool?.pool.dispose(), [livePool]);
     // what plays the rows: the scheduler lets go of a row only when it says so
     const motionRef = useRef<MarcherMotion | null>(null);
+    // Changes are built on the motion worker, and this thread copies their rows into the pool
+    const wakeBuilding = useRef<(() => void) | null>(null);
+    const liveBuilder = useMemo(
+        () =>
+            motionClient && playedAssets && livePool
+                ? new LiveBuilder(
+                      motionClient,
+                      playedAssets,
+                      livePool.pool.slotRows,
+                      () => wakeBuilding.current?.(),
+                  )
+                : null,
+        [motionClient, playedAssets, livePool],
+    );
+    useEffect(() => () => liveBuilder?.clear(), [liveBuilder]);
     // A bake with no room left for a pool still gets a scheduler: it refuses every change
     // for room, so its performers swap, the status says so, and an export doesn't wait
     const liveScheduler = useMemo(() => {
-        if (!marcherAssets || !liveIndex || !bake) return null;
+        if (!playedAssets || !playedIndex || !bake) return null;
         return new LiveScheduler({
-            index: liveIndex,
+            index: playedIndex,
             pool: livePool?.pool ?? NO_POOL,
             clipFor: livePool
-                ? (row) => liveRowClip(marcherAssets, row, livePool.rig)
+                ? (row) => liveRowClip(playedAssets, row, livePool.rig)
                 : () => null,
             release: (row, planC) =>
                 motionRef.current?.release(row, planC) ?? true,
+            remote: liveBuilder?.remote,
         });
-    }, [marcherAssets, liveIndex, livePool, bake]);
+    }, [playedAssets, playedIndex, livePool, bake, liveBuilder]);
     // Builds the changes nearest the playhead between frames, one at a time (about 25 ms)
     useEffect(() => {
         if (!liveScheduler) return;
@@ -795,32 +852,42 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                     console.warn("3D View: direction change progress", error);
                 }
             }
-            timer = window.setTimeout(work, did ? 0 : LIVE_IDLE_MS);
+            const gap = liveBuilder && playing ? LIVE_PLACE_GAP_MS : 0;
+            timer = window.setTimeout(work, did ? gap : LIVE_IDLE_MS);
         };
         timer = window.setTimeout(work, 0);
-        return () => window.clearTimeout(timer);
-    }, [liveScheduler, clock]);
+        // a change is back from the worker: put it in now, not at the next idle look
+        wakeBuilding.current = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(work, 0);
+        };
+        return () => {
+            wakeBuilding.current = null;
+            window.clearTimeout(timer);
+        };
+    }, [liveScheduler, liveBuilder, clock]);
     useEffect(() => {
-        if (!liveIndex || liveIndex.rows === 0)
+        if (!playedIndex || playedIndex.rows === 0)
             publishLiveProgress(NO_LIVE_PROGRESS);
-    }, [liveIndex]);
+    }, [playedIndex]);
     // for scripted measures: the pool, the builds, and how the changes played went
     useEffect(() => {
-        if (!liveScheduler || !livePool || !liveIndex || !marcherAssets) return;
+        if (!liveScheduler || !livePool || !playedIndex || !playedAssets)
+            return;
         const { pool } = livePool;
         const planNow = () =>
             countAt(clock, useView3dSyncStore.getState().showMs(), 0) +
             STEP_AHEAD;
         window.view3dLiveChanges = {
             stats: () => ({
-                changes: liveIndex.rows,
-                sites: liveIndex.refs.length,
+                changes: playedIndex.rows,
+                sites: playedIndex.refs.length,
                 slots: pool.slots,
                 inPool: pool.size,
                 put: liveScheduler.built,
                 dropped: liveScheduler.dropped,
                 failed: liveScheduler.failed.size,
-                builds: marcherAssets.live.builds,
+                builds: playedAssets.live.builds + (liveBuilder?.built ?? 0),
                 bakeBytes: pool.bakeBytes,
                 cpuBytes: pool.cpuBytes,
                 played: { ...motionRef.current?.stats },
@@ -829,7 +896,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             waiting: (lo, hi) => {
                 const planC = planNow();
                 let n = 0;
-                for (const row of liveIndex.rowsTouching(
+                for (const row of playedIndex.rowsTouching(
                     planC + lo,
                     planC + hi,
                 ))
@@ -844,12 +911,19 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         return () => {
             delete window.view3dLiveChanges;
         };
-    }, [liveScheduler, livePool, liveIndex, marcherAssets, clock]);
+    }, [
+        liveScheduler,
+        liveBuilder,
+        livePool,
+        playedIndex,
+        playedAssets,
+        clock,
+    ]);
     useEffect(() => () => publishLiveProgress(NO_LIVE_PROGRESS), []);
     // A video export draws a frame once the changes it and the next few counts play are
     // built: the same video on every machine (fork #1666)
     useEffect(() => {
-        if (!liveScheduler || !liveIndex) return;
+        if (!liveScheduler || !playedIndex) return;
         let first = true;
         setLivePrepare(async (showMs) => {
             const planC = countAt(clock, showMs, 0) + STEP_AHEAD;
@@ -866,12 +940,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                     planC,
                     LIVE_EXPORT_SLICE_MS,
                 );
-                if (left === 0) return { noRoom, total: liveIndex.rows };
+                if (left === 0) return { noRoom, total: playedIndex.rows };
                 await new Promise((r) => window.setTimeout(r, 0));
             }
         });
         return () => setLivePrepare(null);
-    }, [liveScheduler, liveIndex, clock]);
+    }, [liveScheduler, playedIndex, clock]);
     // Ready once the plans name every change they play and the turns pack they need is
     // loaded: an export then builds them frame by frame
     useEffect(() => {
@@ -880,104 +954,96 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             directionChangesReady:
                 empty ||
                 assetError !== null ||
-                (changesSettled(showPlans, marcherAssets?.hasTurns ?? false) &&
-                    (liveIndex?.rows === 0 || liveScheduler !== null)),
+                (changesSettled(
+                    played.plans,
+                    playedAssets?.hasTurns ?? false,
+                ) &&
+                    (playedIndex?.rows === 0 || liveScheduler !== null)),
         });
     }, [
         marchers,
         count,
         assetError,
-        showPlans,
-        marcherAssets,
-        liveIndex,
+        played.plans,
+        playedAssets,
+        playedIndex,
         liveScheduler,
     ]);
     // Report performer loading milestones to the overlay's loading indicator.
     // On asset load failure, mark the failed stage settled so the loading pill
     // and auto quality fallback never get stuck indefinitely.
-    useEffect(() => {
-        const empty = marchers !== undefined && count === 0;
-        const ready =
-            empty || marcherBodies !== null || assetError === "stage1";
-        const full =
-            empty ||
-            assetError !== null ||
-            (marcherBodies !== null && assetsFull);
-        useView3dSceneStore.getState()._setLoading({
-            performersReady: ready,
-            performersFullReady: full,
-        });
-    }, [marchers, count, marcherBodies, assetsFull, assetError]);
+    // Before anything can look at the frame this render draws: an edit's bake may be under way.
+    useLayoutEffect(() => {
+        const store = useView3dSceneStore.getState();
+        store._setLoading(
+            performersLoading(
+                {
+                    empty: marchers !== undefined && count === 0,
+                    assetError,
+                    bodies: marcherBodies !== null,
+                    assetsFull: !!played.assetsFull,
+                    planned: played.plans !== null,
+                    showLoading,
+                    waiting: bakeWaiting,
+                },
+                store.loading,
+            ),
+        );
+    }, [
+        marchers,
+        count,
+        marcherBodies,
+        played.assetsFull,
+        played.plans,
+        showLoading,
+        bakeWaiting,
+        assetError,
+    ]);
 
     // Refresh the sun shadow map whenever marcher bodies swap OR drill plans /
     // positions update, so paused edits on large shows (where planning can
     // exceed WAKE.data) never leave stale shadows at the old positions.
     useEffect(() => {
         if (marcherBodies || sampledDrill) requestLitDraw(300);
-    }, [marcherBodies, showPlans, sampledDrill]);
+    }, [marcherBodies, played.plans, sampledDrill]);
 
     // Meshes, bakes and plans land outside React's props: draw them.
     useEffect(() => requestDraw(300));
     useEffect(() => installPlaybackProbe(), []);
-    const motion = useMemo(
-        () =>
-            marcherBodies && showPlans && marcherAssets && marcherLooks
-                ? new MarcherMotion(
-                      showPlans.plans,
-                      marcherAssets.manifest,
-                      marcherBodies,
-                      hornSlots ?? [],
-                      marcherLooks.map((l) =>
-                          clipName(
-                              "attention",
-                              assetsFull ? l.body.heightClass : 1,
-                          ),
-                      ),
-                      marcherLooks.map((l) =>
-                          clipName(
-                              PLAYING_CLIP,
-                              assetsFull ? l.body.heightClass : 1,
-                          ),
-                      ),
-                      marcherLooks.map((l) =>
-                          clipName(
-                              PODIUM_CLIP,
-                              assetsFull ? l.body.heightClass : 1,
-                          ),
-                      ),
-                      eyesFront,
-                      crabs ?? [],
-                      liveIndex && liveScheduler
-                          ? {
-                                index: liveIndex,
-                                has: (row) => livePool?.pool.has(row) ?? false,
-                                version: () => livePool?.pool.version ?? 0,
-                                failed: (row) => liveScheduler.failed.has(row),
-                            }
-                          : null,
-                  )
-                : null,
-        [
+    const motion = useMemo(() => {
+        const { plans, assets, looks } = played;
+        if (!marcherBodies || !plans || !assets || !looks) return null;
+        const rowsOf = (clip: string) =>
+            looks.map((l) =>
+                clipName(clip, played.assetsFull ? l.body.heightClass : 1),
+            );
+        return new MarcherMotion(
+            plans.plans,
+            assets.manifest,
             marcherBodies,
-            showPlans,
-            marcherAssets,
-            hornSlots,
-            marcherLooks,
-            assetsFull,
-            eyesFront,
-            crabs,
-            liveIndex,
-            livePool,
-            liveScheduler,
-        ],
-    );
+            played.hornSlots ?? [],
+            rowsOf("attention"),
+            rowsOf(PLAYING_CLIP),
+            rowsOf(PODIUM_CLIP),
+            played.eyesFront,
+            played.crabs ?? [],
+            played.liveIndex && liveScheduler
+                ? {
+                      index: played.liveIndex,
+                      has: (row) => livePool?.pool.has(row) ?? false,
+                      version: () => livePool?.pool.version ?? 0,
+                      failed: (row) => liveScheduler.failed.has(row),
+                  }
+                : null,
+        );
+    }, [marcherBodies, played, livePool, liveScheduler]);
     motionRef.current = motion;
     const silkMotion = useMemo(
         () =>
-            marcherBodies && showPlans && marcherBodies.silkSlots.length > 0
-                ? new SilkMotion(showPlans, clock, marcherBodies.silkSlots)
+            marcherBodies && played.plans && marcherBodies.silkSlots.length > 0
+                ? new SilkMotion(played.plans, clock, marcherBodies.silkSlots)
                 : null,
-        [marcherBodies, showPlans, clock],
+        [marcherBodies, played.plans, clock],
     );
     const headings = useMemo(
         () => new Float32Array(count).fill(FRONT_HEADING),
@@ -1096,12 +1162,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const bodiesRef = useRef(marcherBodies);
     bodiesRef.current = marcherBodies;
     heightsRef.current = useMemo(() => {
-        if (!marcherBodies || !marcherLooks) return null;
+        if (!marcherBodies || !played.looks) return null;
         return Float32Array.from(
-            marcherLooks,
+            played.looks,
             (look) => look.body.heightClass * CLASS_HEIGHT_M,
         );
-    }, [marcherBodies, marcherLooks]);
+    }, [marcherBodies, played.looks]);
     useEffect(() => {
         if (!meshes) return;
         return setPerformerSource({

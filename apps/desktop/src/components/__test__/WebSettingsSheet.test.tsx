@@ -74,6 +74,18 @@ describe("WebSettingsSheet", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
+    it("opens with no tooltip showing and closes on the first Escape", async () => {
+        renderSheet();
+        await act(async () => requestOpenSettings());
+        const dialog = await screen.findByRole("dialog");
+        // Focus lands on the sheet, not the back arrow, whose tooltip opens on focus
+        expect(document.activeElement).toBe(dialog);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+
+        fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
     it("keeps keys typed in it away from the app's shortcuts", async () => {
         renderSheet();
         await act(async () => requestOpenSettings());
