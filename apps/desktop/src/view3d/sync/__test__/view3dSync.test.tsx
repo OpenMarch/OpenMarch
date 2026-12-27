@@ -19,6 +19,7 @@ import {
 } from "../useView3dPublisher";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { registerActionHandler } from "@/shortcuts/registry";
+import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { usePlaybackSpeedStore } from "@/stores/PlaybackSpeedStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { emitTimelineChange } from "@/db-functions/timelineChanges";
@@ -355,6 +356,32 @@ describe("useView3dPublisher", () => {
         expect(
             sent.filter((m) => m.channel === VIEW3D_SELECTION_CHANNEL),
         ).not.toHaveLength(0);
+    });
+
+    it("tells when a drag of the playhead or the start flag begins and ends", () => {
+        const timeline = () => useTimelineSelectionStore.getState();
+        const last = () =>
+            sent.findLast((m) => m.channel === VIEW3D_CLOCK_CHANNEL)
+                ?.payload as View3dClock;
+        render();
+        act(() => onWindowState?.(true));
+        expect(last().scrubbing).toBe(false);
+        for (const [begin, end] of [
+            [() => timeline().beginScrub(), () => timeline().endScrub()],
+            [
+                () => timeline().setPlaybackHeld(true),
+                () => timeline().setPlaybackHeld(false),
+            ],
+            [
+                () => timeline().beginLineDrag("playhead"),
+                () => timeline().endLineDrag(),
+            ],
+        ]) {
+            act(begin);
+            expect(last().scrubbing).toBe(true);
+            act(end);
+            expect(last().scrubbing).toBe(false);
+        }
     });
 
     it("sends the hidden props on hello and whenever they change while open", () => {

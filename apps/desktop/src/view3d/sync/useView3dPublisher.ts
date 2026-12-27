@@ -195,6 +195,10 @@ export function useView3dPublisher() {
     const chosenSpeed = usePlaybackSpeedStore((s) => s.speed);
     // What Play does, for the window's Play tooltip, as the editor's transport reads it
     const playLoops = useTimelineSelectionStore((s) => loopBounds(s) !== null);
+    // A drag suspends playback: the window keeps its look until it's over, as while playing
+    const scrubbing = useTimelineSelectionStore(
+        (s) => s.scrubbing || s.playbackHeld || s.lineDrag !== null,
+    );
     const { mutate: updateVenue } = useMutation(
         venuePickMutationOptions(queryClient),
     );
@@ -233,6 +237,7 @@ export function useView3dPublisher() {
         countGrid,
         pausedBeat,
         playLoops,
+        scrubbing,
     });
     latest.current = {
         isPlaying,
@@ -241,6 +246,7 @@ export function useView3dPublisher() {
         countGrid,
         pausedBeat,
         playLoops,
+        scrubbing,
     };
 
     const sendClock = useCallback(() => {
@@ -249,6 +255,7 @@ export function useView3dPublisher() {
             countGrid: grid,
             pausedBeat: beat,
             playLoops: loops,
+            scrubbing: dragging,
         } = latest.current;
         const clock: View3dClock = {
             seq: ++seqRef.current,
@@ -261,6 +268,7 @@ export function useView3dPublisher() {
             speed: effectivePlaybackSpeed(usePlaybackSpeedStore.getState()),
             chosenSpeed: usePlaybackSpeedStore.getState().speed,
             playLoops: loops,
+            scrubbing: dragging,
         };
         window.electron.publishToView3d(VIEW3D_CLOCK_CHANNEL, clock);
     }, []);
@@ -452,8 +460,8 @@ export function useView3dPublisher() {
         };
     }, []);
 
-    // Clock: on play, pause, a move of the paused playhead, a tempo or speed
-    // change, looping turned on or off, and a heartbeat while playing.
+    // Clock: on play, pause, a move of the paused playhead, a drag's start and
+    // end, a tempo or speed change, looping turned on or off, and a heartbeat while playing.
     useEffect(() => {
         if (!windowOpen) return;
         sendClock();
@@ -479,6 +487,7 @@ export function useView3dPublisher() {
         playbackSpeed,
         chosenSpeed,
         playLoops,
+        scrubbing,
         sendClock,
     ]);
 
