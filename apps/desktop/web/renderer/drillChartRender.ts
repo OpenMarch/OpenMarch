@@ -26,8 +26,16 @@ const pool = createDrillChartPool({
     maxWorkers: drillChartWorkerCount(),
 });
 
-/** Loads the workers' code, before anything is drawn. */
-export const prepareWorkers = () => pool.prepare();
+/**
+ * Loads the workers' code, before anything is drawn, and the list of fonts,
+ * which the dialog then has if the show's text needs one.
+ */
+export const prepareWorkers = async () => {
+    await Promise.all([
+        pool.prepare(),
+        import("../../src/components/exporting/utils/pdfFontFiles"),
+    ]);
+};
 
 /** Draws one drill chart PDF on a worker. */
 export const renderDrillChartPdf = (args: DrillChartPdfArgs) =>
