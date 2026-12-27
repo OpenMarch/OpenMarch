@@ -191,21 +191,26 @@ export function CameraBar({
                     </DropdownMenu.Content>
                 </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {/* Preview's Director Mode, from here too: the editor turns it on */}
-            <ToggleButton
-                pressed={directorMode}
-                onClick={() => window.view3d.requestDirectorMode(!directorMode)}
-                icon={
-                    <FilmSlateIcon
-                        size={16}
-                        weight={directorMode ? "fill" : "regular"}
-                    />
-                }
-                label={t("view3d.director.mode")}
-                tooltip={t("view3d.director.modeHint")}
-                iconOnly
-                testId="view3d-director-mode"
-            />
+            {/* Preview's Director Mode, from here too: the editor turns it on. The web preview
+                (view3d-web) has no editor to ask */}
+            {"requestDirectorMode" in window.view3d && (
+                <ToggleButton
+                    pressed={directorMode}
+                    onClick={() =>
+                        window.view3d.requestDirectorMode(!directorMode)
+                    }
+                    icon={
+                        <FilmSlateIcon
+                            size={16}
+                            weight={directorMode ? "fill" : "regular"}
+                        />
+                    }
+                    label={t("view3d.director.mode")}
+                    tooltip={t("view3d.director.modeHint")}
+                    iconOnly
+                    testId="view3d-director-mode"
+                />
+            )}
             <PanelSeparator />
             <ToggleButton
                 pressed={eyeLens && eyeDrawable}

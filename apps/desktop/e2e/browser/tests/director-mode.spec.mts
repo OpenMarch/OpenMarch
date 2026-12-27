@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { waitForField, waitForIdle } from "../app.mjs";
+import { chooseVideoCamera, waitForField, waitForIdle } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 /**
@@ -69,10 +69,8 @@ test("a cut made in Preview is saved, undone, and offered to Export video", asyn
     await page.getByRole("tab", { name: "File" }).click();
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("tab", { name: "Video" }).click();
-    const picture = page.getByTestId("video-picture");
-    await picture.click();
-    await page
-        .getByRole("option", { name: "Director cameras", exact: true })
-        .click();
-    await expect(picture).toHaveText("Director cameras");
+    await chooseVideoCamera(page, "Director cameras");
+    await expect(page.getByTestId("video-picture")).toHaveText(
+        "Director cameras",
+    );
 });
