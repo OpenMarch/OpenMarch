@@ -5,7 +5,11 @@
  */
 import type { AnimationClip } from "three";
 import type { Manifest } from "@/view3d/render/step-blend.js";
-import type { BodyType, HeightClass } from "@/view3d/core/marchers/looks";
+import {
+    classSuffix,
+    type BodyType,
+    type HeightClass,
+} from "@/view3d/core/marchers/looks";
 import type { GlbClipPack } from "./glbClipPack";
 import {
     joinManifests,
@@ -91,6 +95,10 @@ export class ClipSet extends Map<string, AnimationClip> {
         return clip;
     }
 }
+
+/** A clip of a height class by its base name, e.g. ("attention", 1.05). */
+export const clipName = (base: string, h: HeightClass) =>
+    `${base}${classSuffix(h)}`;
 
 /** Which clips a set of marcher assets has: what `loadMarcherAssets` loads. */
 export interface AssetSpec {

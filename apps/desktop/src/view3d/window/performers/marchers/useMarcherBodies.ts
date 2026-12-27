@@ -16,7 +16,6 @@ import { composeModeFor } from "@/view3d/render/composer";
 import { isWebBuild } from "@/utilities/webBuild";
 import {
     BODY_TYPES,
-    classSuffix,
     type BodyType,
     type HeightClass,
 } from "@/view3d/core/marchers/looks";
@@ -33,7 +32,7 @@ import { platformRig } from "./platformClip";
 import { useMarcherBake, type OffThreadBake } from "./useMarcherBake";
 import { useDrawnFlats, type MarcherFlats } from "./useMarcherFlats";
 
-export { ClipSet, type MarcherAssets } from "./clipSet";
+export { ClipSet, clipName, type MarcherAssets } from "./clipSet";
 
 /**
  * The bodies, the manifest and the clips of `classes`, once loaded. `crab`
@@ -139,10 +138,6 @@ export function useMarcherAssets(
     if (!classKey || !bodyKey) return null;
     return assets;
 }
-
-/** A clip of a height class by its base name, e.g. ("attention", 1.05). */
-export const clipName = (base: string, h: HeightClass) =>
-    `${base}${classSuffix(h)}`;
 
 /** How the window bakes: `bakeChannels`' options, and a count that bakes again when it changes. */
 export interface WindowBakeOptions extends ChannelBakeOptions {
