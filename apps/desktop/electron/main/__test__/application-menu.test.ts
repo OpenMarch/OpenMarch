@@ -113,11 +113,14 @@ describe("the application menu", () => {
         expect(menu(other(), "Window").role).toBeUndefined();
     });
 
-    it("leaves Reload and the developer tools out unless it's a development build", () => {
+    it("has Reload in every build, and the other developer items only in development builds", () => {
         const roles = (template: Template) =>
             items(template, "View").map((entry) => entry.role);
-        for (const template of [mac(), other()])
-            expect(roles(template)).not.toContain("reload");
+        for (const template of [mac(), other()]) {
+            expect(roles(template)).toContain("reload");
+            expect(roles(template)).not.toContain("forceReload");
+            expect(roles(template)).not.toContain("toggleDevTools");
+        }
         expect(roles(mac({ developer: true }))).toEqual(
             expect.arrayContaining(["reload", "forceReload", "toggleDevTools"]),
         );

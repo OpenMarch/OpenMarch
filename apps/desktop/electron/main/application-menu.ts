@@ -192,7 +192,7 @@ export function applicationMenuTemplate({
     basic: boolean;
     /** File ▸ Open Recent's shows */
     recentFiles?: readonly MenuRecentFile[];
-    /** Show View ▸ Reload, Force Reload and Toggle Developer Tools: development builds only */
+    /** Show View ▸ Force Reload and Toggle Developer Tools: development builds only */
     developer?: boolean;
     /** What Undo and Redo would do now, named (`MENU_HISTORY_CHANNEL`) */
     history?: MenuHistoryLabels;
@@ -386,11 +386,12 @@ export function applicationMenuTemplate({
                 ...VIEW_MENU_ACTIONS.filter(
                     (item) => !(basic && item.expertOnly),
                 ).map(rendererActionItem(isMacOS)),
-                // Developer items stay out of release builds: Reload restarts the editor
+                { type: "separator" },
+                // In every build: Learn's troubleshooting tips tell people to press Cmd/Ctrl+R
+                { role: "reload", label: t("menu.view.reload") },
+                // Developer items stay out of release builds
                 ...(developer
                     ? ([
-                          { type: "separator" },
-                          { role: "reload", label: t("menu.view.reload") },
                           {
                               role: "forceReload",
                               label: t("menu.view.forceReload"),
