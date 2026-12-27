@@ -10,6 +10,7 @@ import {
     SelectSeparator,
     SelectTriggerButton,
 } from "@openmarch/ui";
+import { cameraLaneAvailable } from "@/cameraLane/available";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
 import { useVenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import type { Picture3d } from "./exportVideo3d";
@@ -30,7 +31,8 @@ function pictureOf(value: string): VideoPicture {
 
 /**
  * The Export video dialog's Picture choice: the 2D field, as before, or the 3D View filmed by the
- * Director cameras lane or by one of the venue's cameras throughout.
+ * Director cameras lane or by one of the venue's cameras throughout. The lane is offered only where
+ * Director Mode is (`cameraLaneAvailable`); the venue's cameras always are.
  */
 export default function PictureChoice({
     value,
@@ -43,7 +45,11 @@ export default function PictureChoice({
 }) {
     const { t } = useTranslate();
     const { cameras } = useVenueCameraNames(true);
-    const { data: cuts } = useQuery(cameraCutsQueryOptions());
+    const laneAvailable = cameraLaneAvailable();
+    const { data: cuts } = useQuery({
+        ...cameraCutsQueryOptions(),
+        enabled: laneAvailable,
+    });
     const hasCuts = (cuts?.length ?? 0) > 0;
     const label =
         value.kind === "field"
@@ -74,11 +80,13 @@ export default function PictureChoice({
                     <SelectItem value="field">
                         {t("exportCoordinates.videoPictureField")}
                     </SelectItem>
-                    <SelectItem value="director" disabled={!hasCuts}>
-                        {hasCuts
-                            ? t("cameraLane.name")
-                            : t("exportCoordinates.videoPictureNoCuts")}
-                    </SelectItem>
+                    {laneAvailable && (
+                        <SelectItem value="director" disabled={!hasCuts}>
+                            {hasCuts
+                                ? t("cameraLane.name")
+                                : t("exportCoordinates.videoPictureNoCuts")}
+                        </SelectItem>
+                    )}
                     {cameras && cameras.length > 0 && (
                         <>
                             <SelectSeparator />
