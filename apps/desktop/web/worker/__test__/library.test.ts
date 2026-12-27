@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDir } from "../dir";
 import {
     Library,
@@ -473,6 +473,36 @@ describe("restoring", () => {
         const count = library.current.shows[0].versions.length;
         clock += 1000;
         await library.keepVersion(id, "opened");
+        expect(library.current.shows[0].versions).toHaveLength(count);
+    });
+});
+
+describe("keeping a version on opening", () => {
+    it("reads the show only when it changed since its newest version", async () => {
+        const base = new MemoryDir();
+        const library = await Library.open(base, options());
+        const id = await library.addShow("Opener", show("v0"), {
+            backedUp: false,
+        });
+        const dir = await (
+            await (await libraryFolder(base)).folder("shows")
+        ).folder(id);
+        const read = vi.spyOn(dir, "read");
+        await library.saveShow(id, show("v1"));
+        clock += VERSION_INTERVAL_MS;
+        await library.saveShow(id, show("v2"));
+        clock += 1000;
+        await library.saveShow(id, show("v3"));
+        clock += 1000;
+
+        read.mockClear();
+        await library.keepVersion(id, "opened");
+        expect(read).toHaveBeenCalled();
+        const count = library.current.shows[0].versions.length;
+
+        read.mockClear();
+        await library.keepVersion(id, "opened");
+        expect(read).not.toHaveBeenCalled();
         expect(library.current.shows[0].versions).toHaveLength(count);
     });
 });

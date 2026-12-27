@@ -26,12 +26,7 @@ import {
     disposeInstancedGeometry,
     writeMatrix,
 } from "@/view3d/render/instanced-marchers.js";
-import {
-    bakeChannels,
-    type ChannelBake,
-    type ChannelBakeOptions,
-    type HornRowSpec,
-} from "@/view3d/render/channelBake";
+import type { ChannelBake } from "@/view3d/render/channelBake";
 import {
     Composer,
     composedGeometry,
@@ -86,14 +81,6 @@ import {
     type PlumeSocket,
     type PlumeWearer,
 } from "./plumeSet";
-import { mirrorClip, mirrorName } from "./mirrorClip";
-import { plainRow } from "@/view3d/core/marchers/planner";
-import {
-    platformClip,
-    platformRig,
-    platformWeight,
-    type PlatformRig,
-} from "./platformClip";
 
 /** Where pieces built in the body's frame ride (`bodyFrames`). */
 type BodyFrames = ReturnType<typeof bodyFrames>;
@@ -273,86 +260,12 @@ export function slotHoldId(look: UniformLook): string {
     return c ? holdId(c.family, look.options.hold) : NO_HOLD;
 }
 
-/** Which foot the band steps off on. "right" plays every clip mirrored. */
-export type StepOffFoot = "left" | "right";
-
-/** Whether row `name` bakes mirrored, and the row it mirrors. */
-function mirrored(name: string, foot: StepOffFoot) {
-    const { row, mirrored: rightFootRow } = plainRow(name);
-    return { row, mirror: rightFootRow !== (foot === "right") };
-}
-
-/**
- * The clips to load for `names`: each mirrored row's partner too. A row
- * is mirrored when a right-foot move plays it (`mirrorRow`), or for every
- * row when the whole bake is on the right foot.
- */
-export function clipsToLoad(
-    names: readonly string[],
-    foot: StepOffFoot,
-): string[] {
-    const out = new Set(names);
-    for (const n of names) {
-        const { row, mirror } = mirrored(n, foot);
-        if (mirror) out.add(mirrorName(row));
-    }
-    return [...out];
-}
-
-/**
- * The clip a row bakes from: a mirrored row (a right-foot move's, or any
- * row on a right-foot bake) is the mirror of its partner (`mirrorName`), so
- * slides and built turns keep their travel direction while the feet swap;
- * then backward marching and closes go up on the platform of the foot
- * (`platformClip.ts`).
- */
-export function clipForBake(
-    name: string,
-    clips: Record<string, THREE.AnimationClip>,
-    foot: StepOffFoot,
-    rig: PlatformRig,
-): THREE.AnimationClip {
-    const { row, mirror } = mirrored(name, foot);
-    let clip = clips[name] ?? clips[row];
-    if (mirror) {
-        const partner = mirrorName(row);
-        const source = clips[partner];
-        if (!source)
-            throw new Error(
-                `3D View: clip ${partner} isn't loaded to mirror as ${name}`,
-            );
-        clip = mirrorClip(source, name);
-    }
-    const weight = platformWeight(name);
-    return weight ? platformClip(clip, rig, weight) : clip;
-}
-
-/**
- * Every v4u body shares one skeleton, so any of them bakes for all. The
- * Feet rows are the clips, each from `clipForBake`; the Horn/Equipment rows
- * are `horn` (holds and transitions, `hornRows.ts`). Rows add up across the
- * channels: a clip bakes once whatever the marchers carry.
- */
-export function bakeForBodies(
-    bodies: ReadonlyMap<BodyType, LoadedBody>,
-    clips: Record<string, THREE.AnimationClip>,
-    foot: StepOffFoot = "left",
-    horn: readonly HornRowSpec[] = [],
-    /** When given, only these Feet rows are baked: the ones marchers play. */
-    only?: ReadonlySet<string>,
-    /** The device's limits and what the CPU keeps (`bakeChannels`). */
-    opts: ChannelBakeOptions = {},
-): ChannelBake {
-    const first = bodies.values().next().value;
-    if (!first) throw new Error("3D View: no bodies to bake on");
-    const rig = platformRig(first.mesh.skeleton);
-    const feet: Record<string, THREE.AnimationClip> = {};
-    for (const name of Object.keys(clips)) {
-        if (only && !only.has(name)) continue;
-        feet[name] = clipForBake(name, clips, foot, rig);
-    }
-    return bakeChannels(first.scene, { feet, horn }, opts);
-}
+export {
+    bakeForBodies,
+    clipForBake,
+    clipsToLoad,
+    type StepOffFoot,
+} from "./bakeClips";
 
 export class MarcherBodies {
     readonly group = new THREE.Group();
