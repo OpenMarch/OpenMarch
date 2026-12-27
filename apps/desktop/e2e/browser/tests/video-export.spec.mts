@@ -509,7 +509,11 @@ test.describe("filming the 3D View with one camera", () => {
         await expect(picture).toHaveCount(0);
         await openVideoExport(page);
         await expect(picture).toHaveText("Press box");
-        await expect(page.getByTestId("video-3d-preview")).toBeVisible();
+        await expect(page.getByTestId("video-3d-preview")).toHaveAttribute(
+            "data-drawn",
+            "true",
+            { timeout: 60_000 },
+        );
     });
 
     test("previews what the chosen camera films", async ({ show }) => {
