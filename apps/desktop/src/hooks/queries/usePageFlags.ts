@@ -179,7 +179,11 @@ export const movePageFlagMutationOptions = (
         // meanwhile, nor drawn there still once the pages show a later move
         onSuccess: async (moved, move) => {
             if (moved && moved.from !== moved.to) onMoved?.(moved);
-            if (moved && "by" in move) move.landed?.(moved.to);
+            if ("by" in move) {
+                // At its limit: the views show it there already
+                if (!moved || moved.from === moved.to) return;
+                move.landed?.(moved.to);
+            }
             await new Promise<void>((shown, failed) => {
                 invalidatePageQueries(qc, shown).catch(failed);
             });

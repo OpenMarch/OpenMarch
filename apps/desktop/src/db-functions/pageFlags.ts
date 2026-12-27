@@ -760,6 +760,8 @@ class NoFlagMove extends Error {
 
 /** The flag moves that haven't asked for their turn to write yet, in the order they were sent */
 const waitingFlagMoves: { askToWrite: () => void }[] = [];
+/** How many flag moves have asked for their turn to write and aren't over */
+let flagMovesBeingWritten = 0;
 
 /**
  * Runs a flag move as one undoable edit, after a turn in the edit queue for each of `reads`. A
@@ -768,6 +770,10 @@ const waitingFlagMoves: { askToWrite: () => void }[] = [];
  * undo would take back the move. Each turn has to last as long as a read does, for them to join
  * meanwhile. The move decides nothing by what is read there: it reads again in its own turn.
  *
+ * Only one that changes nothing is over in its first turn, when no flag move sent before it is still
+ * to be written. An undo pressed after it would otherwise get in front of its write, which would
+ * then find the flag somewhere else and move it.
+ *
  * Flag moves keep the order they were sent in, though a step takes more turns than a drop: one
  * that has had its turns first asks for the writes of the moves still waiting before it. It never
  * waits for them: an undo pressed meanwhile would get in front of it and take back an older edit.
@@ -775,30 +781,48 @@ const waitingFlagMoves: { askToWrite: () => void }[] = [];
 const runFlagMove = async <T extends MovedPageFlag | null>({
     db,
     after,
+    nothingToMove,
     reads,
     move,
 }: {
     db: DbConnection;
     /** Its turns start once this is over. Never rejects */
     after?: Promise<unknown>;
+    /** Its first turn: where the flag stays, if the move changes nothing as the show is now */
+    nothingToMove: (db: DbConnection) => Promise<{ stays: T } | null>;
+    /** Its turns after that */
     reads: readonly ((db: DbConnection) => Promise<unknown>)[];
     move: (tx: DbTransaction) => Promise<T>;
 }): Promise<T> => {
     const written = new Promise<T>((resolve, reject) => {
         const waiting = {
-            askToWrite: () =>
+            askToWrite: () => {
+                flagMovesBeingWritten++;
                 resolve(
                     transactionWithHistory(db, "movePageFlag", async (tx) => {
                         const moved = await move(tx);
                         if (!moved || moved.from === moved.to)
                             throw new NoFlagMove(moved);
                         return moved;
-                    }),
-                ),
+                    }).finally(() => flagMovesBeingWritten--),
+                );
+            },
         };
         waitingFlagMoves.push(waiting);
         const takeTurns = async () => {
             if (after) await after;
+            if (!waitingFlagMoves.includes(waiting)) return;
+            await withTimelineWriteLock(async () => {
+                const nothing = await nothingToMove(db);
+                if (
+                    !nothing ||
+                    waitingFlagMoves[0] !== waiting ||
+                    flagMovesBeingWritten > 0
+                )
+                    return;
+                waitingFlagMoves.shift();
+                resolve(nothing.stays);
+            });
             for (const read of reads) {
                 // A later move has asked for this one's write
                 if (!waitingFlagMoves.includes(waiting)) return;
@@ -847,7 +871,15 @@ export async function movePageFlag({
 }): Promise<MovedPageFlag> {
     return await runFlagMove({
         db,
-        reads: [readPageGrid],
+        nothingToMove: async (db) => {
+            const page = (await readPageGrid(db)).pages.find(
+                (p) => p.id === pageId,
+            );
+            return page?.end === beat && pageId !== FIRST_PAGE_ID
+                ? { stays: { pageId, from: beat, to: beat } }
+                : null;
+        },
+        reads: [],
         move: async (tx) =>
             await movePageFlagInTransaction({ tx, pageId, beat }),
     });
@@ -874,28 +906,35 @@ export async function stepPageFlag({
     /** The step before it, until the views show it. Never rejects */
     after?: Promise<unknown>;
 }): Promise<MovedPageFlag | null> {
-    return await runFlagMove({
+    /** Where the step takes the flag from `flag`: to `flag` itself at its limit. Null if it can't move */
+    const plan = async (tx: DbConnection | DbTransaction) => {
+        const limits = await pageFlagMoveLimitsInTransaction({ tx, pageId });
+        if (!limits) return null;
+        const holes = new Set(limits.holes.map((h) => h.beat));
+        let beat = limits.flag + by;
+        while (holes.has(beat)) beat += by;
+        if (beat < limits.min || beat > limits.max) beat = limits.flag;
+        return { flag: limits.flag, beat };
+    };
+    return await runFlagMove<MovedPageFlag | null>({
         db,
         after,
-        // Two, so a step pressed after several undo presses or a slower command stays after them
-        reads: [
-            async (db) => {
-                await readPageGrid(db);
-                await readRippleRows(db);
-            },
-            readPageGrid,
-        ],
+        nothingToMove: async (db) => {
+            const step = await plan(db);
+            if (!step) return { stays: null };
+            if (step.beat !== step.flag) return null;
+            return { stays: { pageId, from: step.flag, to: step.flag } };
+        },
+        // One more, so a step pressed after several undo presses or a slower command stays after them
+        reads: [readPageGrid],
         move: async (tx) => {
-            const limits = await pageFlagMoveLimitsInTransaction({
+            const step = await plan(tx);
+            if (!step) return null;
+            return await movePageFlagInTransaction({
                 tx,
                 pageId,
+                beat: step.beat,
             });
-            if (!limits) return null;
-            const holes = new Set(limits.holes.map((h) => h.beat));
-            let beat = limits.flag + by;
-            while (holes.has(beat)) beat += by;
-            if (beat < limits.min || beat > limits.max) beat = limits.flag;
-            return await movePageFlagInTransaction({ tx, pageId, beat });
         },
     });
 }
