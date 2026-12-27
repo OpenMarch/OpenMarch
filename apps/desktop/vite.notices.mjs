@@ -72,6 +72,18 @@ function licenseEntry(dir) {
     const texts = fs
         .readdirSync(dir)
         .filter((file) => /^(license|licence|copying|notice)/i.test(file))
+        // Some packages keep the licenses of what they're built from in a folder
+        .flatMap((file) =>
+            fs.statSync(path.join(dir, file)).isDirectory()
+                ? fs
+                      .readdirSync(path.join(dir, file), { recursive: true })
+                      .sort()
+                      .map((inner) => path.join(file, inner))
+                      .filter((inner) =>
+                          fs.statSync(path.join(dir, inner)).isFile(),
+                      )
+                : [file],
+        )
         .map((file) => fs.readFileSync(path.join(dir, file), "utf8").trim());
     return [`## ${name} - ${version} (${license ?? "see below"})`, ...texts]
         .join("\n\n")
