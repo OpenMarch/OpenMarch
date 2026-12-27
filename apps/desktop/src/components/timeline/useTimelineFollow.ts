@@ -87,6 +87,7 @@ export function useTimelineFollow({
     livePositionBeat,
     loop,
     selectionRange,
+    onFrameScroll,
 }: {
     viewportRef: React.RefObject<HTMLDivElement | null>;
     viewportWidth: number;
@@ -103,6 +104,8 @@ export function useTimelineFollow({
     /** The loop being played, if Play loops */
     loop: TimelineBeatRange | null;
     selectionRange: TimelineBeatRange | null;
+    /** Told in the frame that moves the view; its scroll event comes after the frame has painted */
+    onFrameScroll?: (scrollLeft: number) => void;
 }) {
     const pageRanges = useMemo(
         () => followPageRanges(pages, beatCount),
@@ -204,8 +207,10 @@ export function useTimelineFollow({
         const s = state.current;
         s.frame = 0;
         s.ticking = true;
+        const before = s.scrollLeft;
         try {
             followFrame(now);
+            if (s.scrollLeft !== before) onFrameScroll?.(s.scrollLeft);
         } finally {
             s.ticking = false;
         }
