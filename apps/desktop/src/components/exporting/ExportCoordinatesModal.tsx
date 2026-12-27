@@ -15,6 +15,7 @@ import {
     drillChartWorkerCount,
     makeDrillChartFiles,
 } from "./utils/drillChartFiles";
+import { findExportCodeError } from "./utils/exportCodeError";
 import {
     buildCoordinateSheets,
     coordinateSheetMarchers,
@@ -152,6 +153,38 @@ function warnMarchersWithoutPositions(
         }),
     );
 }
+
+/** Says why the drill charts stopped. After an update, only a reload can fix it. */
+function toastDrillChartsFailed(error: unknown) {
+    const codeError = findExportCodeError(error);
+    if (codeError) {
+        if (codeError.reason === "offline") {
+            toast.error(tolgee.t("exportCoordinates.webOffline"));
+            return;
+        }
+        toast.error(tolgee.t("exportCoordinates.webUpdated"), {
+            duration: ACTION_TOAST_DURATION_MS,
+            action: {
+                label: tolgee.t("titlebar.reload"),
+                onClick: () => window.location.reload(),
+            },
+        });
+        return;
+    }
+    toast.error(
+        tolgee.t("exportCoordinates.pdfExportFailed", {
+            error:
+                error instanceof Error
+                    ? error.message
+                    : tolgee.t("exportCoordinates.unknownError"),
+        }),
+    );
+}
+
+const startDrillChartExport = async () =>
+    window.electron.export.createExportDirectory(
+        await window.electron.getCurrentFilename(),
+    );
 
 const mobileExportScreenshotUrls = [2, 3, 4, 5].map(
     (index) => `https://assets.openmarch.com/desktop/mobile-wipe/${index}.webp`,
@@ -886,6 +919,21 @@ function DrillChartExport() {
             t("exportCoordinates.sectionAppearancesNotLoaded"),
         );
 
+        // On the web this loads the export's code, so do it before the slow part. The desktop
+        // app asks for a folder here, which waits until the charts are ready
+        let started: Awaited<ReturnType<typeof startDrillChartExport>> | null =
+            null;
+        if (isWebBuild) {
+            try {
+                started = await startDrillChartExport();
+            } catch (error) {
+                toastDrillChartsFailed(error);
+                reportMilestone("export failed", { kind: "drill_charts" });
+                setIsLoading(false);
+                return;
+            }
+        }
+
         // Generate the drill chart SVGs from the show data
         let SVGs: string[][] = [];
         let coords: string[][] | null = null;
@@ -935,9 +983,7 @@ function DrillChartExport() {
         try {
             // Create export directory
             const { exportName, exportDir } =
-                await window.electron.export.createExportDirectory(
-                    await window.electron.getCurrentFilename(),
-                );
+                started ?? (await startDrillChartExport());
 
             // Create documents for each marcher with smooth progress
             const exportPromise = exportMarcherSVGs(
@@ -993,14 +1039,7 @@ function DrillChartExport() {
         } catch (error) {
             if (!isCancelled.current)
                 reportMilestone("export failed", { kind: "drill_charts" });
-            toast.error(
-                t("exportCoordinates.pdfExportFailed", {
-                    error:
-                        error instanceof Error
-                            ? error.message
-                            : t("exportCoordinates.unknownError"),
-                }),
-            );
+            toastDrillChartsFailed(error);
             setCurrentStep(t("exportCoordinates.exportFailed"));
         } finally {
             // Keep the completed state visible for a moment before hiding

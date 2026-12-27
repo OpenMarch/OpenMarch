@@ -1262,6 +1262,8 @@
         "viewFromAudience": "Audience",
         "viewFromPerformers": "Performers",
         "viewFromTooltip": "Performers turns the field around, as marchers see it facing the front: the front sideline is at the top and side 1 is on the right. Yard numbers turn with the field; the labels around it stay upright.",
+        "webOffline": "You're offline. Connect to the internet to export.",
+        "webUpdated": "OpenMarch was updated since you opened it. Reload to export.",
         "drillChartPreviewLoading": "Drawing the preview…",
         "drillChartPreviewUnavailable": "The preview couldn't be drawn."
     },

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DrillChartPdfArgs } from "../../../src/components/exporting/utils/drillChartPdf";
 import {
     createDrillChartPool,
+    WorkerLoadError,
     type DrillChartPdfRequest,
     type DrillChartPdfResponse,
     type WorkerLike,
@@ -27,12 +28,17 @@ class FakeWorker implements WorkerLike {
     terminate() {
         this.terminated = true;
     }
-    answer(response: Omit<DrillChartPdfResponse, "id">) {
-        const id = this.requests.at(-1)!.id;
+    private send(data: unknown) {
         for (const l of this.onMessage)
-            l({
-                data: { id, ...response },
-            } as MessageEvent<DrillChartPdfResponse>);
+            l({ data } as MessageEvent<DrillChartPdfResponse>);
+    }
+    loaded() {
+        this.send({ ready: true });
+    }
+    answer(
+        response: { ok: true; pdf: Uint8Array } | { ok: false; error: string },
+    ) {
+        this.send({ id: this.requests.at(-1)!.id, ...response });
     }
     crash() {
         for (const l of this.onError) l(new Event("error"));
@@ -77,12 +83,53 @@ describe("drill chart worker pool", () => {
         const pool = setup(1);
         const a = pool.render(args("A1"));
         const b = pool.render(args("A2"));
+        FakeWorker.all[0]!.loaded();
         FakeWorker.all[0]!.crash();
-        await expect(a).rejects.toThrow("stopped");
+        const error = await a.catch((e: unknown) => e);
+        expect(String(error)).toContain("stopped");
+        expect(error).not.toBeInstanceOf(WorkerLoadError);
         expect(FakeWorker.all[0]!.terminated).toBe(true);
         expect(FakeWorker.all).toHaveLength(2);
         FakeWorker.all[1]!.answer({ ok: true, pdf: pdf("two") });
         await expect(b).resolves.toEqual(pdf("two"));
+    });
+
+    it("loads a worker's code before anything is drawn, and draws on that worker", async () => {
+        const pool = setup(2);
+        const ready = pool.prepare();
+        expect(FakeWorker.all).toHaveLength(1);
+        FakeWorker.all[0]!.loaded();
+        await expect(ready).resolves.toBeUndefined();
+        await expect(pool.prepare()).resolves.toBeUndefined();
+        void pool.render(args("A1"));
+        expect(FakeWorker.all).toHaveLength(1);
+        expect(FakeWorker.all[0]!.requests).toHaveLength(1);
+    });
+
+    it("says when a worker's code can't be loaded", async () => {
+        const pool = setup(1);
+        const ready = pool.prepare();
+        const drawn = pool.render(args("A1"));
+        FakeWorker.all[0]!.crash();
+        await expect(ready).rejects.toBeInstanceOf(WorkerLoadError);
+        await expect(drawn).rejects.toBeInstanceOf(WorkerLoadError);
+        expect(pool.size).toBe(0);
+    });
+
+    it("waits for slow code, then stops the worker if it's left idle", async () => {
+        vi.useFakeTimers();
+        try {
+            const pool = setup(1);
+            const ready = pool.prepare();
+            vi.advanceTimersByTime(60_000);
+            expect(pool.size).toBe(1);
+            FakeWorker.all[0]!.loaded();
+            await ready;
+            vi.advanceTimersByTime(1000);
+            expect(pool.size).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("stops idle workers", async () => {
