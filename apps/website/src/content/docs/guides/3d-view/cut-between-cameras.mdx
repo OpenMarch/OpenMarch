@@ -1,0 +1,100 @@
+---
+title: Cut between cameras
+description: Plan which 3D View camera shows each part of the show, with cuts and fades between them, as a TV director does (Director Mode, camera switching).
+type: how-to
+covers:
+  - apps/desktop/src/cameraLane
+  - apps/desktop/src/components/timeline/cues/CamerasLane.tsx
+  - apps/desktop/src/field/three/venueUnderlay/CameraSwitcher.tsx
+  - apps/desktop/src/view3d/window/overlay/DirectorBanner.tsx
+  - apps/desktop/src/view3d/window/cinema
+  - i18n:cameraLane
+  - i18n:view3d.director
+sidebar:
+  order: 3
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>In Preview, turn on <Ui k="cameraLane.director.mode" />. Go to a count, select a camera in the <Ui k="cameraLane.director.panel" plain /> list, then select <Ui k="cameraLane.director.cutToHere" values={{ camera: "Front row" }} />.</InShort>
+
+A cut sets which of the 3D View's cameras you see from a count on. Make a few, and the 3D View changes camera by itself as the show plays. A video can [film the show the same way](/guides/files/export-video/#film-the-3d-view). Cuts are saved in the show and never change the drill.
+
+<Media
+  id="director-mode"
+  alt="Preview with Director Mode on: the Cameras list over the field with Front row on air, a camera icon on the field where each camera stands, and the Director cameras lane under the pages with three cuts, Press box, Front row and Podium."
+/>
+
+## Make the cuts
+
+<Steps>
+
+1. Open the 3D View (<Ui k="view3d.open" />) and put it where you can see it beside the editor.
+
+2. In the editor, select <Ui k="workspace.preview" />, then <Ui k="cameraLane.director.mode" />. The <Ui k="cameraLane.director.panel" plain /> list, the cameras on the field and the <Ui k="cameraLane.name" plain /> lane on the timeline appear.
+
+3. Move the playhead to the count where the camera should change.
+
+4. Select a camera in the list or on the field. The 3D View looks through it, and nothing is saved yet. Select it again to stop looking.
+
+5. Select <Ui k="cameraLane.director.cutToHere" values={{ camera: "Front row" }} /> under the list. The cut appears on the lane.
+
+</Steps>
+
+<Media
+  id="director-cut-here"
+  alt="In the Cameras list, Podium is selected and Cut to Podium here appears under the list. Selecting it adds a cut named Podium to the Director cameras lane at the playhead."
+/>
+
+Moving the playhead stops looking through a camera, so go to the count first. The clapperboard next to the 3D View's camera menu also turns Director Mode on, and switches the editor to Preview.
+
+Each cut lasts until the next one. Before the first cut, the 3D View shows the first cut's camera.
+
+## Cut while the show plays
+
+Play the show and select cameras in the list or on the field. Each one cuts to that camera at the nearest count. Pause to move or change the cuts afterward.
+
+## Change or remove a cut
+
+- Drag a cut sideways on the lane to move it to another count. It snaps to page lines, measures and the playhead; hold <Kbd keys="Alt" gesture="drag" /> to drag it past them.
+- Right-click a cut for <Ui k="cameraLane.changeCamera" /> and <Ui k="cameraLane.deleteCut" />. On a touch screen, press and hold it.
+- Press <Kbd action="performUndo" /> to take back a change to the cuts. In Preview, undo stops there: it doesn't take back changes to the drill.
+
+## Fade or move into a camera
+
+Right-click a cut, then choose from <Ui k="cameraLane.transition.menu" />. Pointing at a choice plays it on a loop in the 3D View.
+
+<Media
+  id="director-transition"
+  alt="The menu of the Front row cut on the Director cameras lane with Transition open: Cut, Smooth move, Crossfade and Dip to black."
+/>
+
+- <Ui k="cameraLane.transition.cut" />: the picture changes at once.
+- <Ui k="cameraLane.transition.smooth" />: the camera travels from the last camera to this one. It starts on the cut's count and takes 4 counts.
+- <Ui k="cameraLane.transition.crossfade" />: the last camera's picture fades into this one's. It takes 2 counts and ends on the cut's count.
+- <Ui k="cameraLane.transition.dip" />: the picture fades to black, then up on this camera. It takes 2 counts and ends on the cut's count.
+
+The lane shows the transition as stripes. Drag the outer end of the stripes to change how many counts it takes. The first cut has no camera before it, so it can't have a transition.
+
+## Move the view yourself
+
+Drag in the 3D View, or choose a camera there, and it stops following the cuts and says <Ui k="view3d.director.free" plain />. The cuts don't change.
+
+- <Ui k="view3d.director.back" />, or <Kbd keys="D" /> in the 3D View, follows them again.
+- <Ui k="view3d.director.update" values={{ camera: "Front row" }} /> saves the view as the camera on air. Every cut to that camera shows the new view, and undo doesn't take it back.
+
+The cameras are the ones in the 3D View's camera menu, so you can add your own first ([Save your own cameras](/guides/3d-view/cameras/#save-your-own-cameras)). If you remove a camera that a cut uses, or change to a venue without it, the cut says <Ui k="cameraLane.missingCamera" plain /> and shows a wide shot. Choose another with <Ui k="cameraLane.changeCamera" plain />.
+
+## Hide the camera work
+
+<Ui k="cameraLane.director.fieldCameras" plain /> and <Ui k="cameraLane.director.laneEye" plain /> at the top of the list hide the cameras on the field and the lane; the 3D View still follows the cuts. Turning <Ui k="cameraLane.director.mode" plain /> off, or going back to the Editor, gives you the 3D View to move as usual. The cuts stay in the show.
+
+## Related
+
+- [Export a video](/guides/files/export-video/#film-the-3d-view): film the show with your cuts.
+- [Move the camera](/guides/3d-view/cameras/): add, aim and name the cameras you cut between.
+- [Watch the show in Preview](/guides/workspace/editor-and-preview/): what else Preview does.

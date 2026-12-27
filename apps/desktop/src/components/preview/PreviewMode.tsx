@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import { watchPreviewUndo } from "@/cameraLane/previewUndo";
 import { readShortcutContext } from "@/shortcuts/context";
 import { notifyActionHandlersChanged } from "@/shortcuts/registry";
@@ -27,9 +26,7 @@ export function PreviewModeHost() {
         notifyActionHandlersChanged();
         if (!preview) return;
         // Undo and Redo work on camera cuts here: keep up with what's on their stacks
-        const stopWatching = cameraLaneAvailable()
-            ? watchPreviewUndo(notifyActionHandlersChanged)
-            : undefined;
+        const stopWatching = watchPreviewUndo(notifyActionHandlersChanged);
         const timeline = useTimelineSelectionStore.getState();
         if (timeline.lineDrag) timeline.cancelLineDrag();
         if (timeline.isolation) timeline.exitIsolation();
@@ -47,7 +44,7 @@ export function PreviewModeHost() {
         window.addEventListener("keydown", onKeyDown);
         return () => {
             window.removeEventListener("keydown", onKeyDown);
-            stopWatching?.();
+            stopWatching();
         };
     }, [preview]);
 

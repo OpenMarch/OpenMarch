@@ -33,7 +33,7 @@ import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useCameraStore } from "../camera/cameraStore";
 import { FOLLOW_KEY, POV_KEY, useFollowStore } from "../camera/followStore";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
-import { directorAvailable, useDirectorStore } from "../cinema/directorStore";
+import { useDirectorStore } from "../cinema/directorStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { Panel, PanelSeparator, ToggleButton } from "./Panel";
 import { useCameraList } from "./useCameraList";
@@ -191,25 +191,21 @@ export function CameraBar({
                     </DropdownMenu.Content>
                 </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {directorAvailable() && (
-                // Preview's Director Mode, from here too: the editor turns it on
-                <ToggleButton
-                    pressed={directorMode}
-                    onClick={() =>
-                        window.view3d.requestDirectorMode(!directorMode)
-                    }
-                    icon={
-                        <FilmSlateIcon
-                            size={16}
-                            weight={directorMode ? "fill" : "regular"}
-                        />
-                    }
-                    label={t("view3d.director.mode")}
-                    tooltip={t("view3d.director.modeHint")}
-                    iconOnly
-                    testId="view3d-director-mode"
-                />
-            )}
+            {/* Preview's Director Mode, from here too: the editor turns it on */}
+            <ToggleButton
+                pressed={directorMode}
+                onClick={() => window.view3d.requestDirectorMode(!directorMode)}
+                icon={
+                    <FilmSlateIcon
+                        size={16}
+                        weight={directorMode ? "fill" : "regular"}
+                    />
+                }
+                label={t("view3d.director.mode")}
+                tooltip={t("view3d.director.modeHint")}
+                iconOnly
+                testId="view3d-director-mode"
+            />
             <PanelSeparator />
             <ToggleButton
                 pressed={eyeLens && eyeDrawable}

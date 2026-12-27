@@ -116,7 +116,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1260
+        "height": 1416
     },
     "3d-props-flags": {
         "chapter": "3d-view",
@@ -141,7 +141,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1356
+        "height": 1412
     },
     "3d-props-imported": {
         "chapter": "3d-view",
@@ -153,13 +153,13 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1072
+        "height": 1452
     },
     "3d-props-polygon": {
         "chapter": "3d-view",
         "kind": "clip",
         "width": 1280,
-        "height": 572,
+        "height": 1356,
         "seconds": 7.8
     },
     "3d-settings": {
@@ -204,6 +204,25 @@
         "width": 1280,
         "height": 780,
         "seconds": 4.3
+    },
+    "director-cut-here": {
+        "chapter": "3d-view",
+        "kind": "clip",
+        "width": 1280,
+        "height": 1308,
+        "seconds": 6.9
+    },
+    "director-mode": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
+    },
+    "director-transition": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1260,
+        "height": 356
     },
     "field-appearance": {
         "chapter": "field",
