@@ -12,7 +12,13 @@
 import { facingAt, visibleAt, type CompiledCues } from "@openmarch/core";
 import type { OpenMarchShowData } from "@openmarch/schema";
 import { cueClockAtBeat } from "@/cues/fieldFacing";
-import { heldFromShowEnd, linearKeys, stepKeys } from "./track-keys";
+import {
+    TRAVEL_TOLERANCE,
+    heldFromShowEnd,
+    joinedKeys,
+    linearKeys,
+    stepKeys,
+} from "./track-keys";
 
 export interface PerformerTrackSource {
     /** The performers, in the file's order */
@@ -24,6 +30,8 @@ export interface PerformerTrackSource {
     countOfBeat: ReadonlyMap<number, number>;
     /** Who any Facing or Visible cue names: everyone else keeps one value all show */
     namedBy: { facing: ReadonlySet<number>; visible: ReadonlySet<number> };
+    /** Who faces their direction of travel somewhere in the show */
+    travelers?: ReadonlySet<number>;
     /** The last beat position a value can change on */
     lastBeat: number;
     /** The show's end beat (the last page's end): every value holds from there on */
@@ -58,7 +66,10 @@ export async function buildPerformerTracks(
         };
         // No cue names them: the angle they start with is theirs all show (a section default)
         const named = source.namedBy.facing.has(id);
-        const keys = linearKeys(angleAt, named ? source.lastBeat : 0, [0]);
+        const exact = linearKeys(angleAt, named ? source.lastBeat : 0, [0]);
+        const keys = source.travelers?.has(id)
+            ? joinedKeys(exact, TRAVEL_TOLERANCE)
+            : exact;
         if (keys.length > 0)
             facing.push({
                 marcherId: String(id),

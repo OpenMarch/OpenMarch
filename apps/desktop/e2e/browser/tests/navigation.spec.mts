@@ -170,15 +170,15 @@ test("opens with the field centered at its base zoom, and Reset returns there", 
 }) => {
     const { page } = show;
     await openedView(show);
-    await expect(page.getByTitle("Reset Zoom and Center")).toHaveText("100%");
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 
     await wheelAt(page, await center(page), { x: 300, y: 200 });
-    await page.getByTitle("Zoom In").click();
-    await expect(page.getByTitle("Reset Zoom and Center")).toHaveText("120%");
+    await page.getByTestId("field-zoom-in").click();
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("120%");
 
-    await page.getByTitle("Reset Zoom and Center").click();
+    await page.getByTestId("field-zoom-reset").click();
     await openedView(show);
-    await expect(page.getByTitle("Reset Zoom and Center")).toHaveText("100%");
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 });
 
 test("Reset fits the whole field into the pane the timeline leaves", async ({
@@ -197,12 +197,12 @@ test("Reset fits the whole field into the pane the timeline leaves", async ({
         .toBeLessThan(before.height - 50);
     expect((await settledView(page)).zoom).toBe(opened.zoom);
 
-    await page.getByTitle("Reset Zoom and Center").click();
+    await page.getByTestId("field-zoom-reset").click();
     const expected = await openingView(show);
     await waitForView(page, (v) => v.zoom, expected.zoom, 0.005);
     await waitForView(page, (v) => v.pan.x, expected.pan.x, 1.5);
     await waitForView(page, (v) => v.pan.y, expected.pan.y, 1.5);
-    await expect(page.getByTitle("Reset Zoom and Center")).toHaveText("100%");
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 
     // The whole field is on screen
     const field = await fieldSize(show);
@@ -227,7 +227,7 @@ const zoomsAfterClick = (
     page: Page,
     ms: number,
     interrupt?: { after: number; by: "wheel" | "press" },
-    selector = '[title="Reset Zoom and Center"]',
+    selector = '[data-testid="field-zoom-reset"]',
 ) =>
     page.evaluate(
         async ({ ms, interrupt, selector }) => {
@@ -344,7 +344,8 @@ test.describe("at full quality", () => {
         const { page } = show;
         expect(await fieldQualityMode(page)).toBe("full");
         const opened = await openedView(show);
-        for (let i = 0; i < 4; i++) await page.getByTitle("Zoom In").click();
+        for (let i = 0; i < 4; i++)
+            await page.getByTestId("field-zoom-in").click();
         const zoomedIn = (await settledView(page)).zoom;
 
         // It zooms out over several frames, never past the fit, and lands on it
@@ -359,19 +360,18 @@ test.describe("at full quality", () => {
             expect(zoom).toBeGreaterThanOrEqual(opened.zoom - 1e-9);
         });
         expectNear(zooms.at(-1)!, opened.zoom, 0.005);
-        await expect(page.getByTitle("Reset Zoom and Center")).toHaveText(
-            "100%",
-        );
+        await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 
         // A scroll or a press mid-glide stops it where it is
-        for (let i = 0; i < 4; i++) await page.getByTitle("Zoom In").click();
+        for (let i = 0; i < 4; i++)
+            await page.getByTestId("field-zoom-in").click();
         await settledView(page);
         for (const by of ["wheel", "press"] as const) {
             const stopped = await zoomsAfterClick(page, 800, { after: 3, by });
             const after = stopped.slice(4);
             expect(after.every((zoom) => zoom === after[0])).toBe(true);
             expect(after[0]).toBeGreaterThan(opened.zoom + 0.01);
-            await page.getByTitle("Zoom In").click();
+            await page.getByTestId("field-zoom-in").click();
             await settledView(page);
         }
     });
@@ -382,7 +382,7 @@ test.describe("at full quality", () => {
         const { page } = show;
         const field = await fieldSize(show);
         const opened = await openedView(show);
-        const reset = page.getByTitle("Reset Zoom and Center");
+        const reset = page.getByTestId("field-zoom-reset");
         const previewView = () => previewFitView(page, field);
         const landsOn = (expected: () => Promise<View>) =>
             landsOnView(page, expected);
@@ -399,7 +399,7 @@ test.describe("at full quality", () => {
         await expect(reset).toHaveText("100%");
 
         // Reset in Preview comes back to Preview's fit
-        await page.getByTitle("Zoom In").click();
+        await page.getByTestId("field-zoom-in").click();
         await expect(reset).toHaveText("120%");
         await reset.click();
         await landsOn(previewView);
@@ -426,7 +426,8 @@ test.describe("in Performance mode", () => {
         const { page } = show;
         expect(await fieldQualityMode(page)).toBe("low");
         const opened = await openedView(show);
-        for (let i = 0; i < 4; i++) await page.getByTitle("Zoom In").click();
+        for (let i = 0; i < 4; i++)
+            await page.getByTestId("field-zoom-in").click();
         await settledView(page);
 
         const zooms = await zoomsAfterClick(page, 300);
@@ -451,7 +452,7 @@ test("in a narrow window, Reset fits the field's width", async ({
         })
         .toBe(true);
 
-    await page.getByTitle("Reset Zoom and Center").click();
+    await page.getByTestId("field-zoom-reset").click();
     const expected = await openingView(show);
     await waitForView(page, (v) => v.zoom, expected.zoom, 0.005);
     await waitForView(page, (v) => v.pan.x, expected.pan.x, 1.5);
@@ -618,16 +619,16 @@ test("the zoom buttons zoom by a fifth at the center", async ({ show }) => {
     const middle = await center(page);
     const under = fieldPointAt(before, middle.x, middle.y);
 
-    await page.getByTitle("Zoom In").click();
+    await page.getByTestId("field-zoom-in").click();
     await waitForView(page, (v) => v.zoom, before.zoom * 1.2, 1e-6);
     const drawn = drawnAt(await view(page), under);
     expectNear(drawn.x, middle.x, 0.5);
     expectNear(drawn.y, middle.y, 0.5);
 
-    await page.getByTitle("Zoom Out").click();
-    await page.getByTitle("Zoom Out").click();
+    await page.getByTestId("field-zoom-out").click();
+    await page.getByTestId("field-zoom-out").click();
     await waitForView(page, (v) => v.zoom, before.zoom / 1.2, 1e-6);
-    await expect(page.getByTitle("Reset Zoom and Center")).toHaveText("83%");
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("83%");
 });
 
 test("Preview fits the whole field, and leaving it centers the field again", async ({

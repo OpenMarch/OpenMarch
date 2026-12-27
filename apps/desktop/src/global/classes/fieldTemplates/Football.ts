@@ -4,6 +4,12 @@ import {
     YardNumberCoordinates,
 } from "@openmarch/core";
 
+/** Six-man (UIL) field: 80 yards between the goal lines, 40 yards wide, 10-yard end zones */
+const SIX_MAN_FIELD_LENGTH_YARDS = 80;
+const SIX_MAN_FIELD_WIDTH_STEPS = 64; // 40 yards at 22.5-inch (8 to 5) steps
+/** Six-man hashes (inbound lines) are 40 feet from each sideline: 21.33 steps */
+const SIX_MAN_HASH_STEPS_FROM_SIDELINE = 21;
+
 const FootballTemplates = {
     HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES: new FieldProperties({
         name: "High school football field (no end zones)",
@@ -71,6 +77,32 @@ const FootballTemplates = {
         useHashes: true,
         isCustom: false,
     }),
+    SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES: new FieldProperties({
+        name: "Six-man football field (no end zones)",
+        xCheckpoints: createFootballFieldXCheckpointsWithoutEndZones(
+            SIX_MAN_FIELD_LENGTH_YARDS,
+        ),
+        yCheckpoints: createSixManFootballYCheckpoints(),
+        yardNumberCoordinates: getSixManYardNumberCoordinates(),
+        stepSizeInches: 22.5,
+        halfLineXInterval: 4,
+        halfLineYInterval: 4,
+        useHashes: true,
+        isCustom: false,
+    }),
+    SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES: new FieldProperties({
+        name: "Six-man football field (with end zones)",
+        xCheckpoints: createFootballFieldXCheckpointsWithEndZones(
+            SIX_MAN_FIELD_LENGTH_YARDS,
+        ),
+        yCheckpoints: createSixManFootballYCheckpoints(),
+        yardNumberCoordinates: getSixManYardNumberCoordinates(),
+        stepSizeInches: 22.5,
+        halfLineXInterval: 4,
+        halfLineYInterval: 4,
+        useHashes: true,
+        isCustom: false,
+    }),
 } as const;
 
 export default FootballTemplates;
@@ -78,16 +110,21 @@ export default FootballTemplates;
 /******************* Football Fields  *******************/
 // General
 /**
+ * @param lengthYards Yards between the goal lines (100 for 11-man, 80 for six-man). The
+ *                    midfield line is half of this.
  * @returns The x checkpoints for a football field (the yard lines).
  * 0 is the center of the field. To negative is side 1, to positive is side 2.
  */
-function createFootballFieldXCheckpointsWithoutEndZones(): Checkpoint[] {
+function createFootballFieldXCheckpointsWithoutEndZones(
+    lengthYards = 100,
+): Checkpoint[] {
     const xCheckpoints: Checkpoint[] = [];
+    const midfield = lengthYards / 2;
 
     let curId = 0;
-    for (let yards = 0; yards <= 100; yards = yards += 5) {
-        const curYardLine = yards < 50 ? yards : 100 - yards;
-        const stepsFromCenterFront = ((yards - 50) / 5) * 8;
+    for (let yards = 0; yards <= lengthYards; yards += 5) {
+        const curYardLine = yards < midfield ? yards : lengthYards - yards;
+        const stepsFromCenterFront = ((yards - midfield) / 5) * 8;
         // If the yard line is a multiple of 10 and not 0, label it
         const label =
             curYardLine !== 0 && curYardLine % 10 === 0
@@ -108,14 +145,19 @@ function createFootballFieldXCheckpointsWithoutEndZones(): Checkpoint[] {
     return xCheckpoints;
 }
 
-function createFootballFieldXCheckpointsWithEndZones(): Checkpoint[] {
-    const xCheckpoints = createFootballFieldXCheckpointsWithoutEndZones();
+function createFootballFieldXCheckpointsWithEndZones(
+    lengthYards = 100,
+): Checkpoint[] {
+    const xCheckpoints =
+        createFootballFieldXCheckpointsWithoutEndZones(lengthYards);
+    // End lines are 10 yards (16 steps) past the goal lines
+    const endLineSteps = (lengthYards / 2 / 5) * 8 + 16;
     let maxId = Math.max(...xCheckpoints.map((cp) => cp.id)) + 1;
     xCheckpoints.push(
         {
             name: "end zone",
             axis: "x",
-            stepsFromCenterFront: -96,
+            stepsFromCenterFront: -endLineSteps,
             useAsReference: true,
             terseName: "EZ",
             visible: true,
@@ -124,7 +166,7 @@ function createFootballFieldXCheckpointsWithEndZones(): Checkpoint[] {
         {
             name: "end zone",
             axis: "x",
-            stepsFromCenterFront: 96,
+            stepsFromCenterFront: endLineSteps,
             useAsReference: true,
             terseName: "EZ",
             visible: true,
@@ -169,6 +211,77 @@ function getFootballYardNumberCoordinates(
                 `football field ${footballFieldType} template not supported`,
             );
     }
+}
+
+/**
+ * Yard numbers sit the same distance from the sideline as on other fields, so the away
+ * side is measured back from the six-man back sideline.
+ */
+function getSixManYardNumberCoordinates(): YardNumberCoordinates {
+    const {
+        homeStepsFromFrontToOutside = 11.2,
+        homeStepsFromFrontToInside = 14.4,
+    } = getFootballYardNumberCoordinates("non-pro");
+    return {
+        homeStepsFromFrontToOutside,
+        homeStepsFromFrontToInside,
+        awayStepsFromFrontToInside:
+            SIX_MAN_FIELD_WIDTH_STEPS - homeStepsFromFrontToInside,
+        awayStepsFromFrontToOutside:
+            SIX_MAN_FIELD_WIDTH_STEPS - homeStepsFromFrontToOutside,
+    };
+}
+
+// Six-man
+/**
+ * @returns The y checkpoints for a UIL six-man field: 40 yards (64 steps) deep with hashes
+ * 40 feet (21.33 steps) from each sideline. 0 is the front sideline.
+ */
+function createSixManFootballYCheckpoints(): Checkpoint[] {
+    let curId = 0;
+    return [
+        {
+            name: "front sideline",
+            axis: "y",
+            stepsFromCenterFront: 0,
+            useAsReference: true,
+            terseName: "FSL",
+            visible: false,
+            id: curId++,
+        },
+        {
+            name: "six-man front hash",
+            axis: "y",
+            // NOTE - the actual distance is 21.33 steps (40 ft); like the high school
+            // hashes, the grid uses the whole step
+            stepsFromCenterFront: -SIX_MAN_HASH_STEPS_FROM_SIDELINE,
+            useAsReference: true,
+            terseName: "FH",
+            visible: true,
+            id: curId++,
+        },
+        {
+            name: "six-man back hash",
+            axis: "y",
+            // NOTE - the actual distance is 42.67 steps
+            stepsFromCenterFront: -(
+                SIX_MAN_FIELD_WIDTH_STEPS - SIX_MAN_HASH_STEPS_FROM_SIDELINE
+            ),
+            useAsReference: true,
+            terseName: "BH",
+            visible: true,
+            id: curId++,
+        },
+        {
+            name: "back sideline",
+            axis: "y",
+            stepsFromCenterFront: -SIX_MAN_FIELD_WIDTH_STEPS,
+            useAsReference: true,
+            terseName: "BSL",
+            visible: false,
+            id: curId++,
+        },
+    ];
 }
 
 // High School

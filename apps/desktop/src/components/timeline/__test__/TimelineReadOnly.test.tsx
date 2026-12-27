@@ -141,6 +141,7 @@ describe("the read-only timeline", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 9, endBeatIndex: 17 },
+            via: "page",
         });
         fireEvent.click(screen.getByTestId("timeline-initial-page"));
         expect(onSelectionChange).toHaveBeenLastCalledWith({ kind: "home" });

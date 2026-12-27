@@ -199,6 +199,8 @@ export default function AudioPlayer() {
     // AudioContext state management
     const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
     const [engine, setEngine] = useState<PlaybackEngine | null>(null);
+    // The file whose music the engine has, or plays as silence
+    const loadedFileId = useRef<number | null>(null);
     // UI-9, UI-11: play starts at the playback cursor (or the playhead when there is none), not
     // the selected page. Every cursor or playhead write restarts playback from it, which is how a
     // preview loops back to its start.
@@ -279,6 +281,7 @@ export default function AudioPlayer() {
             created?.musicGain.disconnect();
             created?.metronomeGain.disconnect();
             setEngine(null);
+            loadedFileId.current = null;
             setAudioLoaded(false);
             setMetronomeLoaded(false);
         };
@@ -331,17 +334,41 @@ export default function AudioPlayer() {
         [],
     );
 
+    // The file already reported as one that can't play: it is decoded again after every offset or
+    // length change, and one message is enough
+    const reportedFileId = useRef<number | null>(null);
+    useEffect(() => {
+        reportedFileId.current = null;
+    }, [selectedAudioFile?.id]);
+
     // Populate audio data when selectedAudioFile changes
     useEffect(() => {
         if (!audioContext || !engine || !selectedAudioFile) return;
         let isCancelled = false;
         let worker: Worker | null = null;
 
+        // Music that can't play is silent: Play still runs the show and its metronome, and the
+        // music and waveform of the file before it go away
+        const playWithoutMusic = (error: unknown) => {
+            if (isCancelled) return;
+            console.error("Audio decode error", error);
+            if (reportedFileId.current !== selectedAudioFile.id)
+                toast.error(t("audio.decode.error"));
+            reportedFileId.current = selectedAudioFile.id;
+            loadedFileId.current = selectedAudioFile.id;
+            engine.send({ type: "music", channels: [] });
+            setAudioEnvelopeState(null);
+            setAudioLoaded(true);
+            setIsAudioProcessing(false);
+        };
+
         AudioFile.getSelectedAudioFile(minimumAudioDuration).then(
             async (audioFile) => {
-                if (!audioFile || !audioFile.data || isCancelled) return;
+                if (isCancelled) return;
 
                 try {
+                    if (!audioFile.data)
+                        throw new Error("The audio file has no data");
                     setIsAudioProcessing(true);
 
                     // Decode audio in the main thread (AudioContext is available here)
@@ -391,25 +418,20 @@ export default function AudioPlayer() {
                                 { type: "music", channels },
                                 channels.map((c) => c.buffer as ArrayBuffer),
                             );
+                            loadedFileId.current = selectedAudioFile.id;
                             setAudioLoaded(true);
                             setIsAudioProcessing(false);
 
                             // Clean up worker
                             worker?.terminate();
                         } else if (e.data.type === "error") {
-                            console.error("Worker error:", e.data.message);
-                            toast.error(t("audio.decode.error"));
-                            setIsAudioProcessing(false);
+                            playWithoutMusic(e.data.message);
                             worker?.terminate();
                         }
                     };
 
                     worker.onerror = (error) => {
-                        if (!isCancelled) {
-                            console.error("Worker error:", error);
-                            toast.error(t("audio.decode.error"));
-                            setIsAudioProcessing(false);
-                        }
+                        playWithoutMusic(error);
                         worker?.terminate();
                     };
 
@@ -437,12 +459,15 @@ export default function AudioPlayer() {
                         transferList,
                     );
                 } catch (error) {
-                    if (!isCancelled) {
-                        toast.error(t("audio.decode.error"));
-                        console.error("Audio decode error", error);
-                        setIsAudioProcessing(false);
-                    }
+                    playWithoutMusic(error);
                 }
+            },
+            (error) => {
+                // A failed read of the file already loaded (after an offset or length change)
+                // keeps its music. Another file's must not play on under this one's name
+                if (loadedFileId.current !== selectedAudioFile.id)
+                    playWithoutMusic(error);
+                else if (!isCancelled) console.error("Audio read error", error);
             },
         );
 

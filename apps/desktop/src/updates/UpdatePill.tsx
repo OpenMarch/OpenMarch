@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import clsx from "clsx";
 import { T, useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import { ArrowCircleUpIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { UpdateState } from "@/global/updates";
+import { isWebBuild } from "@/utilities/webBuild";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
+import { releaseNoteSections } from "./releaseNotes";
 import {
     megabytes,
     openReleasePage,
@@ -20,7 +22,8 @@ import {
  * that failed. A download shows a small progress ring, with the percentage in its tooltip; one
  * the person asked for also says "Downloading update", an automatic one is the ring alone. The
  * popover holds the step to take: Download, Update now, Move to Applications (macOS, outside
- * Applications), or Try again and Download installer.
+ * Applications), or Try again and Download installer. Above it, one short line per change in the
+ * new version.
  */
 export default function UpdatePill() {
     const { t } = useTranslate();
@@ -133,7 +136,7 @@ function PillLabel({ state, failed }: { state: UpdateState; failed: boolean }) {
 }
 
 /** A download's progress as a small ring */
-function ProgressRing({ percent }: { percent: number }) {
+export function ProgressRing({ percent }: { percent: number }) {
     const radius = 5.5;
     const circumference = 2 * Math.PI * radius;
     const filled = (Math.min(100, Math.max(0, percent)) / 100) * circumference;
@@ -191,6 +194,30 @@ function ProgressBar({
                 style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
             />
         </span>
+    );
+}
+
+/** What the update changes, a line each. The notes are in English in every language. */
+function ReleaseNotes({ notes }: { notes: UpdateState["releaseNotes"] }) {
+    const sections = useMemo(() => releaseNoteSections(notes ?? []), [notes]);
+    if (sections.length === 0) return null;
+    return (
+        <div
+            lang="en"
+            data-testid="update-release-notes"
+            className="flex max-h-[15rem] flex-col gap-10 overflow-y-auto overscroll-contain"
+        >
+            {sections.map(({ heading, items }) => (
+                <section key={heading} className="flex flex-col gap-4">
+                    <h3 className="text-sub text-text-subtitle">{heading}</h3>
+                    <ul className="text-body text-text marker:text-text-subtitle flex list-disc flex-col gap-2 pl-16">
+                        {items.map((item) => (
+                            <li key={item}>{item}</li>
+                        ))}
+                    </ul>
+                </section>
+            ))}
+        </div>
     );
 }
 
@@ -279,7 +306,11 @@ function UpdateDetails({
         );
         actions = null;
     } else if (phase.kind === "downloaded") {
-        body = <T keyName="updates.popover.readyBody" />;
+        body = isWebBuild ? (
+            <T keyName="updates.popover.readyBodyWeb" />
+        ) : (
+            <T keyName="updates.popover.readyBody" />
+        );
         actions = (
             <>
                 <Button size="compact" variant="secondary" onClick={close}>
@@ -327,6 +358,7 @@ function UpdateDetails({
                     />
                 </p>
             </div>
+            {!failed && <ReleaseNotes notes={state.releaseNotes} />}
             <div className="text-body text-text">{body}</div>
             {phase.kind === "error" && (
                 <p className="text-sub text-text-subtitle line-clamp-3 font-mono break-words">

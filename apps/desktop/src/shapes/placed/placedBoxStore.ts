@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import { db } from "@/global/database/db";
 import { readAllShapeRecipes } from "@/db-functions/shapeRecipes";
@@ -14,8 +15,8 @@ import { boxesAt, type PlacedBox, type PlacedRecipe } from "./placedBox";
 /**
  * The show's shape recipes, read back for placed boxes
  * (docs/timeline/research/shapes/07-placed-boxes.md). Refreshed after every coordinate edit,
- * whenever the resolver takes a change, and after every undoable edit, undo and redo
- * (`followPlacedBoxChanges`).
+ * whenever the resolver is built, after every undoable edit, and after every undo and redo that
+ * writes a table they're read from (`usePlacedBoxChanges`).
  *
  * `ends` is the end beat of each recipe's move, read with the recipes, so `placedBoxesRead` covers
  * both. `storedTimelines` has them too, but it's reloaded on its own after an edit: a copy saved
@@ -80,16 +81,39 @@ export async function placedBoxesRead(): Promise<void> {
     while (reading) await reading;
 }
 
+/** The tables the recipes and their moves' end beats are read from */
+const PLACED_BOX_TABLES: ReadonlySet<string> = new Set([
+    "timeline_shape_recipes",
+    "timeline_shape_recipe_marchers",
+    "timelines",
+]);
+
 /**
- * Reads the recipes again after every undoable edit, undo and redo, until the returned function
- * stops it: one that changes only a recipe (a pivot drag) moves no one, so the resolver never
- * hears of it
+ * Reads the recipes again after every undoable edit, and every undo and redo that writes a table
+ * they're read from, until the returned function stops it: an edit that changes only a recipe (a
+ * pivot drag) moves no one, so the resolver never hears of it. An undo or redo that writes none of
+ * them, as one that only moves marchers does, reads nothing (#1119).
  */
 export function followPlacedBoxChanges(): () => void {
-    const stop = subscribeHistoryChanges(invalidatePlacedBoxes);
-    return () => {
-        stop();
-    };
+    return subscribeHistoryChanges(({ tables }) => {
+        if (tables && ![...tables].some((t) => PLACED_BOX_TABLES.has(t)))
+            return;
+        invalidatePlacedBoxes();
+    });
+}
+
+/**
+ * Keeps the recipes read while mounted: when the resolver is built (a show opened, or rebuilt
+ * after a reset) and after the history changes `followPlacedBoxChanges` follows. Not on every
+ * resolver version: a version comes from an edit, undo or redo, which those already cover, and
+ * rapid undo read the recipes twice a step (#1119).
+ */
+export function usePlacedBoxChanges(): void {
+    const resolver = useTimelineResolverStore((s) => s.resolver);
+    useEffect(() => {
+        invalidatePlacedBoxes();
+    }, [resolver]);
+    useEffect(() => followPlacedBoxChanges(), []);
 }
 
 /** The placed boxes shown at `beat`, from the stored recipes and the resolver */

@@ -823,16 +823,17 @@ function snare(detail: Detail, options: ModelOptions): InstrumentModel {
  * performer's right and +Y forward, with the belly 0.23 behind the origin.
  * The two shots (6 and 8 inch) sit in the middle nearest the player, just
  * in front of the carrier bracket; drums 1 (10) and 2 (12) sit in front of
- * them, and drums 3 (13) and 4 (14) wrap round at the player's sides. The
- * shells nearly touch and every head is level.
+ * them, 1 on the player's right and 2 on the left, and drums 3 (13) and 4
+ * (14) wrap round at the player's right and left (#1090). The shells nearly
+ * touch and every head is level.
  */
 const TENOR_DRUMS: { inches: number; x: number; y: number; depth: number }[] = [
-    { inches: 13, x: -0.36, y: -0.03, depth: 0.28 },
-    { inches: 10, x: -0.14, y: 0.17, depth: 0.25 },
-    { inches: 6, x: -0.085, y: -0.04, depth: 0.16 },
-    { inches: 8, x: 0.1, y: -0.04, depth: 0.18 },
-    { inches: 12, x: 0.16, y: 0.22, depth: 0.27 },
-    { inches: 14, x: 0.39, y: -0.04, depth: 0.29 },
+    { inches: 13, x: 0.36, y: -0.03, depth: 0.28 },
+    { inches: 10, x: 0.14, y: 0.17, depth: 0.25 },
+    { inches: 6, x: 0.085, y: -0.04, depth: 0.16 },
+    { inches: 8, x: -0.1, y: -0.04, depth: 0.18 },
+    { inches: 12, x: -0.16, y: 0.22, depth: 0.27 },
+    { inches: 14, x: -0.39, y: -0.04, depth: 0.29 },
 ];
 
 function tenors(detail: Detail, options: ModelOptions): InstrumentModel {
@@ -869,24 +870,24 @@ function tenors(detail: Detail, options: ModelOptions): InstrumentModel {
         ),
         smoothTube(
             [
-                at(0, 0.17, -0.06),
+                at(0, -0.17, -0.06),
                 at(2, 0, -0.085),
                 post,
                 at(3, 0, -0.105),
-                at(5, -0.18, -0.06),
+                at(5, 0.18, -0.06),
             ],
             0.009,
             s.small,
             PART_CHROME,
         ),
         smoothTube(
-            [post, [0.0, 0.05, z], at(1, 0.13, 0), at(1, 0.13, 0.04)],
+            [post, [0.0, 0.05, z], at(1, -0.13, 0), at(1, -0.13, 0.04)],
             0.008,
             s.small,
             PART_CHROME,
         ),
         smoothTube(
-            [[0.0, 0.05, z], at(4, -0.155, 0), at(4, -0.155, 0.04)],
+            [[0.0, 0.05, z], at(4, 0.155, 0), at(4, 0.155, 0.04)],
             0.008,
             s.small,
             PART_CHROME,

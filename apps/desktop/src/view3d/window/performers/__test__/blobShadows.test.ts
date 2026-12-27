@@ -128,7 +128,11 @@ describe("blob shadows", () => {
                     }, 1);
                     darkest = Math.max(darkest, 1 - light);
                 }
-            expect(darkest).toBeLessThanOrEqual(BLOB_MAX_OPACITY + 1e-3);
+            expect(darkest).toBeLessThanOrEqual(
+                BLOB_MAX_OPACITY[light.kind] + 1e-3,
+            );
+            // only the lamps' crossing streaks may go past the day's cap
+            if (light !== POLES) expect(darkest).toBeLessThan(0.452);
             // and it still grounds them
             expect(darkest).toBeGreaterThan(0.28);
         }
@@ -174,13 +178,14 @@ describe("blob shadows", () => {
 
     it("caps streaks by one shared factor, where they meet at the feet", () => {
         const core = CORE_OPACITY.lamps;
+        const max = BLOB_MAX_OPACITY.lamps;
         const alphas = Float32Array.from([0.6, 0.6, 0.6, 0.6]);
-        capStreaks(core, alphas, Float32Array.from([1, 1, 1, 1]), 4);
+        capStreaks(core, alphas, Float32Array.from([1, 1, 1, 1]), 4, max);
         expect(new Set(alphas).size).toBe(1);
         expect(alphas[0]).toBeLessThan(0.6);
         // long streaks are faint at the feet: nothing to cap
         const parted = Float32Array.from([0.1]);
-        capStreaks(core, parted, Float32Array.from([2]), 1);
+        capStreaks(core, parted, Float32Array.from([2]), 1, max);
         expect(parted[0]).toBeCloseTo(0.1, 6);
     });
 

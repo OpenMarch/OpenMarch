@@ -23,6 +23,7 @@ import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
 import { useTimingObjects } from "@/hooks";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import { db } from "@/global/database/db";
 import {
     displayedBeat,
@@ -83,7 +84,7 @@ import { useTimelineClipResize } from "./useTimelineClipResize";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useSplitMergeActions, useSplitMergeMoves } from "./useSplitMergeMoves";
 import { useTimelinePlayback } from "./useTimelinePlayback";
-import { jumpTimelinePlayback } from "@/timeline/timelineTransport";
+import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import { useSelectionKeyframes } from "@/timeline/useSelectionKeyframes";
 import { useSelectionHolds } from "@/timeline/useHeldMarks";
 import { useHoldExtentCommands } from "@/timeline/useHoldExtent";
@@ -325,15 +326,16 @@ export default function TimelineModePanel() {
         holdFromPrevious,
         entriesOn,
     } = useHoldCommands(pages, selectedIdList, keepNameOf);
-    // #573: Clear Page N, for the selected marchers or every performer when none is selected;
+    // #573: Clear Page N, for the selected marchers or every unlocked performer when none is selected;
     // ticked when every selected marcher is already Not defined on the page (`entriesOn`)
-    const { data: performers } = useQuery(allMarchersQueryOptions());
+    const { data: allPerformers } = useQuery(allMarchersQueryOptions());
+    const performers = useUnlockedOnly(allPerformers);
     const clearPage = useMemo(
         () =>
             clearPageMenu({
                 pages,
                 selectedIds: selectedIdList,
-                performerIds: (performers ?? []).map((m) => m.id),
+                performerIds: performers.map((m) => m.id),
                 entryOn: (pageId) => entriesOn(pageId)?.clearThisPage,
             }),
         [pages, selectedIdList, performers, entriesOn],
@@ -528,13 +530,8 @@ export default function TimelineModePanel() {
     };
     // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
     const changeSelection = (next: TimelineSelection) => {
-        // UI-17 follow-up: home while playing jumps playback to the start (a page box jumps by
-        // its own scrub; home has nowhere else to go)
-        if (isPlaying && next?.kind === "home") {
-            jumpTimelinePlayback(countGrid, 0);
-            return;
-        }
-        if (isPlaying) return;
+        // Playing, nothing is selected: home and a page only move playback there
+        if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
         // UI-25: Shift+click on another move's clip selects it beside the window's, for **Merge
         // moves**; the window stays

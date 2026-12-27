@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+    attachFieldNavigation,
     enterFieldEditView,
     glideTo,
     isGliding,
     leaveFieldEditView,
     setView,
+    setViewTurn,
 } from "../fieldNavigation";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { useFieldViewStore } from "../fieldView";
@@ -101,5 +103,127 @@ describe("the Edit field mode's view", () => {
         const back = useFieldViewStore.getState();
         expect(back.baseZoom).toBe(2);
         expect(back.zoom / back.baseZoom).toBeCloseTo(1);
+    });
+});
+
+// The floating shape editor keeps a press for itself (#878), but the wheel, a trackpad, pan drags
+// and a press that stops a glide still reach the field over it with a mouse (owner review of #1704)
+describe("over the floating shape editor", () => {
+    const settings = () => ({
+        trackpadMode: false,
+        zoomSensitivity: 1,
+        trackpadPanSensitivity: 1,
+    });
+
+    function mount() {
+        const surface = document.createElement("div");
+        const field = document.createElement("canvas");
+        const editor = document.createElement("div");
+        editor.setAttribute("data-shape-editor", "");
+        const label = document.createElement("span");
+        editor.append(label);
+        surface.append(field, editor);
+        document.body.append(surface);
+        const detach = attachFieldNavigation(surface, () => field, settings);
+        return {
+            label,
+            done: () => {
+                detach();
+                surface.remove();
+            },
+        };
+    }
+
+    const mouse = (type: string, init: { x: number; button: number }) => {
+        const event = new MouseEvent(type, {
+            clientX: init.x,
+            clientY: 100,
+            button: init.button,
+            buttons: type === "pointerup" ? 0 : 1 << init.button,
+            bubbles: true,
+            cancelable: true,
+        });
+        Object.assign(event, { pointerId: 1, pointerType: "mouse" });
+        return event;
+    };
+
+    it("zooms with the wheel", () => {
+        const m = mount();
+        m.label.dispatchEvent(
+            new WheelEvent("wheel", {
+                deltaY: -100,
+                clientX: 100,
+                clientY: 100,
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
+        expect(useFieldViewStore.getState().zoom).toBeGreaterThan(START.zoom);
+        m.done();
+    });
+
+    it("zooms with a trackpad pinch", () => {
+        const m = mount();
+        m.label.dispatchEvent(
+            new WheelEvent("wheel", {
+                deltaY: -20,
+                ctrlKey: true,
+                clientX: 100,
+                clientY: 100,
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
+        expect(useFieldViewStore.getState().zoom).toBeGreaterThan(START.zoom);
+        m.done();
+    });
+
+    it.each([
+        ["right", 2],
+        ["middle", 1],
+    ])("pans with a %s-drag", (_name, button) => {
+        const m = mount();
+        const before = useFieldViewStore.getState().panX;
+        m.label.dispatchEvent(mouse("pointerdown", { x: 100, button }));
+        m.label.dispatchEvent(mouse("pointermove", { x: 160, button }));
+        m.label.dispatchEvent(mouse("pointerup", { x: 160, button }));
+        expect(useFieldViewStore.getState().panX).not.toBe(before);
+        m.done();
+    });
+
+    it("stops a glide with a press", () => {
+        const m = mount();
+        const id = glideTo({ ...START, panX: 80 });
+        expect(isGliding(id)).toBe(true);
+        m.label.dispatchEvent(mouse("pointerdown", { x: 100, button: 0 }));
+        expect(isGliding(id)).toBe(false);
+        m.done();
+    });
+});
+
+describe("glideTo during a turn (#443 review)", () => {
+    it("glides from where the turn lands, not from part of the way round", async () => {
+        setViewTurn(1, { animate: true });
+        await frame();
+        await frame();
+        await frame();
+        const midway = { ...useFieldViewStore.getState() };
+        expect(midway.angle).toBeGreaterThan(0);
+        expect(midway.angle).toBeLessThan(Math.PI / 2);
+        const id = glideTo({ ...START, zoom: 1, panX: 40, panY: -30 });
+        // The turn landed at once, before the glide began
+        const landed = { ...useFieldViewStore.getState() };
+        expect(landed.angle).toBeCloseTo(Math.PI / 2);
+        await frame();
+        const first = useFieldViewStore.getState();
+        const off = (a: typeof first, b: typeof first) =>
+            Math.hypot(
+                a.panX - b.panX,
+                a.panY - b.panY,
+                (a.zoom - b.zoom) * 100,
+            );
+        expect(off(first, landed)).toBeLessThan(off(first, midway));
+        await settle(id);
+        setViewTurn(0);
     });
 });

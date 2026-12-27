@@ -458,7 +458,9 @@ export function CamerasLaneView({
             // A press on empty lane space goes on to the timeline (it moves the playhead or
             // scrubs); the lane's name, buttons and menus keep theirs
             onPointerDown={(e) => {
-                if (e.target === e.currentTarget) setPicked(null);
+                // The middle button pans the timeline, and changes nothing
+                if (e.target === e.currentTarget && e.button !== 1)
+                    setPicked(null);
                 if (
                     !(e.target instanceof Node) ||
                     !e.currentTarget.contains(e.target) ||

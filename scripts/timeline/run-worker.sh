@@ -15,6 +15,13 @@
 #   TIMELINE_REPO, TIMELINE_REMOTE, TIMELINE_COORD_BRANCH   as in coord.sh
 set -uo pipefail
 
+# The work-package protocol is paused: it coordinates through the fork's main, which no longer
+# takes new work. See docs/timeline/README.md. Set TIMELINE_ALLOW_PAUSED=1 only after deciding how to adapt it.
+if [ "${TIMELINE_ALLOW_PAUSED:-}" != "1" ]; then
+    echo "$(basename "$0"): paused, see docs/timeline/README.md. Set TIMELINE_ALLOW_PAUSED=1 to run anyway." >&2
+    exit 1
+fi
+
 package="${1:-}"
 # Timeline work lives on the fork AlexDumo/OpenMarch-timeline, not on OpenMarch/OpenMarch.
 # Use the remote that points at the fork, unless TIMELINE_REMOTE names one.

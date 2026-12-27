@@ -41,6 +41,8 @@ export const SignInButton = ({
     return (
         <Button
             aria-label={t("auth.signInAriaLabel")}
+            // Where focus goes back to after the sign-in waiting view
+            data-sign-in
             className={twMerge("gap-8", className)}
             onClick={login}
             disabled={isLoggingIn}
