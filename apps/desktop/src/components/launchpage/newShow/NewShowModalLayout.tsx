@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import NewShowProgressIndicator from "./components/NewShowProgressIndicator";
 import NewShowNavigationButtons from "./components/NewShowNavigationButtons";
+import NewShowProblem from "./components/NewShowProblem";
 import { NewShowStepId } from "../newShowTypes";
 import { WIZARD_AUTOFOCUS } from "./wizardKeys";
 
@@ -25,6 +26,8 @@ interface NewShowModalLayoutProps {
     blockedReason?: string;
     /** Goes up each time Enter is refused, so Next shows its reason */
     refusedEnterCount?: number;
+    /** Why the show couldn't be created, already translated */
+    errorMessage?: string;
 }
 
 export default function NewShowModalLayout({
@@ -46,6 +49,7 @@ export default function NewShowModalLayout({
     completedSteps,
     blockedReason,
     refusedEnterCount,
+    errorMessage,
 }: NewShowModalLayoutProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -95,6 +99,7 @@ export default function NewShowModalLayout({
             >
                 {children}
             </div>
+            {errorMessage && <NewShowProblem>{errorMessage}</NewShowProblem>}
             <NewShowNavigationButtons
                 isFirstStep={isFirstStep}
                 isLastStep={isLastStep}

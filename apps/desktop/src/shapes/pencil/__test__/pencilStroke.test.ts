@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
     pencilPoints,
     PENCIL_MIN_GAP_STEPS,
+    PENCIL_TOLERANCE_STEPS,
     strokeBends,
     strokeGap,
 } from "../pencilStroke";
 import { thresholdsFor } from "@/field/editor/pointerThresholds";
+import { linePath } from "@/shapes/line/lineGeometry";
 
 /**
  * One rule for every drawing by hand (paths, trails, Line shapes): a stroke stays straight until it
@@ -72,6 +74,110 @@ describe("pencilPoints: a stroke becomes a few smooth points", () => {
         expect(pencilPoints(from, samples, SCALE).map((p) => p.at)).toEqual([
             { x: 10 * STEP, y: 0 },
         ]);
+    });
+});
+
+describe("pencilPoints: the drawn curve stays near the stroke (#1419)", () => {
+    const from = { x: 0, y: 0 };
+
+    /** A jittery wave: a hand's sine of `waves` periods, with a tremor of up to `jitter` steps */
+    function wave(waves: number, jitter: number, n = 400) {
+        let seed = 7;
+        const rand = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647 - 0.5;
+        };
+        return Array.from({ length: n + 1 }, (_, i) => ({
+            x: (i / n) * 40 * STEP + rand() * jitter * STEP,
+            y:
+                Math.sin((i / n) * waves * 2 * Math.PI) * 3 * STEP +
+                rand() * jitter * STEP,
+        }));
+    }
+
+    /**
+     * How far the drawn curve through `from` and `points` strays from the furthest sample, among
+     * those not within the min gap of a point (those can't take a point of their own)
+     */
+    function worstOff(
+        samples: readonly { x: number; y: number }[],
+        points: ReturnType<typeof pencilPoints>,
+    ) {
+        const gap = PENCIL_MIN_GAP_STEPS * STEP;
+        const path = linePath({
+            points: [
+                { ...from, tension: 1 },
+                ...points.map((p) => ({ ...p.at, tension: p.tension })),
+            ],
+            spacing: { mode: "fit" },
+        });
+        const free = samples.filter((s) =>
+            [from, ...points.map((p) => p.at)].every(
+                (p) => Math.hypot(s.x - p.x, s.y - p.y) >= gap,
+            ),
+        );
+        return Math.max(
+            ...free.map((s) => {
+                const q = path.at(path.project(s));
+                return Math.hypot(s.x - q.x, s.y - q.y);
+            }),
+        );
+    }
+
+    it.each([2, 3, 5])(
+        "a jittery wave of %i periods strays no more than the tolerance from its samples",
+        (waves) => {
+            const samples = wave(waves, 0.3);
+            const points = pencilPoints(from, samples, SCALE);
+            expect(worstOff(samples, points)).toBeLessThanOrEqual(
+                PENCIL_TOLERANCE_STEPS * STEP + 1e-9,
+            );
+        },
+    );
+
+    it.each([2, 3, 5])(
+        "a jittery wave of %i periods keeps its points a min gap apart",
+        (waves) => {
+            const points = pencilPoints(from, wave(waves, 0.3), SCALE);
+            const ats = [from, ...points.map((p) => p.at)];
+            for (let i = 1; i < ats.length; i++)
+                expect(
+                    Math.hypot(
+                        ats[i]!.x - ats[i - 1]!.x,
+                        ats[i]!.y - ats[i - 1]!.y,
+                    ),
+                ).toBeGreaterThanOrEqual(PENCIL_MIN_GAP_STEPS * STEP - 1e-9);
+        },
+    );
+
+    it("is cheap enough to run on every frame of a held stroke", () => {
+        // 5 seconds of a mouse at 120 samples a second: about 1.6 ms measured, so a generous bound
+        const samples = wave(6, 0.3, 600);
+        pencilPoints(from, samples, SCALE);
+        const start = performance.now();
+        pencilPoints(from, samples, SCALE);
+        expect(performance.now() - start).toBeLessThan(50);
+    });
+
+    it("keeps the ends and a sharp corner", () => {
+        const corner = { x: 10 * STEP, y: 6 * STEP };
+        const samples = [
+            ...Array.from({ length: 21 }, (_, i) => ({
+                x: (i / 20) * corner.x,
+                y: (i / 20) * corner.y,
+            })),
+            ...Array.from({ length: 20 }, (_, i) => ({
+                x: corner.x + ((i + 1) / 20) * 10 * STEP,
+                y: corner.y - ((i + 1) / 20) * 6 * STEP,
+            })),
+        ];
+        const points = pencilPoints(from, samples, SCALE);
+        expect(points.at(-1)!.at).toEqual(samples.at(-1));
+        expect(
+            points.some(
+                (p) => Math.hypot(p.at.x - corner.x, p.at.y - corner.y) < 1,
+            ),
+        ).toBe(true);
     });
 });
 

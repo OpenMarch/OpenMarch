@@ -75,6 +75,7 @@ export class FieldItems implements FieldItemSource {
     private hidden: ReadonlySet<number> = new Set();
     private colors: ReadonlyMap<number, RgbaColor> = new Map();
     private locked: ReadonlySet<number> = new Set();
+    private lockedMarchers: ReadonlySet<number> = new Set();
     private models: ReadonlyMap<number, string> = new Map();
     private library: ReadonlyMap<string, LibraryModel> = new Map();
     private previews = new Map<number, DrawnItemGeometry>();
@@ -155,13 +156,25 @@ export class FieldItems implements FieldItemSource {
         this.emit();
     }
 
+    /**
+     * The performers who are locked. They aren't items, but the field asks one question, who is
+     * locked (`isLocked`), whichever it is.
+     */
+    setLockedMarchers(ids: ReadonlySet<number>) {
+        this.lockedMarchers = ids;
+        this.changed();
+    }
+
     isItem(id: number): boolean {
         return this.ids.has(id);
     }
 
-    /** Whether item `id` is locked: not selected or moved on the field until it's unlocked. */
+    /**
+     * Whether item or performer `id` is locked: not selected or moved on the field until it's
+     * unlocked.
+     */
     isLocked(id: number): boolean {
-        return this.locked.has(id);
+        return this.locked.has(id) || this.lockedMarchers.has(id);
     }
 
     /** Whether item `id` is drawn at `beat`: on field there and not hidden. */

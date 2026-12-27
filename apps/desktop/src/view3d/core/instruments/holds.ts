@@ -1051,7 +1051,7 @@ const TENORS: Record<HoldState, Hold> = {
     up: {
         family: "tenors",
         state: "up",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],
@@ -1071,7 +1071,7 @@ const TENORS: Record<HoldState, Hold> = {
     carry: {
         family: "tenors",
         state: "carry",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],
@@ -1091,7 +1091,7 @@ const TENORS: Record<HoldState, Hold> = {
     trail: {
         family: "tenors",
         state: "trail",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],

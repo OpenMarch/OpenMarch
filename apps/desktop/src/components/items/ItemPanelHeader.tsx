@@ -4,7 +4,9 @@ import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 
 /**
  * The header of the Props and Front ensemble panels: the title, a back button when `onBack` is
- * given, any `actions` (buttons beside the close button), and the close button.
+ * given, any `actions` (buttons beside the close button), and the close button. The actions keep
+ * their labels on one line; when the panel is too narrow for everything (a long title, or a
+ * language with longer words), the title wraps instead (fork #1068).
  */
 export default function ItemPanelHeader({
     title,
@@ -19,20 +21,20 @@ export default function ItemPanelHeader({
     const { toggleOpen } = useSidebarModalStore();
     return (
         <header className="flex items-center justify-between gap-24">
-            <div className="flex items-center gap-8">
+            <div className="flex min-w-0 items-center gap-8">
                 {onBack && (
                     <button
                         onClick={onBack}
                         aria-label={t("props.back")}
                         title={t("props.back")}
-                        className="hover:text-accent duration-150 ease-out"
+                        className="hover:text-accent shrink-0 duration-150 ease-out"
                     >
                         <CaretLeftIcon size={24} />
                     </button>
                 )}
-                <h4 className="text-h4 leading-none">{title}</h4>
+                <h4 className="text-h4 leading-tight">{title}</h4>
             </div>
-            <div className="flex items-center gap-8">
+            <div className="flex shrink-0 items-center gap-8 whitespace-nowrap">
                 {actions}
                 <button
                     onClick={toggleOpen}

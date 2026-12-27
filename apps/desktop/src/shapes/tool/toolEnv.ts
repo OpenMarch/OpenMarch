@@ -46,7 +46,7 @@ const fieldLinesOf = (fieldProperties: FieldProperties): FieldLines => {
     return lines;
 };
 
-/** Marchers drawn by the shape tool stand on half steps from the center front point */
+/** Marchers drawn by the shape tool stand on half steps from where the drawn step grid starts */
 const HALF_STEP_ROUNDING = {
     coordinateRounding: { nearestXSteps: 0.5, nearestYSteps: 0.5 },
 } as const;

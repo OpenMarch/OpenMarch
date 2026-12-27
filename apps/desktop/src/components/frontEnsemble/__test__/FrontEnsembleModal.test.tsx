@@ -414,8 +414,10 @@ describeDbTests("Front ensemble panel", (it) => {
         await setUpFeature(<PropEditContents itemId={prop.id} />, PAGE, []);
         const lock = await screen.findByRole("switch", { name: "Locked" });
         expect(lock).not.toBeChecked();
-        // A prop has no model to pick
-        expect(screen.queryByText(/model/)).toBeNull();
+        // A prop changes model in place (it keeps its id), not by a variant pick
+        expect(
+            screen.getByRole("button", { name: "Change model…" }),
+        ).toBeTruthy();
 
         fireEvent.click(lock);
         await waitFor(async () =>
@@ -702,7 +704,7 @@ describeDbTests("Front ensemble panel", (it) => {
         expect(
             await screen.findByTestId("inspector-locked-selected"),
         ).toHaveTextContent(
-            "1 locked item selected. It isn't moved here: right-click it and choose Unlock to move it.",
+            "1 locked marcher or prop selected. It isn't moved here: right-click it and choose Unlock to move it.",
         );
         expect(
             screen.getByTestId("inspector-items-selected"),

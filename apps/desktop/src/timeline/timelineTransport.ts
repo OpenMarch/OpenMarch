@@ -1,6 +1,7 @@
 import type {
     TimelineNavigation,
     TimelineSeekGesture,
+    TimelineSelection,
 } from "@/components/timeline/TimelineViewModel";
 import {
     displayedBeat,
@@ -138,6 +139,20 @@ export function jumpTimelinePlayback(clock: CountClock, beat: number): boolean {
     restartLivePlaybackAt(clock.timeAtBeat(target));
     state.cue(target);
     return true;
+}
+
+/**
+ * Home, a page box or Go to a page while playing: playback jumps to the page's first count, where
+ * the page buttons land too, and the selection stays. Other ranges (a drawn one, a dragged start
+ * flag, a clip, a Shift+click over pages) aren't places to go.
+ */
+export function jumpPlaybackToPage(
+    clock: CountClock,
+    next: TimelineSelection,
+): void {
+    if (next?.kind === "home") jumpTimelinePlayback(clock, 0);
+    else if (next?.kind === "range" && next.via === "page")
+        jumpTimelinePlayback(clock, next.range.startBeatIndex);
 }
 
 /**

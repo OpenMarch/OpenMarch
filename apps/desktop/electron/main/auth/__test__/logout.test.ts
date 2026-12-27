@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BrowserWindow } from "electron";
 import type { AuthTokens } from "../types";
 import { AUTH_IPC_CHANNELS } from "../../../../src/global/auth/constants";
 import { initAuthAfterReady } from "../index";
 import { getStoredTokens, storeTokens } from "../token-manager";
 
 const { handlers, revokeRefreshToken, storeData } = vi.hoisted(() => ({
-    handlers: new Map<string, () => Promise<unknown>>(),
+    handlers: new Map<string, (event: unknown) => Promise<unknown>>(),
     revokeRefreshToken: vi.fn(),
     storeData: new Map<string, unknown>(),
 }));
@@ -26,8 +27,10 @@ vi.mock("electron-store", () => ({
 }));
 vi.mock("electron", () => ({
     ipcMain: {
-        handle: (channel: string, handler: () => Promise<unknown>) =>
-            handlers.set(channel, handler),
+        handle: (
+            channel: string,
+            handler: (event: unknown) => Promise<unknown>,
+        ) => handlers.set(channel, handler),
     },
     BrowserWindow: class {},
     safeStorage: {
@@ -47,7 +50,9 @@ vi.mock("../protocol-handler", () => ({
     parseCallbackUrl: vi.fn(),
 }));
 vi.mock("../oauth-flow", () => ({
-    initiateOAuthFlow: vi.fn(),
+    authorizationUrl: vi.fn(),
+    createPendingFlow: vi.fn(),
+    openInBrowser: vi.fn(),
     exchangeCodeForTokens: vi.fn(),
     refreshAccessToken: vi.fn(),
     revokeRefreshToken,
@@ -61,8 +66,15 @@ const TOKENS: AuthTokens = {
     tokenType: "bearer",
 };
 
+const editor = {
+    isDestroyed: () => false,
+    webContents: { send: () => {} },
+} as unknown as BrowserWindow;
+
 function logout() {
-    return handlers.get(AUTH_IPC_CHANNELS.LOGOUT)!();
+    return handlers.get(AUTH_IPC_CHANNELS.LOGOUT)!({
+        sender: editor.webContents,
+    });
 }
 
 describe("the sign-out handler", () => {
@@ -71,7 +83,7 @@ describe("the sign-out handler", () => {
         handlers.clear();
         revokeRefreshToken.mockReset();
         vi.spyOn(console, "log").mockImplementation(() => {});
-        initAuthAfterReady(() => null);
+        initAuthAfterReady(() => editor);
     });
 
     it("revokes the refresh token it held and clears the tokens", async () => {

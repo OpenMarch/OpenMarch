@@ -1,5 +1,5 @@
 /* eslint-disable max-lines-per-function */
-import { dialog, BrowserWindow, app, shell } from "electron";
+import { dialog, BrowserWindow, shell } from "electron";
 import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
@@ -12,12 +12,14 @@ import {
 } from "../../../src/components/exporting/utils/drillChartPdf";
 import type { PdfFontFace } from "../../../src/components/exporting/utils/pdfFonts";
 
-import Store from "electron-store";
 import { getOrmConnection } from "../../database/database.services";
 import logoSvgRaw from "@/assets/open-march-logo.svg?raw";
 import { t } from "../i18n";
-
-const store = new Store();
+import {
+    defaultExportPath,
+    exportDate,
+    exportShowName,
+} from "./exportFileName";
 
 // Logo for HTML header/footer templates (data URI required by printToPDF)
 const logoDataUri = `data:image/svg+xml;base64,${Buffer.from(
@@ -222,7 +224,7 @@ async function printHtmlToPdf(
                     pageSize: "Letter",
                     printBackground: true,
                     headerTemplate: headerHtml({
-                        showName: PDFExportService.getCurrentFilename(),
+                        showName: exportShowName(),
                     }),
                     footerTemplate: footerHtml(),
                     displayHeaderFooter: true,
@@ -279,8 +281,8 @@ export class PDFExportService {
             sectionMap.get(section)!.push(sheet);
         });
 
-        const currentFileName = PDFExportService.getCurrentFilename();
-        const date = new Date().toISOString().split("T")[0];
+        const currentFileName = exportShowName();
+        const date = exportDate();
 
         if (quarterPages) {
             // One PDF per section, each page a 2x2 grid of quarter sheets
@@ -335,7 +337,7 @@ export class PDFExportService {
             if (organizeBySection) {
                 result = await dialog.showSaveDialog({
                     title: t("exportCoordinates.saveDialog.chooseFolderTitle"),
-                    defaultPath: PDFExportService.getDefaultPath(),
+                    defaultPath: defaultExportPath("-coordinate-sheets"),
                     properties: [
                         "createDirectory",
                         "showOverwriteConfirmation",
@@ -354,7 +356,7 @@ export class PDFExportService {
             } else {
                 result = await dialog.showSaveDialog({
                     title: t("exportCoordinates.saveDialog.savePdfTitle"),
-                    defaultPath: `${PDFExportService.getDefaultPath()}.pdf`,
+                    defaultPath: defaultExportPath("-coordinate-sheets.pdf"),
                     // i18n-ignore: a file format's name
                     filters: [{ name: "PDF", extensions: ["pdf"] }],
                     properties: ["showOverwriteConfirmation"],
@@ -384,25 +386,6 @@ export class PDFExportService {
         }
     }
 
-    private static getDefaultPath(): string {
-        const date = new Date().toISOString().split("T")[0];
-        const win = BrowserWindow.getFocusedWindow();
-        const currentFileName = win
-            ? win.getTitle().replace(/\.[^/.]+$/, "")
-            : "untitled";
-
-        // Get the directory where the current .dots file is saved
-        const currentFilePath = store.get("databasePath") as string;
-        const baseDir = currentFilePath
-            ? path.dirname(currentFilePath)
-            : app.getPath("documents");
-
-        return path.join(
-            baseDir,
-            `${currentFileName}-${date}-coordinate-sheets`,
-        );
-    }
-
     /**
      * Open the export directory in the file explorer
      * @param exportDir - The directory to open
@@ -424,25 +407,10 @@ export class PDFExportService {
         // Clear the field image cache at the start of a new export session
         this.clearFieldImageCache();
 
-        // Generate default path similar to coordinate sheets but with "charts"
-        const date = new Date().toISOString().split("T")[0];
-        const currentFileName = defaultName || "untitled";
-
-        // Get the directory where the current .dots file is saved
-        const currentFilePath = store.get("databasePath") as string;
-        const baseDir = currentFilePath
-            ? path.dirname(currentFilePath)
-            : app.getPath("documents");
-
-        const defaultPath = path.join(
-            baseDir,
-            `${currentFileName}-${date}-charts`,
-        );
-
         // Prompt user for export location
         const result = await dialog.showSaveDialog({
             title: t("exportCoordinates.saveDialog.chooseFolderTitle"),
-            defaultPath: defaultPath,
+            defaultPath: defaultExportPath("-charts", defaultName || undefined),
             properties: ["createDirectory", "showOverwriteConfirmation"],
             buttonLabel: t("exportCoordinates.saveDialog.exportHere"),
         });
@@ -562,17 +530,5 @@ export class PDFExportService {
         );
 
         return { success: true };
-    }
-
-    /**
-     * Get the current filename from the focused window
-     */
-    public static getCurrentFilename(): string {
-        const win = BrowserWindow.getFocusedWindow();
-        if (!win) return "untitled";
-        return win
-            .getTitle()
-            .replace(/^OpenMarch - /, "")
-            .replace(/\.[^/.]+$/, "");
     }
 }

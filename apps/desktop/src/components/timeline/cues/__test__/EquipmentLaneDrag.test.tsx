@@ -29,6 +29,7 @@ import { ROW_NAME_GAP } from "../cueLaneParts";
 import { LANE_LABEL_INSET } from "../../TimelineBand";
 import { useTimelinePointer } from "../../TimelinePrimitives";
 import type { TimelineBeatRange } from "../../TimelineViewModel";
+import { endlessIdOf } from "@/timeline/endlessTimeline";
 
 // The edits a drag writes, instead of the database
 const written: CueEdit[] = [];
@@ -37,6 +38,16 @@ vi.mock("@/hooks/queries/useCues", async (original) => ({
     editCuesMutationOptions: () => ({
         mutationFn: async (edit: CueEdit) => {
             written.push(edit);
+        },
+    }),
+}));
+
+// The count grid times the endless counts the timeline draws past the stored ones (#338)
+vi.mock("@/hooks/useTimingObjects", () => ({
+    useTimingObjects: () => ({
+        countGrid: {
+            durationAt: () => 0.5,
+            timeAtBeat: (beat: number) => Math.max(0, beat - 1) * 0.5,
         },
     }),
 }));
@@ -118,6 +129,8 @@ function renderLane(
         onSeek?: (beat: number) => void;
         onSelectRange?: (range: TimelineBeatRange) => void;
         flags?: ShowFlag[];
+        /** The beats the timeline draws: past the stored ones when more */
+        beatCount?: number;
     } = {},
 ) {
     const flags = timeline.flags ?? [];
@@ -138,7 +151,7 @@ function renderLane(
                             top: 0,
                             width: 2000,
                             pixelsPerBeat: PPB,
-                            beatCount: beats.length,
+                            beatCount: timeline.beatCount ?? beats.length,
                             // What the timeline hands the lanes: page flags and downbeats together
                             snapBeats,
                             pageBeats,
@@ -269,6 +282,47 @@ describe("dragging a cue bar's edge in the Equipment lane (#992 follow-up)", () 
         expect(written.at(-1)?.modifiedCues).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ id: 1, beatId: 100 + 6 }),
+            ]),
+        );
+    });
+});
+
+describe("dragging a cue past the stored counts (#338)", () => {
+    beforeEach(() => {
+        written.length = 0;
+    });
+    afterEach(cleanup);
+
+    it("moves it onto the endless count the timeline draws there, which the write stores", async () => {
+        const { container } = renderLane([cue(1, 44, "rifle")], {
+            beatCount: beats.length + 16,
+        });
+        const bar = container.querySelector(
+            '[data-testid="equipment-lane-cue"][data-cue-id="1"]',
+        )!;
+        // Count 44 is spec beat 45; 8 counts on is spec beat 53, 4 past the last stored (48)
+        await dragBy(bar, 8 * PPB);
+        expect(written.at(-1)?.modifiedCues).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ id: 1, beatId: endlessIdOf(53) }),
+            ]),
+        );
+    });
+
+    it("stops at the last count the timeline draws", async () => {
+        const { container } = renderLane([cue(1, 44, "rifle")], {
+            beatCount: beats.length + 4,
+        });
+        const bar = container.querySelector(
+            '[data-testid="equipment-lane-cue"][data-cue-id="1"]',
+        )!;
+        await dragBy(bar, 40 * PPB);
+        expect(written.at(-1)?.modifiedCues).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    id: 1,
+                    beatId: endlessIdOf(beats.length + 3),
+                }),
             ]),
         );
     });
