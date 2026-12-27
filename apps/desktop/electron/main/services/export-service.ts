@@ -715,6 +715,37 @@ export class PDFExportService {
                 return match;
             });
 
+            // Keep each bullet with its item text: flatten the paragraphs inside an
+            // item onto one line, preserve block breaks around headings and nested
+            // lists, then end the item with a block break. Rewrite innermost items
+            // first so nested lists are handled as units.
+            let previousText: string;
+            do {
+                previousText = text;
+                text = text.replace(
+                    /<li[^>]*>((?:(?!<\/?li\b)[\s\S])*?)<\/li>/gi,
+                    (_, content: string) => {
+                        const item = content
+                            .replace(/(<h[1-3][^>]*>)/gi, "<br>$1")
+                            .replace(/(<\/h[1-3]>)/gi, "$1<br>")
+                            .replace(/<\/?(?:p|div)[^>]*>/gi, " ")
+                            .replace(/<\/?(?:ul|ol)[^>]*>/gi, "<br>")
+                            .replace(/\s+/g, " ")
+                            .trim();
+                        const segments = item
+                            .split(/<br\s*\/?>/i)
+                            .map((segment) => segment.trim())
+                            .filter((segment) => segment.length > 0);
+                        return (
+                            segments
+                                .map((segment, index) =>
+                                    index === 0 ? `• ${segment}` : segment,
+                                )
+                                .join("<br>") + "<br>"
+                        );
+                    },
+                );
+            } while (text !== previousText);
             text = text.replace(/<li[^>]*>/gi, "• ");
             text = text.replace(/<\/li>/gi, "\n");
             text = text.replace(/<\/?(ul|ol)[^>]*>/gi, "\n");
@@ -871,7 +902,7 @@ export class PDFExportService {
                         const cleanText = sanitizeHtml(textBefore, {
                             allowedTags: [],
                             allowedAttributes: {},
-                        }).trim();
+                        });
                         if (cleanText) {
                             parts.push({
                                 text: cleanText,
@@ -899,7 +930,7 @@ export class PDFExportService {
                     const cleanText = sanitizeHtml(textAfter, {
                         allowedTags: [],
                         allowedAttributes: {},
-                    }).trim();
+                    });
                     if (cleanText) {
                         parts.push({
                             text: cleanText,
@@ -909,7 +940,34 @@ export class PDFExportService {
                     }
                 }
 
-                if (parts.length === 0) {
+                // Keep the whitespace between inline runs; only the ends of the
+                // line are trimmed, across empty runs as well.
+                let firstPart = 0;
+                while (
+                    firstPart < parts.length &&
+                    !parts[firstPart].text.trim()
+                ) {
+                    firstPart++;
+                }
+                let lastPart = parts.length - 1;
+                while (lastPart >= firstPart && !parts[lastPart].text.trim()) {
+                    lastPart--;
+                }
+                if (firstPart <= lastPart) {
+                    parts[firstPart].text = parts[firstPart].text.replace(
+                        /^\s+/,
+                        "",
+                    );
+                    parts[lastPart].text = parts[lastPart].text.replace(
+                        /\s+$/,
+                        "",
+                    );
+                }
+                const lineParts = parts
+                    .slice(firstPart, lastPart + 1)
+                    .filter((part) => part.text.length > 0);
+
+                if (lineParts.length === 0) {
                     // Use sanitizeHtml to strip tags instead of regex
                     const plainText = sanitizeHtml(blockWithoutPlaceholders, {
                         allowedTags: [],
@@ -926,8 +984,8 @@ export class PDFExportService {
                     let isFirst = true;
                     let startX = x;
 
-                    for (let i = 0; i < parts.length; i++) {
-                        const part = parts[i];
+                    for (let i = 0; i < lineParts.length; i++) {
+                        const part = lineParts[i];
                         if (!part.text) continue;
 
                         let font = "Helvetica";
@@ -946,7 +1004,7 @@ export class PDFExportService {
                             isFirst ? currentY : doc.y,
                             {
                                 width,
-                                continued: i < parts.length - 1,
+                                continued: i < lineParts.length - 1,
                             },
                         );
 
