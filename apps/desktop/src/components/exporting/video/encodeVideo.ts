@@ -4,6 +4,7 @@ import {
     CanvasSource,
     EncodedAudioPacketSource,
     Output,
+    Quality,
     QUALITY_HIGH,
     StreamTarget,
 } from "mediabunny";
@@ -11,7 +12,6 @@ import { isWebBuild } from "@/utilities/webBuild";
 import { lazyAudioSlices, type AudioSlices } from "./videoExportAudio";
 import { chooseEncodingTarget } from "./encodingTarget";
 import type { AacEncoding, AacTrack } from "./aacWorker";
-import { AAC_PRIMING_SAMPLES } from "./aacEncodeProtocol";
 
 const KEYFRAME_INTERVAL_SECONDS = 2;
 const AUDIO_SLICE_SECONDS = 1;
@@ -184,11 +184,7 @@ export async function encodeVideo(
         const audio = audioCodec
             ? await prepareAudio(
                   args.audioData,
-                  // The in-page AAC encoder's priming, dropped as the worker drops it
-                  encodingTarget.audio === "wasm"
-                      ? args.audioOffsetSeconds -
-                            AAC_PRIMING_SAMPLES / EXPORT_SAMPLE_RATE
-                      : args.audioOffsetSeconds,
+                  args.audioOffsetSeconds,
                   durationSeconds,
               ).catch((error: unknown) => {
                   // The drill is worth having without its music; the dialog says it's missing
@@ -237,7 +233,9 @@ export async function encodeVideo(
 
         const videoSource = new CanvasSource(frameCanvas, {
             codec: encodingTarget.videoCodec,
-            bitrate: QUALITY_HIGH,
+            // By bitrate: Chrome takes several times longer to encode at a constant quality,
+            // which mediabunny chooses otherwise
+            quality: new Quality({ quality: "high", preferBitrate: true }),
         });
         const audioSource = aacTrack
             ? new EncodedAudioPacketSource("aac")

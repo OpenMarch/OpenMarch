@@ -88,7 +88,7 @@ import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import { useSelectionKeyframes } from "@/timeline/useSelectionKeyframes";
 import { useSelectionHolds } from "@/timeline/useHeldMarks";
 import { useHoldExtentCommands } from "@/timeline/useHoldExtent";
-import { marcherNamesText } from "@/timeline/timelineKeepLater";
+import { marcherNamesTexts } from "@/timeline/timelineKeepLater";
 import tolgee from "@/global/singletons/Tolgee";
 import type { TimelineKeyframe } from "./TimelineKeyframes";
 import { useKeyframeUnsetMenu } from "@/timeline/timelineUnset";
@@ -296,16 +296,13 @@ export default function TimelineModePanel() {
     // Words built here with tolgee.t are built again when the language changes
     const language = useTolgee(["language"]).getLanguage();
     const keyframes = useMemo<readonly TimelineKeyframe[]>(
-        () =>
-            selectionKeyframes.map((keyframe) => ({
+        () => {
+            const namesText = marcherNamesTexts(keepNameOf);
+            return selectionKeyframes.map((keyframe) => ({
                 ...keyframe,
-                names: marcherNamesText(
-                    keyframe.marcherIds,
-                    keepNameOf,
-                    (key, defaultValue, params) =>
-                        tolgee.t(key, defaultValue, params),
-                ),
-            })),
+                names: namesText(keyframe.marcherIds),
+            }));
+        },
         // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words are tolgee.t's
         [selectionKeyframes, keepNameOf, language],
     );
