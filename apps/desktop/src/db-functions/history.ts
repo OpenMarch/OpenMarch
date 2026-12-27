@@ -12,6 +12,7 @@ import {
     checkAndDrainTimelineChangesInTransaction,
     emitTimelineChange,
     notifyTimelineBatch,
+    timelineBatchesDelivered,
 } from "./timelineChanges";
 import {
     closeUndoGroupInTransaction,
@@ -1049,7 +1050,7 @@ export async function resetTimelineChangeLog(db: DbConnection | DB) {
             .select()
             .from(schema.timeline_change_log)
             .limit(1);
-        if (logged.length === 0) return;
+        if (logged.length === 0 && timelineBatchesDelivered()) return;
         // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
         // even when it is empty, which counts as a write. Every open calls this, and a write
         // would make an unchanged show look edited, so a working copy would publish it again
