@@ -65,7 +65,6 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import PictureChoice, {
     FIELD_PICTURE,
     QualityChoice,
@@ -88,6 +87,7 @@ import {
     OverlayTimeline,
 } from "./video/videoOverlay";
 import OverlayPreview from "./video/OverlayPreview";
+import Picture3dPreview from "./video/Picture3dPreview";
 import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
@@ -1324,7 +1324,7 @@ function VideoExport() {
     });
     const { theme } = useTheme();
     const queryClient = useQueryClient();
-    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
+    // The 2D field, or the 3D View filmed (fork #1522)
     const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
     const is3d = picture.kind !== "field";
     const [quality3d, setQuality3d] = useState<Quality3d>("full");
@@ -1794,13 +1794,11 @@ function VideoExport() {
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
-                {cameraLaneAvailable() && (
-                    <PictureChoice
-                        value={picture}
-                        onChange={setPicture}
-                        className="col-span-2"
-                    />
-                )}
+                <PictureChoice
+                    value={picture}
+                    onChange={setPicture}
+                    className="col-span-2"
+                />
                 {is3d && (
                     <QualityChoice
                         value={quality3d}
@@ -1865,37 +1863,40 @@ function VideoExport() {
                     </Select>
                 </Form.Field>
 
-                <Form.Field
-                    name="videoTheme"
-                    className="col-span-2 flex w-full items-center justify-between gap-12"
-                >
-                    <Form.Label className="text-body">
-                        <T keyName="exportCoordinates.videoBackground" />
-                    </Form.Label>
-                    <ToggleGroup.Root
-                        type="single"
-                        value={videoTheme}
-                        onValueChange={(value) => {
-                            if (value) setVideoTheme(value as VideoTheme);
-                        }}
-                        className="flex h-fit w-fit gap-8"
+                {/* A 3D picture has its own sky and grass */}
+                {!is3d && (
+                    <Form.Field
+                        name="videoTheme"
+                        className="col-span-2 flex w-full items-center justify-between gap-12"
                     >
-                        <ToggleGroup.Item
-                            value="light"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
+                        <Form.Label className="text-body">
+                            <T keyName="exportCoordinates.videoBackground" />
+                        </Form.Label>
+                        <ToggleGroup.Root
+                            type="single"
+                            value={videoTheme}
+                            onValueChange={(value) => {
+                                if (value) setVideoTheme(value as VideoTheme);
+                            }}
+                            className="flex h-fit w-fit gap-8"
                         >
-                            <SunIcon size={20} />
-                            <T keyName="settings.general.appearance.light" />
-                        </ToggleGroup.Item>
-                        <ToggleGroup.Item
-                            value="dark"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
-                        >
-                            <MoonIcon size={20} />
-                            <T keyName="settings.general.appearance.dark" />
-                        </ToggleGroup.Item>
-                    </ToggleGroup.Root>
-                </Form.Field>
+                            <ToggleGroup.Item
+                                value="light"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <SunIcon size={20} />
+                                <T keyName="settings.general.appearance.light" />
+                            </ToggleGroup.Item>
+                            <ToggleGroup.Item
+                                value="dark"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <MoonIcon size={20} />
+                                <T keyName="settings.general.appearance.dark" />
+                            </ToggleGroup.Item>
+                        </ToggleGroup.Root>
+                    </Form.Field>
+                )}
                 {!is3d && (
                     <ViewFromChoice
                         value={viewFrom}
@@ -1913,6 +1914,17 @@ function VideoExport() {
                     />
                 )}
             </Form.Root>
+
+            {is3d && canExport3d && (
+                <Picture3dPreview
+                    picture={picture}
+                    quality={quality3d}
+                    beats={beats}
+                    videoTheme={videoTheme}
+                    showVersion={resolverVersion}
+                    paused={isLoading}
+                />
+            )}
 
             {/* Overlay options; the 3D View's picture has none (fork #1522) */}
             {!is3d && (
