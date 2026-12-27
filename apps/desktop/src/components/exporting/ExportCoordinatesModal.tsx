@@ -54,7 +54,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { assert } from "@/utilities/utils";
 import {
-    generateDrillChartExportSVGs,
+    prepareDrillCharts,
+    type DrillCharts,
     getFieldImageForExport,
 } from "./utils/svg-generator";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
@@ -763,25 +764,50 @@ function DrillChartExport() {
     const chartKind = individualCharts ? "individual" : "overview";
     const viewFrom = viewFromByKind[chartKind];
 
-    // Web only: the finished export, waiting for a tap on Save
+    // Web only: the finished export, waiting for a tap on Save, and what it was made from
     const [finishedCharts, setFinishedCharts] = useState<{
         exportDir: string;
         count: number;
+        madeFrom: string;
     } | null>(null);
+    const madeFrom = JSON.stringify([
+        individualCharts,
+        includeNotesAppendix,
+        viewFrom,
+        pages.map((page) => page.id),
+    ]);
+    const latestMadeFrom = useRef(madeFrom);
+    useEffect(() => {
+        latestMadeFrom.current = madeFrom;
+    }, [madeFrom]);
+    // Save never offers charts that don't match what the dialog shows
+    const chartsToSave =
+        finishedCharts?.madeFrom === madeFrom ? finishedCharts : null;
+
+    // On the web the finished charts are saved from this dialog, so closing it stops the
+    // export (in Electron it carries on and says when done)
+    useEffect(() => {
+        if (!isWebBuild) return;
+        return () => {
+            isCancelled.current = true;
+        };
+    }, []);
+    // Switching tabs doesn't: this tab stays, hidden, while it has charts to make or save
+    const setKeepDrillCharts = useAppDialogStore((s) => s.setKeepDrillCharts);
+    const keep = isWebBuild && (isLoading || chartsToSave !== null);
+    useEffect(() => {
+        setKeepDrillCharts(keep);
+        return () => setKeepDrillCharts(false);
+    }, [keep, setKeepDrillCharts]);
+    // The charts being made are the ones the options say
+    const optionsLocked = isWebBuild && isLoading;
 
     /**
-     * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.
+     * Exports the charts as a PDF file for each marcher or a single overview PDF.
      * Throws when no PDF was made, with the reason as the message.
-     * @param svgPages - 2D array of SVG strings for each marcher.
-     * @param readableCoords - 2D array of readable coordinates for each marcher.
      */
-    const exportMarcherSVGs = useCallback(
-        async (
-            svgPages: string[][],
-            readableCoords: string[][],
-            exportName: string,
-            exportDir: string,
-        ) => {
+    const exportDrillCharts = useCallback(
+        async (charts: DrillCharts, exportName: string, exportDir: string) => {
             if (!marchersLoaded) {
                 throw new Error(t("exportCoordinates.marchersNotLoaded"));
             }
@@ -821,7 +847,7 @@ function DrillChartExport() {
             // so the export shows as failed
             let attempted = 0;
             return await makeDrillChartFiles({
-                count: individualCharts ? svgPages.length : 1,
+                count: charts.count,
                 // The web build draws several on workers at once; Electron's main process
                 // draws one at a time
                 concurrency: isWebBuild ? drillChartWorkerCount() : 1,
@@ -829,19 +855,22 @@ function DrillChartExport() {
                 // Index i is always marchers[i]. A marcher missing a position on some page
                 // has no pages here: skip its PDF rather than draw an incomplete one
                 skipReason: (marcher) => {
-                    if (svgPages[marcher].length > 0) return undefined;
+                    if (charts.isComplete(marcher)) return undefined;
                     console.warn(
                         `Drill charts: no positions for ${marchers[marcher]?.drill_number ?? ""} on every page; skipped`,
                     );
                     return t("exportCoordinates.marcherPositionsMissing");
                 },
-                makePdf: (marcher) =>
-                    window.electron.export.generateDocForMarcher({
-                        svgPages: svgPages[marcher],
+                makePdf: async (marcher) => {
+                    // Drawn here and let go once its PDF is made: a large show's charts don't
+                    // fit in the web editor's memory together
+                    const { svgPages, coords } = charts.draw(marcher);
+                    return await window.electron.export.generateDocForMarcher({
+                        svgPages,
                         drillNumber: individualCharts
                             ? marchers[marcher].drill_number
                             : "MAIN",
-                        marcherCoordinates: readableCoords[marcher],
+                        marcherCoordinates: coords,
                         pages: exportPages,
                         notesAppendixPages:
                             includeNotesAppendix && notesAppendixPages.length
@@ -850,12 +879,13 @@ function DrillChartExport() {
                         showName: exportName,
                         exportDir,
                         individualCharts,
-                    }),
+                    });
+                },
                 onAttempted: (marcher) => {
                     attempted += 1;
                     // Never move the bar back
                     setProgress((prev) =>
-                        Math.max(prev, 50 + (50 * attempted) / svgPages.length),
+                        Math.max(prev, (100 * attempted) / charts.count),
                     );
                     setCurrentStep(
                         t("exportCoordinates.generatingPDF", {
@@ -934,9 +964,8 @@ function DrillChartExport() {
             }
         }
 
-        // Generate the drill chart SVGs from the show data
-        let SVGs: string[][] = [];
-        let coords: string[][] | null = null;
+        // Read what the charts draw from the show
+        let charts: DrillCharts | null = null;
         try {
             // Samples the resolver at each page's end beat and checks that `pages` and
             // `marchers` match that snapshot (P7.7)
@@ -946,7 +975,7 @@ function DrillChartExport() {
                 showChangedMessage: showChangedMessage(),
             });
             const backgroundImage = await getFieldImageForExport();
-            ({ SVGs, coords } = await generateDrillChartExportSVGs({
+            charts = await prepareDrillCharts({
                 fieldProperties,
                 marchers,
                 sortedPages: pages,
@@ -961,7 +990,7 @@ function DrillChartExport() {
                 viewFrom,
                 offFieldAt,
                 items: chartItems,
-            }));
+            });
         } catch (error) {
             toast.error(
                 t("exportCoordinates.svgGenerationFailed", {
@@ -976,19 +1005,17 @@ function DrillChartExport() {
             isCancelled.current = true;
             setIsLoading(false);
         }
-        // Error occurred during SVG generation
-        if (isCancelled.current) return;
+        // It failed, or was cancelled meanwhile
+        if (!charts || isCancelled.current) return;
 
-        // SVG creation done, start exporting
         try {
             // Create export directory
             const { exportName, exportDir } =
                 started ?? (await startDrillChartExport());
 
             // Create documents for each marcher with smooth progress
-            const exportPromise = exportMarcherSVGs(
-                SVGs,
-                coords ?? [],
+            const exportPromise = exportDrillCharts(
+                charts,
                 exportName,
                 exportDir,
             );
@@ -1014,6 +1041,15 @@ function DrillChartExport() {
                 clearInterval(finalProgressInterval);
             }
 
+            if (isWebBuild) {
+                // Closed while the overview was drawn
+                if (isCancelled.current)
+                    throw new Error(t("exportCoordinates.cancelledByUser"));
+                // Pages added from the dialog aren't in the charts
+                if (latestMadeFrom.current !== madeFrom)
+                    throw new Error(showChangedMessage());
+            }
+
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
 
@@ -1024,6 +1060,7 @@ function DrillChartExport() {
                 setFinishedCharts({
                     exportDir,
                     count: made,
+                    madeFrom,
                 });
                 return;
             }
@@ -1062,9 +1099,10 @@ function DrillChartExport() {
         uiSettings.halfLines,
         individualCharts,
         viewFrom,
+        madeFrom,
         offFieldAt,
         chartItems,
-        exportMarcherSVGs,
+        exportDrillCharts,
     ]);
 
     return (
@@ -1079,6 +1117,7 @@ function DrillChartExport() {
                         <Form.Control asChild>
                             <Checkbox
                                 checked={individualCharts}
+                                disabled={optionsLocked}
                                 onCheckedChange={(checked: boolean) =>
                                     setIndividualCharts(checked)
                                 }
@@ -1110,6 +1149,7 @@ function DrillChartExport() {
                         <Form.Control asChild>
                             <Checkbox
                                 checked={includeNotesAppendix}
+                                disabled={optionsLocked}
                                 onCheckedChange={(checked: boolean) =>
                                     setIncludeNotesAppendix(checked)
                                 }
@@ -1136,6 +1176,7 @@ function DrillChartExport() {
                 </div>
                 <ViewFromChoice
                     value={viewFrom}
+                    disabled={optionsLocked}
                     onChange={(next) => setDrillChartViewFrom(chartKind, next)}
                 />
             </Form.Root>
@@ -1234,9 +1275,7 @@ function DrillChartExport() {
                 </DialogClose>
             </div>
 
-            {isWebBuild && finishedCharts && (
-                <WebFinishedDrillCharts charts={finishedCharts} />
-            )}
+            {chartsToSave && <WebFinishedDrillCharts charts={chartsToSave} />}
 
             {/* Progress Bar */}
             {isLoading && (
@@ -2358,11 +2397,13 @@ function WebFinishedDrillCharts({
 }) {
     const t = tolgee.t;
     const [saving, setSaving] = useState(false);
-    // The card appears below the dialog's fold: bring Save into view
+    // The card appears below the dialog's fold: bring Save into view, also on coming back to
+    // the tab
+    const exportTab = useAppDialogStore((s) => s.exportTab);
     const cardRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         cardRef.current?.scrollIntoView({ block: "nearest" });
-    }, []);
+    }, [exportTab]);
     const save = () => {
         setSaving(true);
         // Called straight from the tap: the share sheet needs it
@@ -2460,7 +2501,7 @@ function ExportModalContents({
 }: {
     onMobileExportClick: () => void;
 }) {
-    const { exportTab, setExportTab } = useAppDialogStore();
+    const { exportTab, setExportTab, keepDrillCharts } = useAppDialogStore();
     // The web build exports drill charts and video and uploads to the
     // mobile app; coordinate sheets need Electron's printToPDF. Where the
     // build can't sign in (examples, a branch's preview URL), the Mobile tab
@@ -2492,7 +2533,12 @@ function ExportModalContents({
                         <WebMobileUnavailable />
                     )}
                 </TabContent>
-                <TabContent value="drill-charts">
+                <TabContent
+                    value="drill-charts"
+                    forceMount={keepDrillCharts || undefined}
+                    className="data-[state=inactive]:hidden"
+                >
+                    <MovesPastEndWarning />
                     <DrillChartExport />
                 </TabContent>
                 <TabContent value="video">
