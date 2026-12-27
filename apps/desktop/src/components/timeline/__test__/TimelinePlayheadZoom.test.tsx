@@ -41,8 +41,10 @@ function Playing({
     live = 10.5,
     positionBeat = 10,
     isPlaying = true,
+    livePositionBeat = () => live,
 }: {
     live?: number | null;
+    livePositionBeat?: () => number | null;
     positionBeat?: number;
     isPlaying?: boolean;
 }) {
@@ -52,7 +54,7 @@ function Playing({
             model={timelineStoryModel}
             positionBeat={positionBeat}
             isPlaying={isPlaying}
-            livePositionBeat={isPlaying ? () => live : undefined}
+            livePositionBeat={isPlaying ? livePositionBeat : undefined}
             pixelsPerBeat={pixelsPerBeat}
             onPixelsPerBeatChange={setPixelsPerBeat}
             showTransport={false}
@@ -193,12 +195,44 @@ describe("the playhead while playing", () => {
 
     it("stays where it is when the live position goes away, until it rests elsewhere", () => {
         withAnimations(({ drawn }) => {
-            const { rerender } = render(<Playing live={13.25} />);
-            rerender(<Playing live={null} />);
+            let live: number | null = 13.25;
+            const livePositionBeat = () => live;
+            const { rerender } = render(
+                <Playing livePositionBeat={livePositionBeat} />,
+            );
+            live = null;
             act(() => runFrame());
             expect(drawn()).toBe(13.25 * 16);
-            rerender(<Playing live={null} positionBeat={11} />);
+            rerender(
+                <Playing
+                    livePositionBeat={livePositionBeat}
+                    positionBeat={11}
+                />,
+            );
             expect(drawn()).toBe(11 * 16);
+        });
+    });
+
+    it("rests again after a zoom while there is no live position", () => {
+        withAnimations(({ drawn }) => {
+            let live: number | null = 13.25;
+            const livePositionBeat = () => live;
+            // At the start of the show, where a zoom leaves the resting place on the same pixel
+            render(
+                <Playing
+                    livePositionBeat={livePositionBeat}
+                    positionBeat={0}
+                />,
+            );
+            live = null;
+            act(() => runFrame());
+            expect(drawn()).toBe(13.25 * 16);
+            fireEvent.wheel(screen.getByTestId("timeline-viewport"), {
+                deltaY: -100,
+                ctrlKey: true,
+            });
+            act(() => runFrame());
+            expect(drawn()).toBe(0);
         });
     });
 });

@@ -3341,6 +3341,8 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         follow();
         const unsubscribe = scrubLine?.subscribe(placeLive);
         return () => {
+            // A zoom, or another way to read the live position: with none, the line rests again
+            offsetFrom.current = null;
             cancelAnimationFrame(frame);
             unsubscribe?.();
         };
