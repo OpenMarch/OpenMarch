@@ -93,11 +93,11 @@ test("a crashed page in the middle of an edit leaves the show unlocked, and edit
     const reloaded = () =>
         app.evaluate(async ({ BrowserWindow }) => {
             const { webContents } = BrowserWindow.getAllWindows()[0]!;
-            const run = (sql: string) =>
-                `window.electron.sqlProxy(${JSON.stringify(sql)}, [], "run")`;
             return webContents
                 .executeJavaScript(
-                    `${run("BEGIN")}.then(() => ${run("ROLLBACK")}).then(() => null, String)`,
+                    `window.electron.sqlProxy("BEGIN", [], "run")
+                        .then(() => window.electron.sqlProxy("ROLLBACK", [], "run"))
+                        .then(() => null, String)`,
                 )
                 .catch(String);
         });
