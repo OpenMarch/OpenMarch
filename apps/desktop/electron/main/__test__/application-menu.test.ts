@@ -32,8 +32,12 @@ vi.mock("electron", () => ({
 vi.mock("../index", () => ({}));
 vi.mock("../view3dWindow", () => ({ openView3dWindow: vi.fn() }));
 
-const { applicationMenuTemplate, buildApplicationMenu, FILE_CLOSE_ID } =
-    await import("../application-menu");
+const {
+    applicationMenuTemplate,
+    buildApplicationMenu,
+    FILE_CLOSE_ID,
+    VIEW_RELOAD_ID,
+} = await import("../application-menu");
 
 type Template = MenuItemConstructorOptions[];
 
@@ -75,6 +79,17 @@ describe("the application menu", () => {
         expect(close?.enabled).toBe(false);
         enabled = true;
         expect(close?.enabled).toBe(true);
+    });
+
+    it("greys out Reload while it would delete a new show, asking each time", () => {
+        let enabled = false;
+        const reload = buildApplicationMenu({
+            reloadEnabled: () => enabled,
+        }).getMenuItemById(VIEW_RELOAD_ID);
+        expect(reload?.label).toBe("Reload");
+        expect(reload?.enabled).toBe(false);
+        enabled = true;
+        expect(reload?.enabled).toBe(true);
     });
 
     it("puts Settings in the app menu on macOS and in File elsewhere", () => {
