@@ -689,6 +689,56 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
         });
     });
 
+    // Pressed while the move that changes nothing has its first turn: in front of a write it asked for
+    describe("a flag move that changes nothing is over before an undo pressed after it", () => {
+        const flags = async (db: DbConnection) =>
+            (await grid(db)).slice(1).map(([, , flag]) => flag);
+        const undoInFirstTurn = (db: DbConnection) =>
+            withTimelineWriteLock(async () => {}).then(() => performUndo(db));
+
+        it.for([
+            [
+                "arrow keys against the flag's limit",
+                (db: DbConnection) =>
+                    [1, 2, 3].map(() => stepPageFlag({ db, pageId: 2, by: 1 })),
+            ],
+            [
+                "a drop where the flag is",
+                (db: DbConnection) => [
+                    movePageFlag({ db, pageId: 2, beat: 24 }),
+                ],
+            ],
+        ] as const)("%s", async ([, move], { db, marchersAndPages: _ }) => {
+            await setUp(db);
+            const before = await flags(db);
+            // One count short of page 3's flag, as far as it goes
+            await movePageFlag({ db, pageId: 2, beat: 24 });
+            const moves = move(db);
+            const undo = undoInFirstTurn(db);
+            for (const moved of await Promise.all(moves))
+                expect(moved).toEqual({ pageId: 2, from: 24, to: 24 });
+            await undo;
+            expect(await flags(db)).toEqual(before);
+        });
+
+        it("still waits for the flag moves sent before it", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const start = (await flags(db))[1]!;
+            // Back to where the flag is before the step is saved
+            const moved = await Promise.all([
+                stepPageFlag({ db, pageId: 2, by: 1 }),
+                movePageFlag({ db, pageId: 2, beat: start }),
+            ]);
+            expect(moved.map((m) => m && [m.from, m.to])).toEqual([
+                [start, start + 1],
+                [start + 1, start],
+            ]);
+        });
+    });
+
     // The edits before it that join the queue late: they ask for their turn once something is over
     describe("a flag moved right after other edits is saved after them", () => {
         const START_FLAG = 17;
