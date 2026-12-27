@@ -4,6 +4,7 @@ import {
     makeDrillChartFiles,
     type DrillChartPdfResult,
 } from "../drillChartFiles";
+import { ExportCodeError } from "../exportCodeError";
 
 /** Runs the PDF loop with each PDF's answer given in order, recording what it reports */
 const run = async ({
@@ -247,6 +248,38 @@ describe("makeDrillChartFiles", () => {
             expect(asked).toEqual([0, 1, 2]);
         });
     });
+});
+
+describe("when the export's code can't be loaded", () => {
+    it.each([true, false])(
+        "stops at once with that error, individual charts: %s",
+        async (individualCharts) => {
+            const gone = new ExportCodeError("updated");
+            const failed: number[] = [];
+            let asked = 0;
+            const made = makeDrillChartFiles({
+                count: 50,
+                individualCharts,
+                skipReason: () => undefined,
+                makePdf: async () => {
+                    asked += 1;
+                    // As the web build's IPC passes it on
+                    throw new Error("Error invoking remote method", {
+                        cause: gone,
+                    });
+                },
+                onFailed: (i) => failed.push(i),
+                onAttempted: () => {},
+                isCancelled: () => false,
+                cancelledMessage: "cancelled",
+                noneMadeMessage: "none made",
+                unknownErrorMessage: "unknown",
+            });
+            await expect(made).rejects.toBe(gone);
+            expect(asked).toBe(1);
+            expect(failed).toEqual([]);
+        },
+    );
 });
 
 describe("drillChartWorkerCount", () => {
