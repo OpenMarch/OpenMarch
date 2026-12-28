@@ -1648,18 +1648,94 @@ describeDbTests("drill import into an existing show", (it) => {
             });
         });
 
-        it("gives a part whose first set has no letter the next number", async ({
+        it("letters a first set that repeats the show's last number without a letter", async ({
             db,
         }) => {
-            const next = await part(1, [
+            // The show ends on 13 and the part opens on a plain 13
+            await db.delete(schema.workspace_settings);
+            await db.insert(schema.workspace_settings).values({
+                id: 1,
+                json_data: JSON.stringify({ pageNumberOffset: 12 }),
+            });
+            const show = await part(12, [
                 { name: "", count: 0 },
                 { name: "", count: 8 },
             ]);
-            expect(await added(db, await endsOn1(), next)).toEqual({
-                firstPage: "2",
-                names: ["0", "1", "2", "3"],
+            const next = await part(13, [
+                { name: "", count: 0 },
+                { name: "", count: 8 },
+                { name: "", count: 16 },
+            ]);
+            expect(await added(db, show, next)).toEqual({
+                firstPage: "13A",
+                names: ["12", "13", "13A", "14", "15"],
             });
         });
+
+        it("letters a repeated first set that is later, and the opening page before it", async ({
+            db,
+        }) => {
+            // The part's own sets are 1 and 2; its opening page is one the reader adds
+            const next = await part(1, [
+                { name: "", count: 4 },
+                { name: "", count: 12 },
+            ]);
+            expect(await added(db, await endsOn1(), next)).toEqual({
+                firstPage: "1A",
+                names: ["0", "1", "1A", "1B", "2"],
+            });
+        });
+
+        it("keeps the numbers right after a show that moves past its last set", async ({
+            db,
+        }) => {
+            // Everyone walks on to count 16, so the reader adds a page the file never numbers
+            const show = await parseDrillPackage(
+                await writeThreeDz({
+                    setNumber: 0,
+                    sets: [
+                        { name: "", count: 0 },
+                        { name: "", count: 8 },
+                    ],
+                    markers: [
+                        {
+                            id: "1",
+                            kind: "cast",
+                            label: "T1",
+                            track: Array.from({ length: 17 }, (_, x) => ({
+                                x,
+                                y: 0,
+                            })),
+                        },
+                    ],
+                }),
+            );
+            const next = await part(2, [
+                { name: "", count: 0, letter: 1 },
+                { name: "", count: 8 },
+            ]);
+            expect(await added(db, show, next)).toEqual({
+                firstPage: "1B",
+                names: ["0", "1", "1A", "1B", "2"],
+            });
+        });
+
+        for (const [opens, names] of [
+            [0, ["0", "0A", "1"]],
+            [1, ["0", "1", "2"]],
+        ] as const)
+            it(`adds a part that opens on ${opens} to a new show with only its opening page`, async ({
+                db,
+            }) => {
+                const next = await part(opens, [
+                    { name: "", count: 0 },
+                    { name: "", count: 8 },
+                ]);
+                await transactionWithHistory(db, "importDrill", (tx) =>
+                    appendDrillInTransaction(tx, next, { leadInCounts: 8 }),
+                );
+                expect(await pageNames(db)).toEqual(names);
+            });
     });
 
     it("gives a locked marcher the drill's moves on the pages it adds, still locked", async ({
@@ -1751,13 +1827,14 @@ describeDbTests("drill import into an existing show", (it) => {
                 .filter((n) => n.kind === "added" || n.kind === "absent")
                 .map((n) => [n.kind, n.label, n.page]),
         ).toEqual([
-            ["added", "X1", "2"],
-            ["absent", "C1", "2"],
+            // The drill opens on 1 as the show, ending on 1B, does
+            ["added", "X1", "1C"],
+            ["absent", "C1", "1C"],
         ]);
         // every notice names a new page, numbered on from the show's own (0, 1, 1A, 1B), or none
         // when it is about the whole drill
         for (const n of notices)
-            expect(["2", "3", "3A", "3B", ""]).toContain(n.page);
+            expect(["1C", "2", "2A", "2B", ""]).toContain(n.page);
 
         // one undo step back to the first show
         expect((await performUndo(db)).success).toBe(true);

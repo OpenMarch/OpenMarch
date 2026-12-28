@@ -33,7 +33,8 @@ describe("the show's end", () => {
         const end = show.sets[2]!;
         expect(end.startCount).toBe(16);
         expect(end.counts).toBe(8);
-        expect(end.isSubset).toBe(false);
+        // Lettered, as the closing hold is: the file has no number for it
+        expect(end.isSubset).toBe(true);
         expect(end.coordinates["1"]).toEqual({ x: 16 * STEP, y: 0 });
         expect(end.coordinates["2"]).toEqual({ x: 0, y: 4 * STEP });
         // A straight, even walk gets no path

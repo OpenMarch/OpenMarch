@@ -36,6 +36,7 @@ import {
     straightShow,
     supplementalFollowShow,
     trailingHoldShow,
+    trailingMoveShow,
     unevenArcShow,
     verticalPropShow,
 } from "../../../../../packages/drill-interop/src/__test__/threeDzShows";
@@ -1554,6 +1555,17 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
         expect(plan.lastPageCounts).toBe(8);
     });
 
+    it("a generated .3dz that moves past its last set ends on two lettered pages, the move and the hold", async () => {
+        const plan = await generated(trailingMoveShow());
+        expect(
+            plan.pages.map((p) => [p.startBeat, p.endBeat, p.isSubset]),
+        ).toEqual([
+            [1, 9, false],
+            [9, 17, true],
+            [17, 21, true],
+        ]);
+    });
+
     it("a generated .3dz's hold page ends where its count timing ends, not on its last frame", async () => {
         // Still from the last set (count 8) to frame 48, timed to count 12
         const plan = await generated({
@@ -1698,7 +1710,7 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
                 name: "END",
                 startCount: 12,
                 counts: 4,
-                isSubset: false,
+                isSubset: true,
                 coordinates: { a: { x: 3, y: 0 } },
                 added: true,
             },

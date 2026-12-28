@@ -293,8 +293,8 @@ export interface DrillSet {
     counts: number;
     /**
      * When true, this set is a lettered page after the set before it (`1A`, `54B`): OpenMarch's
-     * `pages.is_subset`. In `.3dz` files it marks a labeled hold; in `.drl` files a subset can
-     * move.
+     * `pages.is_subset`. In `.3dz` files it marks a labeled hold, or the set the reader adds for a
+     * move after the last named set; in `.drl` files a subset can move.
      */
     isSubset: boolean;
     /** Optional director note attached to the set. */
