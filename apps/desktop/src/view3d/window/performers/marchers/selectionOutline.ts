@@ -182,12 +182,13 @@ export function maskCopy(
                   a.itemSize,
                   a.normalized,
                   a.meshPerAttribute,
-              )
+              ).setUsage(THREE.DynamicDrawUsage)
             : a;
         g.setAttribute(name, own);
     }
     const room = from.instanceMatrix.count;
     const copy = new THREE.InstancedMesh(g, material, room);
+    copy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     copy.frustumCulled = false;
     copy.visible = false;
     return { from, copy, stamp: "" };
@@ -368,8 +369,12 @@ export class SelectionOutline {
         u.uPxPerM.value = p[5] * size.y * 0.5;
         u.uStride.value = stride(u.uPixelRatio.value);
         const rect = screenRect(this.chests, camera, u.uRect.value);
-        // everybody selected is out of view
-        if (rect.x >= rect.z || rect.y >= rect.w) return;
+        if (rect.x >= rect.z || rect.y >= rect.w) {
+            // Everybody selected is out of view. An inside-out rectangle can
+            // still cover the screen and would show the last mask: draw none.
+            rect.set(0, 0, 0, 0);
+            return;
+        }
 
         // only the part the line reads: whole tiles, with room for its reach
         const tiles = tileRect(rect, size, u.uStride.value * STEPS, TILES);

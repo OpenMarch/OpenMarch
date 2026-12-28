@@ -64,6 +64,53 @@ describe("selection outline", () => {
     });
 });
 
+describe("the outline as the camera turns", () => {
+    /** Slots 4 and 2 of three, at z = 0 in view and z = 90 behind the camera. */
+    const setup = () => {
+        const set = new SelectionOutline(8, [
+            { meshes: [bodies()], material: new THREE.MeshDepthMaterial() },
+        ]);
+        const xz = new Float32Array(16);
+        xz[2 * 2 + 1] = 90;
+        let passes = 0;
+        const renderer = {
+            getRenderTarget: () => null,
+            setRenderTarget: () => {},
+            getDrawingBufferSize: (v: THREE.Vector2) => v.set(1280, 720),
+            getPixelRatio: () => 1,
+            getClearColor: () => {},
+            getClearAlpha: () => 1,
+            setClearColor: () => {},
+            clear: () => {},
+            render: () => passes++,
+        };
+        /** Selects `slot` and draws a frame: the passes run, and the rectangle's area. */
+        const draw = (slot: number) => {
+            const marked = new Uint8Array(8);
+            marked[slot] = 1;
+            set.mark(marked, xz, null);
+            passes = 0;
+            (set.mesh.onBeforeRender as unknown as (...a: unknown[]) => void)(
+                renderer,
+                null,
+                camera(),
+            );
+            const r = (set.mesh.material as THREE.ShaderMaterial).uniforms.uRect
+                .value as THREE.Vector4;
+            return { passes, area: Math.abs((r.z - r.x) * (r.w - r.y)) };
+        };
+        return draw;
+    };
+
+    it("draws nothing for somebody behind the camera, not the last selection's outline", () => {
+        const draw = setup();
+        expect(draw(4).passes).toBe(2);
+        expect(draw(4).area).toBeGreaterThan(0);
+        expect(draw(2)).toEqual({ passes: 0, area: 0 });
+        expect(draw(4).area).toBeGreaterThan(0);
+    });
+});
+
 describe("the outline's own instances", () => {
     const setup = () => {
         const from = bodies();
