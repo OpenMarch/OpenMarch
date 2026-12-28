@@ -24,6 +24,9 @@ import {
 import Marcher, { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { cueKeys } from "./useCues";
+import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
+import { setLocked } from "@/db-functions/lockedItems";
+import { tagKeys } from "./tags/queries";
 
 const { marchers } = schema;
 
@@ -104,6 +107,12 @@ export const fetchMarchers = () => {
     void queryClient.invalidateQueries({ queryKey: [KEY_BASE] });
 };
 
+/** Refreshes the marchers, then their looks, which are built from the marchers' cache */
+const refreshMarchers = async (qc: QueryClient) => {
+    await qc.invalidateQueries({ queryKey: marcherKeys.all() });
+    await qc.invalidateQueries({ queryKey: marcherAppearancesKeys.all() });
+};
+
 /**
  * The new marchers also get a home and a holding slot in each page move (P7.3).
  */
@@ -116,10 +125,7 @@ export const createMarchersMutationOptions = (qc: QueryClient) => {
                 count: variables.length,
                 source: "editor",
             });
-            // Invalidate all marcher queries
-            await qc.invalidateQueries({
-                queryKey: [KEY_BASE],
-            });
+            await refreshMarchers(qc);
         },
         onError: (e, variables) => {
             toastTimelineError(
@@ -135,15 +141,29 @@ export const updateMarchersMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (modifiedMarchers: ModifiedMarcherArgs[]) =>
             updateMarchers({ db, modifiedMarchers }),
-        onSuccess: (_, variables) => {
-            // Invalidate all marcher queries
-            const marcherIds = new Set<number>();
-            for (const modifiedArgs of variables)
-                marcherIds.add(modifiedArgs.id);
+        onSuccess: () => {
+            void refreshMarchers(qc);
+        },
+        onError: (e, variables) => {
+            conToastError(tolgee.t("marchers.errors.update"), e, variables);
+        },
+    });
+};
 
-            void qc.invalidateQueries({
-                queryKey: [KEY_BASE],
-            });
+/** Locks or unlocks marchers, props and equipment (`setLocked`), whichever `marcherIds` name */
+export const setLockedMutationOptions = (qc: QueryClient) => {
+    return mutationOptions({
+        mutationFn: ({
+            marcherIds,
+            locked,
+        }: {
+            marcherIds: readonly number[];
+            locked: boolean;
+        }) => setLocked({ db, marcherIds, locked }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: marcherKeys.all() });
+            // The items' table name, as `itemKeys.all()`, which this file can't import
+            void qc.invalidateQueries({ queryKey: ["items"] });
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("marchers.errors.update"), e, variables);
@@ -170,10 +190,10 @@ export const deleteMarchersMutationOptions = (qc: QueryClient) => {
             // Here, not in the list, which may be gone by now: an undo must not bring them back
             // still marked for deletion
             usePendingMarcherDeletionsStore.getState().forget(variables);
-            // Invalidate all marcher queries
-            void qc.invalidateQueries({
-                queryKey: [KEY_BASE],
-            });
+            // Their tags first: a new marcher can take a deleted one's id, and would get its colors
+            void qc
+                .invalidateQueries({ queryKey: tagKeys.allMarcherTags() })
+                .then(() => refreshMarchers(qc));
             // The deleted marchers left their cues, and a cue left with nobody went too
             void qc.invalidateQueries({ queryKey: cueKeys.all() });
         },

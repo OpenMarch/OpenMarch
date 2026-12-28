@@ -40,6 +40,10 @@ built (faking only animation frames is fine).
 Test files run in jsdom by default. A `.ts` test that needs no DOM can start with
 `// @vitest-environment node`, which skips building the browser environment for that file.
 
+Every test file starts a fresh process and loads its libraries again. A library made of many small
+files (an icon set, for example) can cost seconds per file that way: check a slow import on its
+own, and add the library to `bundledOnce` in `apps/desktop/vitest.config.ts` if it is one of these.
+
 To test a feature end to end in the renderer, render it with
 `apps/desktop/src/test/featureHarness.tsx` (the app's providers, the timeline resolver host, page
 and marcher selection, and `positionOn`, which reads the resolver).

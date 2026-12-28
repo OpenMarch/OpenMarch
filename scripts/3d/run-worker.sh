@@ -15,6 +15,13 @@
 #   VIEW3D_REPO, VIEW3D_REMOTE, VIEW3D_COORD_BRANCH   as in coord.sh
 set -uo pipefail
 
+# The work-package protocol is paused: it coordinates through the fork's main, which no longer
+# takes new work. See docs/3d/README.md. Set VIEW3D_ALLOW_PAUSED=1 only after deciding how to adapt it.
+if [ "${VIEW3D_ALLOW_PAUSED:-}" != "1" ]; then
+    echo "$(basename "$0"): paused, see docs/3d/README.md. Set VIEW3D_ALLOW_PAUSED=1 to run anyway." >&2
+    exit 1
+fi
+
 package="${1:-}"
 # 3D View work lives on the fork AlexDumo/OpenMarch-timeline, not on OpenMarch/OpenMarch.
 # Use the remote that points at the fork, unless VIEW3D_REMOTE names one.

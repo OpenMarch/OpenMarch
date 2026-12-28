@@ -100,6 +100,7 @@ export const FACING_NAMES = [
     "back",
     "side1",
     "side2",
+    "travel",
     "turn_left",
     "turn_right",
 ] as const;
@@ -107,7 +108,7 @@ export const FACING_NAMES = [
 const facingParam = z
     .union([z.enum(FACING_NAMES), z.number().min(-3600).max(3600)])
     .describe(
-        "Where they face: `front`, `back`, `side1` or `side2` (each turns the nearest way from where they face), `turn_left` or `turn_right` (45° from where they face), or an exact angle in degrees (0 front, 90 side 2, 180 back, 270 or -90 side 1; not wrapped, so 360 is a full spin).",
+        "Where they face: `front`, `back`, `side1` or `side2` (each turns the nearest way from where they face), `travel` (the way their own path goes, turning with it until their next facing cue), `turn_left` or `turn_right` (45° from where they face), or an exact angle in degrees (0 front, 90 side 2, 180 back, 270 or -90 side 1; not wrapped, so 360 is a full spin).",
     );
 
 const turnCountsParam = z

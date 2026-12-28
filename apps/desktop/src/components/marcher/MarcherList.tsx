@@ -7,6 +7,7 @@ import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { Button, TooltipClassName } from "@openmarch/ui";
 import {
     DotsThreeOutlineIcon,
+    LockSimpleIcon,
     PencilIcon,
     TrashIcon,
 } from "@phosphor-icons/react";
@@ -350,8 +351,18 @@ function MarcherRow({ marcher, onDelete }: MarcherRowProps) {
             className="grid-rows-auto grid grid-cols-[1fr_2fr_2fr_1fr]"
         >
             <div data-testid="marcher-drill-number">
-                <p className="text-body text-text font-mono">
+                <p className="text-body text-text flex items-center gap-4 font-mono">
                     {marcher.drill_prefix + marcher.drill_order}
+                    {marcher.locked && (
+                        <LockSimpleIcon
+                            size={12}
+                            className="text-text-subtitle"
+                            role="img"
+                            aria-label={t("props.locked")}
+                        >
+                            <title>{t("props.locked")}</title>
+                        </LockSimpleIcon>
+                    )}
                 </p>
             </div>
             <div data-testid="marcher section">
