@@ -680,7 +680,20 @@ export function releaseFlats(
 ): void {
     const key = flatsKey(id, body, dpi);
     const e = atlases.get(key);
-    if (!e) return;
+    if (e) letGo(key, e);
+}
+
+/** Holds an atlas already composed until the function it returns is called. */
+export function holdFlats(atlas: FlatsAtlas): () => void {
+    for (const [key, e] of atlases)
+        if (e.done === atlas) {
+            e.refs++;
+            return () => letGo(key, e);
+        }
+    return () => {};
+}
+
+function letGo(key: string, e: CacheEntry): void {
     e.refs--;
     if (e.refs > 0) return;
     // a rebuild lets go just before it asks again: keep the atlas a moment

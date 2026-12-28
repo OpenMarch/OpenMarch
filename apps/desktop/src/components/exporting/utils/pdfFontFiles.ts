@@ -11,7 +11,12 @@
  *
  * Load it with `import()`: the file lists hundreds of font pieces.
  */
-import { drawnWithoutFonts, needsPdfFonts, type PdfFontFace } from "./pdfFonts";
+import {
+    drawnWithoutFonts,
+    needsPdfFonts,
+    type PdfFontFace,
+    type PdfFontFile,
+} from "./pdfFonts";
 
 // cspell:words fontsource woff hangul
 
@@ -112,35 +117,30 @@ function pieces(family: string): FontPiece[] {
     return piecesByFamily.get(family) ?? [];
 }
 
-const fetched = new Map<string, Promise<Uint8Array | undefined>>();
-function fetchFont(url: string): Promise<Uint8Array | undefined> {
-    let bytes = fetched.get(url);
-    if (!bytes) {
-        bytes = fetch(url)
-            .then((response) =>
-                response.ok ? response.arrayBuffer() : Promise.reject(),
-            )
-            .then((buffer) => new Uint8Array(buffer))
-            .catch(() => {
-                // Try again next time; this export draws without it
-                fetched.delete(url);
-                console.warn(`Drill charts: couldn't load the font ${url}`);
-                return undefined;
-            });
-        fetched.set(url, bytes);
-    }
-    return bytes;
+async function fetchFont(url: string): Promise<Uint8Array> {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
 }
 
+/** Whether a family is one of the large ones, left out of the web editor's offline copy */
+export const isLargeFont = (family: string) =>
+    (CJK_FAMILIES as string[]).includes(family);
+
+/** Where every font piece is */
+export const allPdfFontUrls = () => Object.values(fontUrls);
+
 /**
- * The font pieces these strings need, loaded, in the order the drawing code
- * should try them. Empty when Helvetica draws everything. A piece that fails
- * to load is left out, and its characters draw as they did before.
+ * The font pieces these strings need, in the order the drawing code should try
+ * them. Empty when Helvetica draws everything. `showTexts`, all of the show's
+ * text, decides which Chinese, Japanese or Korean font comes first, so every
+ * export of a show has the same one.
  */
-export async function loadPdfFonts(
+export function pdfFontFilesFor(
     texts: Iterable<string>,
     language: string,
-): Promise<PdfFontFace[]> {
+    showTexts: Iterable<string> = texts,
+): PdfFontFile[] {
     const list = [...texts];
     if (!needsPdfFonts(list)) return [];
 
@@ -152,10 +152,13 @@ export async function loadPdfFonts(
         }
     }
 
+    const showCodePoints = [...showTexts].flatMap((text) =>
+        [...text].map((char) => char.codePointAt(0)!),
+    );
     const families = [
         "noto-sans",
         "noto-sans-thai",
-        ...cjkOrder(codePoints, language),
+        ...cjkOrder(showCodePoints, language),
     ];
     const wanted = new Map<string, FontPiece>();
     for (const cp of codePoints) {
@@ -176,32 +179,32 @@ export async function loadPdfFonts(
         { weight: 400, italic: true },
         { weight: 700, italic: true },
     ];
-    const loads: Promise<PdfFontFace | undefined>[] = [];
-    for (const piece of wanted.values()) {
+    const files: PdfFontFile[] = [];
+    for (const { family, subset, ranges } of wanted.values()) {
         for (const { weight, italic } of styles) {
-            const id = `${piece.family}-${piece.subset}-${weight}-${italic ? "italic" : "normal"}`;
-            const url =
-                fontUrls[`${NODE_MODULES}/${piece.family}/files/${id}.woff`];
-            if (!url) continue;
-            loads.push(
-                fetchFont(url).then(
-                    (data) =>
-                        data && {
-                            id,
-                            family: piece.family,
-                            weight,
-                            italic,
-                            ranges: piece.ranges,
-                            data,
-                        },
-                ),
-            );
+            const id = `${family}-${subset}-${weight}-${italic ? "italic" : "normal"}`;
+            const url = fontUrls[`${NODE_MODULES}/${family}/files/${id}.woff`];
+            if (url) files.push({ id, family, weight, italic, ranges, url });
         }
     }
-    const faces = (await Promise.all(loads)).filter(
-        (face): face is PdfFontFace => !!face,
-    );
-    return faces.sort(
+    return files.sort(
         (a, b) => families.indexOf(a.family) - families.indexOf(b.family),
+    );
+}
+
+/**
+ * `pdfFontFilesFor`, loaded. Throws if one can't be: its characters would
+ * print as junk.
+ */
+export async function loadPdfFonts(
+    texts: Iterable<string>,
+    language: string,
+    showTexts: Iterable<string> = texts,
+    load: (url: string) => Promise<Uint8Array> = fetchFont,
+): Promise<PdfFontFace[]> {
+    return Promise.all(
+        pdfFontFilesFor(texts, language, showTexts).map(
+            async ({ url, ...file }) => ({ ...file, data: await load(url) }),
+        ),
     );
 }

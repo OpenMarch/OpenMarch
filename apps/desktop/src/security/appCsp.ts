@@ -40,6 +40,12 @@ export const WORKER_POLICIES: readonly WorkerPolicy[] = [
     { file: "audioOffset.worker", csp: COMPUTE_ONLY },
     // 3D View: bleeds a composed uniform flats atlas (fork #1255)
     { file: "flatsBleed.worker", csp: COMPUTE_ONLY },
+    // 3D View: samples the marchers' motion (`motion.worker.ts`): fetches the app's own clips and
+    // one body, which hold no pictures
+    {
+        file: "motion.worker",
+        csp: "default-src 'none'; script-src 'self'; connect-src 'self'",
+    },
     // 3D View: decodes imported uniform flats and a show's uniform pack layers (fork #1257)
     { file: "uniformPack.worker", csp: COMPUTE_ONLY },
     // Desktop video export where Chromium has no AAC encoder (Linux, fork #1522): FFmpeg's AAC

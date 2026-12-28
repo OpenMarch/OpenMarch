@@ -107,6 +107,16 @@ export const WEB_CHANNELS = {
      * `expectedFileName`.
      */
     reportCopy: "web:reportCopy",
+    /**
+     * (texts: string[], language: string, showTexts: string[]) => PdfFontFace[]: the fonts an
+     * export of these texts needs (`loadPdfFonts`), from this device or the site
+     */
+    loadPdfFonts: "web:loadPdfFonts",
+    /**
+     * (texts: string[], language: string, showTexts: string[]) => void: keeps those fonts on this
+     * device, for exporting offline
+     */
+    keepPdfFonts: "web:keepPdfFonts",
 } as const;
 
 export type FlushResult = {

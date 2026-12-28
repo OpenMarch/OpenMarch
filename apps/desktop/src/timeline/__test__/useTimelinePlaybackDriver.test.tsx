@@ -793,7 +793,11 @@ describeDbTests("useTimelinePlaybackDriver", (it) => {
                 result.current.playing.setIsPlaying(playing);
             };
             // Returns where the seek says it landed (`seekTimeline`)
-            const send = (beat: number, gesture?: TimelineSeekGesture) => {
+            const send = (
+                beat: number,
+                gesture?: TimelineSeekGesture,
+                line?: "playhead",
+            ) => {
                 let landed: number | null = null;
                 act(() => {
                     landed = seekTimeline(
@@ -803,6 +807,7 @@ describeDbTests("useTimelinePlaybackDriver", (it) => {
                         {
                             isPlaying: result.current.playing.isPlaying,
                             setIsPlaying,
+                            line,
                         },
                     );
                 });
@@ -834,8 +839,10 @@ describeDbTests("useTimelinePlaybackDriver", (it) => {
             expect(result.current.playing.isPlaying).toBe(true);
 
             // Suspended, the frame the scrub shows is where it landed
+            expect(store().playbackHeld).toBe(false);
             expect(send(12, "drag")).toBe(12);
             expect(playChanges).toEqual([false]);
+            expect(store().playbackHeld).toBe(true);
             // The suspension writes neither the playhead nor the frame the scrub shows
             expect(store().playheadBeat).toBe(13);
             expect(store().cursorBeat).toBe(12);
@@ -848,6 +855,7 @@ describeDbTests("useTimelinePlaybackDriver", (it) => {
 
             send(10, "end");
             expect(playChanges).toEqual([false, true]);
+            expect(store().playbackHeld).toBe(false);
             expect(result.current.playing.isPlaying).toBe(true);
             // Released inside the loop: the same preview keeps looping, and the loop stays (UI-17)
             expect(store().playback).toEqual({
@@ -870,6 +878,25 @@ describeDbTests("useTimelinePlaybackDriver", (it) => {
             expect(store().cursorBeat).toBeNull();
             expect(store().startBeat).toBe(9);
             expect(store().loop).toBe(loop);
+        });
+
+        it("holds playback until a drag of the playhead's own line ends", async ({
+            db,
+            wrapper,
+        }) => {
+            const { result } = await setUp(db, wrapper);
+            space(result);
+            audio.seconds = 4.6;
+            frame();
+            const { send } = scrubber(result);
+            send(11, "press", "playhead");
+            send(12, "drag", "playhead");
+            send(13, "drag", "playhead");
+            expect(store().playbackHeld).toBe(true);
+            send(13, "end", "playhead");
+            expect(store().playbackHeld).toBe(false);
+            // Ends the transport's own scrub, which the line drag's end leaves open
+            send(13, "end");
         });
 
         it("a click inside a loop keeps the preview, and outside plays on, without changing the loop (UI-17)", async ({

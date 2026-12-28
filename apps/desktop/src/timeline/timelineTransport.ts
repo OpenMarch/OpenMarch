@@ -192,6 +192,7 @@ export function suspendTimelinePlayback(
     const run = useTimelineSelectionStore.getState().playback;
     if (!run) return null;
     suspendRequested = true;
+    useTimelineSelectionStore.getState().setPlaybackHeld(true);
     setIsPlaying(false);
     return run;
 }
@@ -349,6 +350,8 @@ export function seekTimeline(
 ): number | null {
     if (!Number.isFinite(beat)) return null;
     const state = useTimelineSelectionStore.getState();
+    // However the drag ends, also as a line drag
+    if (gesture !== "press" && gesture !== "drag") state.setPlaybackHeld(false);
     if (line !== undefined && !isPlaying) {
         const shown = dragTimelineLine(line, beat, gesture);
         if (shown !== undefined) return shown;

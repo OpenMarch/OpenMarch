@@ -190,6 +190,8 @@ export interface TimelineSelectionState {
      * it is a playhead line drag (`lineDrag`), so passing S swaps them live (UI-26)
      */
     readonly scrubbing: boolean;
+    /** A drag suspends playback (`suspendTimelinePlayback`), until it ends or playback starts */
+    readonly playbackHeld: boolean;
     /**
      * The start flag's beat, shown on the field for a moment after an arrow key moved it (UI-26);
      * `null` otherwise. Read the field's beat with `fieldBeat`.
@@ -305,6 +307,8 @@ export interface TimelineSelectionState {
     readonly clearCursor: () => void;
     /** Records what is playing (`null` once it stops). Used by the transport and the driver. */
     readonly setPlayback: (playback: TimelinePlaybackRun | null) => void;
+    /** Used by the transport only: a drag suspends playback, or has ended. */
+    readonly setPlaybackHeld: (held: boolean) => void;
     /**
      * Sets the loop, or turns looping off with `null` (UI-17). In Expert, paused and not isolated,
      * the window moves to the loop too, as they are one (UI-26).
@@ -774,6 +778,7 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
             loop: null,
             playback: null,
             scrubbing: false,
+            playbackHeld: false,
             startPeek: null,
             lineDrag: null,
             isolate: (timelineId, restore) =>
@@ -1273,6 +1278,7 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                         ? { playback }
                         : {
                               playback,
+                              playbackHeld: false,
                               lineDrag: null,
                               // Two lines on one beat get UI-10's window back
                               selection: editWindow(
@@ -1281,6 +1287,10 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                                   s.pageBoxes,
                               ),
                           },
+                ),
+            setPlaybackHeld: (playbackHeld) =>
+                set((s) =>
+                    s.playbackHeld === playbackHeld ? {} : { playbackHeld },
                 ),
             setLoop: (loop) =>
                 set((s) => {
@@ -1363,6 +1373,7 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                     playback: null,
                     loop: null,
                     scrubbing: false,
+                    playbackHeld: false,
                     startPeek: null,
                     lineDrag: null,
                 })),

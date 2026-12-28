@@ -27,7 +27,7 @@
  * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`
  *   or `high`), saved per computer. Set it with `setQualityMode`. In `auto`
  *   the scene lowers `quality` once with `_autoLower()` when frames are slow
- *   (P5.1), and `autoLowered` says so.
+ *   (P5.1), never while the show plays, and `autoLowered` says so.
  * - `resolution`: the most device pixels drawn per screen pixel
  *   (`renderPrefs.ts`), saved per computer. Set it with `setResolution`.
  * - `softwareGl`: WebGL draws in software here (SwiftShader, llvmpipe,
@@ -118,6 +118,11 @@ export interface View3dLoadingState {
     /** Full performer clip sets (all height classes + crab) are baked. */
     performersFullReady: boolean;
     /**
+     * The performers drawn play the show as it is now. False while the motion worker makes the
+     * bake an edit asks for: they go on as they were then, and nothing loads again for it.
+     */
+    performersCurrent: boolean;
+    /**
      * Every direction change the current plans ask for is settled: built and baked, or
      * swapping on the count for good (no room, or it can't be built). The live view
      * doesn't wait for it; a video export does, so its frames don't change partway
@@ -127,7 +132,7 @@ export interface View3dLoadingState {
 }
 
 /** True once every progressive stage has finished (the loading notice is gone). */
-export function isSceneSettled(loading: View3dLoadingState): boolean {
+export function isSceneLoaded(loading: View3dLoadingState): boolean {
     return (
         loading.fieldReady &&
         loading.venueReady &&
@@ -138,6 +143,24 @@ export function isSceneSettled(loading: View3dLoadingState): boolean {
     );
 }
 
+/** True once the scene has loaded and draws the show as it is now. */
+export function isSceneSettled(loading: View3dLoadingState): boolean {
+    return isSceneLoaded(loading) && loading.performersCurrent;
+}
+
+/**
+ * Whether a bake the motion worker is sampling (`waiting`) keeps the scene
+ * loading: while it opens, since what's drawn then may not have the show's
+ * motion yet. Later ones, for an edit, don't bring the loading notice back,
+ * as the performers stand as they were.
+ */
+export function bakeHoldsLoading(
+    waiting: boolean,
+    loading: View3dLoadingState,
+): boolean {
+    return waiting && !isSceneLoaded(loading);
+}
+
 export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
     Object.freeze({
         fieldReady: false,
@@ -146,6 +169,7 @@ export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
         fieldDetailReady: false,
         performersReady: false,
         performersFullReady: false,
+        performersCurrent: false,
         directionChangesReady: false,
     });
 
@@ -169,6 +193,13 @@ export interface View3dSceneState {
     setQualityMode: (mode: QualityMode) => void;
     /** True after `auto` dropped to `low` because frames were slow. */
     autoLowered: boolean;
+    /**
+     * Slow playback has asked for the fallback's next step, which waits for the show to stand
+     * still. Kept here so it outlives the scene, which another show builds again.
+     */
+    fallbackDue: boolean;
+    /** Scene only. */
+    _setFallbackDue: (due: boolean) => void;
     /** Scene only: the automatic fallback fired. */
     _autoLower: () => void;
     /**
@@ -262,13 +293,18 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
             qualityMode: mode,
             quality: startQuality(mode, get().softwareGl),
             autoLowered: false,
+            fallbackDue: false,
             heavyModelsLightened: false,
         });
     },
     autoLowered: false,
-    _autoLower: () => set({ quality: "low", autoLowered: true }),
+    fallbackDue: false,
+    _setFallbackDue: (fallbackDue) => set({ fallbackDue }),
+    _autoLower: () =>
+        set({ quality: "low", autoLowered: true, fallbackDue: false }),
     heavyModelsLightened: false,
-    _lightenHeavyModels: () => set({ heavyModelsLightened: true }),
+    _lightenHeavyModels: () =>
+        set({ heavyModelsLightened: true, fallbackDue: false }),
     exporting: false,
     _setExporting: (exporting) => set({ exporting }),
     hasHeavyModels: false,
@@ -296,6 +332,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
             softwareGl,
             quality: startQuality(get().qualityMode, softwareGl),
             autoLowered: false,
+            fallbackDue: false,
         }),
     _loadPref: (key) => {
         if (key === null || key === QUALITY_STORAGE_KEY) {
@@ -305,6 +342,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
                     qualityMode: mode,
                     quality: startQuality(mode, get().softwareGl),
                     autoLowered: false,
+                    fallbackDue: false,
                     heavyModelsLightened: false,
                 });
         }

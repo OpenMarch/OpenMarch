@@ -55,13 +55,14 @@ import {
     browserVideoExportDeps,
     createVideoExportHandlers,
 } from "./videoExport";
+import { explainLoadFailure } from "./exportCode";
+import { createPdfFontStore } from "./pdfFontStore";
 import {
     browserDrillChartExportDeps,
     createDrillChartExportHandlers,
     download,
     newExportId,
 } from "./drillChartExport";
-import { explainLoadFailure } from "./exportCode";
 import { createCoordinateSheetExportHandlers } from "./coordinateSheetExport";
 import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 
@@ -751,6 +752,16 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage("export:videoEnd", (sessionId: string, success: boolean) =>
         video.end(sessionId, success),
     );
+    // Fonts for the exports' text, some kept on the device (see ./pdfFontStore.ts)
+    const pdfFonts = createPdfFontStore({
+        load: () => import("../../src/components/exporting/utils/pdfFontFiles"),
+        caches: globalThis.caches,
+        fetch: (...args) => fetch(...args),
+        scope: new URL(import.meta.env.BASE_URL, window.location.href).href,
+        explainLoadFailure,
+    });
+    handleInPage(WEB_CHANNELS.loadPdfFonts, pdfFonts.loadPdfFonts);
+    handleInPage(WEB_CHANNELS.keepPdfFonts, pdfFonts.keepPdfFonts);
     // Drill charts: drawn in the page, kept in memory and saved from a tap
     // (see ./drillChartExport.ts).
     const drillCharts = createDrillChartExportHandlers(
