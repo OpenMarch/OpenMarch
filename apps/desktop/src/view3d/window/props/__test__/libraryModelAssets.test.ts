@@ -133,6 +133,52 @@ describe("setDrawnLibraryModels", () => {
     });
 });
 
+describe("materials marked see-through", () => {
+    it("loads one with nothing see-through in it as solid", async () => {
+        const doc = new Document();
+        const buffer = doc.createBuffer();
+        const triangle = (name: string, alpha: number) =>
+            doc.createNode(name).setMesh(
+                doc.createMesh(name).addPrimitive(
+                    doc
+                        .createPrimitive()
+                        .setAttribute(
+                            "POSITION",
+                            doc
+                                .createAccessor()
+                                .setType("VEC3")
+                                .setBuffer(buffer)
+                                .setArray(
+                                    new Float32Array([
+                                        0, 0, 0, 1, 0, 0, 0, 1, 0,
+                                    ]),
+                                ),
+                        )
+                        .setMaterial(
+                            doc
+                                .createMaterial(name)
+                                .setAlphaMode("BLEND")
+                                .setBaseColorFactor([1, 1, 1, alpha]),
+                        ),
+                ),
+            );
+        doc.createScene()
+            .addChild(triangle("bird", 1))
+            .addChild(triangle("glass", 0.5));
+        const bytes = await writeGlb(doc);
+        _setLibraryModelBytes(async () => bytes);
+        const parts = await acquireLibraryModel("blends");
+        const drawn = Object.fromEntries(
+            parts.map(({ material }) => {
+                const m = material as MeshStandardMaterial;
+                return [m.name, [m.transparent, m.depthWrite]];
+            }),
+        );
+        expect(drawn).toEqual({ bird: [false, true], glass: [true, false] });
+        releaseLibraryModel("blends");
+    });
+});
+
 describe("mergeByMaterial", () => {
     it("draws the meshes that share a material as one part", () => {
         const wood = new MeshStandardMaterial();

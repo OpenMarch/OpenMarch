@@ -1,11 +1,11 @@
-# 3D View web preview (temporary, fork only)
+# 3D View web preview (temporary)
 
-> **Remove this before the 3D View goes upstream.** This folder, the demo
-> `.dots` files and the `view3d-web:*` scripts in `apps/desktop/package.json`
-> exist only so other developers can try the 3D View in a browser while it is
-> in development. They may live on the fork (`AlexDumo/OpenMarch-timeline`),
-> including its `main` branch, but must never reach `OpenMarch/OpenMarch`.
-> Before any PR to `OpenMarch/OpenMarch` that carries the 3D View, delete:
+> **Temporary.** This folder, the demo `.dots` files and the `view3d-web:*`
+> scripts in `apps/desktop/package.json` exist only so other developers can
+> try the 3D View in a browser while it is in development. They were meant to
+> stay on the fork (`AlexDumo/OpenMarch-timeline`) but reached
+> `OpenMarch/OpenMarch` with 0.2.0. When the preview is no longer needed,
+> delete:
 >
 > - `apps/desktop/view3d-web/` (including `public/demos/`, which holds real shows,
 >   and `bench/`, the GPU benchmark)

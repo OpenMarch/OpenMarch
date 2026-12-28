@@ -61,6 +61,10 @@ export function activePostPipeline(): PostPipeline | null {
     return active;
 }
 
+/** Whether the venue blooms: every picture then goes through the post pass. */
+let blooms = false;
+export const postBlooms = (): boolean => active !== null && blooms;
+
 export default function PostFx({
     bloom,
     focusing,
@@ -160,6 +164,9 @@ function PostDraw({
     const lens = useSeatViewLens(seat);
     const blooming = useRef(!!bloom);
     blooming.current = !!bloom;
+    useEffect(() => {
+        blooms = !!bloom;
+    }, [bloom]);
     useFrame(({ scene, camera }) => {
         const l = lens.step(camera);
         const focus = focusFrame(camera, l);

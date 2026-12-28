@@ -20,6 +20,7 @@ import {
 } from "@/timeline/timelineClearPage";
 import { holdActionOptions, useHoldCommands } from "@/timeline/useHoldCommands";
 import type { HoldEntryState } from "@/timeline/holdMenuState";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 
@@ -41,8 +42,9 @@ export function useBatchEditActionHandlers() {
     const { t } = useTranslate();
     const { selectedPage, ready, selectedMarchers } = useEditorReadiness();
     const { pages } = useTimingObjects()!;
-    // "All" means the performers: props and equipment stay put
-    const { data: performers } = useQuery(allMarchersQueryOptions());
+    // "All" means the performers who aren't locked: props, equipment and the locked stay put
+    const { data: allPerformers } = useQuery(allMarchersQueryOptions());
+    const performers = useUnlockedOnly(allPerformers);
     // Writes over the selected page's box (P7.6)
     const { mutateAsync: moveMarchersToNeighborPageAsync } = useMutation(
         moveMarchersToNeighborPageMutationOptions(),
@@ -84,7 +86,7 @@ export function useBatchEditActionHandlers() {
             pages,
             selectedMarcherIds: selectedMarchers.map((m) => m.id),
             followBack,
-            performerIds: performers?.map((m) => m.id),
+            performerIds: allPerformers && performers.map((m) => m.id),
             writeTimeline: moveMarchersToNeighborPageAsync,
             notify: clearPageNotify,
             t: (key, params) => t(key, params),

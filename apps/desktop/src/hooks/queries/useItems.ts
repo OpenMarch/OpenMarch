@@ -10,16 +10,19 @@ import {
     deleteMarchers,
     getItemGeometry,
     getItems,
+    changePropsModel,
     setItemGeometry,
     updateItems,
     type ApplyPitPresetArgs,
     type ItemGeometryArgs,
     type ModifiedItemArgs,
     type NewItemArgs,
+    type PropModelChange,
 } from "@/db-functions";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import { DEFAULT_STALE_TIME } from "./constants";
+import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
 import { marcherKeys } from "./useMarchers";
 import { cueKeys } from "./useCues";
 
@@ -36,9 +39,9 @@ export const itemGeometryKeys = {
 };
 
 /**
- * After items are added or removed: their marchers rows, canvas visuals, items and Outlines, and
- * the cues. A prop's turn is a Facing cue: one made turned gets a cue, and a deleted one leaves its
- * cues (a cue left with nobody goes too). A new marcher can take a deleted one's id, so cues kept
+ * After items are added, removed or change model: their marchers rows, canvas visuals, items and
+ * Outlines, and the cues. A prop's turn is a Facing cue: one made turned gets a cue, and a deleted
+ * one leaves its cues (a cue left with nobody goes too). A new marcher can take a deleted one's id, so cues kept
  * from before would turn the next prop made.
  */
 export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
@@ -47,6 +50,8 @@ export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
     void qc.invalidateQueries({ queryKey: itemKeys.all() });
     void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
     void qc.invalidateQueries({ queryKey: cueKeys.all() });
+    // A front ensemble preset brings performers, colored by their section
+    void qc.invalidateQueries({ queryKey: marcherAppearancesKeys.all() });
 };
 
 /** Every item with its marchers row, in creation order */
@@ -114,6 +119,17 @@ export const deleteItemsMutationOptions = (qc: QueryClient) =>
         onSuccess: () => invalidateItemsAndMarchers(qc),
         onError: (e, variables) => {
             conToastError(tolgee.t("props.errors.delete"), e, variables);
+        },
+    });
+
+/** Changes props' models in place, in one undo step (`changePropsModel`) */
+export const changePropsModelMutationOptions = (qc: QueryClient) =>
+    mutationOptions({
+        mutationFn: (changes: PropModelChange[]) =>
+            changePropsModel({ db, changes }),
+        onSuccess: () => invalidateItemsAndMarchers(qc),
+        onError: (e, variables) => {
+            conToastError(tolgee.t("props.errors.changeModel"), e, variables);
         },
     });
 

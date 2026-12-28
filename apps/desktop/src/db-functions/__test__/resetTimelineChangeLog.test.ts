@@ -6,6 +6,10 @@ import * as path from "node:path";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { schema } from "@/global/database/db";
 import { resetTimelineChangeLog } from "../history";
+import {
+    subscribeTimelineChanges,
+    type TimelineChangeEvent,
+} from "../timelineChanges";
 import type { DbConnection } from "../types";
 
 /**
@@ -44,9 +48,17 @@ describe("resetTimelineChangeLog", () => {
         );
         watcher = new DatabaseSync(file);
         orm = drizzle(
-            async (sql, params) => {
-                db.prepare(sql).run(...(params as never[]));
-                return { rows: [] };
+            async (sql, params, method) => {
+                const statement = db.prepare(sql);
+                if (method === "run") {
+                    statement.run(...(params as never[]));
+                    return { rows: [] };
+                }
+                return {
+                    rows: statement
+                        .all(...(params as never[]))
+                        .map((row) => Object.values(row)),
+                };
             },
             { schema, casing: "snake_case" },
         ) as unknown as DbConnection;
@@ -58,12 +70,25 @@ describe("resetTimelineChangeLog", () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    it("writes nothing when the log is already empty", async () => {
+    /** The events `run` delivers. */
+    const eventsOf = async (run: () => Promise<void>) => {
+        const events: TimelineChangeEvent[] = [];
+        const stop = subscribeTimelineChanges((event) => events.push(event));
+        try {
+            await run();
+        } finally {
+            stop();
+        }
+        return events;
+    };
+
+    it("writes nothing and rebuilds nothing when the log is already empty", async () => {
         const before = dataVersion();
 
-        await resetTimelineChangeLog(orm);
+        const events = await eventsOf(() => resetTimelineChangeLog(orm));
 
         expect(dataVersion()).toBe(before);
+        expect(events).toEqual([]);
     });
 
     it("still clears the rows a write left", async () => {
@@ -71,8 +96,9 @@ describe("resetTimelineChangeLog", () => {
             "INSERT INTO timeline_change_log (tbl, row_id) VALUES ('marchers', 1), ('shapes', 2)",
         );
 
-        await resetTimelineChangeLog(orm);
+        const events = await eventsOf(() => resetTimelineChangeLog(orm));
 
         expect(rows()).toBe(0);
+        expect(events).toEqual([{ kind: "reset" }]);
     });
 });

@@ -145,7 +145,6 @@ describe("wearsHair", () => {
                     undefined,
                     undefined,
                     undefined,
-                    undefined,
                     {
                         tuba: "sousaphone",
                     },
