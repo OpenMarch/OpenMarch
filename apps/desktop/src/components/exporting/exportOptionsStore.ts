@@ -14,6 +14,7 @@ import {
     type OverlayPlacement,
 } from "./video/videoOverlay";
 import type { VideoTheme } from "./video/videoTheme";
+import type { VideoPicture } from "./video/PictureChoice";
 
 /**
  * Shared option state for the Export dialog's three file-export tabs (coordinate sheets, drill
@@ -24,7 +25,8 @@ import type { VideoTheme } from "./video/videoTheme";
  *
  * A tab's options last while the person is on it, as when each tab held its own state: leaving a
  * tab resets its options (`resetTab`, from `AppDialogStore.setExportTab`), and closing Export
- * resets them all (fork #1654).
+ * resets them all (fork #1654). The video's picture stays, so whoever closes Export to change a
+ * camera comes back to it. Opening another show loads the window anew, and this store with it.
  */
 
 export type CoordinateRoundingDenominator = 1 | 2 | 4 | 8 | 10;
@@ -98,6 +100,8 @@ interface ExportOptionsStoreState {
     coordinateSheets: CoordinateSheetExportOptions;
     drillCharts: DrillChartExportOptions;
     video: VideoExportOptions;
+    /** What the video shows. The camera may be gone since: `availablePicture` */
+    videoPicture: VideoPicture;
     setCoordinateSheetOptions: (
         patch: Partial<CoordinateSheetExportOptions>,
     ) => void;
@@ -107,6 +111,7 @@ interface ExportOptionsStoreState {
         viewFrom: FieldViewFrom,
     ) => void;
     setVideoOptions: (patch: Partial<VideoExportOptions>) => void;
+    setVideoPicture: (picture: VideoPicture) => void;
     setVideoFieldFraming: (
         next: FieldFraming | ((current: FieldFraming) => FieldFraming),
     ) => void;
@@ -119,6 +124,7 @@ export const useExportOptionsStore = create<ExportOptionsStoreState>((set) => ({
     coordinateSheets: DEFAULT_COORDINATE_SHEET_OPTIONS,
     drillCharts: DEFAULT_DRILL_CHART_OPTIONS,
     video: DEFAULT_VIDEO_OPTIONS,
+    videoPicture: { kind: "field" },
 
     setCoordinateSheetOptions: (patch) =>
         set((state) => {
@@ -157,6 +163,8 @@ export const useExportOptionsStore = create<ExportOptionsStoreState>((set) => ({
         set((state) => ({
             video: { ...state.video, ...patch },
         })),
+
+    setVideoPicture: (picture) => set({ videoPicture: picture }),
 
     setVideoFieldFraming: (next) =>
         set((state) => ({

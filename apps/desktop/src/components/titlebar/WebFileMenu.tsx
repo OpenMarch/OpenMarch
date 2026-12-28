@@ -101,6 +101,7 @@ export default function WebFileMenu() {
                         <span>{t("web.versionsMenu")}</span>
                     </DropdownMenuItem>
                 )}
+                {item("exportDrillCharts")}
                 {item("exportVideo")}
                 {item("exportToMobile")}
                 {item("closeFile")}

@@ -12,6 +12,10 @@ adds what is specific to the Electron + React app.
 - New desktop e2e files must be `apps/desktop/e2e/tests/*.spec.mts`; Playwright support files in that suite use `.mts`/`.mjs`.
 - Browser scenario tests (`apps/desktop/e2e/browser/tests/*.spec.mts`) run the renderer in headless Chromium against the real database handlers, with no Electron build or display: `pnpm run build:browser`, then `pnpm run e2e:browser`. Prefer them for user workflows inside an open show; keep Electron e2e for what only Electron does. The same scenarios run in Electron with `pnpm run e2e:scenarios:electron`. See `e2e/browser/README.md`.
 
+## Dependencies
+
+- `dependencies` is only for packages the main process or its workers load: the installed app ships each of them whole. Everything else, the windows' packages included, goes in `devDependencies`, as Vite bundles it. `electron/main/__test__/runtimeDependencies.test.ts` checks both ways.
+
 ## UI Text
 
 - Write all user-facing text through Tolgee: add the key and English text to `i18n/en.json`, a translator note to `i18n-meta/context.json` (written for someone without the code; update it whenever the text or its behavior changes), and show it with `t()` or `<T>`. Only English is needed; the other languages are translated afterwards (localization doc, "Translating"). `pnpm check:i18n` enforces this; read [localization](../../docs/conventions/localization.md) for string rules, exceptions and the baseline.
