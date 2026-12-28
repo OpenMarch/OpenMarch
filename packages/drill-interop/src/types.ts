@@ -447,6 +447,8 @@ export interface DrillImage {
 export interface DrillAudio {
     /** Original file name within the package. */
     name: string;
-    /** Raw file bytes. */
+    /** Raw file bytes; none when it is {@link tooLarge}. */
     data: Uint8Array;
+    /** Set when the package's music is too large to unzip, so `data` is empty. */
+    tooLarge?: true;
 }
