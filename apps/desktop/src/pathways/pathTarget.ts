@@ -7,6 +7,7 @@ import {
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import type { DbConnection } from "@/db-functions/types";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { readRoutes, type MoveRoute } from "@/db-functions/timelineRoutes";
 import { meanOf, readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import { lanesOfTransitions } from "@/db-functions/timelineLanes";
@@ -1004,8 +1005,8 @@ export async function findTrailDrawTarget(
     if (move.kind !== "move") return move;
     const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
     // Asked before drawing starts, so a trail that can't be kept is never drawn
-    const refusal = await db.transaction((tx) =>
-        followTrailRefusal(tx, move.timelineId, ids),
+    const refusal = await withTimelineWriteLock(() =>
+        followTrailRefusal(db, move.timelineId, ids),
     );
     if (refusal) return { kind: "refused", reason: refusal };
     const existing = (await readTrails(db, move.timelineId)).find(

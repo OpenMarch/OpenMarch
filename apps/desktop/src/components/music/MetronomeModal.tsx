@@ -30,6 +30,7 @@ export default function MetronomeModal({
             newContentId="@openmarch/metronome"
             buttonLabel={label}
             className={buttonClassName}
+            action="sidebarMetronome"
         />
     );
 }

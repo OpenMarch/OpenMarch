@@ -477,6 +477,12 @@ export interface ToolMenuSection {
     readonly items: readonly ToolMenuItem[];
 }
 
+/** What a placed shape tells its handle menu (#1700); absent while drawing */
+export interface ToolMenuContext {
+    /** Whether one of the shape's marchers stands on `at` */
+    readonly marcherOn?: (at: XY) => boolean;
+}
+
 /**
  * A handle's right-click menu (#569): a Line's point or segment. Long-press opens it on touch and
  * Ctrl-click on a Mac, as everywhere on the field. Everything is pure.
@@ -487,6 +493,7 @@ export interface ToolHandleMenu<P> {
         params: P,
         n: number,
         key: string,
+        context?: ToolMenuContext,
     ): readonly ToolMenuSection[] | null;
     /**
      * Entry `value` picked on handle `key`: the shape after it (one undo step when it changed),

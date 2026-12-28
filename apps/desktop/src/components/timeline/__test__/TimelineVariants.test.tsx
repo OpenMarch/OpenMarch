@@ -109,6 +109,7 @@ describe("timeline views", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 8, endBeatIndex: 16 },
+            via: "page",
         });
     });
 
@@ -135,6 +136,26 @@ describe("timeline views", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 8, endBeatIndex: page2a.endBeatIndex },
+            via: "pages",
+        });
+    });
+
+    it("Shift+click on a page box from home isn't a plain page click, so it can't move playback", () => {
+        const onSelectionChange = vi.fn();
+        render(
+            <ExpandedTimeline
+                {...commonProps}
+                showTransport={false}
+                selection={{ kind: "home" }}
+                onSelectionChange={onSelectionChange}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Page 2" }), {
+            shiftKey: true,
+        });
+        expect(onSelectionChange).toHaveBeenLastCalledWith({
+            kind: "range",
+            range: { startBeatIndex: 8, endBeatIndex: 16 },
             via: "pages",
         });
     });
@@ -1229,17 +1250,20 @@ describe("the playhead while playing", () => {
             act(() => {
                 vi.advanceTimersToNextFrame();
             });
-            expect(playhead).toHaveStyle({ left: "184px" });
+            // From beat 11, where it rests (176px)
+            expect(playhead.style.transform).toBe("translateX(8px)");
             live = 11.75;
             act(() => {
                 vi.advanceTimersToNextFrame();
             });
-            expect(playhead).toHaveStyle({ left: "188px" });
+            // From beat 11, where it rests (176px)
+            expect(playhead.style.transform).toBe("translateX(12px)");
 
             rerender(
                 <ExpandedTimeline {...commonProps} showTransport={false} />,
             );
             expect(playhead).toHaveStyle({ left: "176px" });
+            expect(playhead.style.transform).toBe("");
         } finally {
             vi.useRealTimers();
         }
@@ -1936,6 +1960,7 @@ describe("the transport's go-to box (UI-12)", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 8, endBeatIndex: 16 },
+            via: "page",
         });
         go("a");
         expect(onSeek).toHaveBeenLastCalledWith(24);

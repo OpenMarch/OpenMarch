@@ -28,9 +28,9 @@ test.use({
             prefix: "T",
             order: id,
         })),
-        positions: Array.from({ length: 4 }, (): SeedPosition[] => [
-            [1, 400, 300],
-            [2, 500, 300],
+        positions: Array.from({ length: 4 }, (_, i): SeedPosition[] => [
+            [1, i > 0 ? 460 : 400, i > 1 ? 220 : 300],
+            [2, i > 0 ? 550 : 610, 300],
             [3, 600, 300],
         ]),
     }),
@@ -147,4 +147,47 @@ test("Show facing turns each performer's caret through the turn, and a label the
     await expect
         .poll(async () => (await facings(page)).T1)
         .toEqual({ facing: null, labelMoved: STILL });
+});
+
+test("Direction of travel follows each selected marcher through a corner and a hold", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await waitForSettledField(page);
+    await setFacing(page, true);
+    await goTo(page, "m1");
+    await clickMarcher(page, "T1");
+    await clickMarcher(page, "T2", { add: true });
+    const dot = (await drawnMarchers(page)).find(
+        (m) => m.drillNumber === "T1",
+    )!;
+    await page.mouse.click(dot.screen.x, dot.screen.y, { button: "right" });
+    await page.getByTestId("field-menu-facing").hover();
+    await page
+        .getByRole("menuitem", { name: "Direction of travel", exact: true })
+        .click();
+    await expect
+        .poll(() => savedFacing(show))
+        .toEqual([{ value: "builtin:facing.travel", transition: null }]);
+    const directions = async () =>
+        Object.values(await facings(page)).map((m) => m.facing);
+    await expect.poll(directions).toEqual([90, -90, 0]);
+    await goTo(page, "m3");
+    await expect.poll(directions).toEqual([180, -90, 0]);
+    await goTo(page, "m6");
+    await expect.poll(directions).toEqual([180, -90, 0]);
+    const bar = page.getByTestId("facing-lane-hold").first();
+    await expect(bar).toContainText("Direction of travel");
+    await bar.dblclick();
+    await expect(page.getByTestId("turn-chip-travel")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await page.getByTestId("turn-to").focus();
+    await page.getByTestId("turn-counts").focus();
+    await waitForIdle(page);
+    expect(await savedFacing(show)).toEqual([
+        { value: "builtin:facing.travel", transition: null },
+    ]);
 });

@@ -6,6 +6,7 @@ import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates
 import { describe, expect, it } from "vitest";
 import {
     generateDrillChartExportSVGs,
+    prepareDrillCharts,
     OPENMARCH_FIELD_IMAGE_PLACEHOLDER,
 } from "../svg-generator";
 import { pagePositionMapFromRows } from "../exportPagePositions";
@@ -312,5 +313,66 @@ describe("generateDrillChartExportSVGs - field image", () => {
     it("embeds the image itself for previews", async () => {
         const svg = await render(false);
         expect(svg).toContain(`xlink:href="${image.href}"`);
+    });
+});
+
+describe("prepareDrillCharts - one marcher at a time", () => {
+    const setup = () => {
+        const marchers = generateMarchers({ numberOfMarchers: 6, seed: 7 });
+        const { pages } = generateTimingObjects({ numberOfBeats: 32, seed: 7 });
+        const fieldProperties =
+            FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
+        const rows = generatePagePositions({
+            marchers,
+            pages,
+            fieldProperties,
+            seed: 7,
+        });
+        return { marchers, pages, fieldProperties, rows };
+    };
+
+    it("draws each marcher's charts in any order, the same as all at once", async () => {
+        const { marchers, pages, fieldProperties, rows } = setup();
+        const args = {
+            marchers,
+            sortedPages: pages,
+            fieldProperties,
+            marcherPagesMap: pagePositionMapFromRows(rows),
+            individualCharts: true,
+        };
+        const all = await generateDrillChartExportSVGs(args);
+        const charts = await prepareDrillCharts(args);
+        expect(charts.count).toBe(6);
+        for (const index of [5, 0, 3, 0])
+            expect(charts.draw(index)).toEqual({
+                svgPages: all.SVGs[index],
+                coords: all.coords[index],
+            });
+    });
+
+    it("says which marchers have no position on some page, and draws nothing for them", async () => {
+        const { marchers, pages, fieldProperties, rows } = setup();
+        const gone = marchers[2]!.id;
+        const charts = await prepareDrillCharts({
+            marchers,
+            sortedPages: pages,
+            fieldProperties,
+            marcherPagesMap: pagePositionMapFromRows(
+                rows.filter(
+                    (row) =>
+                        row.marcher_id !== gone || row.page_id !== pages[1]!.id,
+                ),
+            ),
+            individualCharts: true,
+        });
+        expect(marchers.map((_, i) => charts.isComplete(i))).toEqual([
+            true,
+            true,
+            false,
+            true,
+            true,
+            true,
+        ]);
+        expect(charts.draw(2)).toEqual({ svgPages: [], coords: [] });
     });
 });

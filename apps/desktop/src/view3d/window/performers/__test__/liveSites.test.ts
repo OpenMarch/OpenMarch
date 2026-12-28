@@ -49,6 +49,9 @@ class FakePool implements LivePoolLike {
         this.rows.add(row);
         return true;
     }
+    putRows(row: string) {
+        return this.put(row);
+    }
     drop(row: string) {
         return this.rows.delete(row);
     }

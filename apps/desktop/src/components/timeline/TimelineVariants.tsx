@@ -1,5 +1,6 @@
 import { useTranslate } from "@tolgee/react";
 import { wheelScrollsSideways } from "./timelineWheel";
+import { attachTimelineMiddlePan } from "./timelineMiddlePan";
 import {
     memo,
     useCallback,
@@ -20,7 +21,11 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useTimelineFollow, type FollowZoomAnchor } from "./useTimelineFollow";
 import { LANE_LABEL_STICKY_CLASS } from "./TimelineBand";
 import clsx from "clsx";
-import { TimelineGridCanvas, TimelineWaveformCanvas } from "./TimelineCanvas";
+import {
+    TimelineGridCanvas,
+    TimelinePlayedWaveformCanvas,
+    TimelineWaveformCanvas,
+} from "./TimelineCanvas";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     clamp,
@@ -62,6 +67,12 @@ import { holdBarPageAt } from "./TimelineHoldBars";
 import { overlayOpen } from "./timelineHotkeys";
 import { useLatestCallback } from "./useLatestCallback";
 import {
+    isOffScreen,
+    KeepAllDrawnContext,
+    TimelineNearBeatsContext,
+    useTimelineNearBeats,
+} from "./timelineNearBeats";
+import {
     attachSelectedClipEdgePress,
     attachTimelineGestures,
     TIMELINE_CONTROL_SELECTOR,
@@ -84,6 +95,7 @@ import type {
     TimelineNavigation,
     TimelineTrack,
     TimelineTrackId,
+    TimelineViewModel,
 } from "./TimelineViewModel";
 import {
     basicPointUnderPlayhead,
@@ -142,6 +154,7 @@ const useTimelineZoom = ({
     viewportRef,
     pixelsPerBeat,
     beatCount,
+    model,
     leadingInset,
     trailingInset,
     playheadBeat,
@@ -153,6 +166,8 @@ const useTimelineZoom = ({
     viewportRef: React.RefObject<HTMLDivElement | null>;
     pixelsPerBeat: number;
     beatCount: number;
+    /** What is drawn, whose counts can run past the ones Fit fits */
+    model: TimelineViewModel;
     leadingInset: number;
     /** Room after the last beat (`TIMELINE_END_INSET`), left out of the fit */
     trailingInset: number;
@@ -184,9 +199,12 @@ const useTimelineZoom = ({
         anchorBeat: number;
         anchorPx: number;
     } | null>(null);
-    const pendingWheel = useRef<{ factor: number; anchorPx: number } | null>(
-        null,
-    );
+    const pendingWheel = useRef<{
+        factor: number;
+        anchorPx: number;
+        /** A mouse button is down: what it drags may be off screen by now */
+        pressed: boolean;
+    } | null>(null);
     const frame = useRef(0);
     /**
      * The zoom from before Fit, so a second Fit goes back to it. Per surface: switching compact
@@ -196,9 +214,27 @@ const useTimelineZoom = ({
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
-    /** Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left */
+    const { near, drawNear, drawAll, drawReached, keepAllDrawn } =
+        useTimelineNearBeats({
+            viewportRef,
+            viewportWidth,
+            pixelsPerBeat,
+            model,
+            leadingInset,
+            trailingInset,
+        });
+
+    /**
+     * Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left. In a `gesture`,
+     * with more steps to come, what is off screen waits for its end (`useTimelineNearBeats`)
+     */
     const zoomTo = useCallback(
-        (next: number, anchorPx: number, anchorBeat?: number) => {
+        (
+            next: number,
+            anchorPx: number,
+            anchorBeat?: number,
+            gesture = false,
+        ) => {
             const viewport = viewportRef.current;
             const {
                 pixelsPerBeat: current,
@@ -208,19 +244,25 @@ const useTimelineZoom = ({
             if (!viewport || !change) return;
             const bounded = clamp(next, floor, TIMELINE_MAX_PX_PER_BEAT);
             if (Math.abs(bounded - current) < 0.001) return;
+            const beat =
+                anchorBeat ??
+                (viewport.scrollLeft + anchorPx - leadingInset) / current;
             pendingScroll.current = {
                 next: bounded,
                 anchorPx,
-                anchorBeat:
-                    anchorBeat ??
-                    (viewport.scrollLeft + anchorPx - leadingInset) / current,
+                anchorBeat: beat,
             };
             latest.current = { ...latest.current, pixelsPerBeat: bounded };
             // Drawn now, in this frame, rather than in a later task once the frame has painted
             // with the old zoom, so the zoom isn't a frame behind the gesture (h-dom H4)
-            flushSync(() => change(bounded));
+            flushSync(() => {
+                if (gesture)
+                    drawNear(bounded, leadingInset + beat * bounded - anchorPx);
+                else drawAll();
+                change(bounded);
+            });
         },
-        [leadingInset, viewportRef],
+        [drawAll, drawNear, leadingInset, viewportRef],
     );
 
     // After React has drawn the new width, before the browser paints: keep the anchor in place
@@ -253,6 +295,7 @@ const useTimelineZoom = ({
                 pendingWheel.current = {
                     factor: (pendingWheel.current?.factor ?? 1) * factor,
                     anchorPx,
+                    pressed: event.buttons !== 0,
                 };
                 if (frame.current) return;
                 frame.current = requestAnimationFrame(() => {
@@ -266,6 +309,7 @@ const useTimelineZoom = ({
                         latest.current.pixelsPerBeat * wheel.factor,
                         follow?.anchorPx ?? wheel.anchorPx,
                         follow?.anchorBeat,
+                        !wheel.pressed,
                     );
                 });
                 return;
@@ -365,7 +409,12 @@ const useTimelineZoom = ({
             Math.abs(target.pixelsPerBeat - latest.current.pixelsPerBeat) >
                 0.001
         ) {
-            zoomTo(target.pixelsPerBeat, target.anchorPx, target.anchorBeat);
+            zoomTo(
+                target.pixelsPerBeat,
+                target.anchorPx,
+                target.anchorBeat,
+                true,
+            );
             return;
         }
         viewport.scrollLeft = target.scrollLeft;
@@ -407,6 +456,9 @@ const useTimelineZoom = ({
     return {
         fit,
         fitted: isFitted,
+        near,
+        drawReached,
+        keepAllDrawn,
         clampZoom: onPixelsPerBeatChange ? clampZoom : undefined,
         navigate,
         /** The zoom the view is drawn at, or about to be */
@@ -446,6 +498,7 @@ const useTimelineGestures = ({
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
+        const detachMiddlePan = attachTimelineMiddlePan(viewport);
         const detachClipEdges = attachSelectedClipEdgePress(viewport);
         const detachGestures = attachTimelineGestures(viewport, {
             region: (event) =>
@@ -484,6 +537,7 @@ const useTimelineGestures = ({
         return () => {
             detachGestures();
             detachClipEdges();
+            detachMiddlePan();
         };
     }, [viewportRef]);
 };
@@ -536,8 +590,8 @@ const transportNavigation = (props: TimelineCommonProps) =>
 
 /**
  * The waveform lane (UI-12): the waveform in the rest tone, with the played tone laid over it up
- * to the playhead. While playing the played part follows the live position every frame by
- * resizing its clip, so the canvases are never redrawn for it.
+ * to the playhead. While playing the played part follows the live position every frame; its canvas
+ * copies only the pixels the playhead passed.
  */
 const TimelineWaveformLane = memo(function TimelineWaveformLane({
     waveform,
@@ -564,68 +618,35 @@ const TimelineWaveformLane = memo(function TimelineWaveformLane({
     /** While a scrub is down, the played part follows its line (`scrubLineBeat`) */
     scrubLine?: TimelineLiveValue<number | null>;
 }) {
-    const playedRef = useRef<HTMLDivElement>(null);
     const waveformStyle = useUiSettingsStore(
         (state) => state.uiSettings.timelineWaveformStyle,
     );
-    useLayoutEffect(() => {
-        const played = playedRef.current;
-        if (!played) return;
-        if (!livePositionBeat) {
-            const draw = () => {
-                const beat = scrubLine?.get() ?? positionBeat;
-                played.style.width = `${Math.max(0, beat * pixelsPerBeat)}px`;
-            };
-            draw();
-            return scrubLine?.subscribe(draw);
-        }
-        // While playing, and under the pointer while it is down on the timeline (`TimelinePlayhead`)
-        const draw = () => {
-            const beat = scrubLine?.get() ?? livePositionBeat() ?? positionBeat;
-            played.style.width = `${Math.max(0, beat * pixelsPerBeat)}px`;
-        };
-        let frame = 0;
-        const update = () => {
-            draw();
-            frame = requestAnimationFrame(update);
-        };
-        update();
-        const unsubscribe = scrubLine?.subscribe(draw);
-        return () => {
-            cancelAnimationFrame(frame);
-            unsubscribe?.();
-        };
-    }, [livePositionBeat, pixelsPerBeat, positionBeat, scrubLine]);
+    // While playing, and under the pointer while it is down on the timeline (`TimelinePlayhead`)
+    const playedBeat = useCallback(
+        () => scrubLine?.get() ?? livePositionBeat?.() ?? positionBeat,
+        [livePositionBeat, positionBeat, scrubLine],
+    );
+    const canvas = {
+        waveform,
+        width,
+        height,
+        pixelsPerBeat,
+        viewportRef,
+        layerLeft,
+        waveformStyle,
+    };
     return (
         <div
             className="rounded-4 pointer-events-none absolute left-0 overflow-hidden"
             style={{ top, width, height }}
         >
-            <TimelineWaveformCanvas
-                waveform={waveform}
-                width={width}
-                height={height}
-                pixelsPerBeat={pixelsPerBeat}
-                viewportRef={viewportRef}
-                layerLeft={layerLeft}
-                waveformStyle={waveformStyle}
-                tone="rest"
+            <TimelineWaveformCanvas {...canvas} />
+            <TimelinePlayedWaveformCanvas
+                {...canvas}
+                playedBeat={playedBeat}
+                live={livePositionBeat !== undefined}
+                scrubLine={scrubLine}
             />
-            <div
-                ref={playedRef}
-                className="absolute inset-y-0 left-0 overflow-hidden"
-            >
-                <TimelineWaveformCanvas
-                    waveform={waveform}
-                    width={width}
-                    height={height}
-                    pixelsPerBeat={pixelsPerBeat}
-                    viewportRef={viewportRef}
-                    layerLeft={layerLeft}
-                    waveformStyle={waveformStyle}
-                    tone="played"
-                />
-            </div>
         </div>
     );
 });
@@ -897,6 +918,7 @@ const TimelineSurface = memo(function TimelineSurface({
         pixelsPerBeat,
         // Fit fits up to where playback stops (endless counts rule 7), not the counts drawn past it
         beatCount: props.fitBeatCount ?? model.beatCount,
+        model,
         leadingInset: initialPageWidth,
         trailingInset: TIMELINE_END_INSET,
         playheadBeat: positionBeat,
@@ -923,6 +945,7 @@ const TimelineSurface = memo(function TimelineSurface({
         // A focused band (tempo mode) loops its own selection, not the loop's bar
         loop: props.playLoops && !band?.focus ? (props.loop ?? null) : null,
         selectionRange,
+        onFrameScroll: zoom.drawReached,
     });
     // Endless counts rule 7: say how wide a screen is, for the room past the end
     useViewportExtent(viewportRef, props.onViewportExtent);
@@ -1123,12 +1146,37 @@ const TimelineSurface = memo(function TimelineSurface({
         },
     });
 
+    // Playing, the view moves by itself: everything is drawn
+    const near = props.isPlaying ? null : zoom.near;
+    /**
+     * A clip is its timeline: it shows selected when its range is the selection, and clicking it
+     * selects that range (UI-12)
+     */
+    const isClipSelected = (track: TimelineTrack) =>
+        (sameRange(getTrackRange(track), selectionRange) &&
+            // UI-25: of the moves sharing a range, the selected one
+            (selection?.kind !== "range" ||
+                selection.timelineId === undefined ||
+                track.linkId === undefined ||
+                selection.timelineId === Number(track.linkId))) ||
+        (selection?.kind === "range" &&
+            track.linkId !== undefined &&
+            selection.pairedTimelineId === Number(track.linkId));
+    /** A clip's zoom: off screen one that stays the same, so it isn't drawn again at each step */
+    const clipZoom = (track: TimelineTrack) => {
+        const range = near && getTrackRange(track);
+        return range &&
+            !isClipSelected(track) &&
+            isOffScreen(near, range.startBeatIndex, range.endBeatIndex)
+            ? { offScreen: true, pixelsPerBeat: TIMELINE_DEFAULT_PX_PER_BEAT }
+            : { pixelsPerBeat };
+    };
     /** A clip in row `rowIndex`, in the tracks or, while it drops, in the drops' layer */
     const renderClip = (track: TimelineTrack, rowIndex: number) => (
         <TimelineTrackClip
             key={track.id}
             track={track}
-            pixelsPerBeat={pixelsPerBeat}
+            {...clipZoom(track)}
             top={
                 trackTop +
                 rowIndex * rowPitch -
@@ -1136,19 +1184,7 @@ const TimelineSurface = memo(function TimelineSurface({
             }
             height={clipHitHeight}
             barHeight={expanded ? undefined : trackHeight}
-            // A clip is its timeline: it shows selected when its range is
-            // the selection, and clicking it selects that range (UI-12)
-            selected={
-                (sameRange(getTrackRange(track), selectionRange) &&
-                    // UI-25: of the moves sharing a range, the selected one
-                    (selection?.kind !== "range" ||
-                        selection.timelineId === undefined ||
-                        track.linkId === undefined ||
-                        selection.timelineId === Number(track.linkId))) ||
-                (selection?.kind === "range" &&
-                    track.linkId !== undefined &&
-                    selection.pairedTimelineId === Number(track.linkId))
-            }
+            selected={isClipSelected(track)}
             onSelect={selectTrack}
             onRangeCommit={props.onTimelineRangeCommit}
             resize={props.clipResize}
@@ -1167,7 +1203,7 @@ const TimelineSurface = memo(function TimelineSurface({
         />
     );
 
-    return (
+    const timeline = (
         <TimelineShell
             header={band?.header}
             viewportRef={viewportRef}
@@ -1636,6 +1672,13 @@ const TimelineSurface = memo(function TimelineSurface({
                 {rangeMenu.element}
             </div>
         </TimelineShell>
+    );
+    return (
+        <TimelineNearBeatsContext.Provider value={near}>
+            <KeepAllDrawnContext.Provider value={zoom.keepAllDrawn}>
+                {timeline}
+            </KeepAllDrawnContext.Provider>
+        </TimelineNearBeatsContext.Provider>
     );
 });
 

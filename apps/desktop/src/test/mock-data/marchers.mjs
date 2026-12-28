@@ -33,6 +33,7 @@ const expectedMarchers = Array.from({ length: numberOfMarchers }, (_, i) => {
         home_x: 0,
         home_y: 0,
         type: "marcher",
+        locked: false,
     };
 });
 

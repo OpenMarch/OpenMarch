@@ -2,7 +2,7 @@ import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
 import { idSchema } from "@/agents/agentIds";
-import { allItemsQueryOptions } from "@/hooks/queries/useItems";
+import { unlockedSelectionIds } from "@/items/lockedItems";
 import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import { runPositionEdit, type PositionRecord } from "./positionEdit";
 import { whenSchema } from "./when";
@@ -32,20 +32,6 @@ const params = z
 export type SwapMarchersParams = z.infer<typeof params>;
 
 /**
- * The selected marchers a swap acts on: the selection without the locked items, which stay where
- * they are (props epic, fork #1239), as `useUnlockedOnly` gives the handlers
- */
-function unlockedSelection(): number[] {
-    const items = queryClient.getQueryData(allItemsQueryOptions().queryKey);
-    const locked = new Set(
-        (items ?? []).filter((i) => i.locked).map((i) => i.marcher_id),
-    );
-    return getSelectedMarchers()
-        .map((m) => m.id)
-        .filter((id) => !locked.has(id));
-}
-
-/**
  * **Swap marchers** (fork #1503's reference selection edit): two marchers exchange positions where
  * the timeline's selection edits (UI-9 Editing: the selected move's end, or the homes), as one
  * undo step. The person's surfaces swap the two selected.
@@ -67,7 +53,7 @@ export const swapMarchersCommand: CommandDefinition<SwapMarchersParams> = {
         idempotent: false,
         required: ["when"],
     },
-    fromSelection: () => ({ marchers: unlockedSelection() }),
+    fromSelection: () => ({ marchers: unlockedSelectionIds() }),
     stepPage: ({ when }) => (when && "page" in when ? when.page : null),
     run: async ({ marchers, when }, ctx) =>
         runPositionEdit(

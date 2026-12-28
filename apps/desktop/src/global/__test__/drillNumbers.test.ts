@@ -17,6 +17,14 @@ describe("drill numbers", () => {
         expect(nextDrillNumbers(taken, 1, 2)).toEqual([8, 9]);
     });
 
+    // Above 2^53, adding 1 changes nothing, so counting up would never end
+    it("refuses to count where numbers can't go up by one", () => {
+        expect(() => nextDrillNumbers(new Set(), 1e20, 2)).toThrow(RangeError);
+        expect(() =>
+            nextDrillNumbers(new Set(), Number.MAX_SAFE_INTEGER, 2),
+        ).toThrow(RangeError);
+    });
+
     it("names edits whose number someone else would have after every edit", () => {
         const rows = [
             { id: 1, drill_prefix: "T", drill_order: 1 },

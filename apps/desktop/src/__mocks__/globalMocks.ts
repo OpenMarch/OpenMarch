@@ -19,6 +19,7 @@ export const mockMarchers: Marcher[] = [
         home_x: 0,
         home_y: 0,
         type: "marcher",
+        locked: false,
     },
     {
         id: 2,
@@ -34,6 +35,7 @@ export const mockMarchers: Marcher[] = [
         home_x: 0,
         home_y: 0,
         type: "marcher",
+        locked: false,
     },
     {
         id: 3,
@@ -49,6 +51,7 @@ export const mockMarchers: Marcher[] = [
         home_x: 0,
         home_y: 0,
         type: "marcher",
+        locked: false,
     },
     {
         id: 4,
@@ -64,6 +67,7 @@ export const mockMarchers: Marcher[] = [
         home_x: 0,
         home_y: 0,
         type: "marcher",
+        locked: false,
     },
 ] as const;
 

@@ -3,14 +3,6 @@
  * AAC with the bundled WebAssembly encoder (fork #1522).
  */
 
-/**
- * FFmpeg's AAC encoder (`@mediabunny/aac-encoder`) starts its output with this many samples of its
- * own ("priming"), and mediabunny's MP4 can't mark them to be skipped. Measured in an export: the
- * sound came 1024 samples late. So exports drop the first this many samples of the show's sound:
- * it then lines up exactly, and only the first 23 ms (at 44.1 kHz) are lost.
- */
-export const AAC_PRIMING_SAMPLES = 1024;
-
 export type AacEncodeRequest =
     /** Encodes a moment of silence: answers whether the encoder works here at all */
     | { type: "probe" }
@@ -23,6 +15,7 @@ export type AacEncodeRequest =
 export interface AacPacketData {
     data: Uint8Array;
     type: "key" | "delta";
+    /** Below 0 for the encoder's lead-in, which the MP4 marks to be skipped */
     timestamp: number;
     duration: number;
 }
