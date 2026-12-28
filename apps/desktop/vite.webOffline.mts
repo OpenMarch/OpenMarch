@@ -12,11 +12,19 @@ import { BUILD_META_NAME, type AppBuild } from "./web/offline/protocol";
  * needs one or the other: a browser keeps using a service worker whose file is simply gone.
  */
 
-/** Files the editor starts without: the 3D View's models, videos and source maps */
+/**
+ * Files the editor starts without: the 3D View's models, videos, source maps, and the Japanese,
+ * Chinese and Korean fonts for PDF exports, of which the page keeps what a show uses
+ * (`web/renderer/pdfFontStore.ts`)
+ */
 const isLeftOut = (file: string, sources: readonly string[]) =>
     !file.startsWith("assets/") ||
     /\.(map|mp4)$/.test(file) ||
-    sources.some((source) => source.includes("src/view3d/assets/"));
+    sources.some(
+        (source) =>
+            source.includes("src/view3d/assets/") ||
+            /@fontsource\/noto-sans-(jp|sc|tc|kr)\//.test(source),
+    );
 
 const BUILD_ID_PLACEHOLDER = "__OPENMARCH_BUILD_ID__";
 const VERSION_PLACEHOLDER = "__OPENMARCH_BUILD_VERSION__";

@@ -16,7 +16,8 @@ import {
     makeDrillChartFiles,
 } from "./utils/drillChartFiles";
 import { findExportCodeError } from "./utils/exportCodeError";
-import { needsPdfFonts } from "./utils/pdfFonts";
+import { loadExportFonts } from "./utils/exportFonts";
+import { useShowTexts } from "./useShowTexts";
 import {
     buildCoordinateSheets,
     coordinateSheetMarchers,
@@ -687,6 +688,7 @@ function DrillChartExport() {
             showItems.labels,
         ],
     );
+    const showTexts = useShowTexts();
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
@@ -845,21 +847,19 @@ function DrillChartExport() {
 
             // Fonts for text Helvetica can't draw (Japanese, Chinese, Korean, Thai,
             // Greek, Cyrillic, most of Central Europe), loaded once for the export
-            const fontTexts = [
-                exportName,
-                ...marchers.map((marcher) => marcher.drill_number),
-                ...exportPages.flatMap((page) => [page.name, page.notes ?? ""]),
-                ...notesAppendixPages.map((entry) => entry.notes),
-                ...charts.texts(),
-            ];
-            const fonts = needsPdfFonts(fontTexts)
-                ? await (
-                      await import("./utils/pdfFontFiles")
-                  ).loadPdfFonts(
-                      fontTexts,
-                      tolgee.getLanguage() ?? navigator.language,
-                  )
-                : undefined;
+            const fonts = await loadExportFonts(
+                [
+                    exportName,
+                    ...marchers.map((marcher) => marcher.drill_number),
+                    ...exportPages.flatMap((page) => [
+                        page.name,
+                        page.notes ?? "",
+                    ]),
+                    ...notesAppendixPages.map((entry) => entry.notes),
+                    ...charts.texts(),
+                ],
+                showTexts ?? [],
+            );
 
             // One PDF per marcher, or one combined "MAIN" chart. Throws when the combined
             // chart fails, at the first save error, or when no individual chart was made,
@@ -935,6 +935,7 @@ function DrillChartExport() {
             marchers,
             marchersLoaded,
             pages,
+            showTexts,
             t,
         ],
     );

@@ -26,6 +26,9 @@ export interface PdfFontFace {
     data: Uint8Array;
 }
 
+/** A font piece to load: where its file is, and what it is once loaded. */
+export type PdfFontFile = Omit<PdfFontFace, "data"> & { url: string };
+
 /** The style a piece of text asks for. */
 export interface PdfTextStyle {
     bold: boolean;
