@@ -1,20 +1,22 @@
 /**
- * Workers that draw drill chart PDFs (./drillChartPdf.worker.ts), so an
- * export with a chart per marcher draws several at once and the page stays
- * responsive. A worker starts when a PDF is asked for and none is free, up
- * to `maxWorkers`; the rest wait their turn. Workers left idle are stopped.
+ * Workers that draw PDFs: drill charts (./drillChartPdf.worker.ts) and
+ * coordinate sheets (./coordinateSheetPdf.worker.ts), so an export with a
+ * PDF per marcher draws several at once and the page stays responsive. A
+ * worker starts when a PDF is asked for and none is free, up to
+ * `maxWorkers`; the rest wait their turn. Workers left idle are stopped.
  */
 import type { DrillChartPdfArgs } from "../../src/components/exporting/utils/drillChartPdf";
 
-export type DrillChartPdfRequest = { id: number; args: DrillChartPdfArgs };
+export type PdfWorkerRequest<Args> = { id: number; args: Args };
+export type DrillChartPdfRequest = PdfWorkerRequest<DrillChartPdfArgs>;
 export type DrillChartPdfResponse =
     /** Sent once, when the worker's code has loaded */
     | { ready: true }
     | { id: number; ok: true; pdf: Uint8Array }
     | { id: number; ok: false; error: string };
 
-export interface WorkerLike {
-    postMessage(message: DrillChartPdfRequest): void;
+export interface WorkerLike<Args = DrillChartPdfArgs> {
+    postMessage(message: PdfWorkerRequest<Args>): void;
     addEventListener(
         type: "message",
         listener: (event: MessageEvent<DrillChartPdfResponse>) => void,
@@ -23,8 +25,8 @@ export interface WorkerLike {
     terminate(): void;
 }
 
-interface Job {
-    args: DrillChartPdfArgs;
+interface Job<Args> {
+    args: Args;
     resolve: (pdf: Uint8Array) => void;
     reject: (error: Error) => void;
 }
@@ -32,55 +34,55 @@ interface Job {
 /** A worker stopped before its code had loaded */
 export class WorkerLoadError extends Error {}
 
-interface Slot {
-    worker: WorkerLike;
+interface Slot<Args> {
+    worker: WorkerLike<Args>;
     /** Its code has loaded */
     loaded: boolean;
     /** `prepare` calls waiting for that */
     onLoaded: { resolve: () => void; reject: (error: Error) => void }[];
-    job: Job | null;
+    job: Job<Args> | null;
     idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 // eslint-disable-next-line max-lines-per-function -- one pool, one closure over its workers
-export function createDrillChartPool({
+export function createDrillChartPool<Args = DrillChartPdfArgs>({
     makeWorker,
     maxWorkers,
     idleMs = 30_000,
 }: {
-    makeWorker: () => WorkerLike;
+    makeWorker: () => WorkerLike<Args>;
     maxWorkers: number;
     idleMs?: number;
 }) {
-    const slots: Slot[] = [];
-    const waiting: Job[] = [];
+    const slots: Slot<Args>[] = [];
+    const waiting: Job<Args>[] = [];
     let nextId = 1;
 
-    const stop = (slot: Slot) => {
+    const stop = (slot: Slot<Args>) => {
         slot.worker.terminate();
         slots.splice(slots.indexOf(slot), 1);
     };
 
-    const run = (slot: Slot, job: Job) => {
+    const run = (slot: Slot<Args>, job: Job<Args>) => {
         if (slot.idleTimer) clearTimeout(slot.idleTimer);
         slot.idleTimer = null;
         slot.job = job;
         slot.worker.postMessage({ id: nextId++, args: job.args });
     };
 
-    const rest = (slot: Slot) => {
+    const rest = (slot: Slot<Args>) => {
         slot.idleTimer = setTimeout(() => stop(slot), idleMs);
     };
 
-    const finished = (slot: Slot) => {
+    const finished = (slot: Slot<Args>) => {
         slot.job = null;
         const next = waiting.shift();
         if (next) return run(slot, next);
         rest(slot);
     };
 
-    const start = (): Slot => {
-        const slot: Slot = {
+    const start = (): Slot<Args> => {
+        const slot: Slot<Args> = {
             worker: makeWorker(),
             loaded: false,
             onLoaded: [],
@@ -109,7 +111,7 @@ export function createDrillChartPool({
             const message =
                 event instanceof ErrorEvent && event.message
                     ? event.message
-                    : "The drill chart worker stopped";
+                    : "The PDF worker stopped";
             const error = slot.loaded
                 ? new Error(message)
                 : new WorkerLoadError(message);
@@ -132,9 +134,9 @@ export function createDrillChartPool({
             });
         },
         /** Draws one PDF on a free worker. */
-        render(args: DrillChartPdfArgs): Promise<Uint8Array> {
+        render(args: Args): Promise<Uint8Array> {
             return new Promise((resolve, reject) => {
-                const job: Job = { args, resolve, reject };
+                const job: Job<Args> = { args, resolve, reject };
                 const free = slots.find((slot) => !slot.job);
                 if (free) run(free, job);
                 else if (slots.length < maxWorkers) run(start(), job);

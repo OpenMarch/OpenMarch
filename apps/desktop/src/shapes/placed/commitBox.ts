@@ -21,6 +21,7 @@ import {
     displayedBeat,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
+import { pickSubject, stopPicking } from "../tool/pickByHand";
 import { partlyHeldAt, writePlacement } from "../tool/shapePlacement";
 import { useHeldMarksStore } from "@/timeline/useHeldMarks";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
@@ -275,7 +276,7 @@ async function saveBox(
         sources,
     );
     const next = { ...(params as object), spots };
-    await writePlacement(
+    const wrote = await writePlacement(
         {
             recipe: {
                 ...box.recipe,
@@ -298,6 +299,9 @@ async function saveBox(
         at.waits ||
             displayedBeat(useTimelineSelectionStore.getState()) !== at.beat,
     );
+    // A pair picked by hand that wasn't saved isn't an undo step: picking ends, or its undo would
+    // take back the step before it instead
+    if (!wrote && pickSubject()?.about === "placed") stopPicking();
     // Read back, positions and recipe both, before the next save starts from it
     await timelinePositionsSettled();
     await placedBoxesRead();
