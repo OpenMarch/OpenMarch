@@ -381,6 +381,56 @@ describeDbTests("Placed box membership", (it) => {
         ]);
     });
 
+    /** `a` and `b` swap positions on page 3, where both stand as page 2 left them */
+    const swapHeld = (db: DbConnection, a: number, b: number) => {
+        const at = (id: number) => {
+            const [x, y] = resolver().positionAt(id, PAGE3.end);
+            return { x, y };
+        };
+        const [pa, pb] = [at(a), at(b)];
+        return edit(
+            db,
+            PAGE3,
+            [
+                { marcherId: a, ...pb },
+                { marcherId: b, ...pa },
+            ],
+            new Map([
+                [a, b],
+                [b, a],
+            ]),
+        );
+    };
+
+    it("a swap in a shape held from an earlier page copies no half a shape there", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, ids);
+        const placed = await readAllShapeRecipes(db);
+        // Nobody else is in page 3's move, so a copy there could only hold the two swapped
+        const leaves = await swapHeld(db, ids[0]!, ids[3]!);
+        expect(leaves).toEqual([]);
+        expect(await readAllShapeRecipes(db)).toEqual(placed);
+    });
+
+    it("a swap between held one-member groups copies both, each whole", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, [ids[0]!]);
+        await place(db, [ids[1]!], 100);
+        const leaves = await swapHeld(db, ids[0]!, ids[1]!);
+        expect(leaves).toEqual([]);
+        const after = await readAllShapeRecipes(db);
+        expect(after).toHaveLength(4);
+        expect(
+            after.slice(2).map((r) => r.members.map((m) => m.marcherId)),
+        ).toEqual([[ids[1]], [ids[0]]]);
+    });
+
     it("without the trade, the same swap still takes both out (a plain edit)", async ({
         db,
         marchersAndPages: _,

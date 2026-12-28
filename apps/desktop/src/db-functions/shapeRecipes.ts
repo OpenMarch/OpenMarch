@@ -275,6 +275,19 @@ export async function moveHoldsAnyOf(
     return marcherIds.some((id) => own.has(id));
 }
 
+/**
+ * Whether every one of `marcherIds` has positions in move `timelineId`, so a recipe saved there
+ * keeps them all (`saveShapeRecipeInTransaction` leaves out the rest)
+ */
+export async function moveHoldsAllOf(
+    tx: DbTransaction,
+    timelineId: number | null,
+    marcherIds: readonly number[],
+): Promise<boolean> {
+    const own = await moveMembersOf(tx, timelineId);
+    return !own || marcherIds.every((id) => own.has(id));
+}
+
 /** The marchers with positions in move `timelineId`, or null for the homes, which hold everyone */
 const moveMembersOf = (tx: DbTransaction, timelineId: number | null) =>
     timelineId === null ? null : moveMembers(tx, timelineId);

@@ -1,4 +1,5 @@
 import {
+    moveHoldsAllOf,
     readShapeRecipe,
     readShapeRecipesOf,
     saveShapeRecipeInTransaction,
@@ -37,6 +38,9 @@ export interface BoxLeave {
  *   them after the edit, for the toast that offers to fill the holes.
  * - A marcher that takes another's place (`trades`, a swap, #1699) takes that marcher's spot when it
  *   lands on it: membership follows the spot, so a swap inside a box keeps it whole.
+ *   A box held from an earlier move is copied with its trade only when this move has all of who
+ *   would be in it: the save leaves out the others, and writing holds for them would stop later
+ *   edits from flowing through. Otherwise the swap acts on it as any edit does.
  *
  * A box placed in an earlier move and held to this moment is saved as a copy on this edit's move;
  * the earlier one stays as it was.
@@ -97,9 +101,19 @@ export function boxMembershipEdit({
             // A member dragged by hand keeps an order set by hand (pathways step 4g)
             const into = { tx, timelineId, keepOrderMarks: true };
             for (const box of boxes) {
-                const change = membershipAfter(box, moved, trades);
-                if (change.type === "none") continue;
                 const own = box.recipe.timelineId === timelineId;
+                let change = membershipAfter(box, moved, trades);
+                if (
+                    change.type === "trade" &&
+                    !own &&
+                    !(await moveHoldsAllOf(
+                        tx,
+                        timelineId,
+                        change.members.map((m) => m.marcherId),
+                    ))
+                )
+                    change = membershipAfter(box, moved);
+                if (change.type === "none") continue;
                 const save = async (
                     params: StoredParams,
                     members: readonly ShapeRecipeMember[],
