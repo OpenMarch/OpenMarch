@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
     first: false,
     subset: false,
     none: false,
+    splitting: false,
     split: vi.fn(),
     update: vi.fn(),
 }));
@@ -65,7 +66,10 @@ vi.mock("../InspectorPageContext", () => ({
     }),
 }));
 vi.mock("../PageEditorUtils", () => ({
-    useSplitPage: () => ({ mutate: state.split }),
+    useSplitPage: () => ({
+        mutate: state.split,
+        isPending: state.splitting,
+    }),
 }));
 vi.mock("../../../hooks/queries", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -92,6 +96,7 @@ afterEach(() => {
         first: false,
         subset: false,
         none: false,
+        splitting: false,
     });
     state.split.mockClear();
     state.update.mockClear();
@@ -171,6 +176,21 @@ describe("Split page as a command", () => {
             screen.getByTestId("inspector-page-paused").textContent,
         );
         expect(run("pageSplit")).toBe(false);
+    });
+
+    it("is off while a split is running, as the button is", () => {
+        state.splitting = true;
+        mount();
+        expect(
+            (
+                screen.getByRole("button", {
+                    name: "Split page",
+                }) as HTMLButtonElement
+            ).disabled,
+        ).toBe(true);
+        expect(isActionEnabled("pageSplit")).toBe(false);
+        expect(run("pageSplit")).toBe(false);
+        expect(state.split).not.toHaveBeenCalled();
     });
 
     it("is off with no page selected", () => {
