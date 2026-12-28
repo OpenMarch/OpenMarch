@@ -1,11 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { NUDGE_ACTION_IDS, type NudgeArgs } from "@/shortcuts/definitions";
-import { nudgeOnScreen } from "@/shortcuts/nudge";
-import {
-    useActionHandler,
-    useActionHandlerGroup,
-} from "@/shortcuts/useActionHandler";
+import { useNudgeKeys } from "@/shortcuts/handlers/useNudgeKeys";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { currentShapeField } from "../field/shapeFieldContext";
 import { shapeNudge, toolEnvFor } from "../tool/toolEnv";
@@ -65,6 +61,7 @@ export function stepPlacedBoxFiles(
  *
  * - The nudge keys move the whole shape through its kind, every member the same distance, so it
  *   keeps its form and its own rules (the shape's anchor lands on the grid, as a shape drag does).
+ *   Lock X and Lock Y stop them, as they stop loose marchers' arrows.
  * - Escape with a handle selected (a Line's point, #557) clears that; inside a box it selects the
  *   whole box again, and on a box selected whole deselects it.
  * - Ungroup (shapeUngroup) ungroups the shape selected whole; its marchers stay selected.
@@ -79,13 +76,11 @@ export function PlacedBoxKeys(): null {
     const rounding = useUiSettingsStore((s) => s.uiSettings.coordinateRounding);
     const splitting = useKeyboardSplitStore((s) => s.active);
 
-    useActionHandlerGroup(
-        NUDGE_ACTION_IDS,
-        (_id, args) => {
+    useNudgeKeys(
+        (nudge) => {
             const field = currentShapeField();
             const box = useBoxSelectionStore.getState().selected;
             if (!field || !box) return;
-            const nudge = nudgeOnScreen(args as unknown as NudgeArgs);
             // Splitting from the keyboard, the arrows step through the marks: Shift (the fine
             // nudge) moves a circle's far end
             if (useKeyboardSplitStore.getState().active) {
@@ -103,7 +98,8 @@ export function PlacedBoxKeys(): null {
             const params = box.kind.move(box.params, box.spots, delta, env);
             void commitBox(box, params, queryClient);
         },
-        { enabled: selected },
+        // Splitting from the keyboard moves nothing, so the locks don't stop it
+        { enabled: selected, locksApply: !splitting },
     );
     // On top of the app's Escape, so it must handle a box selected whole too: it deselects
     useActionHandler(

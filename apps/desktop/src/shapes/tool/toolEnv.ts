@@ -14,7 +14,7 @@ import type { FieldLines, ToolEnv } from "./toolKind";
 import { useLastLayoutStore } from "./lastLayout";
 import type { Roles } from "@/input/modifierRoles";
 import type { NudgeArgs } from "@/shortcuts/definitions";
-import { isSnapOn } from "@/stores/UiSettingsStore";
+import { isSnapOn, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     thresholdsFor,
     type PointerKind,
@@ -162,6 +162,7 @@ const NUDGE_DIRECTIONS = {
  * next line or half line, the first that one of `points` (the shape's corners and center, its
  * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
  * nudge's steps ({@link nudgeEnvFor}), rounded up to the half steps a snapping shape lands on.
+ * With Lock X or Lock Y on, a shape standing off the grid isn't snapped onto it along that axis.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -170,7 +171,15 @@ export function shapeNudge(
     points: readonly XY[],
 ): { delta: XY; env: ToolEnv } {
     const { fieldProperties } = field;
-    const env = nudgeEnvFor(field, nudge);
+    const free = nudgeEnvFor(field, nudge);
+    const { lockX, lockY } = useUiSettingsStore.getState().uiSettings;
+    const env: ToolEnv = {
+        ...free,
+        gridSnap: (p) => {
+            const at = free.gridSnap(p);
+            return { x: lockX ? p.x : at.x, y: lockY ? p.y : at.y };
+        },
+    };
     const toLine = nudgeToNextLine(
         { ...nudge, snap: nudge.snap && isSnapOn() },
         rounding,

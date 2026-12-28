@@ -3,13 +3,9 @@ import {
     restoreDiscardedShape,
     undoOpenShape,
 } from "./shapeLeave";
-import { NUDGE_ACTION_IDS, type NudgeArgs } from "@/shortcuts/definitions";
-import { nudgeOnScreen } from "@/shortcuts/nudge";
+import { useNudgeKeys } from "@/shortcuts/handlers/useNudgeKeys";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import {
-    useActionHandler,
-    useActionHandlerGroup,
-} from "@/shortcuts/useActionHandler";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { shapeNudge } from "./toolEnv";
 import {
@@ -44,6 +40,7 @@ import {
  *   does (owner, option A on #522), and so does undo; otherwise undo and redo step through the
  *   shape's own edits. The show is untouched until Place.
  * - The nudge keys move the whole shape, as one undo step each (08), not the marchers under it.
+ *   Lock X and Lock Y stop them, as they stop loose marchers' arrows.
  */
 export function ShapeToolKeys(): null {
     const rounding = useUiSettingsStore((s) => s.uiSettings.coordinateRounding);
@@ -94,10 +91,9 @@ export function ShapeToolKeys(): null {
     useActionHandler("shapePreviewMove", toggleMovePreview, {
         enabled: () => useShapeToolStore.getState().tool?.params != null,
     });
-    useActionHandlerGroup(NUDGE_ACTION_IDS, (_id, args) => {
+    useNudgeKeys((nudge) => {
         const field = currentShapeField();
         if (!field) return;
-        const nudge = nudgeOnScreen(args as unknown as NudgeArgs);
         updateTool((tool) => {
             if (tool.params === null || tool.gesture) return tool;
             const n = tool.marchers.length;
