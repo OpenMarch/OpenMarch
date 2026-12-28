@@ -1,7 +1,27 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { SelectionOutline, screenRect } from "../marchers/selectionOutline";
+import {
+    SelectionOutline,
+    copyMarked,
+    maskCopy,
+    screenRect,
+    tileRect,
+} from "../marchers/selectionOutline";
+
+/** One mesh whose instances are slots 4, 2 and 7, standing at x = 40, 20 and 70. */
+const bodies = () => {
+    const g = new THREE.BoxGeometry();
+    g.setAttribute(
+        "aSlot",
+        new THREE.InstancedBufferAttribute(Float32Array.of(4, 2, 7), 1),
+    );
+    const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 3);
+    [40, 20, 70].forEach((x, i) =>
+        mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, 0)),
+    );
+    return mesh;
+};
 
 const camera = () => {
     const c = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 1000);
@@ -13,11 +33,7 @@ const camera = () => {
 
 describe("selection outline", () => {
     const outline = () => {
-        const mesh = new THREE.InstancedMesh(
-            new THREE.BoxGeometry(),
-            new THREE.MeshBasicMaterial(),
-            3,
-        );
+        const mesh = bodies();
         const set = new SelectionOutline(3, [
             { meshes: [mesh], material: new THREE.MeshDepthMaterial() },
         ]);
@@ -43,6 +59,75 @@ describe("selection outline", () => {
         mesh.geometry.addEventListener("dispose", () => (disposed = true));
         set.dispose();
         expect(disposed).toBe(false);
+        expect(mesh.geometry.attributes.position).toBeDefined();
+        expect(mesh.geometry.index).not.toBeNull();
+    });
+});
+
+describe("the outline's own instances", () => {
+    const setup = () => {
+        const from = bodies();
+        const c = maskCopy(from, new THREE.MeshDepthMaterial());
+        const marks = new Uint8Array(8);
+        const slots = () =>
+            Array.from({ length: c.copy.count }, (_, i) => [
+                c.copy.geometry.attributes.aSlot.getX(i),
+                c.copy.instanceMatrix.array[i * 16 + 12],
+            ]);
+        return { from, c, marks, slots };
+    };
+
+    it("are the marked slots alone, where they stand", () => {
+        const { c, marks, slots } = setup();
+        marks[7] = marks[4] = 1;
+        copyMarked(c, marks, 1);
+        expect(slots()).toEqual([
+            [4, 40],
+            [7, 70],
+        ]);
+        expect(c.copy.visible).toBe(true);
+        marks.fill(0);
+        copyMarked(c, marks, 2);
+        expect(c.copy.visible).toBe(false);
+    });
+
+    it("follow the performers when they move or are drawn less", () => {
+        const { from, c, marks, slots } = setup();
+        marks[7] = marks[4] = 1;
+        copyMarked(c, marks, 1);
+        from.setMatrixAt(0, new THREE.Matrix4().makeTranslation(41, 0, 0));
+        from.instanceMatrix.needsUpdate = true;
+        from.count = 2;
+        copyMarked(c, marks, 1);
+        expect(slots()).toEqual([[4, 41]]);
+    });
+
+    it("are not copied again while nothing changed", () => {
+        const { c, marks } = setup();
+        marks[2] = 1;
+        copyMarked(c, marks, 1);
+        const { version } = c.copy.instanceMatrix;
+        copyMarked(c, marks, 1);
+        expect(c.copy.instanceMatrix.version).toBe(version);
+    });
+});
+
+describe("the outline's tiles", () => {
+    const tiles = (rect: number[], reach: number) =>
+        tileRect(
+            new THREE.Vector4().fromArray(rect),
+            new THREE.Vector2(100, 60),
+            reach,
+            new THREE.Vector4(),
+        ).toArray();
+
+    it("hold every pixel in reach of the rectangle", () => {
+        // pixels 50 to 75 across and 30 to 45 up, 6 more each way
+        expect(tiles([0, 0, 0.5, 0.5], 6)).toEqual([5, 3, 11, 7]);
+    });
+
+    it("stay on the screen, its last part tile included", () => {
+        expect(tiles([-1, -1, 1, 1], 6)).toEqual([0, 0, 13, 8]);
     });
 });
 

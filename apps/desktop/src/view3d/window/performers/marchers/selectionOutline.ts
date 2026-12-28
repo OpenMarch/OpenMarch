@@ -4,9 +4,11 @@
  * side.
  *
  * 1. The selected performers alone are drawn into a mask: who covers each
- *    pixel, and how far away they are. Every mesh keeps its own buffers and
- *    pose; the performers not selected are dropped in the vertex shader.
- * 2. A rectangle over them draws the line on every pixel near a performer's
+ *    pixel, and how far away they are. The bodies' own shapes and pose are
+ *    used, with only the selected performers' instances copied over.
+ * 2. The mask is summed up in small tiles: who is in each and how near. Most
+ *    of the screen holds nobody's edge, and one look at its tiles says so.
+ * 3. A rectangle over them draws the line on every pixel near a performer's
  *    shape but outside it. It writes that performer's depth, so whoever
  *    stands in front still covers the line.
  *
@@ -17,6 +19,7 @@
  */
 // cspell:ignore highp tonemapping
 import * as THREE from "three";
+import { disposeInstancedGeometry } from "../../../render/instanced-marchers.js";
 import {
     DARK_SHARE,
     LINE_DARK,
@@ -31,9 +34,6 @@ const LINE_AHEAD_M = 0.3;
 const REACH_M = 3.2;
 const CHEST_M = 1.3;
 
-/** Texels per row of the marks, one texel per slot. */
-const MARKS_PER_ROW = 1024;
-
 /** Meshes whose geometry points each instance at its slot (`aSlot`), and a material that poses them. */
 export interface OutlinedMeshes {
     meshes: readonly THREE.InstancedMesh[];
@@ -41,31 +41,21 @@ export interface OutlinedMeshes {
     material: THREE.Material;
 }
 
-/** Makes `material` draw only the marked slots, writing (who, distance). */
-function toMask(
-    material: THREE.Material,
-    marks: { value: THREE.Texture },
-): THREE.Material {
+/** Makes `material` write (who, distance). */
+function toMask(material: THREE.Material): THREE.Material {
     const base = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     material.side = THREE.DoubleSide;
     material.alphaToCoverage = false;
     material.onBeforeCompile = (shader, renderer) => {
         base.call(material, shader, renderer);
-        shader.uniforms.uMarks = marks;
         shader.vertexShader = shader.vertexShader.replace(
             "void main() {",
             /* glsl */ `
-uniform sampler2D uMarks;
 varying float vWho;
 void main() {
-  int markSlot = int(aSlot + 0.5);
   // half floats hold whole numbers up to 2048
-  vWho = float(markSlot % 2000 + 1);
-  if (texelFetch(uMarks, ivec2(markSlot % ${MARKS_PER_ROW}, markSlot / ${MARKS_PER_ROW}), 0).r < 0.5) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }`,
+  vWho = float(int(aSlot + 0.5) % 2000 + 1);`,
         );
         const f = shader.fragmentShader;
         const end = f.lastIndexOf("}");
@@ -80,6 +70,35 @@ void main() {
 
 /** Steps from a pixel to its farthest sample. */
 const STEPS = 6;
+/** Drawn pixels between two samples. */
+const stride = (pixelRatio: number) =>
+    Math.max(1, (pixelRatio * LINE_MAX_PX) / STEPS);
+/** Drawn pixels along each side of a tile. */
+const TILE = 8;
+
+/** Fills the target. */
+const TILE_VERTEX = /* glsl */ `
+void main() { gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }
+`;
+
+/** Per tile: the lowest and highest who in it (0 for nobody), and the nearest distance. */
+const TILE_FRAGMENT = /* glsl */ `
+uniform highp sampler2D uMask;
+void main() {
+  ivec2 from = ivec2(gl_FragCoord.xy) * ${TILE};
+  ivec2 to = min(from + ${TILE}, textureSize(uMask, 0));
+  float low = 1e4, high = 0.0, near = 1e4;
+  for (int y = from.y; y < to.y; y++)
+    for (int x = from.x; x < to.x; x++) {
+      vec2 hit = texelFetch(uMask, ivec2(x, y), 0).rg;
+      if (hit.r < 0.5) continue;
+      low = min(low, hit.r);
+      high = max(high, hit.r);
+      near = min(near, hit.g);
+    }
+  gl_FragColor = high < 0.5 ? vec4(0.0) : vec4(low, high, near, 1.0);
+}
+`;
 
 const LINE_VERTEX = /* glsl */ `
 uniform vec4 uRect;
@@ -87,9 +106,9 @@ void main() { gl_Position = vec4(mix(uRect.xy, uRect.zw, position.xy), 0.0, 1.0)
 `;
 
 const LINE_FRAGMENT = /* glsl */ `
-uniform highp sampler2D uMask;
+uniform highp sampler2D uMask, uTiles;
 uniform vec2 uDepth;
-uniform float uPixelRatio, uPxPerM;
+uniform float uPixelRatio, uPxPerM, uStride;
 uniform vec3 uLight, uDark;
 #include <common>
 ${LINE_WIDTH_GLSL}
@@ -97,12 +116,28 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   ivec2 last = textureSize(uMask, 0) - 1;
   vec2 own = texelFetch(uMask, at, 0).rg;
-  float stride = max(1.0, uPixelRatio * ${LINE_MAX_PX.toFixed(1)} / ${STEPS.toFixed(1)});
+  // the tiles in reach: with nobody else in them there is no line here
+  int reach = int(ceil(uStride * ${STEPS.toFixed(1)}));
+  ivec2 first = clamp(at - reach, ivec2(0), last) / ${TILE};
+  ivec2 final = clamp(at + reach, ivec2(0), last) / ${TILE};
+  bool other = false;
+  float near = 1e9;
+  for (int y = first.y; y <= final.y; y++)
+    for (int x = first.x; x <= final.x; x++) {
+      vec4 tile = texelFetch(uTiles, ivec2(x, y), 0);
+      if (tile.a < 0.5) continue;
+      near = min(near, tile.z);
+      if (tile.x != own.r || tile.y != own.r) other = true;
+    }
+  if (!other) discard;
+  // no line in reach is wider than the nearest performer's
+  float widest = selectionLineWidth(uPxPerM / near, uPixelRatio) + 1.0;
+  int steps = min(${STEPS}, int(ceil(widest / uStride)));
   float best = 1e9, bestAway = 0.0, bestWidth = 1.0;
-  for (int y = -${STEPS}; y <= ${STEPS}; y++)
-    for (int x = -${STEPS}; x <= ${STEPS}; x++) {
+  for (int y = -steps; y <= steps; y++)
+    for (int x = -steps; x <= steps; x++) {
       if (x * x + y * y > ${STEPS * STEPS + 1}) continue;
-      vec2 step = vec2(x, y) * stride;
+      vec2 step = vec2(x, y) * uStride;
       vec2 hit = texelFetch(uMask, clamp(at + ivec2(step), ivec2(0), last), 0).rg;
       if (hit.r < 0.5 || hit.r == own.r) continue;
       // over another outlined performer: only the one in front draws their line
@@ -124,6 +159,86 @@ void main() {
 }
 `;
 
+/** One mesh of the performers', and the copy of it the mask draws. */
+export interface MaskCopy {
+    from: THREE.InstancedMesh;
+    /** Its own instances, the marked ones of `from`; the shape is `from`'s. */
+    copy: THREE.InstancedMesh;
+    /** What the instances were last copied from. */
+    stamp: string;
+}
+
+export function maskCopy(
+    from: THREE.InstancedMesh,
+    material: THREE.Material,
+): MaskCopy {
+    const g = new THREE.BufferGeometry();
+    g.index = from.geometry.index;
+    g.groups = from.geometry.groups;
+    for (const [name, a] of Object.entries(from.geometry.attributes)) {
+        const own = isInstanced(a)
+            ? new THREE.InstancedBufferAttribute(
+                  a.array.slice(),
+                  a.itemSize,
+                  a.normalized,
+                  a.meshPerAttribute,
+              )
+            : a;
+        g.setAttribute(name, own);
+    }
+    const room = from.instanceMatrix.count;
+    const copy = new THREE.InstancedMesh(g, material, room);
+    copy.frustumCulled = false;
+    copy.visible = false;
+    return { from, copy, stamp: "" };
+}
+
+const isInstanced = (a: unknown): a is THREE.InstancedBufferAttribute =>
+    (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute === true;
+
+/** Copies the instances of `from` whose slot is marked, unless nothing changed since. */
+export function copyMarked(
+    c: MaskCopy,
+    marks: Uint8Array,
+    marksVersion: number,
+) {
+    const { from, copy } = c;
+    const pairs = [
+        [from.instanceMatrix, copy.instanceMatrix] as const,
+        ...Object.entries(from.geometry.attributes)
+            .filter(([, a]) => isInstanced(a))
+            .map(
+                ([name, a]) =>
+                    [
+                        a as THREE.InstancedBufferAttribute,
+                        copy.geometry.attributes[
+                            name
+                        ] as THREE.InstancedBufferAttribute,
+                    ] as const,
+            ),
+    ];
+    const stamp = [
+        marksVersion,
+        from.count,
+        ...pairs.map(([a]) => a.version),
+    ].join();
+    if (stamp !== c.stamp) {
+        c.stamp = stamp;
+        const slots = from.geometry.attributes.aSlot;
+        let n = 0;
+        for (let i = 0; i < from.count; i++) {
+            if (!marks[Math.round(slots.getX(i))]) continue;
+            for (const [a, b] of pairs)
+                for (let k = 0; k < a.itemSize; k++)
+                    b.array[n * a.itemSize + k] = a.array[i * a.itemSize + k];
+            n++;
+        }
+        copy.count = n;
+        for (const [, b] of pairs) b.needsUpdate = true;
+    }
+    copy.visible = from.visible && copy.count > 0;
+}
+
 export class SelectionOutline {
     /** The line, for the scene. */
     readonly mesh: THREE.Mesh;
@@ -135,38 +250,33 @@ export class SelectionOutline {
         generateMipmaps: false,
     });
     private readonly maskScene = new THREE.Scene();
-    private readonly copies: {
-        from: THREE.InstancedMesh;
-        copy: THREE.InstancedMesh;
-    }[] = [];
+    /** One texel per tile of the mask. */
+    private readonly tiles = new THREE.WebGLRenderTarget(1, 1, {
+        type: THREE.HalfFloatType,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        generateMipmaps: false,
+        depthBuffer: false,
+    });
+    private readonly tileScene = new THREE.Scene();
+    private readonly tiler: THREE.ShaderMaterial;
+    private readonly copies: MaskCopy[] = [];
     private readonly materials: THREE.Material[] = [];
-    private readonly marks: THREE.DataTexture;
+    /** Per slot: 1 while it is outlined. */
+    private readonly marks: Uint8Array;
+    private marksVersion = 0;
     /** The marked performers' chests, x y z each. */
     private chests: number[] = [];
 
     constructor(slotCount: number, parts: readonly OutlinedMeshes[]) {
-        const rows = Math.max(1, Math.ceil(slotCount / MARKS_PER_ROW));
-        this.marks = new THREE.DataTexture(
-            new Uint8Array(MARKS_PER_ROW * rows),
-            MARKS_PER_ROW,
-            rows,
-            THREE.RedFormat,
-        );
-        const marks = { value: this.marks };
+        this.marks = new Uint8Array(slotCount);
         for (const { meshes, material } of parts) {
-            toMask(material, marks);
+            toMask(material);
             this.materials.push(material);
             for (const from of meshes) {
-                const copy = new THREE.InstancedMesh(
-                    from.geometry,
-                    material,
-                    0,
-                );
-                // the mesh's own places, as last written
-                copy.instanceMatrix = from.instanceMatrix;
-                copy.frustumCulled = false;
-                this.copies.push({ from, copy });
-                this.maskScene.add(copy);
+                const c = maskCopy(from, material);
+                this.copies.push(c);
+                this.maskScene.add(c.copy);
             }
         }
         this.line = new THREE.ShaderMaterial({
@@ -174,6 +284,8 @@ export class SelectionOutline {
             fragmentShader: LINE_FRAGMENT,
             uniforms: {
                 uMask: { value: this.mask.texture },
+                uTiles: { value: this.tiles.texture },
+                uStride: { value: 1 },
                 uRect: { value: new THREE.Vector4() },
                 uDepth: { value: new THREE.Vector2() },
                 uPixelRatio: { value: 1 },
@@ -192,6 +304,17 @@ export class SelectionOutline {
                 3,
             ),
         );
+        this.tiler = new THREE.ShaderMaterial({
+            vertexShader: TILE_VERTEX,
+            fragmentShader: TILE_FRAGMENT,
+            uniforms: { uMask: { value: this.mask.texture } },
+            blending: THREE.NoBlending,
+            depthTest: false,
+            depthWrite: false,
+        });
+        const tiler = new THREE.Mesh(quad, this.tiler);
+        tiler.frustumCulled = false;
+        this.tileScene.add(tiler);
         this.mesh = new THREE.Mesh(quad, this.line);
         this.mesh.name = "view3d-selection-outline";
         this.mesh.frustumCulled = false;
@@ -209,9 +332,11 @@ export class SelectionOutline {
     ): void {
         this.chests = [];
         if (marked) {
-            const data = this.marks.image.data as Uint8Array;
             for (let i = 0; i < marked.length; i++) {
-                data[i] = marked[i] ? 255 : 0;
+                if (marked[i] !== this.marks[i]) {
+                    this.marks[i] = marked[i];
+                    this.marksVersion++;
+                }
                 if (marked[i])
                     this.chests.push(
                         xz[i * 2],
@@ -219,7 +344,6 @@ export class SelectionOutline {
                         xz[i * 2 + 1],
                     );
             }
-            this.marks.needsUpdate = true;
         }
         this.mesh.visible = this.chests.length > 0;
     }
@@ -230,42 +354,64 @@ export class SelectionOutline {
         const size = target
             ? SIZE.set(target.width, target.height)
             : renderer.getDrawingBufferSize(SIZE);
-        if (this.mask.width !== size.x || this.mask.height !== size.y)
+        if (this.mask.width !== size.x || this.mask.height !== size.y) {
             this.mask.setSize(size.x, size.y);
+            this.tiles.setSize(
+                Math.ceil(size.x / TILE),
+                Math.ceil(size.y / TILE),
+            );
+        }
         const p = camera.projectionMatrix.elements;
         const u = this.line.uniforms;
         u.uDepth.value.set(p[10], p[14]);
         u.uPixelRatio.value = renderer.getPixelRatio();
         u.uPxPerM.value = p[5] * size.y * 0.5;
-        screenRect(this.chests, camera, u.uRect.value);
+        u.uStride.value = stride(u.uPixelRatio.value);
+        const rect = screenRect(this.chests, camera, u.uRect.value);
+        // everybody selected is out of view
+        if (rect.x >= rect.z || rect.y >= rect.w) return;
 
-        for (const { from, copy } of this.copies) {
-            copy.count = from.count;
-            copy.visible = from.visible && from.count > 0;
-        }
+        // only the part the line reads: whole tiles, with room for its reach
+        const tiles = tileRect(rect, size, u.uStride.value * STEPS, TILES);
+        const { x, y, z, w } = tiles;
+        this.tiles.scissorTest = this.mask.scissorTest = true;
+        this.tiles.scissor.set(x, y, z - x, w - y);
+        this.mask.scissor.copy(this.tiles.scissor).multiplyScalar(TILE);
+
+        for (const c of this.copies)
+            copyMarked(c, this.marks, this.marksVersion);
         renderer.getClearColor(CLEAR);
         const alpha = renderer.getClearAlpha();
         renderer.setClearColor(0x000000, 0);
         renderer.setRenderTarget(this.mask);
         renderer.clear();
         renderer.render(this.maskScene, camera);
+        renderer.setRenderTarget(this.tiles);
+        renderer.render(this.tileScene, camera);
         renderer.setClearColor(CLEAR, alpha);
         renderer.setRenderTarget(target);
     }
 
     dispose(): void {
-        // the copies' geometries and places are the meshes' own
+        for (const { copy } of this.copies) {
+            // the shape is the performers' own: free only the instances
+            disposeInstancedGeometry(copy.geometry);
+            copy.dispose();
+        }
         this.maskScene.clear();
+        this.tileScene.clear();
         this.copies.length = 0;
         for (const m of this.materials) m.dispose();
         this.mask.dispose();
-        this.marks.dispose();
+        this.tiles.dispose();
+        this.tiler.dispose();
         this.line.dispose();
         this.mesh.geometry.dispose();
     }
 }
 
 const SIZE = new THREE.Vector2();
+const TILES = new THREE.Vector4();
 const CLEAR = new THREE.Color();
 const POINT = new THREE.Vector3();
 
@@ -298,4 +444,29 @@ export function screenRect(
     out.z = Math.min(out.z, 1);
     out.w = Math.min(out.w, 1);
     return out;
+}
+
+/**
+ * The tiles (left, bottom, right, top; the last two not included) that hold
+ * every pixel within `reach` pixels of `rect` (-1 to 1) on a screen of `size`.
+ */
+export function tileRect(
+    rect: THREE.Vector4,
+    size: THREE.Vector2,
+    reach: number,
+    out: THREE.Vector4,
+): THREE.Vector4 {
+    const first = (at: number, across: number) =>
+        Math.max(0, Math.floor((((at + 1) / 2) * across - reach) / TILE));
+    const end = (at: number, across: number) =>
+        Math.min(
+            Math.ceil(across / TILE),
+            Math.ceil((((at + 1) / 2) * across + reach) / TILE),
+        );
+    return out.set(
+        first(rect.x, size.x),
+        first(rect.y, size.y),
+        end(rect.z, size.x),
+        end(rect.w, size.y),
+    );
 }
