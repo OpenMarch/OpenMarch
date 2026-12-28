@@ -201,8 +201,9 @@ const NUDGE_DIRECTIONS = {
  * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
  * next line or half line, the first that one of `points` (the shape's corners and center, its
  * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
- * nudge's steps ({@link nudgeEnvFor}). On Coordinate Rounding's grid only the arrow's axis snaps, as
- * for marchers: a shape off the grid the other way stays where it is that way.
+ * nudge's steps ({@link nudgeEnvFor}). With Coordinate Rounding on, to a step size or to Lines on
+ * either axis, only the arrow's axis snaps, as for marchers: a shape off the grid the other way
+ * stays where it is that way.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -213,7 +214,11 @@ export function shapeNudge(
     const { fieldProperties } = field;
     const both = nudgeEnvFor(field, nudge);
     const vertical = nudge.direction === "up" || nudge.direction === "down";
-    const env: ToolEnv = both.rounding
+    const roundingOn =
+        both.rounding !== undefined ||
+        rounding?.toLinesX === true ||
+        rounding?.toLinesY === true;
+    const env: ToolEnv = roundingOn
         ? {
               ...both,
               gridSnap: (p) => {
@@ -236,6 +241,8 @@ export function shapeNudge(
     return {
         delta: { x: d.x * px, y: d.y * px },
         // On a line exactly: the grid would round it off one that isn't on it (a hash)
-        env: toLine === null ? env : { ...env, snap: false },
+        // Lines and arcs move by `gridSnap` whatever `snap` says, so neither snaps
+        env:
+            toLine === null ? env : { ...env, snap: false, gridSnap: (p) => p },
     };
 }
