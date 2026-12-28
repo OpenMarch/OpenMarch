@@ -14,7 +14,7 @@ test.use({
     }),
 });
 
-/** The page has read the show, so it can draw it. */
+/** The page has read the show's pages. */
 const waitForShow = (page: Page) =>
     expect(
         page.getByRole("heading", { name: "Page 0", exact: true }),
@@ -48,9 +48,12 @@ test("a show left for another one keeps a thumbnail in Recent Files", async ({
             ?.svgPreview;
     };
 
-    // A busy machine can take longer to draw it than the app waits
+    // The page can draw the show once it has worked out where everyone stands, a moment after it
+    // opens. Nothing on screen says when, and a busy machine takes longer
+    let settle = 0;
     await expect(async () => {
         await open(left);
+        await page.waitForTimeout((settle += 2000));
         await open(opened);
         expect(await thumbnail(left)).toContain("<svg");
     }).toPass();
