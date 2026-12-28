@@ -52,6 +52,15 @@ describe("isLikelyReferenceMarker", () => {
         expect(flags(40)).toBe(false);
     });
 
+    it("flags sideline ticks only between the endlines, or hugging a corner from outside", () => {
+        const flags = (x: number) =>
+            isLikelyReferenceMarker({ x, y: 26.25 }, SAMPLE_GRID);
+        expect(flags(40)).toBe(true);
+        expect(flags(50.625)).toBe(true);
+        expect(flags(-60)).toBe(false);
+        expect(flags(60)).toBe(false);
+    });
+
     it("flags center reference dots and near-sideline arcs", () => {
         expect(
             isLikelyReferenceMarker({ x: -3.75, y: 1.25 }, SAMPLE_GRID),
@@ -202,6 +211,17 @@ describe("discoverMarkers", () => {
         ]);
         // Position alone still drops them
         expect(found(new Set())).toEqual([]);
+    });
+
+    it("keeps a shape marker beside the field, level with a sideline", () => {
+        const { props } = discoverMarkers(
+            framesFor([{ id: "513", x: 60, y: 26.25 }]),
+            new Set<string>(),
+            SAMPLE_GRID,
+            [0, 1],
+            new Set(["513"]),
+        );
+        expect(props.map((p) => p.id)).toEqual(["513"]);
     });
 
     it("a prop by its settings alone does not carry its creation group", () => {

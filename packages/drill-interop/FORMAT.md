@@ -1652,7 +1652,9 @@ Other non-cast markers are classified by **symbol** (`s` vs `X`),
 props. The position tests (on a sideline/endline, in the yard-number band near
 a sideline, near field center, interior prop) are in real steps against the
 grid's own landmarks (`src/coords.ts`, shared with the importer), so they hold
-for any field size, unit or grid. Reference ticks can share coordinates with
+for any field size, unit or grid. A sideline ends at the endlines and an endline
+at the sidelines, each a step past the corner, so a prop staged beside the field
+and level with a line is not on it. Reference ticks can share coordinates with
 real markers on a single frame; they are dropped by stable id and still
 position even when overlapping.
 

@@ -74,7 +74,11 @@ export function isLikelyReferenceMarker(
     const yFromCenter = Math.abs(yUnitsToStepsFromCenter(point.y, grid));
     const halfDepth = fieldDepthSteps(grid) / 2;
 
-    const onSideline = fromSideline <= LINE_TOLERANCE_STEPS;
+    // A sideline ends at the endlines: a podium staged beside the field and level with it is on
+    // neither line
+    const onSideline =
+        fromSideline <= LINE_TOLERANCE_STEPS &&
+        xSteps <= halfWidthSteps(grid) + LINE_TOLERANCE_STEPS;
     // An endline ends at the sidelines: a podium staged in front of a corner is on neither
     const onEndline =
         Math.abs(xSteps - halfWidthSteps(grid)) <= LINE_TOLERANCE_STEPS &&
