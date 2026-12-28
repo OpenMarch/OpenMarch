@@ -1,8 +1,9 @@
 /**
  * The web build's entry, in place of Electron starting the app: start the
  * worker that stands in for the main process, which reopens the show from
- * before a reload, then load the app's own preload and renderer, in that
- * order, as Electron loads them.
+ * before a reload, and load the app's own preload and renderer, in that
+ * order, as Electron loads them. The app's code loads while the worker
+ * starts; the editor mounts once the show is open (`holdEditorStart`).
  *
  * The settings window (`#settings`, as in Electron) needs no show,
  * so it runs without a worker. Nor does the 3D View window (`?view=3d`),
@@ -50,6 +51,7 @@ import {
     ipcRenderer,
     startWorker,
 } from "./ipc";
+import { holdEditorStart } from "../../src/utilities/editorStart";
 import { installView3dApi, registerView3dHost } from "./view3d";
 import { initVariants, mountVariantSwitch } from "../variants";
 import { isLabBuild, keepLabWidgetOut, startLabBuild } from "./lab";
@@ -339,6 +341,36 @@ async function keepAppOnDevice(updates: AppUpdates | null) {
     }
 }
 
+const loadPreload = () => import("@om-electron/preload/index");
+
+/** The app's own preload, then its renderer. */
+async function loadApp() {
+    await loadPreload();
+    await import("@/main");
+}
+
+/** With a show open, fetches the field's own chunk beside the app's rather than after it. */
+async function loadFieldEarly() {
+    if (!(await invokeWorker<boolean>("database:isReady"))) return;
+    // It imports from the app's chunks, which expect the preload to have run
+    await loadPreload();
+    await import("@/field/three/ThreeField");
+}
+
+/** Starts the worker, which reopens the show from before a reload. */
+async function startShow() {
+    const status = await startWorker();
+    setStoredInBrowser(status.storage === "opfs");
+    followLibrary(status);
+    // Also with storage: one that failed hands its show off too.
+    await reopenHandedOffShow();
+    if (isLabBuild) await startLabBuild();
+    warnAboutStorage(status);
+    registerView3dHost();
+    // Only a head start: the editor asks for it again, and reports a failure
+    loadFieldEarly().catch(() => {});
+}
+
 async function start() {
     window.__openmarchPlatform = detectPlatform();
     suppressBrowserContextMenu();
@@ -365,26 +397,28 @@ async function start() {
             storageLost();
             showTranslatedNotice("web.storageNotice.lost");
         });
+        const shown = startShow();
+        holdEditorStart(shown);
+        const app = loadApp();
+        // Reported below, once the worker's own failure had its say
+        app.catch(() => {});
         try {
-            const status = await startWorker();
-            setStoredInBrowser(status.storage === "opfs");
-            followLibrary(status);
-            // Also with storage: one that failed hands its show off too.
-            await reopenHandedOffShow();
-            if (isLabBuild) await startLabBuild();
-            warnAboutStorage(status);
-            registerView3dHost();
+            await shown;
         } catch (error) {
-            document.body.textContent = await startFailedText(
+            const text = await startFailedText(
                 error instanceof Error ? error.message : String(error),
             );
+            // The preload adds its spinner to the page as it loads: after it, so the text stays
+            await app.catch(() => {});
+            document.body.textContent = text;
             throw error;
         }
+        await app;
+        void keepAppOnDevice(updates);
+        return;
     }
 
-    await import("@om-electron/preload/index");
-    await import("@/main");
-    if (!isSettingsTab) void keepAppOnDevice(updates);
+    await loadApp();
 }
 
 void start();

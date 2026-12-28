@@ -5,7 +5,7 @@ import {
     render,
     screen,
 } from "@testing-library/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     CollapsedTimeline,
@@ -21,8 +21,11 @@ import { Timeline, TimelineWaveformProvider } from "../Timeline";
 import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { getActionDefinition } from "@/shortcuts/definitions";
+import { runAction } from "@/shortcuts/registry";
 import { findConflicts, type ShortcutOverrides } from "@/shortcuts/keymap";
 import * as platform from "@/shortcuts/platform";
+import type { BeatPosition, TimelineCommonProps } from "../TimelineViewModel";
+import { forgetOpeningInputs } from "../useTimelineOpening";
 import {
     createLongTimelineStoryModel,
     timelineStoryData,
@@ -2060,7 +2063,9 @@ describe("Fit (UI-12 review)", () => {
         onZoom,
         onFittedChange,
         overrides = {},
+        props = {},
     }: {
+        props?: Partial<TimelineCommonProps>;
         initial: number;
         fitted: boolean;
         onZoom: (pixelsPerBeat: number) => void;
@@ -2069,11 +2074,20 @@ describe("Fit (UI-12 review)", () => {
     }) => {
         const [pixelsPerBeat, setPixelsPerBeat] = useState(initial);
         const [zoomFitted, setZoomFitted] = useState(fitted);
+        // The same function throughout, as the app's
+        const changeFitted = useCallback(
+            (next: boolean) => {
+                onFittedChange(next);
+                setZoomFitted(next);
+            },
+            [onFittedChange],
+        );
         return (
             <>
                 <ShortcutDispatcher overrides={overrides} />
                 <ExpandedTimeline
                     {...commonProps}
+                    {...props}
                     showTransport={false}
                     pixelsPerBeat={pixelsPerBeat}
                     onPixelsPerBeatChange={(next) => {
@@ -2081,10 +2095,7 @@ describe("Fit (UI-12 review)", () => {
                         setPixelsPerBeat(next);
                     }}
                     zoomFitted={zoomFitted}
-                    onZoomFittedChange={(next) => {
-                        onFittedChange(next);
-                        setZoomFitted(next);
-                    }}
+                    onZoomFittedChange={changeFitted}
                 />
             </>
         );
@@ -2147,6 +2158,381 @@ describe("Fit (UI-12 review)", () => {
         act(() => observers.forEach((observe) => observe()));
         expect(onZoom).toHaveBeenLastCalledWith(20);
         expect(onFittedChange).not.toHaveBeenCalled();
+    });
+
+    describe("while the music is still being read", () => {
+        afterEach(forgetOpeningInputs);
+        const viewport = () => screen.getByTestId("timeline-viewport");
+        /** Around the viewport: what a pointer over it is on while it's `inert` */
+        const around = () => viewport().parentElement!;
+        const settle = () => act(async () => {});
+        const wheel = (deltaY: number) =>
+            act(async () => {
+                fireEvent.wheel(viewport(), {
+                    ctrlKey: true,
+                    deltaY,
+                    clientX: 150,
+                });
+                await new Promise((done) => requestAnimationFrame(done));
+            });
+        const scroll = async () =>
+            act(() => {
+                fireEvent.wheel(viewport(), { deltaY: 50 });
+            });
+        const zoomAction = (direction: "In" | "Out") => async () =>
+            act(() => void runAction(`timelineZoom${direction}`));
+        const fitKey = async () => shiftZ();
+        const inputs: Record<string, (() => Promise<unknown>)[]> = {
+            nothing: [],
+            "a little out": [() => wheel(60)],
+            "all the way out": [() => wheel(2400)],
+            "all the way out, then in": [() => wheel(2400), () => wheel(-120)],
+            "a little in": [() => wheel(-60)],
+            "in and in again": [() => wheel(-60), () => wheel(-90)],
+            "all the way in, then out": [() => wheel(-4000), () => wheel(300)],
+            "out, then in by the action": [zoomAction("Out"), zoomAction("In")],
+            "in by the action": [zoomAction("In")],
+            "in, then the action": [() => wheel(-240), zoomAction("In")],
+            Fit: [fitKey],
+            "Fit and back": [fitKey, fitKey],
+            "Fit and back, then out": [fitKey, fitKey, () => wheel(60)],
+            "Fit, then in": [fitKey, () => wheel(-120)],
+            "in, then Fit": [() => wheel(-240), fitKey],
+            "in, scrolling, then in again": [
+                () => wheel(-240),
+                scroll,
+                () => wheel(-60),
+            ],
+            scrolling: [scroll],
+        };
+
+        // The music's length from the start (0, as main has it), or from step `knownAfter`, in the
+        // frame before it or together with it
+        const endsAt = async ({
+            fitted,
+            initial,
+            counts,
+            wholeShow,
+            knownAfter,
+            together = false,
+            steps,
+        }: {
+            fitted: boolean;
+            initial: number;
+            counts: number;
+            wholeShow: number;
+            knownAfter: number;
+            together?: boolean;
+            steps: (() => Promise<unknown>)[];
+        }) => {
+            const onZoom = vi.fn();
+            const onFittedChange = vi.fn();
+            const length = { know: () => {} };
+            const Opening = () => {
+                const [known, setKnown] = useState(knownAfter === 0);
+                length.know = () => setKnown(true);
+                return (
+                    <Zoomed
+                        {...{ initial, fitted, onZoom, onFittedChange }}
+                        props={{
+                            fitBeatCount: known ? wholeShow : counts,
+                            fitPending: !known,
+                        }}
+                    />
+                );
+            };
+            const { unmount } = render(<Opening />);
+            for (let i = 0; i <= Math.max(steps.length, knownAfter); i++) {
+                await act(async () => {
+                    if (i === knownAfter) length.know();
+                    if (together) await steps[i]?.();
+                });
+                if (!together) await steps[i]?.();
+            }
+            const zoom = () =>
+                Number((onZoom.mock.lastCall?.[0] ?? initial).toFixed(6));
+            const settled = zoom();
+            const scrollLeft = Math.round(viewport().scrollLeft);
+            // Nothing is left over for a later change of the window's size
+            width += 1;
+            act(() => observers.forEach((observe) => observe()));
+            width -= 1;
+            const end = {
+                zoom: settled,
+                zoomResized: zoom(),
+                fitted: onFittedChange.mock.lastCall?.[0] ?? fitted,
+                scrollLeft,
+            };
+            unmount();
+            return end;
+        };
+
+        // The whole show fits at 10. Main knows the music's length before the timeline is there
+        describe.each([
+            ["longer than", 16, 32],
+            // Two counts and a song: as far in as the timeline goes
+            ["much longer than", 0.5, 32],
+        ])("with music %s the counts", (_length, counts, wholeShow) => {
+            it.each(Object.keys(inputs))(
+                "ends as if its length were known: %s",
+                async (input) => {
+                    const steps = inputs[input]!;
+                    const wrong: unknown[] = [];
+                    for (const saved of [8, 20, 40, "Fit"]) {
+                        const show = {
+                            fitted: saved === "Fit",
+                            initial: typeof saved === "number" ? saved : 16,
+                            counts,
+                            wholeShow,
+                            steps,
+                        };
+                        const main = await endsAt({ ...show, knownAfter: 0 });
+                        // After its first input and after its last, or together with either
+                        const last = Math.max(1, steps.length);
+                        const moments = [
+                            { knownAfter: 1 },
+                            { knownAfter: 1, together: true },
+                            { knownAfter: last },
+                            { knownAfter: last - 1, together: true },
+                        ].filter(({ knownAfter }) => knownAfter > 0);
+                        for (const moment of moments) {
+                            const late = await endsAt({ ...show, ...moment });
+                            if (JSON.stringify(late) !== JSON.stringify(main))
+                                wrong.push([saved, moment, late, main]);
+                        }
+                    }
+                    expect(wrong).toEqual([]);
+                },
+            );
+        });
+
+        const open = (
+            {
+                saved,
+                ...more
+            }: { saved: number | "Fit" } & Partial<TimelineCommonProps>,
+            pending = true,
+        ) => {
+            const onZoom = vi.fn();
+            const onFittedChange = vi.fn();
+            const shown = (props: Partial<TimelineCommonProps>) => (
+                <Zoomed
+                    initial={saved === "Fit" ? 16 : saved}
+                    fitted={saved === "Fit"}
+                    {...{ onZoom, onFittedChange }}
+                    props={{ ...more, ...props }}
+                />
+            );
+            const { rerender, unmount } = render(
+                shown({ fitBeatCount: 16, fitPending: pending, ...more }),
+            );
+            return {
+                onZoom,
+                onFittedChange,
+                unmount,
+                show: (props: Partial<TimelineCommonProps>) =>
+                    rerender(shown(props)),
+            };
+        };
+        const known = { fitBeatCount: 32, fitPending: false };
+
+        it.each([8, 10, 15, 20, 40, "Fit"] as const)(
+            "from a saved zoom of %s, is drawn only at its final width",
+            async (saved) => {
+                const drawnWidth = () =>
+                    viewport().className.includes("opacity-0")
+                        ? null
+                        : parseFloat(
+                              screen.getByTestId("timeline-pointer-surface")
+                                  .style.width,
+                          );
+                const { show, onZoom, onFittedChange } = open({ saved });
+                const drawn = [drawnWidth()];
+                show(known);
+                drawn.push(drawnWidth());
+                await settle();
+                drawn.push(drawnWidth());
+                const width = 32 * (saved === "Fit" ? 10 : Math.max(saved, 10));
+                expect(drawn).toEqual([null, width, width]);
+                expect(onZoom).toHaveBeenCalledTimes(
+                    saved === "Fit" || saved === 8 ? 1 : 0,
+                );
+                expect(onFittedChange.mock.calls).toEqual(
+                    saved === 8 || saved === 10 ? [[true]] : [],
+                );
+            },
+        );
+
+        it("asks for no zoom, and remembers none, before the length is known", async () => {
+            const { onZoom, onFittedChange, unmount } = open({ saved: 40 });
+            for (const steps of Object.values(inputs))
+                for (const step of steps) await step();
+            expect(onZoom).not.toHaveBeenCalled();
+            expect(onFittedChange).not.toHaveBeenCalled();
+            unmount();
+        });
+
+        // Fit does nothing then, and a remembered Fit still fits the show
+        it.each(Object.keys(inputs))(
+            "does what a timeline that doesn't wait does before the counts are in: %s",
+            async (input) => {
+                const empty = { ...commonProps.model, beatCount: 0, pages: [] };
+                const endsAt = async (
+                    saved: number | "Fit",
+                    waits: boolean,
+                ) => {
+                    const { show, onZoom, onFittedChange, unmount } = open(
+                        { saved, model: empty, fitBeatCount: 0 },
+                        waits,
+                    );
+                    for (const step of inputs[input]!) await step();
+                    show({ model: commonProps.model, fitPending: waits });
+                    show({ model: commonProps.model, ...known });
+                    await settle();
+                    const end = [
+                        onZoom.mock.lastCall?.[0],
+                        onFittedChange.mock.lastCall?.[0],
+                    ];
+                    unmount();
+                    return end;
+                };
+                for (const saved of [8, 20, 40, "Fit"] as const)
+                    expect([saved, await endsAt(saved, true)]).toEqual([
+                        saved,
+                        await endsAt(saved, false),
+                    ]);
+            },
+        );
+
+        it("isn't there to press, focus or read out until it's drawn", async () => {
+            const { show } = open({ saved: "Fit" });
+            expect(viewport()).toHaveAttribute("inert");
+            show(known);
+            expect(viewport()).not.toHaveAttribute("inert");
+        });
+
+        it("shows its empty pane until the counts are in", () => {
+            const empty = { ...commonProps.model, beatCount: 0, pages: [] };
+            const { show } = open({ saved: "Fit", model: empty });
+            expect(viewport()).not.toHaveClass("opacity-0");
+            expect(viewport()).toHaveAttribute("inert");
+            show({ model: commonProps.model, fitPending: true });
+            expect(viewport()).toHaveClass("opacity-0");
+        });
+
+        it("never goes away once it's drawn", () => {
+            const { show } = open({ saved: "Fit" }, false);
+            show({ fitPending: true });
+            expect(viewport()).not.toHaveAttribute("inert");
+            expect(viewport()).not.toHaveClass("opacity-0");
+        });
+
+        it("takes a wheel over where it will be, as the pointer isn't on it", async () => {
+            const { show, onZoom } = open({ saved: "Fit" });
+            vi.spyOn(viewport(), "getBoundingClientRect").mockReturnValue(
+                new DOMRect(0, 0, 392, 100),
+            );
+            const over = async (clientX: number) =>
+                act(async () => {
+                    fireEvent.wheel(around(), {
+                        ctrlKey: true,
+                        deltaY: -100,
+                        clientX,
+                        clientY: 50,
+                    });
+                    await new Promise((done) => requestAnimationFrame(done));
+                });
+            await over(150);
+            await over(500);
+            show(known);
+            await settle();
+            expect(onZoom.mock.lastCall![0]).toBeCloseTo(
+                10 * Math.exp(0.25),
+                5,
+            );
+        });
+
+        describe("a press on it before it's drawn", () => {
+            const pressedThenDrawn = () => {
+                const onOpenRange = vi.fn();
+                const { show } = open({ saved: "Fit", onOpenRange });
+                vi.spyOn(viewport(), "getBoundingClientRect").mockReturnValue(
+                    new DOMRect(0, 0, 392, 100),
+                );
+                // jsdom's pointer events have no position
+                fireEvent(
+                    around(),
+                    new MouseEvent("pointerdown", {
+                        bubbles: true,
+                        clientX: 150,
+                        clientY: 50,
+                    }),
+                );
+                show(known);
+                const onMenu = vi.fn();
+                viewport().addEventListener("contextmenu", onMenu);
+                const box = viewport().querySelectorAll(
+                    "[data-timeline-range-start]",
+                )[0]!;
+                return { onOpenRange, onMenu, box };
+            };
+
+            it("opens no menu as it's let go, and the next one does", () => {
+                const { onMenu, box } = pressedThenDrawn();
+                expect(fireEvent.contextMenu(box)).toBe(false);
+                expect(onMenu).not.toHaveBeenCalled();
+                fireEvent.pointerDown(box);
+                fireEvent.contextMenu(box);
+                expect(onMenu).toHaveBeenCalledOnce();
+            });
+
+            it("isn't the first half of a double-click", () => {
+                const { onOpenRange, box } = pressedThenDrawn();
+                fireEvent.pointerDown(box);
+                fireEvent.doubleClick(box);
+                expect(onOpenRange).not.toHaveBeenCalled();
+            });
+        });
+
+        // Home, End and the page keys, and a page picked elsewhere
+        it.each<[string, Partial<TimelineCommonProps>]>([
+            ["the playhead goes to", { positionBeat: 30 as BeatPosition }],
+            [
+                "a selection is",
+                {
+                    selection: {
+                        kind: "range",
+                        range: { startBeatIndex: 26, endBeatIndex: 31 },
+                    },
+                },
+            ],
+        ])("shows where %s meanwhile", async (_, there) => {
+            const scrolled = async (pending: boolean) => {
+                const { show, unmount } = open({ saved: 40 }, pending);
+                if (!pending) show(known);
+                show({ fitBeatCount: 16, ...there, fitPending: pending });
+                show({ ...known, ...there });
+                await settle();
+                const { scrollLeft } = viewport();
+                unmount();
+                return scrollLeft;
+            };
+            const main = await scrolled(false);
+            expect(main).toBeGreaterThan(400);
+            expect(await scrolled(true)).toBe(main);
+        });
+
+        it("keeps a zoom when another timeline takes its place meanwhile", async () => {
+            const first = open({ saved: "Fit" });
+            await wheel(-240);
+            await scroll();
+            first.unmount();
+            const { show, onZoom } = open({ saved: "Fit" });
+            show(known);
+            await settle();
+            expect(onZoom.mock.lastCall![0]).toBeCloseTo(10 * Math.exp(0.6), 5);
+            expect(viewport().scrollLeft).toBe(0);
+        });
     });
 
     it("leaves Shift+Z to an open dialog, and ignores a held key", () => {
