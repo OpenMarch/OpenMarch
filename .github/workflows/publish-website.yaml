@@ -1,0 +1,72 @@
+# Puts a website change that's merged into `main` on openmarch.com now, without
+# waiting for the next release.
+#
+# openmarch.com is built from the `website` branch, which web-editor.yaml points at
+# each published release. This copies one merged pull request onto that branch. The
+# next release resets the branch, and has the change already because it's on `main`.
+# See apps/website/README.md.
+name: Publish to Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: "Number of the merged pull request to publish (website-only changes)"
+        required: true
+        type: string
+
+# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml.
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: publish-website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: website
+          fetch-depth: 0
+          ssh-key: ${{ secrets.STABLE_DEPLOY_KEY }}
+
+      - name: Copy the pull request onto website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          PR="${PR#\#}"
+          [[ "$PR" =~ ^[0-9]+$ ]] || fail "Give a pull request number, such as 1234."
+          read -r state base sha < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json state,baseRefName,mergeCommit \
+            --jq '[.state, .baseRefName, .mergeCommit.oid // "none"] | join(" ")') \
+            || fail "Couldn't read #$PR."
+          [[ "$state" == MERGED && "$base" == main ]] || fail "#$PR isn't merged into main."
+
+          if git merge-base --is-ancestor "$sha" HEAD ||
+            [[ -n "$(git log --fixed-strings --grep="(cherry picked from commit $sha)" --format=%h HEAD)" ]]; then
+            echo "::notice::#$PR is already on the website."
+            exit 0
+          fi
+
+          # A pull request that also changes the app describes something people don't have yet.
+          other="$(git diff --name-only "$sha^" "$sha" -- . \
+            ':!apps/website' ':!docs' ':!cspell.config.yaml' ':!apps/desktop/scripts/docs-media')"
+          [[ -z "$other" ]] || fail "#$PR changes more than the website, so it goes out with the next release: ${other//$'\n'/, }"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git cherry-pick -x "$sha" \
+            || fail "#$PR doesn't apply to the released website. It builds on a change that isn't released yet."
+
+          # Catches a page that names a label, shortcut or picture the release doesn't have.
+          node apps/website/scripts/check-guide.mjs
+
+          # Not forced: if a release moved the branch meanwhile, this fails. Run it again.
+          git push origin HEAD:refs/heads/website

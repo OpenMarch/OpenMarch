@@ -1,12 +1,17 @@
-# Points the `stable` branch at the latest published release. Cloudflare
-# Workers Builds deploys the web editor (apps/desktop/web) from branches:
+# Points the `stable` and `website` branches at the latest published release.
+#
+# Cloudflare Pages deploys openmarch.com (apps/website) from `website`, so the user
+# guide describes the version people have. publish-website.yaml adds urgent website
+# changes to it between releases. See apps/website/README.md.
+#
+# Cloudflare Workers Builds deploys the web editor (apps/desktop/web) from branches:
 #
 #   editor.openmarch.com          stable, built from the `stable` branch
 #   editor-nightly.openmarch.com  nightly, built from `main`
 #
 # The build settings live in the Cloudflare dashboard. See
 # apps/desktop/web/README.md.
-name: Web Editor
+name: Web Editor and Website
 
 on:
   release:
@@ -14,11 +19,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to put on the stable site (e.g. v0.2.0), such as an older one to roll back"
+        description: "Release tag to put on editor.openmarch.com and openmarch.com (e.g. v0.2.0), such as an older one to roll back"
         required: true
         type: string
 
-# The push uses the STABLE_DEPLOY_KEY deploy key: the `stable` ruleset lets
+# The pushes use the STABLE_DEPLOY_KEY deploy key: the `stable` ruleset lets
 # only deploy keys through, and GITHUB_TOKEN can't push changes to workflow
 # files.
 permissions:
@@ -47,3 +52,12 @@ jobs:
         run: |
           echo "Moving stable to $TAG"
           git push --force origin "HEAD:refs/heads/stable"
+
+      # Forced too: it drops changes publish-website.yaml added since the last
+      # release, which this release has from `main`.
+      - name: Move website to this release
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          echo "Moving website to $TAG"
+          git push --force origin "HEAD:refs/heads/website"

@@ -304,15 +304,16 @@ its own Worker on a Custom Domain (`web/wrangler.jsonc`):
 - `stable` → `editor.openmarch.com` (Worker `openmarch-editor`)
 
 `.github/workflows/web-editor.yaml` force-pushes each published,
-non-pre-release GitHub release's tag to `stable`. To roll back, run it from
-the Actions tab with an older tag. A tag that predates the web editor fails
+non-pre-release GitHub release's tag to `stable`, and to `website`, which
+openmarch.com is built from (`apps/website/README.md`). To roll both back,
+run it from the Actions tab with an older tag. A tag that predates the web editor fails
 to build.
 
-Only that workflow can move `stable`: a ruleset blocks every push except
+Only that workflow moves `stable`: a ruleset blocks every push except
 from deploy keys, and the workflow pushes with the `STABLE_DEPLOY_KEY`
 deploy key (`GITHUB_TOKEN` can't bypass a ruleset or push workflow-file
 changes). Keep it the repo's only deploy key, since any deploy key can push
-to `stable`.
+to `stable`. `publish-website.yaml` uses the same key to push to `website`.
 
 The build settings live in each Worker's **Settings → Builds** in the
 Cloudflare dashboard. Both use the repo root as the root directory and:
