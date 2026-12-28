@@ -94,7 +94,7 @@ export function PreviewTimelinePanel() {
     // The counts go on past the stored ones, as on the drill timeline (endless counts)
     const stopBeat = usePlaybackStopBeat();
     const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
-    // Camera work happens here: the Cameras lane, where it's offered (dev and lab builds)
+    // Camera work happens here: the Cameras lane, in Director Mode
     const camerasLane = useCamerasLaneBand();
     return (
         <TimelineWaveformProvider waveform={waveform ?? NO_WAVEFORM}>

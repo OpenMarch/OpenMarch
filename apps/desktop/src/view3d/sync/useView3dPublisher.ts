@@ -68,7 +68,6 @@ import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { useView3dWindowStore } from "@/stores/View3dWindowStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import {
     directorModeActive,
     setDirectorModeFrom3d,
@@ -176,7 +175,7 @@ function applyDirectorRequest({ director, cut }: View3dVenueChangeRequest) {
             useDirectorModeStore.getState().requestCut(cut);
         return;
     }
-    if (typeof director !== "boolean" || !cameraLaneAvailable()) return;
+    if (typeof director !== "boolean") return;
     setDirectorModeFrom3d(director);
 }
 
