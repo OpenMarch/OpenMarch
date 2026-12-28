@@ -137,6 +137,145 @@ describe("renderDrillChartPdf", () => {
         expect(text).toContain("Big hit, then hold & turn");
     });
 
+    it("prints angle brackets and ampersands in notes as typed", async () => {
+        const pdf = await renderDrillChartPdf(
+            args({
+                pages: [
+                    page("0"),
+                    page(
+                        "1",
+                        "<h2>Set &lt;A&gt;</h2><p>Horns up &lt;fast&gt; &amp; <strong>x &lt; y</strong> &amp;lt;</p>",
+                    ),
+                ],
+                notesAppendixPages: [
+                    { pageName: "1", notes: "<p>Then &lt;p&gt; slow</p>" },
+                ],
+            }),
+        );
+        const text = drawnText(pdf).replace(/\n/g, "");
+
+        expect(text).toContain("Set <A>");
+        expect(text).toContain("Horns up <fast> & x < y &lt;");
+        expect(text).toContain("Then <p> slow");
+    });
+
+    it("prints the text after a heading in notes", async () => {
+        const text = drawnText(
+            await renderDrillChartPdf(
+                args({
+                    pages: [
+                        page("0"),
+                        page("1", "<h1>Opener</h1><p>Horns up</p>"),
+                    ],
+                }),
+            ),
+        );
+
+        expect(text).toContain("Opener");
+        expect(text).toContain("Horns up");
+    });
+
+    describe("long notes", () => {
+        /** What's drawn in the notes column of a one-page chart, piece by piece */
+        const notesOf = async (
+            notes: string,
+            overrides: Partial<DrillChartPdfArgs> = {},
+        ) => {
+            const pdf = await renderDrillChartPdf(
+                args({
+                    svgPages: [svg(false)],
+                    pages: [page("0", notes)],
+                    ...overrides,
+                }),
+            );
+            const text = drawnText(pdf);
+            return {
+                pages: pageCount(pdf),
+                notes: text
+                    .slice(text.indexOf("Notes:\n") + "Notes:\n".length)
+                    .split("\nExported ")[0]!
+                    .split("\n"),
+            };
+        };
+        // PDFKit writes "…" as WinAnsi's 0x85
+        const ELLIPSIS = "\x85";
+        const lines = (count: number) =>
+            Array.from({ length: count }, (_, i) => `Line ${i}`);
+
+        it.each([
+            [
+                "a 600-character paragraph",
+                `<p>${"Horns up on four. ".repeat(34)}</p>`,
+            ],
+            [
+                "twelve short paragraphs",
+                lines(12)
+                    .map((line) => `<p>${line}</p>`)
+                    .join(""),
+            ],
+            ["twelve lines", `<p>${lines(12).join("<br>")}</p>`],
+            [
+                "bold and plain words",
+                `<p>${"Horns <strong>up on</strong> four. ".repeat(34)}</p>`,
+            ],
+            ["a long word", `<p>${"a".repeat(600)}</p>`],
+            [
+                "headings",
+                lines(6)
+                    .map((line) => `<h1>${line}</h1>`)
+                    .join(""),
+            ],
+        ])("cuts %s to its page", async (_, html) => {
+            const marcher = await notesOf(html);
+            expect(marcher.pages).toBe(1);
+            expect(marcher.notes.at(-1)!.endsWith(ELLIPSIS)).toBe(true);
+
+            // The overview's wider column holds some of these whole
+            const overview = await notesOf(html, { individualCharts: false });
+            expect(overview.pages).toBe(1);
+        });
+
+        it("keeps notes that fit whole", async () => {
+            const { pages, notes } = await notesOf(
+                "<p>One</p><p>Two</p><p>Three</p><p>Four</p>",
+            );
+            expect(pages).toBe(1);
+            expect(notes).toEqual(["One", "Two", "Three", "Four"]);
+        });
+
+        it("marks the last line that fits when the rest is left out", async () => {
+            const { notes } = await notesOf(
+                lines(12)
+                    .map((line) => `<p>${line}</p>`)
+                    .join(""),
+            );
+            expect(notes).toEqual([
+                "Line 0",
+                "Line 1",
+                "Line 2",
+                "Line 3",
+                `Line 4${ELLIPSIS}`,
+            ]);
+        });
+
+        it("still prints them whole in the appendix", async () => {
+            const html = lines(80)
+                .map((line) => `<p>${line}.</p>`)
+                .join("");
+            const pdf = await renderDrillChartPdf(
+                args({
+                    svgPages: [svg(false)],
+                    pages: [page("0", html)],
+                    notesAppendixPages: [{ pageName: "0", notes: html }],
+                }),
+            );
+            const text = drawnText(pdf);
+            // One chart, then the appendix over two pages
+            expect(pageCount(pdf)).toBe(3);
+            for (const line of lines(80)) expect(text).toContain(`${line}.`);
+        });
+    });
+
     it("leaves out coordinates on the overview chart", async () => {
         const text = drawnText(
             await renderDrillChartPdf(
