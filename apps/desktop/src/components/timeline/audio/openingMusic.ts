@@ -11,6 +11,8 @@ let early: {
     readonly music: Promise<{ id: number; decoded: AudioBuffer } | null>;
     /** The selection it was read for: the first one the player asks with */
     selection: unknown;
+    /** `AudioFile.deletions` as it was asked for */
+    readonly deletions: number;
 } | null = null;
 
 async function read(): Promise<{ id: number; decoded: AudioBuffer } | null> {
@@ -37,6 +39,7 @@ export function readOpeningMusic(): void {
             return null;
         }),
         selection: null,
+        deletions: AudioFile.deletions,
     };
 }
 
@@ -50,7 +53,10 @@ export async function openingMusic(selection: {
     if (!early) return null;
     early.selection ??= selection;
     // Selected since, even with the same id: another file can have taken a deleted one's
-    if (early.selection !== selection) {
+    if (
+        early.selection !== selection ||
+        early.deletions !== AudioFile.deletions
+    ) {
         forgetOpeningMusic();
         return null;
     }

@@ -1,3 +1,4 @@
+import { withTimelineWriteLock } from "@/db-functions/history";
 import tolgee from "@/global/singletons/Tolgee";
 
 /** Max length for generated silent-audio placeholders (avoids OOM from bad beat durations). */
@@ -14,6 +15,11 @@ export const SILENT_AUDIO_ID = -1;
  * and likely won't change too often.
  */
 export default class AudioFile {
+    /**
+     * How many deletes this window has started. A file added after one can have the deleted file's
+     * id, so what was read by id before it may be another file's.
+     */
+    static deletions = 0;
     /** ID of the audio file in the database */
     readonly id: number;
     /** The data buffer of which is the makeup of the audio file */
@@ -100,7 +106,8 @@ export default class AudioFile {
     }
 
     /**
-     * Set the selected audio file in the database.
+     * Set the selected audio file in the database. Takes the write lock, as main refuses to write
+     * audio while an edit is open.
      *
      * @param audioFileId The id of the audio file to select
      * @returns The newly selected audio file including the audio data
@@ -108,7 +115,9 @@ export default class AudioFile {
     public static setSelectedAudioFile(
         audioFileId: number,
     ): Promise<AudioFile> {
-        return window.electron.setSelectedAudioFile(audioFileId);
+        return withTimelineWriteLock(() =>
+            window.electron.setSelectedAudioFile(audioFileId),
+        );
     }
 
     /**
@@ -152,7 +161,7 @@ export default class AudioFile {
     }
 
     /**
-     * Deletes an audio file from the database.
+     * Deletes an audio file from the database. Takes the write lock, as `setSelectedAudioFile` does.
      *
      * @param audioFileId The id of the audio file to delete
      * @returns The newly selected audio file including the audio data
@@ -160,7 +169,10 @@ export default class AudioFile {
     public static async deleteAudioFile(
         audioFileId: number,
     ): Promise<AudioFile | null> {
-        const result = await window.electron.deleteAudioFile(audioFileId);
+        AudioFile.deletions++;
+        const result = await withTimelineWriteLock(() =>
+            window.electron.deleteAudioFile(audioFileId),
+        );
         if (result) {
             return new AudioFile({ ...result });
         }

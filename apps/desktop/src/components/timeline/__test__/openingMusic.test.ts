@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import AudioFile from "@/global/classes/AudioFile";
 import {
     forgetOpeningMusic,
     openingMusic,
@@ -55,6 +56,15 @@ describe("the opening show's music", () => {
         expect(await openingMusic({ id: 3 })).toBeNull();
         readOpeningMusic();
         expect(await openingMusic({ id: 4 })).toBeNull();
+    });
+
+    it("isn't used once music is deleted: a new file can have its id", async () => {
+        Object.assign(window.electron, {
+            deleteAudioFile: vi.fn().mockResolvedValue(null),
+        });
+        readOpeningMusic();
+        await AudioFile.deleteAudioFile(3);
+        expect(await openingMusic({ id: 3 })).toBeNull();
     });
 
     it("leaves music it can't decode to the player, which says so", async () => {

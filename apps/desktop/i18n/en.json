@@ -511,6 +511,8 @@
         "insert": {
             "noFileOpen": "No file is open. Create or open a show first.",
             "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready.",
+            "editOpen": "OpenMarch was still saving another change, so the music was not added. Try again in a moment.",
+            "otherShow": "The show you were adding music to is no longer open, so the music was not added.",
             "invalidAudio": "The music could not be read, so it was not added.",
             "tooLarge": "The music is larger than {limit} MB, so it was not added."
         }
@@ -2178,6 +2180,7 @@
         "deleteAllMeasures": "Delete all measures and their associated pages",
         "deleteAudioFile": "Delete audio file",
         "deleteAudioFileDescription": "Are you sure you want to delete this audio file? This action cannot be undone.",
+        "deleteFailed": "Couldn't delete the audio file",
         "deleteTempoGroupAlert": "Are you sure?",
         "deleteTempoGroupDescription": "Deleting the tempo group will also delete all pages associated with it.",
         "endTempo": "End Tempo",
@@ -2214,6 +2217,7 @@
         "saveChanges": "Save Changes",
         "seeDocs": "See docs",
         "select": "Select",
+        "selectFailed": "Couldn't switch to that audio file",
         "selectPattern": "Select a pattern",
         "sharp": "Sharp",
         "smooth": "Smooth",
@@ -2700,7 +2704,8 @@
         "general.updates.readyWeb": "OpenMarch {version} is ready. It installs once every OpenMarch window is closed, or now from the update button in the title bar.",
         "general.offlineUse": "Offline use",
         "general.offlineUse.downloading": "Downloading: {percent}%",
-        "general.offlineUse.ready": "Ready, except 3D models.",
+        "general.offlineUse.ready": "Ready.",
+        "general.offlineUse.readyExcept3d": "Ready, except 3D models.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
@@ -4403,7 +4408,8 @@
     "offline": {
         "pill": {
             "downloading": "Downloading for offline use: {percent}%",
-            "ready": "Ready offline, except 3D models",
+            "ready": "Ready offline",
+            "readyExcept3d": "Ready offline, except 3D models",
             "failed": "Not available offline"
         },
         "failedBody": "OpenMarch couldn't download for offline use. It still works online."

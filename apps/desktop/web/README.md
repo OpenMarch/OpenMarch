@@ -68,7 +68,11 @@ keeps a whole version of the app on the device, so the editor opens without a co
 [ADR 0028](../../../docs/adr/0028-web-editor-offline-versions.md).
 
 - `vite.webOffline.mts` gives each build an id and writes its service worker, `sw.js`, with the
-  list of files it needs. The 3D View's models and the welcome videos aren't among them.
+  list of files it needs. The welcome videos aren't among them.
+- The 3D View's models and animations are stored after the editor, by the page
+  (`web/offline/threeD.ts`), and go first when a show needs their room. The build packs them with
+  gzip on every channel (`vite.web3dAssets.mts`), so read them with `fetchAsset` or `loadGlb`
+  (`src/view3d/window/assetFiles.ts`), not `fetch` or `GLTFLoader`.
 - A new version downloads beside the running one and shows in the title bar's update pill, as on
   the desktop. It takes over with **Update now**, or once every window has closed. A deploy
   therefore doesn't change an open editor, nor its next reload.
@@ -171,7 +175,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   the show (and the index) is written to a new file, and the previous one is
   removed only once the new one is whole; reading takes the newest whole
   file (for a show, its length must match the page size and count in its
-  SQLite header, so a file cut short isn't taken for whole). A full disk drops the show's oldest versions and tries again.
+  SQLite header, so a file cut short isn't taken for whole). A full disk drops the 3D View's stored files, then the show's oldest versions, and tries again.
   Nothing the index doesn't describe is deleted: a show folder it doesn't
   list is added back, an unreadable index is rebuilt from the folders, and
   an index from a newer version leaves the library untouched (read only).

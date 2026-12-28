@@ -233,7 +233,10 @@ async function runColdBuild(s: Session, build: number): Promise<void> {
     s.host = null;
     try {
         const host = await withTimelineWriteLock(async () => {
-            const tables = await readTimelineTables(s.db);
+            // Once more should it fail: nothing else reads them again until the window reloads
+            const tables = await readTimelineTables(s.db).catch(() =>
+                readTimelineTables(s.db),
+            );
             if (session !== s || build !== s.build) return null;
             const built = createTimelineHost(tables);
             // Installed before the lock is released, so no batch falls between the read and
