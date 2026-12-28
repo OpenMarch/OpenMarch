@@ -10,7 +10,7 @@
  * hand through any hold or transition.
  *
  * - Cloth, not metal: metalness 0, matte, double-sided. A silk is plain in
- *   its color (the section's 2D fill, else its uniform preset's carry), or
+ *   its color (a Silk cue's, else its uniform preset's carry), or
  *   painted with its preset's pattern (`uniformPresets.ts`), sampled from
  *   {@link silkPatternTexture} at the grid's (u, v), or, for one of the
  *   show's flags (fork #985), with that flag's design: its tile in the

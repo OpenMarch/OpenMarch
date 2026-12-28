@@ -334,7 +334,7 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
     sized from the median body), amended 2026-11-24: see
     [uniform-artwork.md](uniform-artwork.md). Floor props use the floor resolution.
   - Cut outlines come from traced vendor silhouettes (research
-    `research/silk-cuts`); low-confidence shapes carry a "shape from vendor
+    [silk-cuts](../research/silk-cuts/silk-cuts.md)); low-confidence shapes carry a "shape from vendor
     photo" note. Templates mark the pole sleeve strip (about 3 in) with a
     dashed guide line. When a fixed safe-area inset doesn't fit a small
     item, it shrinks to a quarter of the shorter side, with a quiet note
@@ -412,8 +412,8 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
 - One table, **`items`** (PR 1013's `props`, renamed), `kind` = `prop` |
   `equipment`. `surface_type` applies to props only. `props.image` is dropped
   for Artwork slots; `image_opacity` becomes a 2D display preference. An
-  optional Library model reference per item; a different model is a
-  different item.
+  optional Library model reference per item. A prop changes model in place,
+  as equipment does (ADR 0010 D-9, amended 2026-12-11).
 - **Equipment is implicit until it needs an identity.** A performer carries
   what the Carry channel says, with no row; it becomes an Item (a row) the
   first time it is put down, handed off or added as an extra, and never folds
@@ -447,7 +447,8 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
   click is never dead and a rage click unlocks nothing. Locking and
   unlocking write only the flag: the old "one position for the whole show"
   meaning (a drag set the home and cleared moves) is gone. Equipment starts
-  locked; drawn props start unlocked. A selected prop shows no resize or turn
+  locked; drawn props start unlocked. Performers lock the same way
+  (`marchers.locked`), and a pit preset's players start locked. A selected prop shows no resize or turn
   handles until its right-click menu's Resize and turn, since props are
   usually drawn at their real size; they go when the selection changes.
 - **Hidden** is a per-user view preference (`UiSettingsStore.hiddenPropIds`),

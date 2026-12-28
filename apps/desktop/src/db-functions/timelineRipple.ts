@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
-import { DbTransaction } from "./types";
+import { DbConnection, DbTransaction } from "./types";
 import { mapDbErrors, refuse, TimelineWriteError } from "./timelineErrors";
 import { deleteTimelineTransitionsInTransaction } from "./timelineTransitions";
 import { moveInSentence } from "@/timeline/timelineRangeWords";
@@ -300,7 +300,9 @@ export interface RippleRows {
 }
 
 /** Reads every timeline, transition and assignment row, and the marchers' labels (`RippleRows`). */
-export async function readRippleRows(tx: DbTransaction): Promise<RippleRows> {
+export async function readRippleRows(
+    tx: DbConnection | DbTransaction,
+): Promise<RippleRows> {
     const timelines = await tx.select().from(schema.timelines).all();
     const transitions = await tx
         .select()

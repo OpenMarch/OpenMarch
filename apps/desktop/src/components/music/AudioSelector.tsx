@@ -16,6 +16,7 @@ import {
     AlertDialogCancel,
     AlertDialogAction,
 } from "@openmarch/ui";
+import { conToastError } from "@/utilities/utils";
 import ActionButton from "@/shortcuts/ActionButton";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
@@ -38,25 +39,31 @@ export default function AudioSelector() {
     const handleSelectChange = useCallback(
         (value: string) => {
             const selectedAudioFileId = parseInt(value);
-            AudioFile.setSelectedAudioFile(selectedAudioFileId).then(
-                (audioFile) => {
+            AudioFile.setSelectedAudioFile(selectedAudioFileId)
+                .then((audioFile) => {
                     setSelectedAudioFile(audioFile);
-                },
-            );
+                })
+                .catch((error) =>
+                    conToastError(t("music.selectFailed"), error),
+                );
         },
-        [setSelectedAudioFile],
+        [setSelectedAudioFile, t],
     );
 
     const handleDelete = useCallback(
         (audioFileId: number) => {
-            AudioFile.deleteAudioFile(audioFileId).then((newSelectedFile) => {
-                if (newSelectedFile) {
-                    setSelectedAudioFile(newSelectedFile);
-                }
-                refreshAudioFiles();
-            });
+            AudioFile.deleteAudioFile(audioFileId)
+                .then((newSelectedFile) => {
+                    if (newSelectedFile) {
+                        setSelectedAudioFile(newSelectedFile);
+                    }
+                    refreshAudioFiles();
+                })
+                .catch((error) =>
+                    conToastError(t("music.deleteFailed"), error),
+                );
         },
-        [refreshAudioFiles, setSelectedAudioFile],
+        [refreshAudioFiles, setSelectedAudioFile, t],
     );
 
     useEffect(() => {

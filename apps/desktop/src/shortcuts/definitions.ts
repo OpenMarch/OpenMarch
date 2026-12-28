@@ -1,4 +1,4 @@
-import { isWebBuild } from "@/utilities/webBuild";
+import { hasUpdater, isWebBuild } from "@/utilities/webBuild";
 /**
  * Where an action's key works. `canvas` keys beat `global` ones on the same key; `fieldEdit` keys
  * work only in the Edit field mode (#824), whose handlers exist only while it's on, and beat both
@@ -94,6 +94,12 @@ export interface ActionDefinition {
     expertOnly?: boolean;
     /** A held key runs the action once, not again on each repeat (for toggles) */
     ignoreRepeat?: boolean;
+    /**
+     * Only changes what's on screen around the show (a zoom, a panel, a tab), so running it leaves
+     * a held preview frame where it is, as the transport does (`useTimelineActionEffects`). Every
+     * other action puts the field back on the playhead first, so edits start from what they change.
+     */
+    leavesPreviewFrame?: boolean;
     args?: ActionArgs;
     /** Joins `args` when the action is run from the command palette, which has no key to let go */
     paletteArgs?: ActionArgs;
@@ -422,13 +428,6 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         args: { tab: "mobile" },
     },
-    launchImportMusicXmlFileDialogue: {
-        labelKey: "actions.file.importMusicXml",
-        category: "file",
-        scope: "global",
-        defaultBindings: [],
-        hiddenFromPalette: true,
-    },
 
     // Edit
     performUndo: {
@@ -497,6 +496,7 @@ const STATIC_ACTIONS = {
         category: "playback",
         scope: "canvas",
         defaultBindings: ["Space"],
+        ignoreRepeat: true,
     },
     // Shift+Space plays on from the playhead (timeline mode); Space plays from the start flag
     playPage: {
@@ -872,6 +872,14 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["Alt+2"],
     },
+    facingTravel: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.travel",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     facingTurnLeft: {
         labelKey: "actions.cues.facingTurnLeft",
         keywordsKey: "actions.cues.facingKeywords",
@@ -1140,6 +1148,33 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // #1500: the zoom box's −, + and percentage buttons as commands. No default key (#1490 turned
+    // field zoom keys down); Mod+scroll and a pinch zoom too
+    fieldZoomIn: {
+        labelKey: "actions.ui.fieldZoomIn",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+    },
+    fieldZoomOut: {
+        labelKey: "actions.ui.fieldZoomOut",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+    },
+    fieldZoomReset: {
+        labelKey: "actions.ui.fieldZoomReset",
+        keywordsKey: "actions.ui.fieldZoomKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
     toggleView3dCameraOnField: {
         labelKey: "actions.ui.toggleView3dCameraOnField",
         toggleOnKey: "actions.ui.showView3dCameraOnField",
@@ -1186,15 +1221,15 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
-    // Fork #404: looks for a desktop update now and says what it found. Not in the web
-    // editor, which is always the latest version.
+    // Fork #404: looks for an update now and says what it found. Not in web builds without an
+    // updater, which are the latest version on each load.
     checkForUpdates: {
         labelKey: "actions.ui.checkForUpdates",
         keywordsKey: "actions.ui.checkForUpdatesKeywords",
         category: "ui",
         scope: "global",
         defaultBindings: [],
-        hiddenFromPalette: isWebBuild,
+        hiddenFromPalette: !hasUpdater,
     },
     // Opens the 3D View window, or focuses it (3D View UI-1). Unbound by default.
     openView3d: {
@@ -1213,8 +1248,133 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // #1500: the sidebar's panel buttons as commands, each named for its button. As the button
+    // does, it opens the panel, or closes it when it's the one open. Unbound. (Field is
+    // `fieldEditMode`, Mobile app `exportToMobile`.)
+    sidebarMarchers: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.marchers",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarMetronome: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.metronome",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarAppearance: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.appearance",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarProps: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.props",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    sidebarShowSettings: {
+        labelKey: "actions.ui.sidebarPanel",
+        labelItemKey: "sidebar.settings",
+        keywordsKey: "actions.ui.sidebarPanelKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    // #1500: the tab on the field's right edge that shows and hides the Inspector (the tablet
+    // layout; the desktop layout always shows it, so there it's off and says so). Unbound
+    toggleInspector: {
+        labelKey: "actions.ui.toggleInspector",
+        keywordsKey: "actions.ui.toggleInspectorKeywords",
+        toggleOnKey: "layout.showInspector",
+        toggleOffKey: "layout.hideInspector",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+    },
+    // #1500: the toolbar's tabs as commands, each named for its tab (`args.tab` is a
+    // `ToolbarTab`). In the tablet layout it opens the tab's panel, or closes it when it's the
+    // one open, as a tap on the tab does. Unbound
+    toolbarTabFile: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.fileTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "file" },
+    },
+    toolbarTabAlignment: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.alignmentTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "alignment" },
+    },
+    toolbarTabShapes: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.shapesTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "shapes" },
+    },
+    toolbarTabPaths: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "toolbar.pathsTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "paths" },
+    },
+    toolbarTabSelect: {
+        labelKey: "actions.ui.toolbarTab",
+        labelItemKey: "inspector.shape.selectTab",
+        keywordsKey: "actions.ui.toolbarTabKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        ignoreRepeat: true,
+        args: { tab: "select" },
+    },
     // Opens the one selected item's edit view (a prop, front ensemble equipment, a podium), as its
-    // row's edit button does; the field's right-click menu offers it on an item
+    // row's edit button does; the field's right-click menu offers it on an item, and on a locked
+    // marcher
     editSelectedItem: {
         labelKey: "actions.items.edit",
         keywordsKey: "actions.items.editKeywords",
@@ -1222,8 +1382,9 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
-    // The one selected item's lock (props epic step 2): a locked item can't be clicked, boxed or
-    // moved on the field; a right-click on it offers Unlock, and an unlocked one's offers Lock
+    // The lock of the selected marchers, props and equipment (props epic step 2): a locked one
+    // can't be clicked, boxed or moved on the field; a right-click on it offers Unlock, and one on
+    // an unlocked selection offers Lock
     unlockSelectedItem: {
         labelKey: "actions.items.unlock",
         keywordsKey: "actions.items.lockKeywords",
@@ -2130,6 +2291,15 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: ["Shift+Z"],
         ignoreRepeat: true,
+    },
+    // #443: frame the selected marchers on the field, or fit the field with nothing selected.
+    // Shift+2 as in Figma; also the zoom box's button and the palette. Never automatic
+    fieldZoomToSelection: {
+        labelKey: "actions.navigation.zoomToSelection",
+        keywordsKey: "actions.navigation.zoomToSelectionKeywords",
+        category: "navigation",
+        scope: "global",
+        defaultBindings: ["Shift+2"],
     },
     // Tablet 3.5 (#888): tempo mode ("Edit music") on or off, for the touch transport's "…", the
     // palette and Shift+T (#1493). Its key does nothing while a dialog or menu has the keys

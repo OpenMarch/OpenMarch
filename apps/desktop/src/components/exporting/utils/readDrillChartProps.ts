@@ -1,3 +1,5 @@
+import type { CompileInput } from "@openmarch/core";
+import { db } from "@/global/database/db";
 import { queryClient } from "@/global/queryClient";
 import {
     allItemsQueryOptions,
@@ -15,6 +17,8 @@ import {
     type ShowFieldItemsSettings,
 } from "@/hooks/useShowFieldItems";
 import { compileShowCues } from "@/cues/showCues";
+import { followsTravel, headingsFor } from "@/cues/travelPaths";
+import { acquireExportResolver } from "@/timeline/timelineExport";
 import { offFieldAt, type OffFieldAt } from "@/cues/offField";
 import { flagCueValues, showFlags } from "@/showAssets/flags";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -44,6 +48,8 @@ export function drillChartPropsFrom(
     beats: readonly Beat[],
     performers: readonly Marcher[],
     settings: ShowFieldItemsSettings,
+    /** The props' paths, for Direction of travel */
+    travelHeadings?: CompileInput["travelHeadings"],
 ): { items: DrillChartItems | undefined; offFieldAt: OffFieldAt | null } {
     const [itemRows, geometry] = [value(reads[0]), value(reads[1])];
     const cues = value(reads[2]) ?? [];
@@ -54,6 +60,7 @@ export function drillChartPropsFrom(
                   { itemRows, geometry, cues, assets },
                   beats,
                   settings,
+                  travelHeadings,
               )
             : undefined;
     const propIds = new Set(
@@ -87,10 +94,15 @@ export async function readDrillChartProps(
         queryClient.fetchQuery(allCuesQueryOptions()),
         queryClient.fetchQuery(showAssetsQueryOptions()),
     ])) as DrillChartPropReads;
+    const cues = value(reads[2]);
+    const travel = followsTravel(cues)
+        ? headingsFor(await acquireExportResolver(db), beats)
+        : undefined;
     return drillChartPropsFrom(
         reads,
         beats,
         performers,
         useUiSettingsStore.getState().uiSettings,
+        travel,
     );
 }
