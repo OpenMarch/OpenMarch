@@ -9,9 +9,9 @@
  *   have holds. Each of these is a notice. A prop the show doesn't have is created the same way.
  * - The new counts are inserted straight after the show's last page; counts already stored past
  *   it move later, with nothing on them.
- * - A drill that opens on a lettered page of the number the show ends on (45A after 45) opens on
- *   a lettered page here, so the numbers after it stay the drill's own
- *   ({@link opensOnLetteredPage}).
+ * - A drill that opens on the number the show ends on, with a letter or without (45A or 45 after
+ *   45), opens on a lettered page here, so the numbers after it stay the drill's own
+ *   ({@link letteredOpening}).
  * - The drill's cues come too. Its performers' state at the first set (facing, equipment) is cued
  *   on the lead-in's first count, since the show may leave them otherwise.
  *
@@ -97,26 +97,37 @@ export interface DrillAppendPlan {
 }
 
 /**
- * Whether the drill's first set becomes a lettered page after a show whose last page's number is
- * `lastNumber`. It does when the drill opens on that same number and either its first set has a
- * letter (45A after 45), or its opening page is one the reader added, which the file gives no
- * name: the drill's next number is then the show's next number too. The letter is the next free
- * one, so it is a later one than the file's where the show already has the file's.
+ * Which of the drill's opening pages become lettered ones after a show whose last page's number is
+ * `lastNumber`, so the drill's next number is the show's next number too. A drill that opens on
+ * that same number repeats it, whether its first set has a letter (45A after 45) or not (45 after
+ * 45), so its first page is lettered. When the opening page is one the reader added, the first set
+ * of the file's own comes after it: if that is the one that repeats the number, both are lettered.
+ * The letter is the next free one, so it is a later one than the file's where the show already has
+ * the file's.
  */
-function opensOnLetteredPage(show: DrillShow, lastNumber: number): boolean {
-    const { pageNumberOffset, firstPageLetter } = pageNumberingOf(show);
-    return (
-        pageNumberOffset === lastNumber &&
-        (firstPageLetter !== undefined || show.sets[0]?.added === true)
-    );
+function letteredOpening(
+    show: DrillShow,
+    lastNumber: number,
+): { firstPage: boolean; ownFirstSet: boolean } {
+    const { pageNumberOffset } = pageNumberingOf(show);
+    const [first, second] = show.sets;
+    const ownFirstSet =
+        first?.added === true &&
+        second !== undefined &&
+        !second.isSubset &&
+        pageNumberOffset + 1 === lastNumber;
+    return {
+        firstPage: ownFirstSet || pageNumberOffset === lastNumber,
+        ownFirstSet,
+    };
 }
 
 const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
 
-/** Plans adding `show` after the last page of the show in `tx`. Reads only. */
+/** Plans adding `drillShow` after the last page of the show in `tx`. Reads only. */
 export async function planDrillAppendInTransaction(
     tx: DbConnection | DbTransaction,
-    show: DrillShow,
+    drillShow: DrillShow,
     { leadInCounts, propModels, withoutPicture, castPicks }: DrillAppendOptions,
 ): Promise<DrillAppendPlan> {
     if (!Number.isInteger(leadInCounts) || leadInCounts < 1)
@@ -138,10 +149,18 @@ export async function planDrillAppendInTransaction(
             numbering.pageNumberOffset,
             numbering.firstPageLetter,
         )[pagesBefore.length] ?? "";
-    const firstPageIsSubset = opensOnLetteredPage(
-        show,
+    const { firstPage: firstPageIsSubset, ownFirstSet } = letteredOpening(
+        drillShow,
         getLastPageNumber(pagesBefore, numbering.pageNumberOffset),
     );
+    const show: DrillShow = ownFirstSet
+        ? {
+              ...drillShow,
+              sets: drillShow.sets.map((set, i) =>
+                  i === 1 ? { ...set, isSubset: true } : set,
+              ),
+          }
+        : drillShow;
     const pageName = nextPageName(firstPageIsSubset);
     const lastProp = await t
         .select({

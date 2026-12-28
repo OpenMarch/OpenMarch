@@ -163,7 +163,9 @@ the corpus files: all 25 whose part starts past 1 agree. An earlier revision rea
 as a version. `DrillShow.firstSetNumber` gives it without the letter, and
 `DrillShow.firstSetLetter` gives the letter. Only the first set's marker counts letters; a
 later lettered set holds `1` whatever its letter. A marker past 26 is no letter: in files
-whose record shape is only nearly right, the byte is one of a note's characters.
+whose record shape is only nearly right, the byte is one of a note's characters. The markers
+9, 10 and 13 (`I`, `J`, `M`) aren't read as letters either, since they are more often a note's
+tab or line break, so a part that opens on `43I` reads as opening on a plain 44.
 
 `note1` is the set's move note. The later slots are secondary staging
 annotations and are usually empty — but there are **up to five notes per set**:
@@ -1106,7 +1108,9 @@ step of its own spot on the final frame. It is measured against the final frame,
 not frame to frame, so slow creep that adds up past 0.1 step is a move. A marker
 with no record on a frame is not compared there. When the hold starts after the
 last record, the reader adds a set named `END` on the hold's first frame, so the
-move there is fitted like any other, and the hold follows it; otherwise the
+move there is fitted like any other, and the hold follows it. The file has no
+number for that set, so it is a subset of the last record's (`72` → `72A`, with
+the hold `72B`) and the next part's numbers go on from the file's own. Otherwise the
 hold follows the last record. The hold ends where the file's own count timing
 ends: counts after the last `SYNC` timestamp are not part of the show, and with
 no `SYNC` at all the hold is at most 8 counts. Its counts are `trailingCounts`.
@@ -1143,7 +1147,7 @@ can also be added after an existing show's last page (`appendDrillImport.ts`).
   count and lasts the set's counts, keeping its subset flag. A later
   zero-count set shares the page before it, whose move then lands on the
   zero-count set's spots. Counts after the last set become a lettered page
-  (`72` → `72A`) where everyone holds; the last page's length is
+  (`72` → `72A`, or `72B` after an added `END`) where everyone holds; the last page's length is
   `last_page_counts`. Pages are named as OpenMarch numbers them, from the
   drill's first set number.
 - **Page notes.** Pages have no name, so a set's name goes on the first line of
