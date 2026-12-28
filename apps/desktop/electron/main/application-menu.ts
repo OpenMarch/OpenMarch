@@ -80,6 +80,8 @@ const linkItem = (label: string, url: string): MenuItemConstructorOptions => ({
 
 /** File ▸ Close's id, for `buildApplicationMenu` to find it */
 export const FILE_CLOSE_ID = "fileClose";
+/** View ▸ Reload's id, for `buildApplicationMenu` to find it */
+export const VIEW_RELOAD_ID = "viewReload";
 
 /**
  * The application menu in the app language (`./i18n`). Built again whenever the language
@@ -94,6 +96,7 @@ export function buildApplicationMenu({
     history = { undo: null, redo: null },
     recentFiles = [],
     closeEnabled,
+    reloadEnabled,
 }: {
     basic?: boolean;
     saveNow?: boolean;
@@ -102,6 +105,8 @@ export function buildApplicationMenu({
     recentFiles?: readonly MenuRecentFile[];
     /** Whether File ▸ Close would close anything in the window in front, asked each time */
     closeEnabled?: () => boolean;
+    /** Whether View ▸ Reload may reload the window in front, asked each time */
+    reloadEnabled?: () => boolean;
 } = {}): Menu {
     const menu = Menu.buildFromTemplate(
         applicationMenuTemplate({
@@ -115,16 +120,22 @@ export function buildApplicationMenu({
             isWindows: process.platform === "win32",
         }),
     );
-    // Close is greyed out where it would do nothing (the start page, the new show steps). That
-    // changes with the window in front and the open show, so the item works it out whenever
-    // Electron asks, when the menu opens or its key is pressed, instead of when the menu is built.
-    const close = menu.getMenuItemById(FILE_CLOSE_ID);
-    if (close && closeEnabled)
-        Object.defineProperty(close, "enabled", {
-            configurable: true,
-            get: closeEnabled,
-            set() {},
-        });
+    // Close is greyed out where it would do nothing (the start page, the new show steps), and Reload
+    // in the new show steps, where it would delete the show being set up. That changes with the
+    // window in front and the open show, so the items work it out whenever Electron asks, when the
+    // menu opens or their key is pressed, instead of when the menu is built.
+    for (const [id, enabled] of [
+        [FILE_CLOSE_ID, closeEnabled],
+        [VIEW_RELOAD_ID, reloadEnabled],
+    ] as const) {
+        const item = menu.getMenuItemById(id);
+        if (item && enabled)
+            Object.defineProperty(item, "enabled", {
+                configurable: true,
+                get: enabled,
+                set() {},
+            });
+    }
     return menu;
 }
 
@@ -192,7 +203,7 @@ export function applicationMenuTemplate({
     basic: boolean;
     /** File ▸ Open Recent's shows */
     recentFiles?: readonly MenuRecentFile[];
-    /** Show View ▸ Reload, Force Reload and Toggle Developer Tools: development builds only */
+    /** Show View ▸ Force Reload and Toggle Developer Tools: development builds only */
     developer?: boolean;
     /** What Undo and Redo would do now, named (`MENU_HISTORY_CHANNEL`) */
     history?: MenuHistoryLabels;
@@ -386,11 +397,16 @@ export function applicationMenuTemplate({
                 ...VIEW_MENU_ACTIONS.filter(
                     (item) => !(basic && item.expertOnly),
                 ).map(rendererActionItem(isMacOS)),
-                // Developer items stay out of release builds: Reload restarts the editor
+                { type: "separator" },
+                // In every build: Learn's troubleshooting tips tell people to press Cmd/Ctrl+R
+                {
+                    id: VIEW_RELOAD_ID,
+                    role: "reload",
+                    label: t("menu.view.reload"),
+                },
+                // Developer items stay out of release builds
                 ...(developer
                     ? ([
-                          { type: "separator" },
-                          { role: "reload", label: t("menu.view.reload") },
                           {
                               role: "forceReload",
                               label: t("menu.view.forceReload"),
