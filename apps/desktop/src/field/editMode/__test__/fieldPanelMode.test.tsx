@@ -23,6 +23,7 @@ import { CommitInput, parseNumber } from "../panel/settingsInputs";
 import { LinesTab } from "../panel/LinesTab";
 import { SizeSection } from "../panel/FieldSettings";
 import { fieldEditIssueMessage } from "@/field/edits/messages";
+import { setFieldSize } from "@/field/edits/sizeEdits";
 import { LineDetail } from "../panel/LineDetail";
 import { lineRows } from "../panel/LinesList";
 import { FieldEditOverlay } from "../FieldEditOverlay";
@@ -553,6 +554,18 @@ describe("the Size section (#904)", () => {
         const width = typeInto("field-width", "10");
         expect(width.value).toBe("10");
         await waitFor(() => expect(width.value).toBe("160"));
+    });
+
+    it("puts the field's size back in the box when the edit changes nothing", async () => {
+        // Each outer line would move 0.005, which rounds to nothing: lines sit on hundredths
+        const args = { width: 160.01 };
+        const { diff } = setFieldSize(college, args);
+        expect(diff).toMatchObject({ ok: true, empty: true });
+        apply.mockResolvedValueOnce({ diff });
+        renderSize();
+        const width = typeInto("field-width", "160.01");
+        await waitFor(() => expect(width.value).toBe("160"));
+        expect(apply).toHaveBeenCalledWith({ edit: "setFieldSize", args });
     });
 
     it("has words for a refused size", () => {

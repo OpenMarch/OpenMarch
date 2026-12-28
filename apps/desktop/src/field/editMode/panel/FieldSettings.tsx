@@ -84,9 +84,12 @@ export function SizeSection({ fp }: { fp: FieldProperties }) {
     const { t, i18n } = useTranslateWithLanguage();
     const set = useSettings();
     const apply = useApplyFieldEdits();
-    // False when the size was refused, so the box shows the field's size again
-    const resize = async (args: SetFieldSizeArgs) =>
-        (await apply({ edit: "setFieldSize", args }))?.diff.ok === true;
+    // False when the size was refused or, once its lines are rounded to a hundredth of a step, is
+    // the one the field has: the box shows the field's size again
+    const resize = async (args: SetFieldSizeArgs) => {
+        const diff = (await apply({ edit: "setFieldSize", args }))?.diff;
+        return diff !== undefined && diff.ok && !diff.empty;
+    };
     const size = fieldSizeSteps(fp);
     const metric = fp.measurementSystem === "metric";
     const unit = t(
