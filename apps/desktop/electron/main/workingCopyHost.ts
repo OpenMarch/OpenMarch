@@ -224,23 +224,29 @@ export function createWorkingCopyHost(deps: WorkingCopyHostDeps) {
      * the show being opened has from an earlier session, including any that closing the open
      * show just left (its publish failed and the person closed anyway). With `keepCurrentOpen`
      * (a file that first asks whether to convert it) the open show stays open unless the person
-     * recovers. Returns the entry to recover, `null` to open the show as it is, or `"cancel"`.
+     * recovers. `beforeRelease` is `end`'s, for the open show. Returns the entry to recover,
+     * `null` to open the show as it is, or `"cancel"`.
      */
     async function prepareOpen(
         showPath: string,
         {
             closeConnections,
             keepCurrentOpen = false,
-        }: { closeConnections: () => void; keepCurrentOpen?: boolean },
+            beforeRelease,
+        }: {
+            closeConnections: () => void;
+            keepCurrentOpen?: boolean;
+            beforeRelease?: (session: WorkingCopySession) => Promise<void>;
+        },
     ): Promise<RecoverableWorkingCopy | null | "cancel"> {
-        if (!keepCurrentOpen && !(await end("switch", closeConnections)))
-            return "cancel";
+        const endCurrent = () => end("switch", closeConnections, beforeRelease);
+        if (!keepCurrentOpen && !(await endCurrent())) return "cancel";
         const recover = await checkRecoveryBeforeOpen(showPath);
         if (
             recover &&
             recover !== "cancel" &&
             keepCurrentOpen &&
-            !(await end("switch", closeConnections))
+            !(await endCurrent())
         )
             return "cancel";
         return recover;

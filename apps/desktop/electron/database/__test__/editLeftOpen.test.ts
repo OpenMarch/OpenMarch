@@ -209,6 +209,70 @@ describe.each(["WAL", "DELETE"])("an edit left open, %s journal", (journal) => {
         expect(await notes()).toEqual(["next"]);
     });
 
+    // Undo and redo turn the foreign keys off for their replay (`executeHistoryAction`)
+    it.each([
+        ["before its BEGIN", []],
+        ["during its replay", ["BEGIN", "INSERT INTO notes VALUES ('half')"]],
+        ["after its COMMIT", ["BEGIN", "COMMIT"]],
+    ])(
+        "leaves the foreign keys on when it is an undo cut off %s",
+        async (_, statements) => {
+            await main.sql("CREATE TABLE marchers (id INTEGER PRIMARY KEY)");
+            await main.sql(
+                "CREATE TABLE marcher_pages (marcher_id INTEGER REFERENCES marchers (id) ON DELETE CASCADE)",
+            );
+            await main.sql("INSERT INTO marchers VALUES (1)");
+            await main.sql("INSERT INTO marcher_pages VALUES (1)");
+
+            await main.sql("PRAGMA foreign_keys = OFF;");
+            for (const statement of statements) await main.sql(statement);
+            main.navigate();
+
+            // The reloaded page deletes a marcher, whose rows go with it
+            await main.sql("DELETE FROM marchers WHERE id = 1");
+            const left = await main.sql("SELECT marcher_id FROM marcher_pages");
+            expect(left.rows).toEqual([]);
+        },
+    );
+
+    const foreignKeys = async () =>
+        (await main.sql("PRAGMA foreign_keys")).rows.flat();
+
+    it("leaves the foreign keys off for an undo when another window's page goes", async () => {
+        const other = new FakePage();
+        await other.sql("PRAGMA foreign_keys = OFF;");
+        await main.sql("PRAGMA foreign_keys = OFF;");
+        other.navigate();
+        expect(await foreignKeys()).toEqual([0]);
+        await main.sql("PRAGMA foreign_keys = ON;");
+        expect(await foreignKeys()).toEqual([1]);
+
+        // One that had its own back on is no reason to touch them either
+        await main.sql("PRAGMA foreign_keys = OFF;");
+        other.navigate();
+        expect(await foreignKeys()).toEqual([0]);
+    });
+
+    it("turns the foreign keys on once another page's edit is over, as SQLite can't during it", async () => {
+        const other = new FakePage();
+        await other.sql("PRAGMA foreign_keys = OFF;");
+        await begin();
+        other.navigate();
+        await main.sql("COMMIT");
+        expect(await foreignKeys()).toEqual([1]);
+        expect(await notes()).toEqual(["half"]);
+    });
+
+    it("turns the foreign keys on after an undo that ends during another page's edit", async () => {
+        const other = new FakePage();
+        await other.sql("PRAGMA foreign_keys = OFF;");
+        await begin();
+        await other.sql("PRAGMA foreign_keys = ON;");
+        expect(await foreignKeys()).toEqual([0]);
+        await main.sql("COMMIT");
+        expect(await foreignKeys()).toEqual([1]);
+    });
+
     it("is no concern of a caller without a page, such as the web editor's worker", async () => {
         const event = {} as Parameters<typeof handleSqlProxy>[0];
         for (const statement of ["BEGIN", "COMMIT"])
