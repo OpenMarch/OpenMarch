@@ -68,7 +68,7 @@ import {
     WorkingCopyStorageError,
     removeStaleTempFiles,
 } from "../database/workingCopy/WorkingCopySession";
-import { isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
+import { drawPreview, isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
 import { createWorkingCopyTelemetry } from "./workingCopyTelemetry";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -2627,6 +2627,11 @@ function endWorkingCopy(
     );
 }
 
+const requestPreview = () =>
+    win && !win.isDestroyed()
+        ? requestSvgBeforeClose(win)
+        : Promise.reject(new Error("No window to draw it"));
+
 /**
  * Before quitting or restarting, while the window is still visible: publishes the open show,
  * updates its Recent Files thumbnail and releases its working copy. False if the person
@@ -2636,10 +2641,7 @@ function saveOpenShowBeforeQuit(): Promise<boolean> {
     return saveBeforeQuit({
         endWorkingCopy: (beforeRelease) =>
             endWorkingCopy("quit", beforeRelease),
-        requestPreview: () =>
-            win && !win.isDestroyed()
-                ? requestSvgBeforeClose(win)
-                : Promise.reject(new Error("No window to draw it")),
+        requestPreview,
         recordPreview: updateRecentFileSvgPreview,
     });
 }
@@ -2879,12 +2881,17 @@ async function setActiveDbNow(
         // show just left behind. A page-era file first asks whether to convert it, over the
         // open show, as with working-copy saves off: only Confirm closes the open show.
         const closeConnections = () => DatabaseServices.closeDatabase();
+        // Asked for the thumbnail, the page saves what is still being typed, as on a quit
+        const beforeRelease = async () => {
+            await drawPreview({ requestPreview });
+        };
         const recover = isNewFile
-            ? (await endWorkingCopy("switch"))
+            ? (await endWorkingCopy("switch", beforeRelease))
                 ? null
                 : "cancel"
             : await workingCopies.prepareOpen(path, {
                   closeConnections,
+                  beforeRelease,
                   keepCurrentOpen:
                       !options.conversionConfirmed && isPageEraFile(path),
               });
