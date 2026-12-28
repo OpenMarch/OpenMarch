@@ -15,6 +15,11 @@ export const SILENT_AUDIO_ID = -1;
  * and likely won't change too often.
  */
 export default class AudioFile {
+    /**
+     * How many deletes this window has started. A file added after one can have the deleted file's
+     * id, so what was read by id before it may be another file's.
+     */
+    static deletions = 0;
     /** ID of the audio file in the database */
     readonly id: number;
     /** The data buffer of which is the makeup of the audio file */
@@ -164,6 +169,7 @@ export default class AudioFile {
     public static async deleteAudioFile(
         audioFileId: number,
     ): Promise<AudioFile | null> {
+        AudioFile.deletions++;
         const result = await withTimelineWriteLock(() =>
             window.electron.deleteAudioFile(audioFileId),
         );
