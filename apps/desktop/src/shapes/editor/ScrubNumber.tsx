@@ -1,9 +1,10 @@
 import clsx from "clsx";
 import { heldKeysOf } from "@/input/modifierRoles";
+import { editorPartOf } from "./menuFocus";
 import { holdGesture, type HeldGesture } from "../field/heldGesture";
 import { Tip } from "@/components/ui/Tip";
 import tolgee from "@/global/singletons/Tolgee";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import {
     lockedAxis,
     SCRUB_SLOP_PX,
@@ -12,6 +13,8 @@ import {
 } from "./scrub";
 
 export type { ScrubMove };
+
+type PointerEventNative = globalThis.PointerEvent;
 
 const CURSORS: Record<ScrubAxis | "both", string> = {
     x: "ew-resize",
@@ -28,6 +31,51 @@ const CURSORS: Record<ScrubAxis | "both", string> = {
  */
 /** The event a number takes to open for typing: Tab from the number before (review of #459) */
 const TYPE_INTO = "scrub-number-type";
+
+/**
+ * Marks an editor button that throws the shape away (Discard): pressed while a number is being
+ * typed, it drops what's typed rather than applying it, and is never blocked by a bad value
+ */
+const DROPS_TYPED = "data-drops-typed";
+
+/** A press's click can follow its release by this long (a finger's comes in a later task) */
+const CLICK_AFTER_RELEASE_MS = 700;
+
+/**
+ * Keeps a refused press from doing anything in the editor: it starts no drag of the control it's
+ * on (another number, −/+), and its click presses no button. Only that press: one that ends
+ * without a click (cancelled, or slid off the button) mustn't block a later click. The field
+ * still hears the press on its way down, so a second finger can make it a pinch. Returns the
+ * stop.
+ */
+function blockPress(press: PointerEventNative, target: Element): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The box keeps the focus, to fix what's typed
+    press.preventDefault();
+    const blockDown = (e: Event) => e.stopPropagation();
+    const blockClick = (e: Event) => {
+        e.stopPropagation();
+        e.preventDefault();
+        stop();
+    };
+    const onEnd = (e: PointerEventNative) => {
+        if (e.pointerId !== press.pointerId) return;
+        if (e.type === "pointercancel") stop();
+        else timer = setTimeout(stop, CLICK_AFTER_RELEASE_MS);
+    };
+    const stop = () => {
+        clearTimeout(timer);
+        target.removeEventListener("pointerdown", blockDown);
+        document.removeEventListener("click", blockClick, true);
+        document.removeEventListener("pointerup", onEnd, true);
+        document.removeEventListener("pointercancel", onEnd, true);
+    };
+    target.addEventListener("pointerdown", blockDown);
+    document.addEventListener("click", blockClick, true);
+    document.addEventListener("pointerup", onEnd, true);
+    document.addEventListener("pointercancel", onEnd, true);
+    return stop;
+}
 
 export function ScrubNumber({
     display,
@@ -74,6 +122,9 @@ export function ScrubNumber({
     } | null>(null);
     const [dragging, setDragging] = useState(false);
     const [typing, setTyping] = useState<string | null>(null);
+    // The typed text was refused (Enter, or a press on the editor): the box says so until edited
+    const [refused, setRefused] = useState(false);
+    const refusalId = useId();
     const wrapper = useRef<HTMLSpanElement>(null);
     // Tab from the number before opens this one for typing, whatever it shows (review of #459)
     const idle = typing === null;
@@ -85,6 +136,7 @@ export function ScrubNumber({
     const changed = useRef(false);
     useEffect(() => {
         if (typingNow) changed.current = false;
+        setRefused(false);
     }, [typingNow]);
     const heard = useRef(onTyping);
     heard.current = onTyping;
@@ -101,9 +153,57 @@ export function ScrubNumber({
         return () => el.removeEventListener(TYPE_INTO, open);
     }, [idle, editText]);
 
+    // A press on the editor's other controls doesn't take focus (`keepFocus`, so Enter still
+    // places the shape), so the box never blurs: it applies what was typed first, as Enter does
+    // (#878). The editor's menus count as the editor, from either side: a group's number is in
+    // one. A value that doesn't apply stays in the box, marked, and the press does nothing; except
+    // Discard (`DROPS_TYPED`), which drops the typed text and always goes ahead: a tablet has no
+    // Escape to get out (owner review of #1704)
+    const typed = useRef<string | null>(null);
+    typed.current = typing;
+    const typedApplies = useRef(onType);
+    typedApplies.current = onType;
+    useEffect(() => {
+        if (!typingNow) return;
+        let stopBlock: (() => void) | null = null;
+        const onPress = (e: PointerEventNative) => {
+            stopBlock?.();
+            stopBlock = null;
+            const own = wrapper.current;
+            const target = e.target;
+            if (
+                !own ||
+                !(target instanceof Element) ||
+                own.contains(target) ||
+                !editorPartOf(own) ||
+                !editorPartOf(target)
+            )
+                return;
+            const text = typed.current;
+            if (text === null || !changed.current) return;
+            if (target.closest(`[${DROPS_TYPED}]`)) {
+                setTyping(null);
+                return;
+            }
+            if (typedApplies.current(text)) {
+                setTyping(null);
+                return;
+            }
+            setRefused(true);
+            // Only the main button drags and clicks: a middle button still pans the field
+            if (e.button === 0) stopBlock = blockPress(e, target);
+        };
+        document.addEventListener("pointerdown", onPress, true);
+        return () => {
+            document.removeEventListener("pointerdown", onPress, true);
+            stopBlock?.();
+        };
+    }, [typingNow]);
+
     if (typing !== null) {
         const apply = () => {
             if (!changed.current || onType(typing)) setTyping(null);
+            else setRefused(true);
         };
         /** Tab and Shift+Tab: apply this one and type into the next or previous number */
         const tabTo = (step: 1 | -1) => {
@@ -124,19 +224,25 @@ export function ScrubNumber({
             );
         };
         return (
-            <span ref={wrapper} data-scrub-number>
+            <span ref={wrapper} data-scrub-number className="relative">
                 <input
                     autoFocus
                     aria-label={label}
+                    aria-invalid={refused || undefined}
+                    aria-describedby={refused ? refusalId : undefined}
                     data-testid={testId && `${testId}-input`}
                     // Being typed: a menu round it leaves Esc to it
                     data-editing
-                    className="rounded-4 border-accent bg-fg-1 text-sub text-text w-[5ch] border px-2 text-center tabular-nums outline-none"
+                    className={clsx(
+                        "rounded-4 bg-fg-1 text-sub text-text w-[5ch] border px-2 text-center tabular-nums outline-none",
+                        refused ? "border-red" : "border-accent",
+                    )}
                     style={{ width: `${Math.max(typing.length, 3) + 1}ch` }}
                     value={typing}
                     onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => {
                         changed.current = true;
+                        setRefused(false);
                         setTyping(e.currentTarget.value);
                     }}
                     onBlur={apply}
@@ -151,6 +257,27 @@ export function ScrubNumber({
                         }
                     }}
                 />
+                {refused && (
+                    // Below the box, over the field: the bar keeps its size
+                    <span
+                        id={refusalId}
+                        role="alert"
+                        data-testid={testId && `${testId}-refused`}
+                        className="rounded-4 border-red bg-bg-1 text-sub text-red absolute top-full left-1/2 z-10 mt-4 -translate-x-1/2 border px-6 py-2 whitespace-nowrap"
+                    >
+                        {typing.trim() === ""
+                            ? tolgee.t(
+                                  "shapes.edit.typedEmpty",
+                                  "{label}: type a number",
+                                  { label },
+                              )
+                            : tolgee.t(
+                                  "shapes.edit.typedRefused",
+                                  "{label}: can't use “{text}”",
+                                  { label, text: typing.trim() },
+                              )}
+                    </span>
+                )}
             </span>
         );
     }

@@ -13,6 +13,7 @@ import {
     liveTargets,
     moveLive,
     openLive,
+    pickLive,
     pressLive,
     releaseLive,
     reopenLive,
@@ -759,6 +760,156 @@ describe("a placed curve", () => {
         );
         expect(own.changed).toBe(true);
         expect(own.enter).toBe(false);
+    });
+
+    describe("a marcher on a point (#1700)", () => {
+        /** The open L through four corners, placed: a marcher on every point */
+        const corners = () => readBack(recipeOf(clicked(lineTool, N, OPEN4)));
+        const onDot = { double: false, onDot: true } as const;
+
+        it("stands on every corner of the placed L", () => {
+            const placed = corners();
+            for (const key of ["p0", "p1", "p2", "p3"]) {
+                const at = handleAt(placed, key);
+                expect(
+                    placed.recipe.members.some((m) => dist(m, at) < 1e-6),
+                ).toBe(true);
+            }
+        });
+
+        it("a plain click goes inside at that marcher, selecting no point and saving nothing", () => {
+            const placed = corners();
+            for (const key of ["p0", "p1", "p3"]) {
+                const out = releaseLive(
+                    pressLive(openLive(placed), handleAt(placed, key), env)!,
+                    onDot,
+                );
+                expect(out.enter).toBe(true);
+                expect(out.changed).toBe(false);
+                expect(out.live.selected ?? null).toBeNull();
+            }
+        });
+
+        it("a double-click goes inside too, leaving the corner a corner", () => {
+            const placed = corners();
+            const out = releaseLive(
+                pressLive(openLive(placed), handleAt(placed, "p1"), env)!,
+                { double: true, ownFirst: true, onDot: true },
+            );
+            expect(out.enter).toBe(true);
+            expect(out.changed).toBe(false);
+            expect((out.live.params as LineParams).points[1]!.tension).toBe(0);
+        });
+
+        it("a drag from the point still moves the point", () => {
+            const placed = corners();
+            const p1 = handleAt(placed, "p1");
+            let live = pressLive(openLive(placed), p1, env)!;
+            expect(live.gesture).toMatchObject({ type: "handle", key: "p1" });
+            live = moveLive(live, { x: p1.x + 10, y: p1.y - 10 }, env);
+            const out = releaseLive(live, null);
+            expect(out.changed).toBe(true);
+            expect(out.enter).toBe(false);
+            expect((out.live.params as LineParams).points[1]).toMatchObject({
+                x: p1.x + 10,
+                y: p1.y - 10,
+            });
+        });
+
+        it("a click on a point with no marcher on it still selects the point", () => {
+            const placed = corners();
+            const out = releaseLive(
+                pressLive(openLive(placed), handleAt(placed, "p1"), env)!,
+                { double: false, onDot: false },
+            );
+            expect(out.enter).toBe(false);
+            expect(out.live.selected).toBe("p1");
+        });
+
+        it("a click on a smooth point selects it, a marcher near it or not: none stands on it", () => {
+            const placed = readBack(recipeOf(arch()));
+            const p1 = handleAt(placed, "p1");
+            expect(placed.recipe.members.some((m) => dist(m, p1) < 0.01)).toBe(
+                false,
+            );
+            const out = releaseLive(
+                pressLive(openLive(placed), p1, env)!,
+                onDot,
+            );
+            expect(out.enter).toBe(false);
+            expect(out.live.selected).toBe("p1");
+        });
+
+        it("goes inside at the marcher on the point, not one nearer the pointer", () => {
+            const placed = corners();
+            const p1 = handleAt(placed, "p1");
+            const out = releaseLive(
+                pressLive(openLive(placed), { x: p1.x + 2, y: p1.y }, env)!,
+                onDot,
+            );
+            expect(out.enter).toBe(true);
+            expect(out.enterAt).toEqual(p1);
+        });
+
+        it("a click on a segment's middle still adds a point there, a marcher on it or not", () => {
+            const placed = corners();
+            const out = releaseLive(
+                pressLive(openLive(placed), handleAt(placed, "m0"), env)!,
+                onDot,
+            );
+            expect(out.changed).toBe(true);
+            expect(out.enter).toBe(false);
+            expect((out.live.params as LineParams).points).toHaveLength(5);
+        });
+
+        it("a click on an end of a selected point's tangent bar stays the bar's", () => {
+            const placed = readBack(recipeOf(arch()));
+            const out = releaseLive(
+                pressLive(
+                    openLive(placed, "p1"),
+                    handleAt(placed, "t1", "p1"),
+                    env,
+                )!,
+                onDot,
+            );
+            expect(out.enter).toBe(false);
+            expect(out.live.selected).toBe("p1");
+        });
+
+        it("keeps every point's menu entry working with no point selected", () => {
+            const placed = corners();
+            const live = openLive(placed);
+            expect(live.selected ?? null).toBeNull();
+            const menuEnv = { ...env, stepPx: STEP };
+            // Delete point
+            const deleted = pickLive(live, "p1", "delete", menuEnv);
+            expect(deleted.changed).toBe(true);
+            expect((deleted.live.params as LineParams).points).toHaveLength(3);
+            // Smooth, which selects the point and shows its tangent bar (Roundness does too)
+            const smooth = pickLive(live, "p1", "smooth", menuEnv);
+            expect(smooth.changed).toBe(true);
+            expect(smooth.live.selected).toBe("p1");
+            expect(
+                (smooth.live.params as LineParams).points[1]!.tension,
+            ).toBeGreaterThan(0);
+            expect(
+                lineTool
+                    .handles(smooth.live.params as LineParams, N, "p1")
+                    .some((h) => h.key === "t1"),
+            ).toBe(true);
+            // Corner again, from the smooth point
+            const corner = pickLive(smooth.live, "p1", "corner", menuEnv);
+            expect(corner.changed).toBe(false);
+            expect((corner.live.params as LineParams).points[1]!.tension).toBe(
+                0,
+            );
+            // Following the line's marchers switched off
+            const follow = pickLive(live, "p1", "marcher-follow", menuEnv);
+            expect(follow.changed).toBe(true);
+            // Close line, from an end
+            const closed = pickLive(live, "p0", "close", menuEnv);
+            expect((closed.live.params as LineParams).closed).toBe(true);
+        });
     });
 
     it("swallows a double-click on an end of a tangent bar: nothing changes, nobody goes inside", () => {

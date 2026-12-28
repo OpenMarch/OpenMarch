@@ -1,7 +1,11 @@
+import { withTimelineWriteLock } from "@/db-functions/history";
 import tolgee from "@/global/singletons/Tolgee";
 
 /** Max length for generated silent-audio placeholders (avoids OOM from bad beat durations). */
 export const MAX_PLACEHOLDER_AUDIO_SECONDS = 1800;
+
+/** The id of the silent placeholder a show with no audio plays; never in the database. */
+export const SILENT_AUDIO_ID = -1;
 
 /**
  * An audio file object that represents an audio file in the database.
@@ -11,6 +15,11 @@ export const MAX_PLACEHOLDER_AUDIO_SECONDS = 1800;
  * and likely won't change too often.
  */
 export default class AudioFile {
+    /**
+     * How many deletes this window has started. A file added after one can have the deleted file's
+     * id, so what was read by id before it may be another file's.
+     */
+    static deletions = 0;
     /** ID of the audio file in the database */
     readonly id: number;
     /** The data buffer of which is the makeup of the audio file */
@@ -97,7 +106,8 @@ export default class AudioFile {
     }
 
     /**
-     * Set the selected audio file in the database.
+     * Set the selected audio file in the database. Takes the write lock, as main refuses to write
+     * audio while an edit is open.
      *
      * @param audioFileId The id of the audio file to select
      * @returns The newly selected audio file including the audio data
@@ -105,7 +115,9 @@ export default class AudioFile {
     public static setSelectedAudioFile(
         audioFileId: number,
     ): Promise<AudioFile> {
-        return window.electron.setSelectedAudioFile(audioFileId);
+        return withTimelineWriteLock(() =>
+            window.electron.setSelectedAudioFile(audioFileId),
+        );
     }
 
     /**
@@ -121,7 +133,7 @@ export default class AudioFile {
             const duration = capPlaceholderAudioDuration(minDuration ?? 10);
             const silentAudio = createSilentAudio(duration);
             const silentAudioFile = new AudioFile({
-                id: -1,
+                id: SILENT_AUDIO_ID,
                 data: silentAudio,
                 path: "silent-audio.wav",
                 nickname: tolgee.t("audio.silentPlaceholder"),
@@ -134,7 +146,22 @@ export default class AudioFile {
     }
 
     /**
-     * Deletes an audio file from the database.
+     * The selected audio file without the audio data, which can be many megabytes. With no file
+     * selected it goes through `getSelectedAudioFile`, which selects the first one, or makes the
+     * silent placeholder when the show has none.
+     */
+    public static async getSelectedAudioFileDetails(): Promise<
+        Omit<AudioFile, "data"> & { data: undefined }
+    > {
+        const files = await AudioFile.getAudioFilesDetails();
+        const selected =
+            files.find((file) => file.selected) ??
+            (await AudioFile.getSelectedAudioFile());
+        return { ...selected, data: undefined };
+    }
+
+    /**
+     * Deletes an audio file from the database. Takes the write lock, as `setSelectedAudioFile` does.
      *
      * @param audioFileId The id of the audio file to delete
      * @returns The newly selected audio file including the audio data
@@ -142,7 +169,10 @@ export default class AudioFile {
     public static async deleteAudioFile(
         audioFileId: number,
     ): Promise<AudioFile | null> {
-        const result = await window.electron.deleteAudioFile(audioFileId);
+        AudioFile.deletions++;
+        const result = await withTimelineWriteLock(() =>
+            window.electron.deleteAudioFile(audioFileId),
+        );
         if (result) {
             return new AudioFile({ ...result });
         }

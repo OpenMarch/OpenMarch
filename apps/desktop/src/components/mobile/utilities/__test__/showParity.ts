@@ -20,6 +20,7 @@ import type { DbConnection } from "@/test/base";
 import { getCues } from "@/db-functions/cues";
 import { getItemGeometry, getItems } from "@/db-functions/items";
 import { getShowAssets } from "@/db-functions/showAssets";
+import { followsTravel, headingsFor } from "@/cues/travelPaths";
 import { compileShowCues } from "@/cues/showCues";
 import { cueClockAtBeat } from "@/cues/fieldFacing";
 import { itemOutlineChanges } from "@/items/itemOutlineTimeline";
@@ -112,19 +113,23 @@ export async function compareWithApp({
     const propIds = new Set(
         items.filter((i) => i.kind === "prop").map((i) => i.marcher_id),
     );
+    const travel = followsTravel(cues)
+        ? headingsFor(resolver, beatRows)
+        : undefined;
     const { compiled, countOfBeat } = compileShowCues(
         marchers,
         beatRows,
         cues,
         [],
         propIds,
+        travel,
     );
     const changes = itemOutlineChanges({
         items,
         geometry,
         beatIndexes: new Map(beatRows.map((b, i) => [b.id, i])),
     });
-    const turns = propTurns(beatRows, cues, [...propIds]);
+    const turns = propTurns(beatRows, cues, [...propIds], travel);
     const clock = (beat: number) => cueClockAtBeat(beatRows, countOfBeat, beat);
     // Every performer faces as the desktop has them, a bass drum's side 2 included
     const facingOf = (id: number, beat: number) =>

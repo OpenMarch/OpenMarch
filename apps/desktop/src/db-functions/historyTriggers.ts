@@ -1,3 +1,4 @@
+// cspell:words savepoint
 /**
  * The undo/redo history triggers: which tables have them, and how they are built, created and
  * dropped. Split from `history.ts` so the main process and its convert-on-open worker (P9.8) can
@@ -72,28 +73,123 @@ export async function createUndoTriggers(
 }
 
 /**
- * Creates triggers for all tables in the database that are not undo/redo history tables.
+ * Gives every table that has history its undo triggers. It reads the file's triggers and columns
+ * in two queries, then writes only what differs: nothing at all for a file whose triggers are
+ * right. It runs when a show opens, holding the write lock, and each statement the renderer sends
+ * is an IPC round trip that the first edit waits for.
+ *
+ * A trigger is right when its stored text is exactly what `buildHistoryTriggerSql` makes for undo
+ * mode today. So one with an old column list is replaced, and so is one recording to the redo
+ * stack or altered in any other way: with it, an edit couldn't be undone. No undo may be running
+ * on the file, since it switches the triggers to redo mode for a while; the write lock sees to
+ * that for an open show (`setUpUndoTriggers`).
  *
  * @param db The database connection
  */
 export async function createAllUndoTriggers(db: DbConnection | DB) {
+    const columnsByTable = await readHistoryTableColumns(db);
+    const stored = await readStoredHistoryTriggers(db);
+
+    const statements: string[] = [];
+    const replaced: string[] = [];
     // Only the tables the file has: a page-era file gets the tables the timeline-only migrations
     // add when it converts, and the conversion creates their triggers. A
     // table that isn't there can't be edited, so it needs no history.
-    const rows = await db.all<{ name: string } | [string]>(
-        sql`SELECT name FROM sqlite_schema WHERE type = 'table'`,
-    );
-    const existing = new Set(
-        rows.map((row) => (Array.isArray(row) ? row[0] : row.name)),
-    );
-    // await db.transaction(async (tx) => {
-    const promises: Promise<void>[] = [];
-    for (const table of tablesWithHistory) {
-        const name = getTableName(table);
-        if (existing.has(name)) promises.push(createUndoTriggers(db, name));
+    for (const [tableName, columnNames] of columnsByTable) {
+        const names = historyTriggerNames(tableName);
+        const wanted = buildHistoryTriggerSql(tableName, columnNames, "undo");
+        for (const event of ["insert", "update", "delete"] as const) {
+            const name = names[event];
+            const storedSql = stored.get(name);
+            if (storedSql === storedTriggerSql(wanted[event])) continue;
+            if (storedSql !== undefined) {
+                statements.push(`DROP TRIGGER IF EXISTS "${name}";`);
+                replaced.push(name);
+            }
+            statements.push(wanted[event]);
+        }
     }
-    await Promise.all(promises);
-    // });
+    if (statements.length === 0) return;
+    if (replaced.length > 0)
+        mainProcessLog(
+            "info",
+            `Recreating history triggers that are out of date: ${replaced.join(", ")}`,
+        );
+
+    if (runsTriggerSqlDirectly()) {
+        for (const statement of statements) await db.run(sql.raw(statement));
+        return;
+    }
+    await runTriggerScript(statements);
+}
+
+/** The columns of each table with history that the file has, in `pragma_table_info` order */
+async function readHistoryTableColumns(
+    db: DbConnection | DB,
+): Promise<Map<string, string[]>> {
+    const tableNames = tablesWithHistory.map((table) => getTableName(table));
+    const rows = (await db.all(
+        sql`SELECT t.name AS table_name, c.name AS column_name FROM sqlite_master AS t JOIN pragma_table_info(t.name) AS c WHERE t.type = 'table' AND t.name IN ${tableNames} ORDER BY t.name, c.cid`,
+    )) as unknown[];
+    const columnsByTable = new Map<string, string[]>();
+    for (const row of rows) {
+        const tableName = String(rowValue(row, 0, "table_name"));
+        const columns = columnsByTable.get(tableName) ?? [];
+        columns.push(String(rowValue(row, 1, "column_name")));
+        columnsByTable.set(tableName, columns);
+    }
+    return columnsByTable;
+}
+
+/** The text of the file's history triggers by name, whichever table each is on */
+async function readStoredHistoryTriggers(
+    db: DbConnection | DB,
+): Promise<Map<string, string>> {
+    const rows = (await db.all(
+        sql`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name GLOB '*_[iud]t'`,
+    )) as unknown[];
+    return new Map(
+        rows.map((row) => [
+            String(rowValue(row, 0, "name")),
+            String(rowValue(row, 1, "sql")),
+        ]),
+    );
+}
+
+/**
+ * How SQLite stores a trigger `buildHistoryTriggerSql` made: `CREATE TRIGGER `, then the statement
+ * as written from the trigger's name to `END`. If a release of SQLite stored it differently, no
+ * trigger would match and each open would recreate them all: slower, never wrong.
+ */
+const storedTriggerSql = (createSql: string): string =>
+    createSql
+        .replace(/^CREATE TRIGGER IF NOT EXISTS /, "CREATE TRIGGER ")
+        .replace(/;$/, "");
+
+/**
+ * Runs trigger statements from the renderer in one call, all or none, so a crash part way can't
+ * leave a table with fewer triggers than it had. A savepoint, not `BEGIN`: in the web build
+ * `unsafeSqlProxy` shares the show's one connection and closing it rolls nothing back, so a
+ * failure has to undo this script's work and only that.
+ */
+async function runTriggerScript(statements: readonly string[]): Promise<void> {
+    const savepoint = "undo_trigger_setup";
+    try {
+        await window.electron.unsafeSqlProxy(
+            [
+                `SAVEPOINT ${savepoint};`,
+                ...statements,
+                `RELEASE ${savepoint};`,
+            ].join("\n"),
+        );
+    } catch (error) {
+        // On the desktop the script's own connection is closed, which rolled it back already, and
+        // this finds no savepoint
+        await window.electron
+            .unsafeSqlProxy(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint};`)
+            .catch(() => {});
+        throw error;
+    }
 }
 
 /**
@@ -207,81 +303,41 @@ export function buildHistoryTriggerSql(
     };
 }
 
+/**
+ * Whether trigger statements run on the given connection rather than through `unsafeSqlProxy`.
+ *
+ * This had to be done because using the drizzle proxy led to SQLITE syntax errors
+ * Likely, because drizzle tries to prepare the SQL statement and then execute it.
+ * Tests, the main process and its workers (convert on open) have no renderer bridge, and run
+ * the statement on their own `node:sqlite` connection.
+ */
+const runsTriggerSqlDirectly = (): boolean =>
+    (typeof process !== "undefined" && !!process.env.VITEST) ||
+    typeof window === "undefined";
+
 /** `db.all` returns rows as objects or, through the proxy, as arrays in SELECT order. */
 const rowValue = (row: unknown, index: number, key: string): unknown =>
     Array.isArray(row) ? row[index] : (row as Record<string, unknown>)[key];
 
 /**
- * The columns a history trigger copies from `old`. The update and delete triggers both quote
- * every column as `old."<column>"`.
- */
-const columnsInHistoryTrigger = (triggerSql: string): Set<string> =>
-    new Set(Array.from(triggerSql.matchAll(/old\."([^"]+)"/g), (m) => m[1]));
-
-/**
- * Drops a table's history triggers when their column list no longer matches the table.
- *
- * The triggers are stored in the file and created with `IF NOT EXISTS`, so a file that had them
- * before a migration added a column (such as `marchers.home_x`/`home_y` in 0017) would keep
- * triggers that don't record the new column, and undo would silently skip it. Dropping them lets
- * `createTriggers` rebuild them from the current `pragma_table_info`. Triggers that match are
- * left alone, whichever mode (undo or redo) they are in.
- *
- * @returns true if stale triggers were dropped
- */
-async function dropStaleHistoryTriggers(
-    db: DbConnection | DB | DbTransaction,
-    tableName: string,
-    columnNames: readonly string[],
-): Promise<boolean> {
-    const names = historyTriggerNames(tableName);
-    const rows = (await db.all(
-        sql`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ${tableName} AND name IN (${names.update}, ${names.delete});`,
-    )) as unknown[];
-
-    const expected = new Set(columnNames);
-    const isStale = rows.some((row) => {
-        const actual = columnsInHistoryTrigger(
-            String(rowValue(row, 1, "sql") ?? ""),
-        );
-        return (
-            actual.size !== expected.size ||
-            [...expected].some((c) => !actual.has(c))
-        );
-    });
-    if (isStale) {
-        mainProcessLog(
-            "info",
-            `Recreating history triggers for "${tableName}": its columns changed`,
-        );
-        await dropUndoTriggers(db, tableName);
-    }
-    return isStale;
-}
-
-/**
  * Creates triggers for a table to insert undo/redo history.
  *
- * Existing triggers are kept (`IF NOT EXISTS`) unless their column list no longer matches the
- * table; then they are dropped and recreated (see `dropStaleHistoryTriggers`).
+ * Triggers it already has are kept (`IF NOT EXISTS`): drop them first to change their mode.
+ * `createAllUndoTriggers` puts right a file's out-of-date ones.
  *
- * @param db The database connection
+ * @param db The database connection, or the transaction this is part of
  * @param tableName name of the table to create triggers for
  * @param type either "undo" or "redo"
  * @param deleteRedoRows True if the redo rows should be deleted when inserting new undo rows.
  * This is only used when switching to "undo" mode.
  * The default behavior of the application has this to true so that the redo history is cleared when a new undo action is inserted.
  * It should be false when a redo is being performed and there are triggers inserting into the undo table.
- * @param onConnection True to create the triggers on `db` itself, as every other statement here is.
- * Required inside a transaction (`db` is then the transaction): the renderer's default path runs
- * them on a separate connection, which would wait on the transaction's lock.
  */
 export async function createTriggers(
     db: DbConnection | DB | DbTransaction,
     tableName: string,
     type: HistoryType,
     deleteRedoRows: boolean = true,
-    onConnection: boolean = false,
 ) {
     const forbiddenTables = new Set<string>([
         Constants.UndoHistoryTableName,
@@ -306,8 +362,6 @@ export async function createTriggers(
         return columnName;
     });
 
-    await dropStaleHistoryTriggers(db, tableName, columnNames);
-
     const triggers = buildHistoryTriggerSql(
         tableName,
         columnNames,
@@ -315,20 +369,10 @@ export async function createTriggers(
         deleteRedoRows,
     );
 
-    // This had to be done because using the drizzle proxy led to SQLITE syntax errors
-    // Likely, because drizzle tries to prepare the SQL statement and then execute it.
-    // Tests, the main process and its workers (convert on open) have no renderer bridge, and run
-    // the statement on their own `node:sqlite` connection.
-    const runDirectly =
-        onConnection ||
-        (typeof process !== "undefined" && process.env.VITEST) ||
-        typeof window === "undefined";
     for (const triggerSql of [
         triggers.insert,
         triggers.update,
         triggers.delete,
-    ]) {
-        if (runDirectly) await db.run(sql.raw(triggerSql));
-        else await window.electron.unsafeSqlProxy(triggerSql);
-    }
+    ])
+        await db.run(sql.raw(triggerSql));
 }

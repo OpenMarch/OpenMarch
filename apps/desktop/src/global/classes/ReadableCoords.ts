@@ -16,7 +16,9 @@ export enum Y_DESCRIPTION {
 
 /**
  * The checkpoint a position is described from: the closest reference checkpoint
- * (`useAsReference`), or of two equally close, the one nearer the center or front.
+ * (`useAsReference`), or of two equally close, the one nearer the center or front. Side to side
+ * it's one on the position's own side or the center, since "inside" and "outside" are said of that
+ * side; the other side's only when there's no such line.
  *
  * An axis with no reference checkpoint (a custom field can turn them all off) falls back to the
  * closest of all its checkpoints, so the position still gets a description. An axis with no
@@ -28,7 +30,12 @@ export function findClosestCheckpoint(
     axis: Checkpoint["axis"],
 ): Checkpoint {
     const references = checkpoints.filter((c) => c.useAsReference);
-    const candidates = references.length > 0 ? references : checkpoints;
+    const all = references.length > 0 ? references : checkpoints;
+    const ownSide = all.filter(
+        (c) =>
+            axis === "y" || c.stepsFromCenterFront * stepsFromCenterFront >= 0,
+    );
+    const candidates = ownSide.length > 0 ? ownSide : all;
     const distance = (c: Checkpoint) =>
         Math.abs(c.stepsFromCenterFront - stepsFromCenterFront);
     let closest: Checkpoint | undefined;
@@ -61,6 +68,37 @@ export function findClosestCheckpoint(
             visible: false,
         }
     );
+}
+
+/**
+ * `steps` rounded to the nearest 1/`denominator` step, and the checkpoint it's described from.
+ *
+ * Rounding counts from the center or front, but a checkpoint can be a fraction of a step from there
+ * (an indoor floor's first line can be half a step behind the front). So it also counts from the
+ * closest checkpoint, and the nearer result is used: a marcher on that line reads as on it.
+ */
+function roundToCheckpoint(
+    steps: number,
+    checkpoints: readonly Checkpoint[],
+    axis: Checkpoint["axis"],
+    denominator: number,
+): { steps: number; checkpoint: Checkpoint } {
+    const round = (value: number) =>
+        Math.round(value * denominator) / denominator;
+    const fromOrigin = round(steps);
+    // To thousandths, so float noise doesn't choose between two equally close
+    const thousandths = Math.round(steps * 1000) / 1000;
+    const closest = findClosestCheckpoint(thousandths, checkpoints, axis);
+    const at = closest.stepsFromCenterFront;
+    const fromClosest = at + round(steps - at);
+    const closer =
+        Math.abs(fromClosest - steps) < Math.abs(fromOrigin - steps) - 1e-6;
+    return closer
+        ? { steps: fromClosest, checkpoint: closest }
+        : {
+              steps: fromOrigin,
+              checkpoint: findClosestCheckpoint(fromOrigin, checkpoints, axis),
+          };
 }
 
 /**
@@ -199,13 +237,21 @@ export class ReadableCoords {
                 (y - props.centerFrontPoint.yPixels) /
                 ReadableCoords._fieldProperties.pixelsPerStep, // Y trends positive towards the front of the field (bottom on the canvas)
         };
-        // Round to nearest 1/n step
-        stepsFromCenterFront.x =
-            Math.round(stepsFromCenterFront.x * this.roundingDenominator) /
-            this.roundingDenominator;
-        stepsFromCenterFront.y =
-            Math.round(stepsFromCenterFront.y * this.roundingDenominator) /
-            this.roundingDenominator;
+        // Round to nearest 1/n step, and find the yard line and hash or sideline to guide to
+        const roundedX = roundToCheckpoint(
+            stepsFromCenterFront.x,
+            props.xCheckpoints,
+            "x",
+            this.roundingDenominator,
+        );
+        const roundedY = roundToCheckpoint(
+            stepsFromCenterFront.y,
+            props.yCheckpoints,
+            "y",
+            this.roundingDenominator,
+        );
+        stepsFromCenterFront.x = roundedX.steps;
+        stepsFromCenterFront.y = roundedY.steps;
 
         /* ----------- Calculate X descriptions ----------- */
         // Determine which side of the field the marcher is on
@@ -225,18 +271,16 @@ export class ReadableCoords {
         const xStepsFromCenter = stepsFromCenterFront.x;
 
         // Determine which yard line the marcher is on
-        const xCheckpoints = props.xCheckpoints;
-        output.xCheckpoint = findClosestCheckpoint(
-            xStepsFromCenter,
-            xCheckpoints,
-            "x",
-        );
+        output.xCheckpoint = roundedX.checkpoint;
 
         // Determine how many steps inside or outside the xCheckpoint (yard line) the marcher is
         // Absolute value is used to maintain symmetry from the center
+        const checkpointX = output.xCheckpoint.stepsFromCenterFront;
         const stepsFromXCheckpoint =
-            Math.abs(output.xCheckpoint.stepsFromCenterFront) -
-            Math.abs(xStepsFromCenter);
+            checkpointX * xStepsFromCenter < 0
+                ? // Only a line across the center to read from: outside it, the whole way
+                  -Math.abs(checkpointX - xStepsFromCenter)
+                : Math.abs(checkpointX) - Math.abs(xStepsFromCenter);
         // Define the marcher's relation to the xCheckpoint
         if (stepsFromXCheckpoint === 0) output.xDescription = X_DESCRIPTION.ON;
         else if (stepsFromXCheckpoint < 0)
@@ -251,12 +295,7 @@ export class ReadableCoords {
         const yStepsFromCenter = stepsFromCenterFront.y;
 
         // Determine which yCheckpoint (hash/sideline) the marcher is guiding to
-        const yCheckpoints = props.yCheckpoints;
-        output.yCheckpoint = findClosestCheckpoint(
-            yStepsFromCenter,
-            yCheckpoints,
-            "y",
-        );
+        output.yCheckpoint = roundedY.checkpoint;
 
         // Determine how many steps in front or behind of the yCheckpoint that the marcher is
         const stepsFromYCheckpoint =

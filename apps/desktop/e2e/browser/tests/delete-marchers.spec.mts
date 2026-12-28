@@ -86,3 +86,22 @@ test("deleting a marcher removes it from every page, and undo brings it back", a
     expect(await allPositions(show)).toEqual(positionsBefore);
     await expectCanvasMatchesShow(show);
 });
+
+test("editing a marcher a second time still shows its own number", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+    for (let time = 1; time <= 2; time++) {
+        await marcherRowAction(page, "T3", "Edit");
+        await expect(page.getByLabel("Drill Prefix")).toHaveValue("T");
+        await expect(page.getByLabel("Drill Number")).toHaveValue("3");
+        // The section list settles a moment after the form opens
+        await page.waitForTimeout(300);
+        await expect(page.getByLabel("Drill Prefix")).toHaveValue("T");
+        await expect(page.getByLabel("Drill Number")).toHaveValue("3");
+        await page
+            .getByRole("button", { name: "Back to marcher list" })
+            .click();
+    }
+});

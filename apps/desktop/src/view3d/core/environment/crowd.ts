@@ -97,6 +97,8 @@ export interface Crowd {
     reset(): void;
     /** Number of people currently shown. */
     visibleCount(): number;
+    /** Scales everyone's colors: 1 as painted, less for a dimmer stand. */
+    setLevel(level: number): void;
     dispose(): void;
 }
 
@@ -408,9 +410,12 @@ const LIFT_NORMAL_GLSL = /* glsl */ `
     objectNormal = normalize(objectNormal + vec3(0.0, 0.45, 0.0));
 `;
 
+/** The blocks' shared tint, under each person's own color. */
+const BLOCK_TINT = 0xd2d2d2;
+
 function crowdMaterial(uniforms: CrowdUniforms): MeshStandardMaterial {
     const material = new MeshStandardMaterial({
-        color: 0xd2d2d2,
+        color: BLOCK_TINT,
         roughness: 0.92,
         metalness: 0,
         side: DoubleSide,
@@ -1131,14 +1136,15 @@ const CARD_SHAPE_GLSL = /* glsl */ `
             * (1.0 - 0.22 * pow(clamp(abs(p.x) / max(hw, 0.05), 0.0, 1.0), 2.0));
         // From high above the tops of the shoulders catch the light.
         vec3 c = diffuseColor.rgb * shade * mix(1.0, 1.12, above);
-        if (lower > torso && p.y < 0.14) c = vCardLegs * 0.68;
+        // The material's color carries setLevel: the shirt has it already.
+        if (lower > torso && p.y < 0.14) c = vCardLegs * diffuse * 0.68;
         if (head > max(neck, body)) {
             // The face from the front, the hair from behind and on top.
             float face = front * step(p.y, 0.7) * step(abs(p.x), 0.07);
             // Lit from above like the full figure's crown.
-            c = mix(vCardHair, vCardSkin, face)
+            c = mix(vCardHair * diffuse, vCardSkin * diffuse, face)
                 * mix(0.8, 1.25, smoothstep(0.58, 0.76, p.y));
-        } else if (neck > body) c = vCardSkin * 0.8;
+        } else if (neck > body) c = vCardSkin * diffuse * 0.8;
         diffuseColor.rgb = c;
     }
 `;
@@ -1418,6 +1424,8 @@ export function buildCrowd(
             },
             reset: () => void apply(null, 0),
             visibleCount: () => total - hidden,
+            setLevel: (level) =>
+                void material.color.setHex(BLOCK_TINT).multiplyScalar(level),
             dispose() {
                 geometry.dispose();
                 material.dispose();
@@ -1597,6 +1605,10 @@ export function buildCrowd(
         },
         reset: () => void clear(null, 0),
         visibleCount: () => total - hidden,
+        setLevel(level) {
+            cardMat.color.setScalar(level);
+            nearMat.color.setScalar(level);
+        },
         dispose() {
             cardGeometry.dispose();
             cardMat.dispose();

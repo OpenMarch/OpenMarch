@@ -13,7 +13,7 @@ export const workspaceSettingsSchema = z.object({
     pageNumberOffset: z.int().default(0),
     /**
      * The first page's letter, after `pageNumberOffset`, for a show that opens on a lettered page
-     * (43A; ADR 0027). Unset for none. A value that isn't letters reads as unset rather than
+     * (43A; ADR 0029). Unset for none. A value that isn't letters reads as unset rather than
      * failing every setting.
      */
     firstPageLetter: z

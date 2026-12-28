@@ -64,6 +64,24 @@ export function itemSelectionFrame(frame: ItemFrame): SelectionFrame {
     };
 }
 
+/** The four corners of an item's Outline, turned with it, in field units. */
+export function itemCorners(frame: ItemFrame): FieldPoint[] {
+    const radians = (frame.rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    const w = frame.width / 2;
+    const d = frame.depth / 2;
+    return [
+        [-w, -d],
+        [w, -d],
+        [w, d],
+        [-w, d],
+    ].map(([x, y]) => ({
+        x: frame.center.x + x * cos - y * sin,
+        y: frame.center.y + x * sin + y * cos,
+    }));
+}
+
 /** Whether `point` is inside the frame drawn around an item, turned with it. */
 export function insideItemFrame(frame: ItemFrame, point: FieldPoint): boolean {
     const radians = (-frame.rotation * Math.PI) / 180;

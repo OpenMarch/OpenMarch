@@ -22,7 +22,6 @@ import {
     QUALITY_HIGH,
 } from "mediabunny";
 import {
-    AAC_PRIMING_SAMPLES,
     type AacEncodeRequest,
     type AacEncodeResponse,
     type AacPacketData,
@@ -36,8 +35,6 @@ interface Session {
     numberOfChannels: number;
     /** Where the next slice starts, in seconds */
     timestamp: number;
-    /** Samples still to drop from the start (`AAC_PRIMING_SAMPLES`); as many of silence end it */
-    toSkip: number;
 }
 
 let encoderReady: Promise<void> | null = null;
@@ -69,17 +66,13 @@ async function start(
         sampleRate,
         numberOfChannels,
         timestamp: 0,
-        toSkip: AAC_PRIMING_SAMPLES,
     };
 }
 
 async function addSlice(
     session: Session,
-    given: Float32Array[],
+    channels: Float32Array[],
 ): Promise<void> {
-    const skip = Math.min(session.toSkip, given[0]?.length ?? 0);
-    session.toSkip -= skip;
-    const channels = skip ? given.map((data) => data.subarray(skip)) : given;
     const length = channels[0]?.length ?? 0;
     if (length === 0) return;
     const planar = new Float32Array(length * session.numberOfChannels);
@@ -107,13 +100,6 @@ async function addSlice(
 async function finish(
     session: Session,
 ): Promise<Extract<AacEncodeResponse, { type: "encoded" }>> {
-    // As much silence as was dropped, so the sound keeps its length
-    const silence = new Float32Array(AAC_PRIMING_SAMPLES - session.toSkip);
-    session.toSkip = 0;
-    await addSlice(
-        session,
-        Array.from({ length: session.numberOfChannels }, () => silence),
-    );
     await session.output.finalize();
     const buffer = session.target.buffer;
     if (!buffer) throw new Error("The AAC encoder wrote nothing");
