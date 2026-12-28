@@ -1299,7 +1299,7 @@ function usePreviewFit(
  * another size is always fitted again; a strip coming or going beside it isn't
  * one, so moving equipment never moves the view.
  */
-function FieldCamera({
+export function FieldCamera({
     fieldProperties,
     strips,
     ready,
