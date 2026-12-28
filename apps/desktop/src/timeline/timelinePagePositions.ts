@@ -33,7 +33,10 @@ export interface TimelinePageSnapshot {
      */
     walks?: {
         host: TimelineSnapshot;
-        resolver: Pick<Resolver, "spanInfos" | "positionAt" | "ftlEntry">;
+        resolver: Pick<
+            Resolver,
+            "marcherIds" | "spanInfos" | "positionAt" | "ftlEntry"
+        >;
     };
 }
 

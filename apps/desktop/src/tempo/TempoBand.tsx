@@ -1946,6 +1946,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         // the band owns its lanes: the timeline's own scrub mustn't take the press
         e.stopPropagation();
         cancelGesture.current = false;
+        // a middle-button pan would slide the band out from under its menu
+        if (e.button === 1) setMenu(null);
         if (e.button !== 0 || busy) return;
         // nothing left over from a drag that ended without a release
         setPreview(null);

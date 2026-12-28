@@ -12,6 +12,7 @@ import {
     listHistorySteps,
     resetHistorySteps,
 } from "@/db-functions/historySteps";
+import { setLocked } from "@/db-functions/lockedItems";
 import { createItems } from "@/db-functions/items";
 import { getMarchers } from "@/db-functions/marcher";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
@@ -61,6 +62,7 @@ import {
     resetContextTokens,
     resolveContextToken,
 } from "../contextToken";
+import { propViewKey } from "@/items/propViewSettings";
 import { showClosed, showOpened } from "../openShow";
 import type { AgentCall } from "../protocol";
 import { runAgentCall } from "../runAgentCall";
@@ -698,6 +700,32 @@ describeDbTests("session and visibility agent tools", (it) => {
         }
     });
 
+    it("go_to changes nothing when the client cancels while it reads the show", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { show, isolate } = await moveOnPage2(db);
+        const { playheadBeat } = useTimelineSelectionStore.getState();
+        for (const args of [isolate, { beat: 13 }]) {
+            const client = new AbortController();
+            const running = runAgentCall(
+                call("go_to", { show: show.id, ...args }),
+                tools(),
+                client.signal,
+            );
+            client.abort();
+            expect((await running).result).toMatchObject({
+                ok: false,
+                code: "cancelled",
+            });
+            expect(useTimelineSelectionStore.getState()).toMatchObject({
+                isolation: null,
+                playheadBeat,
+            });
+        }
+    });
+
     it("go_to into a move drops the marchers it dims and its Revert goes back only where isolation shows", async ({
         db,
         marchersAndPages,
@@ -730,6 +758,20 @@ describeDbTests("session and visibility agent tools", (it) => {
         expect(store().isolation?.timelineId).toBe(page2Move.id);
         expect(await revertNewest()).toBeNull();
         expect(store().isolation?.timelineId).toBe(other.id);
+
+        // A range leaves the move and takes the loop along; its Revert puts both back
+        expect(
+            await run("go_to", { range: { start_beat: 17, end_beat: 25 } }),
+        ).toMatchObject({ ok: true });
+        expect(store()).toMatchObject({
+            isolation: null,
+            loop: { start: 17, end: 25 },
+        });
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            isolation: { timelineId: other.id },
+            loop: { start: 1, end: 9 },
+        });
 
         // Leaving drops the move's plan with it, so the next edit isn't refused as isolated
         useIsolationPlanStore.getState().set({
@@ -1086,7 +1128,12 @@ describeDbTests("session and visibility agent tools", (it) => {
         const show = showOpened("Fall 2027");
         const { beats } = await readShowTiming(db);
         const marchers = await sortedMarchers(db);
-        const [m1, m2, m3] = marchers;
+        const [m1, m2, m3, lockedMarcher] = marchers;
+        await setLocked({
+            db,
+            marcherIds: [lockedMarcher!.id],
+            locked: true,
+        });
 
         // Create one locked equipment item and one user-hidden prop item
         const [lockedItem, hiddenProp] = await createItems({
@@ -1113,7 +1160,7 @@ describeDbTests("session and visibility agent tools", (it) => {
         useUiSettingsStore.setState({
             uiSettings: {
                 ...defaultSettings,
-                hiddenPropIds: { [String(hiddenProp!.id)]: true },
+                hiddenPropIds: { [propViewKey(hiddenProp!)]: true },
             },
         });
         // Hide m3 via a Visible cue on the first timed beat (count 0 / Home)
@@ -1146,6 +1193,7 @@ describeDbTests("session and visibility agent tools", (it) => {
                 performers: [
                     encodeId("m", m2!.id),
                     encodeId("m", lockedItem!.marcher_id),
+                    encodeId("m", lockedMarcher!.id),
                     encodeId("m", hiddenProp!.marcher_id),
                     encodeId("m", m3!.id),
                 ],
@@ -1160,7 +1208,10 @@ describeDbTests("session and visibility agent tools", (it) => {
             performers: [encodeId("m", m2!.id)],
             previous: [encodeId("m", m1!.id)],
             pruned: {
-                locked: [encodeId("m", lockedItem!.marcher_id)],
+                locked: [
+                    encodeId("m", lockedItem!.marcher_id),
+                    encodeId("m", lockedMarcher!.id),
+                ],
                 hidden: [
                     encodeId("m", hiddenProp!.marcher_id),
                     encodeId("m", m3!.id),

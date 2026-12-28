@@ -24,6 +24,7 @@ import {
     resetHistorySteps,
 } from "@/db-functions/historySteps";
 import { createItems } from "@/db-functions/items";
+import { setLocked } from "@/db-functions/lockedItems";
 import { readHeldMarks } from "@/db-functions/timelineHeldMarks";
 import { setHoldEdge, splitHoldAt } from "@/db-functions/timelineHoldExtent";
 import { setHoldStyle } from "@/db-functions/timelineHoldStyle";
@@ -670,6 +671,43 @@ describeDbTests("hold commands, review fixes", (it) => {
         expect(
             (await readHeldMarks(db)).filter((m) => m.marcherId === item),
         ).toEqual([]);
+    });
+
+    it('"all" leaves locked marchers as they are in every hold tool', async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await pageStarting(db, 9);
+        await setLocked({ db, marcherIds: [1], locked: true });
+        const before = await timelineState(db, [1]);
+        const ofMarcher1 = (rows: string[]) =>
+            rows.filter((row) => row.startsWith("1:"));
+        const cases: [Parameters<typeof runCommand>[0], object][] = [
+            [unsetKeyframesCommand, {}],
+            [setHoldCommand, {}],
+            [setHoldStyleCommand, { style: "stand" }],
+            [defineAsShownCommand, {}],
+        ];
+        for (const [command, params] of cases) {
+            const { result } = await agent(db, command, {
+                performers: "all",
+                when: { page: page2 },
+                ...params,
+            });
+            expect(result.ok, command.id).toBe(true);
+            expect(
+                (result as { changed: { marchers: number[] } }).changed
+                    .marchers,
+                command.id,
+            ).not.toContain(1);
+            const after = await timelineState(db, [1]);
+            expect(ofMarcher1(after.moves), command.id).toEqual(
+                ofMarcher1(before.moves),
+            );
+            expect(ofMarcher1(after.marks), command.id).toEqual([]);
+            expect(after.positions, command.id).toEqual(before.positions);
+        }
     });
 
     it("set_hold's style goes only on holds it made or that already cover the span", async ({
@@ -1350,6 +1388,23 @@ describeDbTests("set_hold_end and split_hold", (it) => {
             await step(db);
             expect(await timelineState(db, [1, 2])).toEqual(state);
         }
+
+        // Its texts are whole: no placeholder is left unfilled
+        expect(setHoldEndCommand.stepLabel!({} as never)).toBe(
+            "Change hold end",
+        );
+        const extend = {
+            performers: [1, 2],
+            from: { page: page3, count: 4 },
+            to: { page: page3, count: 6 },
+        };
+        expect(
+            (await agent(db, setHoldEndCommand, extend, true)).result,
+        ).toEqual(
+            expect.objectContaining({
+                summary: "Would change the end of 2 marchers' holds.",
+            }),
+        );
 
         const group = await getCurrentUndoGroup(db);
         // A hold keeps at least one count, in the dry run too

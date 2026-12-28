@@ -58,6 +58,7 @@ import {
     toggleTimelinePlayback,
 } from "@/timeline/timelineTransport";
 import { deselectDimmedMarchers } from "@/timeline/useTimelineDimming";
+import { isPropHidden } from "@/items/propViewSettings";
 import { setAgentHighlight } from "../agentHighlightStore";
 import { encodeId, encodeIds, idSchema } from "../agentIds";
 import {
@@ -838,6 +839,8 @@ function restoreWindow(
     if (isolation) {
         // Back into the move, with the window it leaves to
         store().isolate(isolation.timelineId, isolation.restore);
+        // The loop leaving goes back to; isolated, setting it leaves the window
+        if (loop !== undefined) store().setLoop(loop);
         store().seek(playheadBeat);
     } else {
         store().exitIsolation();
@@ -889,6 +892,12 @@ function recordGoToRevert({
             restoreWindow(before, prevPageId, before.loop ?? undefined),
     });
 }
+
+/** The refusal when the client has cancelled the call: asked again after each wait */
+const cancelledRefusal = (signal: AbortSignal): CommandRefusal | null =>
+    signal.aborted
+        ? refuse("cancelled", tolgee.t("commands.refusals.cancelled"))
+        : null;
 
 type IsolateTarget = NonNullable<GoToParams["isolate"]>;
 
@@ -1024,16 +1033,9 @@ async function runGoTo(
         ? await moveToIsolate(params.isolate, signal)
         : null;
     if (move && "refusal" in move) return goToRefusal(move.refusal);
-    if (signal.aborted) {
-        return {
-            result: refuse(
-                "cancelled",
-                tolgee.t("commands.refusals.cancelled"),
-            ),
-        };
-    }
-
     const { pages } = await readShowTiming(db);
+    const cancelled = cancelledRefusal(signal);
+    if (cancelled) return { result: cancelled };
     const flags = pageFlags(pages);
     const before = useTimelineSelectionStore.getState();
     const prevPageId = pageAtPlayhead(pages, before.playheadBeat)?.id ?? null;
@@ -1193,7 +1195,7 @@ async function addVisibleCueHiddenIds({
 /**
  * Computes which marcher/prop ids are locked or hidden at the beat the field currently shows,
  * matching the field editor and `SelectedMarchersProvider`:
- * - locked items (`items.locked`)
+ * - locked performers and items (`marchers.locked`, `items.locked`)
  * - dimmed/locked marchers outside an isolated timeline (`isMarcherDimmed`)
  * - user-hidden props (`UiSettingsStore.hiddenPropIds`)
  * - off-field marchers/props from Visible cues (when `showHiddenOnField` is off)
@@ -1236,8 +1238,10 @@ async function readLockedAndHiddenIds(
 
     for (const item of items) {
         if (item.locked) locked.add(item.marcher_id);
-        if (hiddenPropIds[String(item.id)]) hidden.add(item.marcher_id);
+        if (isPropHidden(hiddenPropIds, item)) hidden.add(item.marcher_id);
     }
+    for (const row of marcherRows)
+        if (row.locked && isPerformer(row)) locked.add(row.id);
     for (const id of requestedIds) {
         if (isMarcherDimmed(timeline, id)) locked.add(id);
     }

@@ -16,6 +16,8 @@ import * as platform from "@/shortcuts/platform";
 import { boxShape } from "../box/boxShape";
 import { drawBox, type BoxParams } from "../box/boxGeometry";
 import { boxTool } from "../box/boxTool";
+import { lineTool } from "../line/lineTool";
+import type { LineParams } from "../line/lineGeometry";
 import { setShapeField } from "../field/shapeField";
 import { shapeContextFor } from "../field/shapeFieldContext";
 import { DEFAULT_PIVOT } from "../frame/frame";
@@ -29,7 +31,15 @@ import {
 import { useBoxSelectionStore } from "../placed/boxSelectionStore";
 import { commitBox } from "../placed/commitBox";
 import { LiveBoxMode } from "../placed/liveBoxMode";
-import type { PlacedBox } from "../placed/placedBox";
+import { boxesAt, type PlacedBox } from "../placed/placedBox";
+import { placementOf } from "../tool/shapePlacement";
+import {
+    finishPoints,
+    openTool,
+    pointerMove,
+    press as pressTool,
+    release as releaseTool,
+} from "../tool/toolMachine";
 import * as placedBoxStore from "../placed/placedBoxStore";
 import { toolEnvFor } from "../tool/toolEnv";
 import type { XY } from "../types";
@@ -647,6 +657,126 @@ describe("reaching inside through the field editor", () => {
         editor.pointerUp(pointer({ x: m(3).x + BY.x, y: m(3).y + BY.y }, keys));
         expect(state.selected).toEqual([9]);
         expect(state.drops).toEqual([]);
+    });
+
+    describe("a placed L, a marcher on each of its points (#1700)", () => {
+        /**
+         * An L clicked through three points, 8 steps across and 4 down, placed on marchers 1..5
+         * and read back: marchers stand on both ends and on the corner
+         */
+        function placedL(): PlacedBox<LineParams> {
+            const env = toolEnvFor(field());
+            const ctx = shapeContextFor(field());
+            const points = [
+                FROM,
+                { x: FROM.x + 8 * STEP, y: FROM.y },
+                { x: FROM.x + 8 * STEP, y: FROM.y + 4 * STEP },
+            ];
+            let t = openTool(
+                lineTool,
+                [1, 2, 3, 4, 5].map((id) => ({
+                    id,
+                    at: { x: FROM.x + id * STEP, y: FROM.y + 30 * STEP },
+                    drillRank: id,
+                })),
+            );
+            for (const at of [...points, points[2]!]) {
+                t = pointerMove(t, at, env);
+                t = pressTool(t, at, env);
+                t = releaseTool(t, ctx, { double: false });
+            }
+            t = finishPoints(t, ctx);
+            const placement = placementOf(t, ctx)!;
+            const recipe = {
+                ...placement.recipe,
+                id: 11,
+                timelineId: 3,
+                members: placement.members,
+                params: JSON.parse(JSON.stringify(placement.recipe.params)),
+            };
+            const at = new Map(recipe.members.map((mm) => [mm.marcherId, mm]));
+            const [read] = boxesAt({
+                recipes: [recipe],
+                endBeatOf: () => 8,
+                beat: 8,
+                positionOf: (id) => at.get(id),
+            });
+            return read as PlacedBox<LineParams>;
+        }
+        const line = placedL();
+        const all = line.recipe.members.map((mm) => mm.marcherId);
+        const corner = line.params.points[1]!;
+        /** The marcher on the corner */
+        const onCorner = () =>
+            [...members.entries()].find(
+                ([, at]) => Math.hypot(at.x - corner.x, at.y - corner.y) < 1e-6,
+            )![0];
+
+        it("has a marcher on its corner", () => {
+            members = membersOf(line);
+            expect(all).toHaveLength(5);
+            expect(onCorner()).toBeDefined();
+        });
+
+        it("a second click on the marcher on its corner picks that marcher, not the point", () => {
+            let time = 0;
+            const { editor, state } = app({ on: line, now: () => time });
+            const id = onCorner();
+            setActiveFieldEditor(editor);
+            click(editor, m(id), {});
+            expect(state.selected).toEqual(all);
+            time = 2000;
+            click(editor, m(id), {});
+            setActiveFieldEditor(null);
+            expect(state.selected).toEqual([id]);
+            expect(useBoxSelectionStore.getState().inside).toBe(11);
+            expect(commitBox).not.toHaveBeenCalled();
+        });
+
+        it("a double-click on it, once a click selected the line, goes inside at that marcher", () => {
+            let time = 0;
+            const { editor, state } = app({ on: line, now: () => time });
+            const id = onCorner();
+            setActiveFieldEditor(editor);
+            click(editor, m(id), {});
+            time = 2000;
+            click(editor, m(id), {});
+            time += 100;
+            click(editor, m(id), {});
+            setActiveFieldEditor(null);
+            expect(state.selected).toEqual([id]);
+            expect(useBoxSelectionStore.getState().inside).toBe(11);
+            expect(commitBox).not.toHaveBeenCalled();
+        });
+
+        it("a drag from it still moves the point, and the line stays selected whole", () => {
+            const { editor, state } = app({ on: line, selected: all });
+            drag(editor, m(onCorner()), { x: 2 * STEP, y: 0 }, {});
+            expect(state.selected).toEqual(all);
+            expect(state.drops).toEqual([]);
+            expect(useBoxSelectionStore.getState().inside).toBeNull();
+            expect(commitBox).toHaveBeenCalledTimes(1);
+            const saved = vi.mocked(commitBox).mock.calls[0][1] as LineParams;
+            expect(saved.points[1]!.x).toBeCloseTo(corner.x + 2 * STEP);
+            expect(saved.points[1]!.y).toBeCloseTo(corner.y);
+            expect(saved.points[0]).toMatchObject({
+                x: line.params.points[0]!.x,
+                y: line.params.points[0]!.y,
+            });
+        });
+
+        it("a Shift-click on it still selects the point and stays out (review of #900)", () => {
+            let time = 0;
+            const { editor, state } = app({ on: line, now: () => time });
+            const id = onCorner();
+            setActiveFieldEditor(editor);
+            click(editor, m(id), {});
+            time = 2000;
+            click(editor, m(id), { shift: true });
+            setActiveFieldEditor(null);
+            expect(state.selected).not.toEqual([id]);
+            expect(useBoxSelectionStore.getState().inside).toBeNull();
+        });
     });
 
     describe("a 5 × 3 box selected whole", () => {

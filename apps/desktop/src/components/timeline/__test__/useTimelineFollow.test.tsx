@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachTimelineMiddlePan } from "../timelineMiddlePan";
 import { useTimelineFollow } from "../useTimelineFollow";
 import type {
     TimelineBeatRange,
@@ -166,6 +167,33 @@ describe("useTimelineFollow while playing", () => {
         frames(30);
         expect(harness.result.current.offscreen).toBeNull();
         expect(viewport.scrollLeft).toBe(800 - 40);
+    });
+
+    it("pauses when a middle-button drag leaves the playhead out of view", () => {
+        const detach = attachTimelineMiddlePan(viewport);
+        const harness = setup();
+        harness.set({ isPlaying: true, live: 10 });
+        frames(1);
+        const send = (type: string, clientX: number, buttons = 4) =>
+            content.dispatchEvent(
+                new MouseEvent(type, {
+                    bubbles: true,
+                    button: 1,
+                    buttons,
+                    clientX,
+                }),
+            );
+        send("pointerdown", 700);
+        send("pointermove", 100);
+        send("pointerup", 100, 0);
+        expect(viewport.scrollLeft).toBe(600);
+        frames(12);
+        expect(harness.result.current.offscreen).toBe("left");
+        // Crossing into page 2 doesn't pull the view back
+        playTo(harness, 10, 20);
+        frames(30);
+        expect(viewport.scrollLeft).toBe(600);
+        detach();
     });
 
     it("keeps following when a scroll leaves the playhead in view", () => {

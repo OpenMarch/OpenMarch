@@ -4,6 +4,7 @@ import { checkTrack, linearAt } from "@openmarch/schema";
 import {
     BENT_TOLERANCE,
     heldFromShowEnd,
+    joinedKeys,
     linearKeys,
     stepKeys,
 } from "../track-keys";
@@ -224,5 +225,83 @@ describe("heldFromShowEnd", () => {
             linearKeys(turn, 10, [0]),
         );
         expect(heldFromShowEnd(turn, undefined)).toBe(turn);
+    });
+});
+
+describe("joinedKeys", () => {
+    const at = (keys: ReturnType<typeof linearKeys>, tick: number) => {
+        let before = 0;
+        for (const k of keys) {
+            const start = k.tick - k.easeTicks;
+            if (tick < start) return before;
+            if (tick < k.tick)
+                return (
+                    before +
+                    ((k.value[0]! - before) * (tick - start)) / k.easeTicks
+                );
+            before = k.value[0]!;
+        }
+        return before;
+    };
+
+    it("runs on through a snap that is only rounding", () => {
+        const key = (tick: number, easeTicks: number, v: number) => ({
+            tick,
+            easeTicks,
+            value: [v],
+        });
+        // As `linearKeys` writes it: the landing goes a tick early to leave room for the snap
+        const keys = [
+            key(0, 0, 0),
+            key(479, 479, 47.9),
+            key(480, 0, 48.0000001),
+            key(960, 480, 96),
+        ] as ReturnType<typeof linearKeys>;
+        expect(joinedKeys(keys, 0.5)).toEqual([
+            key(0, 0, 0),
+            key(960, 960, 96),
+        ]);
+        // A real one stays, and so does a hold that ends in one
+        const snap = [...keys];
+        snap[2] = key(480, 0, 50) as (typeof keys)[number];
+        expect(joinedKeys(snap, 0.5)).toHaveLength(4);
+        const hold = [
+            key(0, 0, 5),
+            key(480, 480, 15),
+            key(960, 0, 15.0001),
+            key(1440, 480, 25),
+        ] as ReturnType<typeof linearKeys>;
+        expect(joinedKeys(hold, 0.5)).toEqual(hold);
+    });
+
+    it("keeps a corner late in a beat where it is", () => {
+        for (const corner of [0.1, 0.8, 0.875, 0.95]) {
+            const keys = linearKeys((b) => [b < corner ? 90 : 0], 2, [0]);
+            const turned = keys.find((k) => k.value[0] === 0)!;
+            expect(Math.abs(turned.tick - corner * 480)).toBeLessThanOrEqual(2);
+        }
+    });
+
+    it("writes a wavering turn in far fewer keys, within the tolerance, and keeps snaps and holds", () => {
+        const value = (beat: number) =>
+            beat < 2
+                ? 0
+                : beat < 12
+                  ? 20 + beat * 9 + Math.sin(beat * 3) * 4
+                  : beat < 15
+                    ? 200
+                    : 200 + (beat - 15) * 10;
+        const exact = linearKeys((b) => [value(b)], 20, [0]);
+        const joined = joinedKeys(exact, 0.5);
+        expect(joined.length).toBeLessThan(exact.length / 5);
+        for (let tick = 0; tick <= 20 * 480; tick += 7)
+            expect(
+                Math.abs(at(joined, tick) - at(exact, tick)),
+            ).toBeLessThanOrEqual(0.5 + 1e-6);
+        for (const beat of [2, 12, 15, 20])
+            expect(at(joined, beat * 480)).toBeCloseTo(
+                at(exact, beat * 480),
+                6,
+            );
     });
 });

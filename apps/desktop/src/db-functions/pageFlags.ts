@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { generatePageNames } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import { DbConnection, DbTransaction } from "./types";
-import { transactionWithHistory } from "./history";
+import { transactionWithHistory, withTimelineWriteLock } from "./history";
 import { refuse, TimelineWriteError } from "./timelineErrors";
 import {
     deleteStrayEmptyTimelinesInTransaction,
@@ -601,12 +601,12 @@ export function planPageFlagMoveLimits(
     };
 }
 
-/** `planPageFlagMoveLimits` read from the database (`tx`). */
+/** `planPageFlagMoveLimits` read from the database (`tx`, or a connection under the write lock). */
 export async function pageFlagMoveLimitsInTransaction({
     tx,
     pageId,
 }: {
-    tx: DbTransaction;
+    tx: DbConnection | DbTransaction;
     pageId: number;
 }): Promise<PageFlagMoveLimits | null> {
     return planPageFlagMoveLimits(
@@ -624,8 +624,9 @@ export async function pageFlagMoveLimits({
     db: DbConnection;
     pageId: number;
 }): Promise<PageFlagMoveLimits | null> {
-    return await db.transaction(
-        async (tx) => await pageFlagMoveLimitsInTransaction({ tx, pageId }),
+    // Under the write lock, so it reads after the edits before it and never half of one
+    return await withTimelineWriteLock(() =>
+        pageFlagMoveLimitsInTransaction({ tx: db, pageId }),
     );
 }
 
@@ -738,7 +739,7 @@ export async function movePageFlag({
 }): Promise<MovedPageFlag> {
     // A flag dropped where it was writes nothing, so it makes no history step
     const from = (
-        await db.transaction(async (tx) => await readPageGrid(tx))
+        await withTimelineWriteLock(() => readPageGrid(db))
     ).pages.find((p) => p.id === pageId)?.end;
     if (from === beat && pageId !== FIRST_PAGE_ID)
         return { pageId, from, to: beat };
