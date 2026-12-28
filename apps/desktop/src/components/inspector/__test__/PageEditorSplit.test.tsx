@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
-import { splitPage } from "@/global/classes/Page";
+import { splitPageBeat } from "@/global/classes/Page";
 
 /**
  * Split page can't cut a page of 1 count in two. The button is greyed out and the reason shows
@@ -123,11 +123,9 @@ describe("Split page in the page inspector", () => {
     });
 });
 
-describe("splitPage", () => {
+describe("splitPageBeat", () => {
     it("refuses a page of 1 count quietly: the button already said why", () => {
-        expect(
-            splitPage({ beats: [{ id: 1 }] as never, nextPageId: null }),
-        ).toBeUndefined();
+        expect(splitPageBeat({ beats: [{ id: 1 }] as never })).toBeUndefined();
         expect(toastSpy).not.toHaveBeenCalled();
     });
 });

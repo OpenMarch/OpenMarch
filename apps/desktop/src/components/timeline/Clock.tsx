@@ -31,6 +31,7 @@ export function AudioClock({ pausedSeconds }: { pausedSeconds?: number }) {
     const pausedTime =
         pausedSeconds ??
         (selectedPage?.timestamp ?? 0) + (selectedPage?.duration ?? 0);
+    const roomRef = useRef<HTMLSpanElement>(null);
     const textRef = useRef<HTMLSpanElement>(null);
     const language = useTolgee(["language"]).getLanguage();
     const decimal = useMemo(() => decimalSeparator(language), [language]);
@@ -39,15 +40,23 @@ export function AudioClock({ pausedSeconds }: { pausedSeconds?: number }) {
     // re-rendering the clock or the transport around it
     useLayoutEffect(() => {
         const text = textRef.current;
-        if (!text) return;
+        const room = roomRef.current;
+        if (!text || !room) return;
+        const write = (seconds: number) => {
+            const next = formatTime(seconds, decimal);
+            if (text.textContent === next) return;
+            text.textContent = next;
+            // Only a time with more digits (100 minutes) changes how wide the clock is
+            const digits = next.replace(/\d/g, "0");
+            if (room.dataset.room !== digits) room.dataset.room = digits;
+        };
         if (!isPlaying) {
-            text.textContent = formatTime(pausedTime, decimal);
+            write(pausedTime);
             return;
         }
         let rafId = 0;
         const update = () => {
-            const next = formatTime(getLivePlaybackPosition(), decimal);
-            if (text.textContent !== next) text.textContent = next;
+            write(getLivePlaybackPosition());
             rafId = requestAnimationFrame(update);
         };
         update();
@@ -57,7 +66,17 @@ export function AudioClock({ pausedSeconds }: { pausedSeconds?: number }) {
     return (
         <div className="text-text flex items-center gap-6">
             <ClockIcon size={14} />
-            <span ref={textRef} className="text-sub font-mono" />
+            {/* An unseen time in the same digits takes the room, and the time shown is laid out by
+                itself over it: writing it every frame then doesn't lay out the timeline again */}
+            <span
+                ref={roomRef}
+                className="text-sub relative font-mono before:invisible before:content-[attr(data-room)]"
+            >
+                <span
+                    ref={textRef}
+                    className="absolute inset-0 whitespace-nowrap contain-layout contain-size"
+                />
+            </span>
         </div>
     );
 }

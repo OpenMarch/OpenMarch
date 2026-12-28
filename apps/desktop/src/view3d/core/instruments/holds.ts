@@ -2128,7 +2128,12 @@ export const PIT_PLAYING: ArmsPose = (() => {
 export function hold(family: HoldFamily, state: HoldState): Hold {
     let r = built.get(family);
     if (!r) {
-        r = TABLE[family]();
+        // the motion worker's messages name the family: only the table's own makers run
+        const make = Object.hasOwn(TABLE, family) ? TABLE[family] : undefined;
+        if (typeof make !== "function") {
+            throw new Error(`No hold for the instrument family ${family}`);
+        }
+        r = make();
         if (STRAIGHT_BRASS.has(family)) {
             const up = straightWrists(r.up, STRAIGHT_OUT[family]);
             // the worn horns play the same hold in every state

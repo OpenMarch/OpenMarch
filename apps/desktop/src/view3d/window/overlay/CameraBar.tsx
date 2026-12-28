@@ -33,7 +33,7 @@ import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useCameraStore } from "../camera/cameraStore";
 import { useFollowStore } from "../camera/followStore";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
-import { directorAvailable, useDirectorStore } from "../cinema/directorStore";
+import { useDirectorStore } from "../cinema/directorStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { Panel, PanelSeparator, ToggleButton } from "./Panel";
 import { useCameraList } from "./useCameraList";
@@ -191,8 +191,9 @@ export function CameraBar({
                     </DropdownMenu.Content>
                 </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            {directorAvailable() && (
-                // Preview's Director Mode, from here too: the editor turns it on
+            {/* Preview's Director Mode, from here too: the editor turns it on. The web preview
+                (view3d-web) has no editor to ask */}
+            {"requestDirectorMode" in window.view3d && (
                 <ToggleButton
                     pressed={directorMode}
                     onClick={() =>

@@ -86,6 +86,7 @@ import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
 import { checkAudioBytes } from "./audioBytes";
+import { audioInsertError, insertPickedAudio } from "./audioInsert";
 import { registerShortcutsFileHandlers } from "./shortcutsFile";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
@@ -114,9 +115,7 @@ import {
 import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
-import { PDFExportService } from "./services/export-service";
 import { exportShowName } from "./services/exportFileName";
-import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
     getRecentFiles,
@@ -126,7 +125,6 @@ import {
     clearMissingRecentFiles,
     onRecentFilesChange,
 } from "./services/recent-files-service";
-import type AudioFile from "../../src/global/classes/AudioFile";
 import {
     init,
     captureException,
@@ -197,6 +195,7 @@ import {
     type OpenShowResult,
     type OpenShowOptions,
 } from "./openShow";
+import { createNewShowRequest } from "./newShowRequest";
 import { choosePreviousDotsFile } from "./services/previous-dots-import-service";
 import {
     closeView3dWindow,
@@ -252,6 +251,7 @@ let isQuitting = false;
 /** Set while the window's close handler runs, so a second close request waits for it. */
 let windowIsClosing = false;
 const store = new Store();
+const newShowRequest = createNewShowRequest(store);
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
 // Native dialogs follow the saved app language from the start, before the ready callback sets
@@ -596,7 +596,7 @@ async function createWindow(title?: string) {
         closeView3dWindow();
 
         try {
-            await closeCurrentFile(true);
+            await closeCurrentFile({ isAppQuitting: true });
         } catch (e) {
             console.error("Error closing file:", e);
         }
@@ -861,10 +861,10 @@ function initDatabaseIpcHandlers() {
         return fs.existsSync(pathToCheck);
     });
     ipcMain.handle("newShow:getPending", () => {
-        return store.get("pendingNewShowDialog") === true;
+        return newShowRequest.pending();
     });
     ipcMain.handle("newShow:clearPending", () => {
-        store.set("pendingNewShowDialog", false);
+        newShowRequest.forget();
     });
     ipcMain.handle("newShow:folderProblem", async (_, folder: string) =>
         newShowFolderProblem(folder),
@@ -1195,7 +1195,7 @@ async function closeShowForRestart(): Promise<boolean> {
     // Out of sight, as quitting does: nothing typed now could be saved
     win?.hide();
     try {
-        await closeCurrentFile(true);
+        await closeCurrentFile({ isAppQuitting: true });
     } catch (error) {
         console.error("Error closing file before restarting:", error);
     }
@@ -1232,15 +1232,19 @@ ipcMain.handle(UPDATE_IPC_CHANNELS.moveToApplications, async () => {
     return moved;
 });
 
+// Loaded at the first export rather than at launch: the PDF writer and HTML sanitizer are large
+const pdfExport = async () =>
+    (await import("./services/export-service")).PDFExportService;
+const videoExport = async () =>
+    (await import("./services/video-export-service")).VideoExportService;
+
 function initGetters() {
     // Exports
     ipcMain.handle("export:pdf", async (_, params) => {
         await publishBeforeExport();
-        return await PDFExportService.export(
-            params.sheets,
-            params.organizeBySection,
-            params.quarterPages,
-        );
+        return await (
+            await pdfExport()
+        ).export(params.sheets, params.organizeBySection, params.quarterPages);
     });
 
     // Create Export Directory
@@ -1248,13 +1252,13 @@ function initGetters() {
         "export:createExportDirectory",
         async (_, defaultName: string) => {
             await publishBeforeExport();
-            return await PDFExportService.createExportDirectory(defaultName);
+            return await (await pdfExport()).createExportDirectory(defaultName);
         },
     );
 
     // Export SVG pages to PDF
     ipcMain.handle("export:generateDocForMarcher", async (_, args) => {
-        return await PDFExportService.generateDocForMarcher(args);
+        return await (await pdfExport()).generateDocForMarcher(args);
     });
 
     // Video export (streamed file writing)
@@ -1262,23 +1266,23 @@ function initGetters() {
         "export:videoStart",
         async (event, fileExtension: string) => {
             await publishBeforeExport();
-            return await VideoExportService.start(fileExtension, event.sender);
+            return await (
+                await videoExport()
+            ).start(fileExtension, event.sender);
         },
     );
     ipcMain.handle(
         "export:videoChunk",
         async (_, sessionId: string, data: Uint8Array, position: number) => {
-            return await VideoExportService.writeChunk(
-                sessionId,
-                data,
-                position,
-            );
+            return await (
+                await videoExport()
+            ).writeChunk(sessionId, data, position);
         },
     );
     ipcMain.handle(
         "export:videoEnd",
         async (_, sessionId: string, success: boolean) => {
-            return await VideoExportService.end(sessionId, success);
+            return await (await videoExport()).end(sessionId, success);
         },
     );
 
@@ -1289,7 +1293,7 @@ function initGetters() {
 
     // Opens the export directory
     ipcMain.handle("open-export-directory", async (_, exportDir: string) => {
-        return PDFExportService.openExportDirectory(exportDir);
+        return (await pdfExport()).openExportDirectory(exportDir);
     });
 
     // Export Full Charts
@@ -1466,6 +1470,10 @@ function showApplicationMenu() {
         recentFiles: (menuRecentFiles ??= getRecentFiles()),
         closeEnabled: () =>
             closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
+        // Reloading the editor deletes the draft of a new show being set up
+        reloadEnabled: () =>
+            !currentNewShowDraftPath ||
+            BrowserWindow.getFocusedWindow() !== win,
     });
     Menu.setApplicationMenu(applicationMenu);
 }
@@ -1553,8 +1561,8 @@ ipcMain.handle("set-language", (event, language) => {
 
 // file management
 
-ipcMain.handle("closeCurrentFile", () => {
-    void closeCurrentFile();
+ipcMain.handle("closeCurrentFile", (_, options?: { forNewShow?: boolean }) => {
+    void closeCurrentFile({ forNewShow: options?.forNewShow === true });
 });
 
 // Log handler - allows renderer to send logs to main process
@@ -1886,15 +1894,14 @@ export function sendMenuAction(action: string) {
  */
 /**
  * Opens the new-show dialog in the renderer (LaunchPage modal).
- * If a file is open, closes it and sets a flag so the dialog opens after reload.
+ * If a file is open, closes it; once it has closed, the dialog opens after the reload.
  */
 export async function requestNewShowFromMenu() {
     if (!win) return -1;
 
     const dbPath = DatabaseServices.getDbPath();
     if (dbPath && dbPath.length > 0) {
-        store.set("pendingNewShowDialog", true);
-        return closeCurrentFile();
+        return closeCurrentFile({ forNewShow: true });
     }
 
     win.webContents.send("new-show:open");
@@ -2107,18 +2114,29 @@ function requestSvgBeforeClose(win: BrowserWindow): Promise<string> {
     });
 }
 
+interface CloseOptions {
+    isAppQuitting?: boolean;
+    forNewShow?: boolean;
+}
+
 /**
  * Closes the current database file.
  *
+ * @param options.isAppQuitting The app is quitting, so the window isn't reloaded
+ * @param options.forNewShow The person asked for a new show: once this one has closed, the start
+ *   page opens the new-show dialog
  * @returns 200 for success, -1 for failure
  */
-export function closeCurrentFile(isAppQuitting = false): Promise<number> {
+export function closeCurrentFile(options: CloseOptions = {}): Promise<number> {
     // Closing changes the active file, so it waits for an open that is running (P9.8: the main
     // process stays responsive while a file converts, so "Close File" can arrive meanwhile).
-    return withOpenLock(() => closeCurrentFileNow(isAppQuitting));
+    return withOpenLock(() => closeCurrentFileNow(options));
 }
 
-async function closeCurrentFileNow(isAppQuitting: boolean) {
+async function closeCurrentFileNow({
+    isAppQuitting = false,
+    forNewShow = false,
+}: CloseOptions) {
     console.log("closeCurrentFile called. isAppQuitting:", isAppQuitting);
     // console.trace();
 
@@ -2130,6 +2148,7 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
 
     if (currentNewShowDraftPath) {
         await discardNewShowDraft();
+        newShowRequest.showClosed(forNewShow);
         if (!isAppQuitting) {
             win.webContents.reload();
         }
@@ -2158,6 +2177,8 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
     // A conversion the quit stopped keeps its file as the one to reopen on the next launch.
     if (!(isAppQuitting && conversionWorkersStopped()))
         store.set("databasePath", "");
+    // Only once it has closed: the person may have cancelled, or closing may have failed
+    newShowRequest.showClosed(forNewShow);
 
     // Only reload if we're NOT quitting the app
     if (!isAppQuitting) {
@@ -2177,12 +2198,6 @@ const audioFileDialogFilters = (): Electron.FileFilter[] => [
     },
     { name: t("fileDialog.filters.allFiles"), extensions: ["*"] },
 ];
-
-function audioInsertError(
-    message: string,
-): DatabaseServices.LegacyDatabaseResponse<AudioFile[]> {
-    return { success: false, error: { message } };
-}
 
 async function pickAudioFilePath(): Promise<string | null> {
     if (!win) return null;
@@ -2206,68 +2221,13 @@ async function readAudioFileBuffer(filePath: string): Promise<Buffer> {
     });
 }
 
-function bufferToArrayBuffer(data: Buffer): ArrayBuffer {
-    return data.buffer.slice(
-        data.byteOffset,
-        data.byteOffset + data.byteLength,
-    ) as ArrayBuffer;
-}
-
-/**
- * Opens a dialog to import an audio file to the database.
- *
- * @returns 200 for success, -1 for failure (TODO, this function's return value is always error)
- */
+/** Opens a dialog to pick an audio file and stores it in the open show. */
 export async function insertAudioFile(): Promise<DatabaseServices.AudioInsertResponse> {
-    console.log("insertAudioFile");
-
     if (!win) return audioInsertError("insertAudioFile: window not loaded");
-
-    if (!DatabaseServices.databaseIsReady()) {
-        console.error("insertAudioFile: Database is not ready");
-        return audioInsertError(t("audio.insert.noFileOpen"));
-    }
-
-    try {
-        const filePath = await pickAudioFilePath();
-        if (!filePath) return { success: false, cancelled: true };
-
-        console.log("loading audio file into buffer:", filePath);
-        const data = await readAudioFileBuffer(filePath);
-
-        if (!DatabaseServices.databaseIsReady()) {
-            console.error(
-                "insertAudioFile: Database became unavailable during upload",
-            );
-            return audioInsertError(t("audio.insert.databaseUnavailable"));
-        }
-
-        const databaseResponse = await DatabaseServices.insertAudioFile({
-            data: bufferToArrayBuffer(data),
-            path: filePath,
-            nickname: basename(filePath),
-            selected: true,
-        });
-
-        if (!databaseResponse.success) {
-            console.error(
-                "insertAudioFile: Failed to insert audio file:",
-                databaseResponse.error,
-            );
-        } else {
-            console.log(
-                "insertAudioFile: Successfully inserted audio file with ID:",
-                databaseResponse.result?.[0]?.id,
-            );
-        }
-
-        return databaseResponse;
-    } catch (err) {
-        console.error("Error inserting audio file:", err);
-        return audioInsertError(
-            err instanceof Error ? err.message : String(err),
-        );
-    }
+    return insertPickedAudio({
+        pick: pickAudioFilePath,
+        read: readAudioFileBuffer,
+    });
 }
 
 /**
@@ -2946,6 +2906,7 @@ async function setActiveDbNow(
     // Checked here, in the queue, because an open before this one may have replaced that show
     if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
         return OPEN_STOPPED_STATUS;
+    newShowRequest.forget();
     refusalAfterReload = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
