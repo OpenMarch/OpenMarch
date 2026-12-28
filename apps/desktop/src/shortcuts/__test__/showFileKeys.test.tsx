@@ -50,6 +50,18 @@ describe("Open and New are registry keys in the editor window (fork #1494)", () 
         window.removeEventListener("open-new-show-dialog", opened);
     });
 
+    it("runs Open and New once while their keys are held", () => {
+        const { databaseLoad, databaseIsReady } = mount();
+        for (const key of ["O", "N"]) {
+            fireEvent.keyDown(window, ctrl(key));
+            for (let i = 0; i < 3; i++)
+                fireEvent.keyDown(window, { ...ctrl(key), repeat: true });
+            fireEvent.keyUp(window, ctrl(key));
+        }
+        expect(databaseLoad).toHaveBeenCalledTimes(1);
+        expect(databaseIsReady).toHaveBeenCalledTimes(1);
+    });
+
     it("works in a text field and over a dialog, as the menu item's key did", () => {
         const { databaseLoad } = mount();
         const field = document.createElement("input");
