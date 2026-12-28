@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Snap to grid",
             "toggleSnap": "Toggle Snap",
             "toggleSnapKeywords": "snap magnet grid free",
-            "lockedOnly": "Only locked items are selected: locked items aren't lined up or spaced"
+            "lockedOnly": "Everything selected is locked: locked marchers and props aren't lined up or spaced"
         },
         "batchEdit": {
             "clearPage": "Clear Page {page}",
@@ -154,7 +154,11 @@
             "nextBeat": "Next beat",
             "nextPage": "Next page",
             "previousBeat": "Previous beat",
-            "previousPage": "Previous page"
+            "previousPage": "Previous page",
+            "zoomToSelection": "Zoom to selection",
+            "zoomToSelectionEditFieldReason": "The view stays put while you edit the field. Click Done to zoom to the selection",
+            "zoomToSelectionKeywords": "frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "Zoom to selection moves the 2D field, which isn't on screen"
         },
         "playback": {
             "pause": "Pause",
@@ -342,14 +346,16 @@
             "toolbarTabKeywords": "toolbar tab switch tools open"
         },
         "items": {
-            "edit": "Edit selected prop or equipment",
+            "edit": "Edit selected prop, equipment or locked marcher",
             "editNamed": "Edit {name}",
-            "editKeywords": "edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "Unlock selected prop or equipment",
+            "editKeywords": "edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "Unlock selected marchers, props or equipment",
             "unlockNamed": "Unlock {name}",
-            "lock": "Lock selected prop or equipment",
+            "unlockCount": "Unlock {count} selected",
+            "lock": "Lock selected marchers, props or equipment",
             "lockNamed": "Lock {name}",
-            "lockKeywords": "lock unlock prop equipment pit protect keep select move",
+            "lockCount": "Lock {count} selected",
+            "lockKeywords": "lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "Resize and turn",
             "resizeKeywords": "resize turn rotate size scale handles prop equipment",
             "importModel": "Import a 3D model…",
@@ -505,6 +511,8 @@
         "insert": {
             "noFileOpen": "No file is open. Create or open a show first.",
             "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready.",
+            "editOpen": "OpenMarch was still saving another change, so the music was not added. Try again in a moment.",
+            "otherShow": "The show you were adding music to is no longer open, so the music was not added.",
             "invalidAudio": "The music could not be read, so it was not added.",
             "tooLarge": "The music is larger than {limit} MB, so it was not added."
         }
@@ -586,7 +594,7 @@
             "internalError": "Something went wrong, so nothing was changed. Try again, and tell the person if it keeps happening.",
             "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
             "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
-            "locked": "A locked item can't be moved. Ask the person to unlock it, or choose another.",
+            "locked": "A locked marcher, prop or piece of equipment can't be moved. Ask the person to unlock it, or choose another.",
             "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
             "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
             "playing": "The show is playing. Try again once playback stops.",
@@ -621,7 +629,7 @@
             "title": "Add marchers"
         },
         "editMarchers": {
-            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year, notes, and `locked` (a locked marcher can't be selected or moved on the field until it's unlocked). Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
             "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
             "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
             "nothing": "Nothing changed: those marchers already have those values.",
@@ -1099,6 +1107,12 @@
         "coordinateSheets": "Coordinate Sheets",
         "drillCharts": "Drill Charts",
         "drillChartPreviewAlt": "Drill Chart Preview",
+        "drillChartsWebMissing": "These drill charts are no longer available. Export them again.",
+        "drillChartsWebReady": "Your drill chart PDF is ready.",
+        "drillChartsWebReadyZip": "Your {count} drill chart PDFs are ready, in one zip file.",
+        "drillChartsWebSave": "Save drill charts",
+        "drillChartsWebSaveHintApple": "Choose “Save to Files” to keep them, or send them with AirDrop or Mail.",
+        "drillChartsWebSaved": "Drill charts saved",
         "errorRendering": "Error rendering {drillNumber}",
         "errorTitle": "Error exporting coordinate sheet",
         "exampleMarcherName": "Example Marcher",
@@ -1213,7 +1227,7 @@
         "videoPicture": "Picture",
         "videoPictureField": "2D field",
         "videoPictureNoCuts": "Director cameras (no cuts yet)",
-        "videoPictureCamera": "One camera",
+        "videoPictureCamera": "3D View",
         "video3dLoading": "Loading the 3D View…",
         "video3dBuildingChanges": "Building direction changes: {built, number} of {total, number}",
         "video3dNoRoom": "{count, number} of {total, number} direction changes didn't fit in this device's graphics memory. Those performers snap to the new direction.",
@@ -1250,6 +1264,8 @@
         "viewFromAudience": "Audience",
         "viewFromPerformers": "Performers",
         "viewFromTooltip": "Performers turns the field around, as marchers see it facing the front: the front sideline is at the top and side 1 is on the right. Yard numbers turn with the field; the labels around it stay upright.",
+        "webOffline": "You're offline. Connect to the internet to export.",
+        "webUpdated": "OpenMarch was updated since you opened it. Reload to export.",
         "drillChartPreviewLoading": "Drawing the preview…",
         "drillChartPreviewUnavailable": "The preview couldn't be drawn."
     },
@@ -1600,7 +1616,7 @@
             "drillNumber": "Drill Number",
             "errorLoadingCoords": "Error loading coordinates",
             "propsLook": "Prop size and look: Props panel",
-            "lockedSelected": "{count, plural, one {# locked item selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked items selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
+            "lockedSelected": "{count, plural, one {# locked marcher or prop selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked marchers and props selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
             "playing": "Playing. Pause to see and edit the selected marchers.",
             "maxStepSize": "Largest step size",
             "minStepSize": "Smallest step size",
@@ -1930,7 +1946,8 @@
         "deleteWarningNoShortcut": "You are about to delete these marchers: {marchers}. This can be undone.",
         "drillOrder": "Drill Number",
         "drillOrderError": {
-            "exists": "This drill number already exists"
+            "exists": "This drill number already exists",
+            "range": "Enter a whole number from 1 to 9999"
         },
         "drillPrefix": "Drill Prefix",
         "editMarcher": "Edit Marcher",
@@ -2024,6 +2041,7 @@
             "addHelp": "Performers and instructors will be able to select this audio file in the mobile app.",
             "cancel": "Cancel",
             "delete": "Delete",
+            "deleteFailed": "Couldn't delete the audio file. Check your internet connection and try again.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "Edit Nickname",
             "loadFailed": "Failed to load audio files",
@@ -2036,6 +2054,7 @@
             "save": "Save",
             "saving": "Saving…",
             "setActive": "Set as active",
+            "setActiveFailed": "Couldn't change the active audio file. Check your internet connection and try again.",
             "sizeMb": "{size} MB",
             "title": "Audio Files",
             "uploading": "Uploading…"
@@ -2161,6 +2180,7 @@
         "deleteAllMeasures": "Delete all measures and their associated pages",
         "deleteAudioFile": "Delete audio file",
         "deleteAudioFileDescription": "Are you sure you want to delete this audio file? This action cannot be undone.",
+        "deleteFailed": "Couldn't delete the audio file",
         "deleteTempoGroupAlert": "Are you sure?",
         "deleteTempoGroupDescription": "Deleting the tempo group will also delete all pages associated with it.",
         "endTempo": "End Tempo",
@@ -2197,6 +2217,7 @@
         "saveChanges": "Save Changes",
         "seeDocs": "See docs",
         "select": "Select",
+        "selectFailed": "Couldn't switch to that audio file",
         "selectPattern": "Select a pattern",
         "sharp": "Sharp",
         "smooth": "Smooth",
@@ -2680,6 +2701,11 @@
         "general.updates.ready": "OpenMarch {version} is ready. It installs the next time you quit, or now from the update button in the title bar.",
         "general.updates.readyUpdateNowOnly": "OpenMarch {version} is ready. Install it from the update button in the title bar. Your computer asks for your password.",
         "general.updates.failed": "The update didn't work. You have OpenMarch {version}.",
+        "general.updates.readyWeb": "OpenMarch {version} is ready. It installs once every OpenMarch window is closed, or now from the update button in the title bar.",
+        "general.offlineUse": "Offline use",
+        "general.offlineUse.downloading": "Downloading: {percent}%",
+        "general.offlineUse.ready": "Ready.",
+        "general.offlineUse.readyExcept3d": "Ready, except 3D models.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
@@ -4379,6 +4405,15 @@
         "alignmentTabShort": "Align",
         "pathsTab": "Paths"
     },
+    "offline": {
+        "pill": {
+            "downloading": "Downloading for offline use: {percent}%",
+            "ready": "Ready offline",
+            "readyExcept3d": "Ready offline, except 3D models",
+            "failed": "Not available offline"
+        },
+        "failedBody": "OpenMarch couldn't download for offline use. It still works online."
+    },
     "updates": {
         "pill": {
             "available": "Update available",
@@ -4394,6 +4429,7 @@
             "downloadingBody": "{transferred} of {total} MB, {speed} MB/s",
             "downloadingStarting": "Starting the download…",
             "readyBody": "Update now closes your show, installs the update and opens OpenMarch and your show again. Your work is already saved.",
+            "readyBodyWeb": "Update now reloads OpenMarch and opens your show again. Your work is already saved.",
             "moveBody": "macOS can only update OpenMarch in your Applications folder. Move it there, and OpenMarch opens again from Applications.",
             "errorBody": "The update couldn't download. Try again, or download the installer and run it yourself.",
             "installFailedBody": "OpenMarch {version} didn't install. Download the installer and run it yourself."
@@ -5050,7 +5086,7 @@
         "versionsWhen": "{date} ({ago})",
         "welcome.backUpBody": "File → Back up (or <keys></keys>) saves a copy of the show to Files, Google Drive or email. If this device's data is cleared or the device is lost, only your backups remain.",
         "welcome.backUpTitle": "Back up regularly",
-        "welcome.desktopBody": "PDF export and some file tools need the desktop app. Video export works here.",
+        "welcome.desktopBody": "Coordinate sheets and some file tools need the desktop app. Drill charts and video export work here.",
         "welcome.desktopTitle": "A few desktop features aren't here yet",
         "welcome.intro": "OpenMarch runs right here on this device. There's no account, and nothing is uploaded.",
         "welcome.labIntro": "This is a test build of a feature that is still in development, so expect rough edges. It opens with an example show.",
@@ -5669,6 +5705,7 @@
             "back": "Back",
             "side1": "Side 1",
             "side2": "Side 2",
+            "travel": "Direction of travel",
             "turnLeft": "Turn left 45°",
             "turnRight": "Turn right 45°",
             "angle": "Angle…"
@@ -7040,7 +7077,7 @@
                 "title": "Run the checks"
             },
             "listMarchers": {
-                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes, tags and whether it is locked (not selected or moved on the field), and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
                 "summary": "{count, plural, one {# marcher} other {# marchers}}.",
                 "title": "List the marchers"
             },

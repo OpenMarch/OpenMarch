@@ -18,6 +18,7 @@ import { allAgentTools } from "@/agents/agentTools";
 import { showClosed, showOpened } from "@/agents/openShow";
 import { runAgentCall } from "@/agents/runAgentCall";
 import { createItems } from "@/db-functions/items";
+import { setLocked } from "@/db-functions/lockedItems";
 import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import { useBasicLocksStore } from "@/timeline/basicLocks";
 import type { PageBox } from "@/stores/TimelineSelectionStore";
@@ -309,13 +310,15 @@ describeDbTests("neighbor page commands", (it) => {
         });
         expect(await getCurrentUndoGroup(db)).toBe(group);
 
-        // "all": exactly the performers whose spot on page 3 differs from page 2's
+        // "all": exactly the unlocked performers whose spot on page 3 differs from page 2's
         await place(db, page3, [
             { performer: 8, x_steps: 4, y_steps: 20 },
             { performer: 9, x_steps: 8, y_steps: 20 },
         ]);
+        await setLocked({ db, marcherIds: [9], locked: true });
+        const lockedAt = positionAt(9, 17);
         const performers = (await getMarcherRowsIncludingItems({ db }))
-            .filter((row) => row.type !== "item")
+            .filter((row) => row.type !== "item" && !row.locked)
             .map((row) => row.id);
         const moving = performers
             .filter(
@@ -324,7 +327,8 @@ describeDbTests("neighbor page commands", (it) => {
                     JSON.stringify(positionAt(id, 25)),
             )
             .sort((a, b) => a - b);
-        expect(moving).toEqual(expect.arrayContaining([8, 9]));
+        expect(moving).toContain(8);
+        expect(moving).not.toContain(9);
         const copied = await runAgentCall(
             call("copy_positions", {
                 show: show.id,
@@ -345,6 +349,8 @@ describeDbTests("neighbor page commands", (it) => {
         await timelineResolverSettled();
         for (const id of performers)
             expect(positionAt(id, 17)).toEqual(positionAt(id, 25));
+        expect(positionAt(9, 17)).toEqual(lockedAt);
+        expect(positionAt(9, 17)).not.toEqual(positionAt(9, 25));
     });
 
     it("refuses unknown and locked performers before writing, naming them", async ({

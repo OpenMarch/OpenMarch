@@ -132,7 +132,7 @@ function bentPieces(
 /**
  * The value as straight pieces between ticks, read from `at` (by beat position) on whole beats
  * 0 to `lastBeat`. Within a beat the value is taken to change at an even speed when its quarter
- * points sit on the line between its ends; otherwise the beat is read in as many pieces as keep
+ * points and its end sit on the line through its start and middle; otherwise the beat is read in as many pieces as keep
  * it within `BENT_TOLERANCE` (`bentPieces`).
  */
 function piecesOf(
@@ -150,7 +150,10 @@ function piecesOf(
         // The value just before b, on the line through the beat's start and middle
         const to = from.map((v, i) => 2 * mid[i]! - v);
         const straight =
-            same(q1, lerp(from, to, 0.25)) && same(q3, lerp(from, to, 0.75));
+            same(q1, lerp(from, to, 0.25)) &&
+            same(q3, lerp(from, to, 0.75)) &&
+            // a path can turn a corner in the beat's last quarter
+            same(at(b - 1e-4), lerp(from, to, 1 - 1e-4));
         if (straight)
             pieces.push({
                 t0: a * TICKS_PER_BEAT,
@@ -252,6 +255,88 @@ export function linearKeys(
     )
         return [];
     return keys;
+}
+
+/**
+ * How far the written facing of a performer who follows their path may be from the app's, in
+ * degrees. A path that isn't a line or an arc bends a little at every sample, and a key for each
+ * would make the file many times larger for turns nobody can see.
+ */
+export const TRAVEL_TOLERANCE = 0.5;
+
+/**
+ * Whether `snap`, a key with no ease, is where the turn from `before` to `landed` was going
+ * anyway: on its tick or the next (`linearKeys` lands a turn a tick before a snap), and within a
+ * thousandth of a degree, which is rounding.
+ */
+const goesOn = (
+    before: NumericKey,
+    landed: NumericKey,
+    snap: NumericKey,
+): boolean => {
+    const ticks = snap.tick - landed.tick;
+    return (
+        landed.easeTicks > 0 &&
+        ticks <= 1 &&
+        snap.value.every((v, k) => {
+            const at = landed.value[k]!;
+            const slope = (at - before.value[k]!) / landed.easeTicks;
+            return Math.abs(v - (at + slope * ticks)) < 0.001;
+        })
+    );
+};
+
+/**
+ * `keys` with each run of turns joined end to end written in as few as stay within `tolerance` of
+ * it. Holds, instant changes and where each run starts and ends are kept exactly.
+ */
+export function joinedKeys(
+    keys: readonly NumericKey[],
+    tolerance: number,
+): NumericKey[] {
+    const out: NumericKey[] = [];
+    let i = 0;
+    while (i < keys.length) {
+        const first = keys[i]!;
+        const before = keys[i - 1];
+        const t0 = first.tick - first.easeTicks;
+        // It eases from the key before it, or from the default, which isn't given here
+        if (first.easeTicks === 0 || !before) {
+            out.push(first);
+            i++;
+            continue;
+        }
+        let last = i;
+        // The slopes from the start that pass within `tolerance` of every key so far
+        const low = before.value.map(() => -Infinity);
+        const high = before.value.map(() => Infinity);
+        for (let j = i; j < keys.length; j++) {
+            const key = keys[j]!;
+            if (
+                j > i &&
+                (key.easeTicks === 0
+                    ? !goesOn(keys[j - 2]!, keys[j - 1]!, key)
+                    : key.tick - key.easeTicks !== keys[j - 1]!.tick)
+            )
+                break;
+            // A rounding's worth of a snap isn't one: the run goes on through it
+            if (key.easeTicks === 0) continue;
+            const ticks = key.tick - t0;
+            const slopes = key.value.map(
+                (v, k) => (v - before.value[k]!) / ticks,
+            );
+            if (slopes.every((s, k) => s >= low[k]! && s <= high[k]!)) last = j;
+            key.value.forEach((_, k) => {
+                low[k] = Math.max(low[k]!, slopes[k]! - tolerance / ticks);
+                high[k] = Math.min(high[k]!, slopes[k]! + tolerance / ticks);
+            });
+            if (low.some((l, k) => l > high[k]!)) break;
+        }
+        const end = keys[last]!;
+        out.push({ ...end, easeTicks: end.tick - t0 });
+        i = last + 1;
+    }
+    return out;
 }
 
 /**

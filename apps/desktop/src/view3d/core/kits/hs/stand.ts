@@ -361,6 +361,8 @@ function standSteel(
 export interface SchoolStand extends Stand {
     /** Press box window glow, 0 (day) to 1 (night). */
     setGlow(k: number): void;
+    /** Scales the bleachers' color: 1 as painted, less for a dimmer stand. */
+    setLevel(level: number): void;
 }
 
 export interface SchoolStandInput {
@@ -477,6 +479,7 @@ export function buildSchoolStand(input: SchoolStandInput): SchoolStand {
         setGlow(k) {
             press?.setGlow(k);
         },
+        setLevel: (level) => void surfaceMat.color.setScalar(level),
         dispose() {
             press?.dispose();
             owned.forEach((o) => o.dispose());

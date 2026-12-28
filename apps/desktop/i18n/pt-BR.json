@@ -1987,6 +1987,7 @@
             "addHelp": "Integrantes e instrutores poderão selecionar este arquivo de áudio no aplicativo móvel.",
             "cancel": "Cancelar",
             "delete": "Excluir",
+            "deleteFailed": "Não foi possível excluir o arquivo de áudio. Verifique sua conexão com a internet e tente novamente.",
             "duration": "{minutes} min {seconds} s",
             "editNickname": "Editar apelido",
             "loadFailed": "Falha ao carregar arquivos de áudio",
@@ -1999,6 +2000,7 @@
             "save": "Salvar",
             "saving": "Salvando…",
             "setActive": "Definir como ativo",
+            "setActiveFailed": "Não foi possível alterar o arquivo de áudio ativo. Verifique sua conexão com a internet e tente novamente.",
             "sizeMb": "{size} MB",
             "title": "Arquivos de áudio",
             "uploading": "Enviando…"
