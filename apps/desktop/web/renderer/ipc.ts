@@ -133,6 +133,7 @@ export const ipcRenderer = {
                 `Error invoking remote method '${channel}': ${
                     error instanceof Error ? error.message : String(error)
                 }`,
+                { cause: error },
             );
         }
     },
