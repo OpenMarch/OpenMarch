@@ -29,7 +29,8 @@ export type MarcherCsvErrorCode =
     | "ambiguousPrefix"
     | "duplicateInFile"
     | "duplicateInShow"
-    | "badQuotes";
+    | "badQuotes"
+    | "badQuotesRunOn";
 
 export interface MarcherCsvRowError {
     code: MarcherCsvErrorCode;
@@ -208,6 +209,13 @@ export function planMarcherCsv(
         missingColumns: [],
     };
     if (records.length === 0) return plan;
+
+    // Rows it took in can't be listed, so importing the others would leave marchers out unnoticed
+    const runOn = records.find((r) => r.runsOn);
+    if (runOn) {
+        plan.rows.push({ line: runOn.line, error: { code: "badQuotesRunOn" } });
+        return plan;
+    }
 
     const header = records[0].cells.map(canonicalHeader);
     if (!header.includes(required)) plan.missingColumns.push(required);

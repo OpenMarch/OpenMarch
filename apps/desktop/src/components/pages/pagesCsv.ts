@@ -75,6 +75,14 @@ export function planPagesCsv(text: string): PagesCsvPlan {
     const [head, ...records] = parseCsv(text);
     if (!head) return plan;
 
+    // The header may have taken in the rows after it
+    if (head.badQuotes) {
+        plan.rows = [
+            { line: head.line, error: { code: "badQuotes", value: "" } },
+        ];
+        return plan;
+    }
+
     const header = head.cells.map(canonicalHeader);
     plan.ignoredColumns = head.cells
         .filter((_, i) => !PAGES_CSV_COLUMNS.some((c) => c === header[i]))
@@ -91,8 +99,8 @@ export function planPagesCsv(text: string): PagesCsvPlan {
 
     plan.rows = records.map(({ line, cells, badQuotes }) => {
         if (badQuotes) return { line, error: { code: "badQuotes", value: "" } };
-        // As when a note with a comma in it has no quotes around it
-        const extra = cells.slice(header.length).find((c) => c.trim() !== "");
+        // Text under no heading, as when a note with a comma in it has no quotes around it
+        const extra = cells.find((c, i) => !header[i] && c.trim() !== "");
         if (extra !== undefined)
             return { line, error: { code: "extraCells", value: extra.trim() } };
         const col = (name: (typeof PAGES_CSV_COLUMNS)[number]) =>

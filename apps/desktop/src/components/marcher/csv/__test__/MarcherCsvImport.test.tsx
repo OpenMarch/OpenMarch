@@ -81,6 +81,22 @@ describe("MarcherForm CSV import", () => {
         ).toBe(false);
     });
 
+    it("imports nothing from a file where a quote takes in the rows after it", async () => {
+        renderImport();
+        await userEvent.upload(
+            screen.getByLabelText("Marcher CSV file"),
+            new File(
+                ['section,name\nFlute,Ada\nFlute,"Lou\nTrumpet,Jo\n'],
+                "band.csv",
+                { type: "text/csv" },
+            ),
+        );
+        expect(
+            await screen.findByText(/Line 3: .*rows after it can't be read/),
+        ).toBeTruthy();
+        expect(importButton().disabled).toBe(true);
+    });
+
     it("disables import until a file with valid rows is chosen", () => {
         renderImport();
         expect(

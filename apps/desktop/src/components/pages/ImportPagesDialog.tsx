@@ -86,21 +86,24 @@ function ImportPagesBody({
         ready &&
         t("pages.csv.result.success", { pages: plan.rows.length, counts });
 
-    const { mutate, isPending } = useMutation(
-        appendPageListMutationOptions(useQueryClient(), (added) => {
+    const { mutate, isPending } = useMutation({
+        ...appendPageListMutationOptions(useQueryClient(), (added) => {
             toast.success(
                 t("timeline.appendCounts.pagesAdded", { pages: added }),
             );
             close();
         }),
-    );
+        // Here, not on `mutate`: a successful import closes this window before it settles, and
+        // callbacks given to `mutate` don't run once the window is gone
+        onSettled: () => {
+            importing.current = false;
+        },
+    });
 
     const importPages = () => {
         if (!ready || importing.current) return;
         importing.current = true;
-        mutate(pagesToAppend(plan), {
-            onSettled: () => (importing.current = false),
-        });
+        mutate(pagesToAppend(plan));
     };
 
     const onFile = async (chosen: File | undefined) => {
