@@ -367,4 +367,5 @@ export async function removeStoredApp(
     const names = cacheNames(scope);
     await caches.delete(names.files);
     await caches.delete(names.pages);
+    await caches.delete(names.fonts);
 }

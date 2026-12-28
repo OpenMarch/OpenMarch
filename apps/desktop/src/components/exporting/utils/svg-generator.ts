@@ -132,6 +132,11 @@ export interface DrillCharts {
      * kept: every marcher's charts of a large show together are gigabytes.
      */
     draw: (index: number) => DrillChartPages;
+    /**
+     * What the charts print, to find the fonts they need: every coordinate, and one PDF's SVGs,
+     * which have the field's, the performers' and the props' labels
+     */
+    texts: () => string[];
 }
 
 /**
@@ -249,11 +254,16 @@ export const prepareDrillCharts = async (
         coords: sortedPages.map(() => ""),
     });
 
+    const coordsOn = (
+        { positions }: (typeof drawnPages)[number],
+        marcher: Marcher,
+    ) => ReadableCoords.fromMarcherPage(positions[marcher.id]!).toString();
+
     const drawMarcher = (marcher: Marcher): DrillChartPages => {
         const svgPages: string[] = [];
         const coords: string[] = [];
         for (const [pageIndex, drawn] of drawnPages.entries()) {
-            const { page, positions, dotsById } = drawn;
+            const { page, dotsById } = drawn;
             if (!isDrawn(page)) continue;
             const dot = dotsById.get(marcher.id)!;
             const previous = positionOn(pageIndex - 1, marcher.id);
@@ -286,11 +296,7 @@ export const prepareDrillCharts = async (
                     },
                 }),
             );
-            coords.push(
-                ReadableCoords.fromMarcherPage(
-                    positions[marcher.id]!,
-                ).toString(),
-            );
+            coords.push(coordsOn(drawn, marcher));
         }
         return { svgPages, coords };
     };
@@ -314,6 +320,18 @@ export const prepareDrillCharts = async (
                     `No marcherPage found for marcher id: ${marcher.id} on page: ${page.id}`,
                 );
             return missing.length > 0 ? nothing : drawMarcher(marcher);
+        },
+        texts: () => {
+            if (!individualCharts) return drawOverview().svgPages;
+            const complete = marchers.filter(
+                (marcher) => pagesWithout(marcher).length === 0,
+            );
+            return [
+                ...complete.flatMap((marcher) =>
+                    drawnPages.map((drawn) => coordsOn(drawn, marcher)),
+                ),
+                ...(complete[0] ? drawMarcher(complete[0]).svgPages : []),
+            ];
         },
     };
 };
