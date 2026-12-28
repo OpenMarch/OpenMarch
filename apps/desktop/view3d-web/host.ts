@@ -317,7 +317,10 @@ class WebHost {
 
     /** Selects the page being played, and stops after the last one. */
     private followPage() {
-        const now = showTimeAt(this.clock, wallNowMs());
+        const now = showTimeAt(
+            this.clock,
+            wallNowMs() - this.clock.anchorWallMs,
+        );
         const index = this.pages.findIndex(
             (page, i) =>
                 i < this.pages.length - 1 &&

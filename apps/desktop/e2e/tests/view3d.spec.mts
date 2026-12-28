@@ -23,6 +23,11 @@ import { selectTimelinePage as selectPage } from "../utils/timeline.mjs";
 /** The largest difference allowed between the window's and the editor's show time. */
 const SYNC_TOLERANCE_MS = 50;
 /**
+ * The same with the windows' own times off, measured by when messages reach
+ * main and the window, which a busy machine delays.
+ */
+const TIMES_OFF_TOLERANCE_MS = 400;
+/**
  * How much longer than the median frame any one animation-frame gap may run
  * during playback (ms). The budget is
  * `Math.max(MIN_FRAME_GAP_BUDGET_MS, medianGap + FRAME_GAP_HEADROOM_MS)`, so it
@@ -87,7 +92,7 @@ async function sampleEditor(editor: Page): Promise<EditorSample> {
         );
         return {
             text: clock?.textContent ?? null,
-            wallMs: performance.timeOrigin + performance.now(),
+            wallMs: Date.now(),
         };
     }, EDITOR_CLOCK_PATTERN.source);
     if (!sample.text) throw new Error("The editor's timeline clock is missing");
@@ -116,7 +121,7 @@ async function sampleWindow(view3d: Page): Promise<WindowSample> {
         );
         return {
             showMs: Number(el?.dataset.showMs ?? NaN),
-            wallMs: performance.timeOrigin + performance.now(),
+            wallMs: Date.now(),
             readWallMs: Number(el?.dataset.wallMs ?? NaN),
         };
     });
@@ -271,6 +276,8 @@ interface EditorClock {
     playing: boolean;
     anchorShowMs: number;
     anchorWallMs: number;
+    /** When it reached main, on main's own system clock. */
+    receivedWallMs: number;
 }
 
 /** What the spec records in main, kept on Electron's `app` object. */
@@ -290,7 +297,10 @@ async function recordEditorClocks(app: ElectronApplication) {
         const store = electron.app as unknown as MainRecorder;
         store.__view3dE2eClocks = [];
         electron.ipcMain.on("view3d:clock", (_event, clock: EditorClock) => {
-            store.__view3dE2eClocks!.push(clock);
+            store.__view3dE2eClocks!.push({
+                ...clock,
+                receivedWallMs: Date.now(),
+            });
         });
     });
 }
@@ -305,23 +315,85 @@ async function editorClocks(app: ElectronApplication): Promise<EditorClock[]> {
 /**
  * The editor's show time at `wallMs`, interpolated between the two playing
  * clocks the editor published around it (it re-sends one every second), or
- * null if `wallMs` isn't between two playing clocks.
+ * null if `wallMs` isn't between two playing clocks. `stamp` picks whose time
+ * the clocks are placed at: the editor's, or main's.
  */
 function editorShowMsAt(
     clocks: readonly EditorClock[],
     wallMs: number,
+    stamp: "anchorWallMs" | "receivedWallMs" = "anchorWallMs",
 ): number | null {
     for (let i = 0; i + 1 < clocks.length; i++) {
         const a = clocks[i];
         const b = clocks[i + 1];
         if (!a.playing || !b.playing) continue;
-        if (a.anchorWallMs <= wallMs && wallMs < b.anchorWallMs) {
-            const t =
-                (wallMs - a.anchorWallMs) / (b.anchorWallMs - a.anchorWallMs);
+        if (a[stamp] <= wallMs && wallMs < b[stamp]) {
+            const t = (wallMs - a[stamp]) / (b[stamp] - a[stamp]);
             return a.anchorShowMs + t * (b.anchorShowMs - a.anchorShowMs);
         }
     }
     return null;
+}
+
+/**
+ * Plays with the editor's own times off by `offMs`, and checks the window still
+ * follows. The reference is when each clock reached main, on main's system
+ * clock: the check above goes by times the two windows took themselves, so it
+ * can't see them disagree (#1338).
+ */
+async function expectSyncWithEditorTimesOff(
+    app: ElectronApplication,
+    editor: Page,
+    view3d: Page,
+    offMs: { pageStart?: number; systemClock?: number },
+) {
+    await editor.evaluate(({ pageStart = 0, systemClock = 0 }) => {
+        const { timeOrigin } = performance;
+        const now = Date.now.bind(Date);
+        // What a sleep does to a page that was open through it
+        Object.defineProperty(performance, "timeOrigin", {
+            configurable: true,
+            get: () => timeOrigin + pageStart,
+        });
+        // What a clock correction does until every window has read it
+        Date.now = () => now() + systemClock;
+        (window as unknown as { __restoreTimes: () => void }).__restoreTimes =
+            () => {
+                Reflect.deleteProperty(performance, "timeOrigin");
+                Date.now = now;
+            };
+    }, offMs);
+    const readout = view3d.getByTestId("view3d-sync-readout");
+    await editor.getByTestId("timeline-play").click();
+    await expect(readout).toHaveAttribute("data-playing", "true");
+    const samples: WindowSample[] = [];
+    for (let i = 0; i < 8; i++) {
+        samples.push(await sampleWindow(view3d));
+        await editor.waitForTimeout(150);
+    }
+    // The next heartbeat brackets the last samples.
+    await editor.waitForTimeout(1200);
+    const clocks = await editorClocks(app);
+    await editor.getByTestId("timeline-play").click();
+    await expect(readout).toHaveAttribute("data-playing", "false");
+    await editor.evaluate(() =>
+        (window as unknown as { __restoreTimes: () => void }).__restoreTimes(),
+    );
+    const errors = samples.flatMap((sample) => {
+        const expected = editorShowMsAt(
+            clocks,
+            sample.readWallMs,
+            "receivedWallMs",
+        );
+        return expected === null ? [] : [Math.round(sample.showMs - expected)];
+    });
+    console.log(
+        `3D View sync error with the editor's times off by ${JSON.stringify(offMs)} (ms):`,
+        errors.join(", "),
+    );
+    expect(errors.length).toBeGreaterThanOrEqual(4);
+    for (const error of errors)
+        expect(Math.abs(error)).toBeLessThanOrEqual(TIMES_OFF_TOLERANCE_MS);
 }
 
 /** Paused: the window's show time equals the editor's clock. */
@@ -595,6 +667,15 @@ test("3D View follows the editor and saves the venue", async ({
 
     // Pause: the window holds where the editor holds.
     await editor.getByTestId("timeline-play").click();
+    await expectPausedInSync(editor, view3d);
+
+    // The editor open through a short or a long sleep, and system times apart.
+    for (const offMs of [
+        { pageStart: -1500 },
+        { pageStart: -7_200_000 },
+        { systemClock: -7_200_000 },
+    ])
+        await expectSyncWithEditorTimesOff(app, editor, view3d, offMs);
     await expectPausedInSync(editor, view3d);
 
     // Seek again after playing.
