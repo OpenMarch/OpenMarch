@@ -50,6 +50,14 @@ describe("buttons registered as commands (#1500, part 1)", () => {
     const offs: Array<() => void> = [];
     afterEach(() => offs.splice(0).forEach((off) => off()));
 
+    it("lists Zoom in before Zoom out, as the timeline's zoom does", () => {
+        const order = (a: ActionId, b: ActionId) =>
+            ACTION_IDS.indexOf(a) < ACTION_IDS.indexOf(b);
+        expect(order("fieldZoomIn", "fieldZoomOut")).toBe(true);
+        expect(order("fieldZoomOut", "fieldZoomReset")).toBe(true);
+        expect(order("timelineZoomIn", "timelineZoomOut")).toBe(true);
+    });
+
     it.each(ids)("%s is an action with no default key", (id) => {
         expect(isActionId(id)).toBe(true);
         expect(getActionDefinition(id).defaultBindings).toEqual([]);

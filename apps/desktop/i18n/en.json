@@ -5319,7 +5319,6 @@
     "layout": {
         "closeSettings": "Close settings",
         "hideInspector": "Hide inspector",
-        "inspectorAlwaysShown": "The inspector always shows in the desktop layout",
         "showInspector": "Show inspector",
         "windowTooSmall": {
             "body": "OpenMarch needs a window at least {minWidth} × {minHeight} to fit the field, the timeline and the Inspector.",

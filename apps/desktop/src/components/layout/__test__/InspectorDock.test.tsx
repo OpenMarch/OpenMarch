@@ -15,6 +15,7 @@ import { useRecordPathStore } from "@/pathways/recordPathStore";
 import {
     actionDisabledReason,
     actionLabelNow,
+    hasActionHandler,
     isActionEnabled,
     runAction,
 } from "@/shortcuts/registry";
@@ -165,12 +166,10 @@ describe("the Inspector's command (#1500)", () => {
         expect(isShown()).toBe(false);
     });
 
-    it("is off in the desktop layout, which has no tab, and says why", () => {
+    it("is not registered in the desktop layout, which has no tab", () => {
         render(<Harness presentation="fixed" initiallyOpen />);
+        expect(hasActionHandler("toggleInspector")).toBe(false);
         expect(isActionEnabled("toggleInspector")).toBe(false);
-        expect(actionDisabledReason("toggleInspector")).toBe(
-            "The inspector always shows in the desktop layout",
-        );
         act(() => {
             expect(runAction("toggleInspector")).toBe(false);
         });

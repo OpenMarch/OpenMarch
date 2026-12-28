@@ -24,6 +24,7 @@ import { usePanelInsets } from "./touchPanelInsets";
 import { Tip } from "@/components/ui/Tip";
 import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
 import { getEffectiveBindings } from "@/shortcuts/keymap";
+import { getActionLabel } from "@/shortcuts/labels";
 import { runAction } from "@/shortcuts/registry";
 import { useActionHandlerGroup } from "@/shortcuts/useActionHandler";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
@@ -82,26 +83,32 @@ function useToolbarTabActions(
 }
 
 /**
- * A tab's tooltip, once the user has given its command a key: the tab's name and that key. A tab
+ * A tab's tooltip, once the user has given its command a key: the command's palette name ("File
+ * tab") and that key. A tab
  * with no key has none, as before: its name is already written on it.
  */
 function TabKeyTip({
     tab,
-    label,
     children,
 }: {
     tab: ToolbarTab;
-    label: string;
     children: React.ReactElement<Record<string, unknown>>;
 }) {
     const action = TOOLBAR_TAB_ACTIONS[tab];
+    const { t } = useTranslate();
     const bound = useShortcutOverridesStore(
         (s) => getEffectiveBindings(action, s.overrides).length > 0,
     );
     // No key, no tooltip, and the tab is left as it was
     if (!bound) return children;
     return (
-        <Tip label={label} action={action} side="bottom">
+        <Tip
+            label={getActionLabel(action, (key, params) =>
+                t(key, params as never),
+            )}
+            action={action}
+            side="bottom"
+        >
             <TabOwnState>{children}</TabOwnState>
         </Tip>
     );
@@ -154,15 +161,12 @@ function ToolbarTabsList({
         <TabsList
             className={clsx("gap-0 border-none", touch && narrowTabsClassName)}
         >
-            <TabKeyTip tab="file" label={t("inspector.shape.fileTab")}>
+            <TabKeyTip tab="file">
                 <TabItem value="file" {...props("file")}>
                     <T keyName="inspector.shape.fileTab" />
                 </TabItem>
             </TabKeyTip>
-            <TabKeyTip
-                tab="alignment"
-                label={t("inspector.shape.alignmentTab")}
-            >
+            <TabKeyTip tab="alignment">
                 {touch ? (
                     // The short name only where the row is narrow; the tab keeps its full name
                     <TabItem
@@ -183,7 +187,7 @@ function ToolbarTabsList({
                     </TabItem>
                 )}
             </TabKeyTip>
-            <TabKeyTip tab="shapes" label={t("inspector.shape.shapesTab")}>
+            <TabKeyTip tab="shapes">
                 <TabItem
                     value="shapes"
                     data-testid="toolbar-shapes-tab"
@@ -193,7 +197,7 @@ function ToolbarTabsList({
                 </TabItem>
             </TabKeyTip>
             {/* Pathways: how a marcher walks its move, apart from shapes */}
-            <TabKeyTip tab="paths" label={t("toolbar.pathsTab", "Paths")}>
+            <TabKeyTip tab="paths">
                 <TabItem
                     value="paths"
                     data-testid="toolbar-paths-tab"
@@ -202,7 +206,7 @@ function ToolbarTabsList({
                     <T keyName="toolbar.pathsTab" defaultValue="Paths" />
                 </TabItem>
             </TabKeyTip>
-            <TabKeyTip tab="select" label={t("inspector.shape.selectTab")}>
+            <TabKeyTip tab="select">
                 <TabItem value="select" {...props("select")}>
                     <T keyName="inspector.shape.selectTab" />
                 </TabItem>

@@ -1236,16 +1236,16 @@ const STATIC_ACTIONS = {
     },
     // #1500: the zoom box's −, + and percentage buttons as commands. No default key (#1490 turned
     // field zoom keys down); Mod+scroll and a pinch zoom too
-    fieldZoomOut: {
-        labelKey: "actions.ui.fieldZoomOut",
+    fieldZoomIn: {
+        labelKey: "actions.ui.fieldZoomIn",
         keywordsKey: "actions.ui.fieldZoomKeywords",
         category: "ui",
         scope: "canvas",
         defaultBindings: [],
         leavesPreviewFrame: true,
     },
-    fieldZoomIn: {
-        labelKey: "actions.ui.fieldZoomIn",
+    fieldZoomOut: {
+        labelKey: "actions.ui.fieldZoomOut",
         keywordsKey: "actions.ui.fieldZoomKeywords",
         category: "ui",
         scope: "canvas",

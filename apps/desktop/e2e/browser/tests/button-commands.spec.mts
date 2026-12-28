@@ -119,7 +119,7 @@ test.describe("with keys of the user's own", () => {
 
         await page.getByTestId("field-zoom-in").hover();
         const tip = page.getByRole("tooltip");
-        await expect(tip).toContainText("Zoom in");
+        await expect(tip).toContainText("Zoom the field in");
         await expect(tip.locator(".shortcut-key").first()).toBeVisible();
         await page.screenshot({ path: test.info().outputPath("zoom-tip.png") });
         await page.mouse.move(400, 400);

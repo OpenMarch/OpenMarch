@@ -1264,13 +1264,13 @@
         "category": "ui",
         "bindings": []
     },
-    "fieldZoomOut": {
-        "label": "Zoom the field out",
+    "fieldZoomIn": {
+        "label": "Zoom the field in",
         "category": "ui",
         "bindings": []
     },
-    "fieldZoomIn": {
-        "label": "Zoom the field in",
+    "fieldZoomOut": {
+        "label": "Zoom the field out",
         "category": "ui",
         "bindings": []
     },
