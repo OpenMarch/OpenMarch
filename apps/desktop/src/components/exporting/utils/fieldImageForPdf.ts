@@ -6,6 +6,13 @@ import { imageMimeType } from "./drillChartPdfFiles";
  */
 const MAX_SIDE = 3000;
 
+/**
+ * Opaque images with more pixels than this are always a JPEG. A canvas's PNG
+ * has an alpha channel, which PDFKit takes out again in every PDF: about 0.3 s
+ * each at 3000 by 1600. A JPEG goes in as it is.
+ */
+const LARGE_PIXELS = 1_000_000;
+
 /** A JPEG close to the original, which is re-encoded once */
 const JPEG_QUALITY = 0.92;
 
@@ -34,7 +41,12 @@ export async function convertFieldImageForPdf(
     }
 }
 
-/** The smaller of the two that draws it whole: PNG, or JPEG if nothing shows through. */
+/**
+ * A PNG if any of it is see-through. Otherwise a JPEG, or for a small image
+ * whichever is smaller: it goes in every marcher's PDF, and a photo is many
+ * times larger as a PNG, while a small drawing's PNG is usually smaller, and
+ * exact.
+ */
 async function toPngOrJpeg(image: Uint8Array): Promise<Uint8Array> {
     const bitmap = await createImageBitmap(new Blob([image as BlobPart]));
     try {
@@ -49,18 +61,19 @@ async function toPngOrJpeg(image: Uint8Array): Promise<Uint8Array> {
         if (!context) throw new Error("no 2D canvas here");
         context.drawImage(bitmap, 0, 0, width, height);
 
-        const png = await canvas.convertToBlob({ type: "image/png" });
+        const encode = (type: string) =>
+            canvas.convertToBlob({ type, quality: JPEG_QUALITY });
         const { data } = context.getImageData(0, 0, width, height);
-        const jpeg = isOpaque(data)
-            ? await canvas.convertToBlob({
-                  type: "image/jpeg",
-                  quality: JPEG_QUALITY,
-              })
-            : null;
-        // It goes in every marcher's PDF, and a photo is many times larger as
-        // a PNG. A drawing's PNG is usually the smaller, and exact
-        const smaller = jpeg && jpeg.size < png.size ? jpeg : png;
-        return new Uint8Array(await smaller.arrayBuffer());
+        let blob: Blob;
+        if (!isOpaque(data)) blob = await encode("image/png");
+        else {
+            blob = await encode("image/jpeg");
+            if (width * height <= LARGE_PIXELS) {
+                const png = await encode("image/png");
+                if (png.size <= blob.size) blob = png;
+            }
+        }
+        return new Uint8Array(await blob.arrayBuffer());
     } finally {
         bitmap.close();
     }
