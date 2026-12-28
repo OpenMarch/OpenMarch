@@ -4,13 +4,16 @@ import {
     saveShapeRecipeInTransaction,
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
+import { lockedItemMarcherIdsInTransaction } from "@/db-functions/lockedItems";
 import { readTimelineEndBeats } from "@/db-functions/timelines";
 import type { DbTransaction } from "@/db-functions/types";
+import { refuseLockedMembers } from "../tool/shapePlacement";
 import type { XY } from "../types";
 import {
     boxesAt,
     membershipAfter,
     movedBox,
+    movesAllButLocked,
     withoutMembers,
     type PlacedBox,
     type StoredParams,
@@ -35,6 +38,8 @@ export interface BoxLeave {
  * - Every member of a box moved the same way: the box moves.
  * - Some members moved off their spots: they leave, and their spots stay as holes. `leaves` lists
  *   them after the edit, for the toast that offers to fill the holes.
+ * - Every member but the locked ones moved the same way: refused, naming who is locked, as moving
+ *   the box itself is (#1282). The throw rolls the whole edit back.
  *
  * A box placed in an earlier move and held to this moment is saved as a copy on this edit's move;
  * the earlier one stays as it was.
@@ -94,6 +99,16 @@ export function boxMembershipEdit({
             for (const box of boxes) {
                 const change = membershipAfter(box, moved);
                 if (change.type === "none") continue;
+                if (change.type === "leave") {
+                    const ids = box.recipe.members.map((m) => m.marcherId);
+                    const locked = await lockedItemMarcherIdsInTransaction(
+                        tx,
+                        ids,
+                    );
+                    // Everyone asked to move, whichever move their positions went to
+                    if (movesAllButLocked(box, movedAll, locked))
+                        await refuseLockedMembers(tx, ids);
+                }
                 const own = box.recipe.timelineId === timelineId;
                 const save = (
                     params: StoredParams,

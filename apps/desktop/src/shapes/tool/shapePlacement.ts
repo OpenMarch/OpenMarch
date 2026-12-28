@@ -250,11 +250,12 @@ export interface PlacementWritten {
 /**
  * Refuses a change to a placed shape with locked marchers in it (#1282), naming them: a lock keeps
  * a marcher where it is, so the write would move the others only, and the shape would be gone.
- * Filling a shape after marchers left it (`leftBoxToast.ts`) asks this too.
+ * Filling a shape after marchers left it (`leftBoxToast.ts`) and dragging all its other marchers
+ * (`boxMembership.ts`) ask this too.
  * `edit_shape` refuses the same edits (`commands/editShape.ts`)
  */
 export async function refuseLockedMembers(
-    database: DbConnection,
+    database: DbConnection | DbTransaction,
     marcherIds: readonly number[],
 ): Promise<void> {
     const locked = await lockedItemMarcherIdsInTransaction(
