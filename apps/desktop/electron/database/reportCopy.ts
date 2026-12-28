@@ -71,11 +71,11 @@ const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
 /**
  * Scrubs an already-made copy in place. Works from the file's own tables
  * rather than a fixed list, so older and fork-only tables are covered too:
- * every `notes`, `description`, `nickname` and `label` column is cleared, and every
- * nullable `name` column becomes "<label> <rowid>" (kept non-empty, so bugs
- * that need names still show up). Runs the changes first and empties the
- * history last, so rows the undo and change-log triggers write while
- * scrubbing are removed too.
+ * every nullable `notes`, `description`, `nickname` and `label` column is
+ * cleared, and every `name` column, nullable or not, becomes "<label> <rowid>"
+ * (kept non-empty, so bugs that need names still show up). Runs the changes
+ * first and empties the history last, so rows the undo and change-log triggers
+ * write while scrubbing are removed too.
  */
 export function scrubReportCopy(
     db: ScrubbableDatabase,
