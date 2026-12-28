@@ -4,7 +4,7 @@ import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { noteChained } from "../drawWake";
 import { LADDER, rungOfTier } from "../qualityLadder";
-import { saveLearnedRung } from "../qualityPreference";
+import { loadLearnedRung, saveLearnedRung } from "../qualityPreference";
 import { HOLD_SETTLE_MS, useQualityLadder } from "../useQualityLadder";
 
 type Frame = (state: { clock: { elapsedTime: number } }, dt: number) => void;
@@ -426,6 +426,33 @@ describe("useQualityLadder", () => {
         loadingAgain(true);
         wait(HOLD_SETTLE_MS * 2);
         expect(scene().rung).toBe(START);
+    });
+
+    it("doesn't climb above a scene that opened on Low, but opens higher next time", () => {
+        const low = rungOfTier("low");
+        shadersReady = true;
+        saveLearnedRung(low);
+        act(() => scene().setQualityMode("auto"));
+        expect(scene().buildQuality).toBe("low");
+        renderHook(useLadder);
+        draw(60, 90);
+        expect(scene().rung).toBe(low);
+        expect(loadLearnedRung()).toBe(low - 1);
+        act(() => scene().setQualityMode("auto"));
+        expect(scene()).toMatchObject({ tier: "medium", buildQuality: "high" });
+    });
+
+    it("keeps blocked levels through play and pause on battery", () => {
+        useView3dSceneStore.setState({ rung: 0, renderScale: 1 });
+        renderHook(useLadder);
+        draw(20, 4);
+        expect(scene().rung).toBe(1);
+        act(() => useView3dSceneStore.setState({ onBattery: true }));
+        setPlaying(true);
+        setPlaying(false);
+        draw(60, 30);
+        // High 100% was too slow half a minute ago
+        expect(scene().rung).toBe(1);
     });
 
     it("leaves nothing running when the view closes", () => {

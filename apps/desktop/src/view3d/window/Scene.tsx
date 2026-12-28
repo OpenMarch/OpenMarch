@@ -125,6 +125,7 @@ import {
 } from "./sceneStore";
 import { useFieldImage } from "./useFieldImage";
 import { TIER_SETTINGS, drawsShadows, pixelRatioFor } from "./qualityTiers";
+import { useDevicePixelRatio } from "./useDevicePixelRatio";
 import { useQualityLadder } from "./useQualityLadder";
 import Performers from "./performers/Performers";
 import PropBlocks from "./props/PropBlocks";
@@ -290,9 +291,9 @@ export default function Scene() {
     const onBattery = useView3dSceneStore((s) => s.onBattery);
     const resolution = useView3dSceneStore((s) => s.resolution);
     // Live: a new ratio resizes the canvas and rebuilds nothing.
+    const devicePixelRatio = useDevicePixelRatio();
     const dpr = pixelRatioFor({
-        devicePixelRatio:
-            typeof window === "undefined" ? 1 : window.devicePixelRatio,
+        devicePixelRatio,
         tier,
         renderScale,
         resolutionCap: maxPixelRatio(resolution),

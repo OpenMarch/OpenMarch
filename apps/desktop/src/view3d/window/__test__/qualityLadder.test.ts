@@ -271,6 +271,32 @@ describe("the ceiling", () => {
     });
 });
 
+describe("a scene built for Low", () => {
+    const events = (state: ReturnType<typeof createLadderState>, s: number) =>
+        run(state, 60, s).map((f) => f.event);
+
+    it("never steps past its build, and saves the rung above for the next window", () => {
+        const state = createLadderState(LOW, { topRung: LOW });
+        expect(events(state, 200)).toEqual([{ kind: "learn", rung: LOW - 1 }]);
+        expect(state.rung).toBe(LOW);
+    });
+
+    it("still climbs back up to Low", () => {
+        const state = createLadderState(LOW + 1, { topRung: LOW });
+        expect(events(state, 25)).toMatchObject([{ kind: "up", to: LOW }]);
+    });
+
+    it("saves where it settles when it turns out slow after all", () => {
+        const state = createLadderState(LOW, { topRung: LOW });
+        events(state, 25);
+        run(state, 20, 4);
+        expect(state.rung).toBe(LOW + 1);
+        expect(run(state, 40, 70).map((f) => f.event)).toEqual([
+            { kind: "learn", rung: LOW + 1 },
+        ]);
+    });
+});
+
 describe("learning the rung", () => {
     it("saves the rung after 60 s without a change, once", () => {
         const state = createLadderState(MEDIUM);

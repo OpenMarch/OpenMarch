@@ -9,8 +9,8 @@
  *
  * The window has no toasts, so it is a small card at the bottom right that
  * stays until the viewer answers it. After Automatic lowered the quality it
- * offers the fix in place: Use High (a fixed choice, so it stays high) or
- * Keep Low. The same choice is under Quality in 3D View settings ›
+ * offers the fix in place: Use High or Keep Low, both fixed choices, so
+ * Automatic doesn't change them again. The same choice is under Quality in 3D View settings ›
  * Preferences.
  */
 import { useEffect, useState } from "react";
@@ -96,7 +96,10 @@ export function QualityNotice() {
                         size="compact"
                         variant="secondary"
                         data-testid="view3d-quality-keep-low"
-                        onClick={dismiss}
+                        onClick={() => {
+                            setQualityMode("low");
+                            dismiss();
+                        }}
                     >
                         {t("view3d.quality.keepLow")}
                     </Button>

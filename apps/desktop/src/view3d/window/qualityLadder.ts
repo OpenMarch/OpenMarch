@@ -19,12 +19,16 @@
  * - **At most one change per 10 s**, except a step down right after a step
  *   down: a machine that is far too slow keeps going down on the step-down
  *   timers alone.
+ * - **Never past the build** (`topRung`): a scene built for Low has a light
+ *   crowd and casts no shadows, so a tier above it would only look like Low
+ *   under another name. Frames fast enough to climb out save the rung above
+ *   instead, and the next window is built for that one.
  * - **Held:** a step that would stop the picture while the show plays is
  *   only noted (`due`, `holds`); the caller makes it once the show stands
  *   still (`useQualityLadder.ts`, {@link stepDownNow}). Playback that has
  *   caught up for 1.5 s takes a held step down back; a pause doesn't.
  * - **Learned:** after 60 s on a rung without a change, the rung is saved
- *   for this computer (`learnedRung.ts`) and the next window starts there.
+ *   for this computer (`qualityPreference.ts`) and the next window starts there.
  *
  * Times are seconds of counted frames, so a ceiling or the 10 s gap doesn't
  * run out while the window draws nothing. {@link stepLadder} mutates the
@@ -90,6 +94,8 @@ export const MAX_COUNTED_FRAME_S = 1;
 
 export interface LadderState {
     rung: number;
+    /** The highest rung the scene is built for. */
+    topRung: number;
     /** False on software WebGL: it only ever steps down. */
     canStepUp: boolean;
     /** Seconds of counted frames since the ladder started. */
@@ -116,6 +122,8 @@ export interface LadderState {
     stableSeconds: number;
     /** The rung was saved since the last change. */
     learned: boolean;
+    /** The rung above `topRung` was saved since the last change. */
+    outgrown: boolean;
 }
 
 export function createLadderState(
@@ -123,10 +131,12 @@ export function createLadderState(
     {
         canStepUp = true,
         due = false,
-    }: { canStepUp?: boolean; due?: boolean } = {},
+        topRung = 0,
+    }: { canStepUp?: boolean; due?: boolean; topRung?: number } = {},
 ): LadderState {
     return {
         rung: clampRung(rung),
+        topRung,
         canStepUp,
         clock: 0,
         sampleSeconds: 0,
@@ -143,6 +153,7 @@ export function createLadderState(
         downsFrom: new Map(),
         stableSeconds: 0,
         learned: false,
+        outgrown: false,
     };
 }
 
@@ -209,6 +220,7 @@ function change(
     state.lastChange = kind;
     state.stableSeconds = 0;
     state.learned = false;
+    state.outgrown = false;
     state.due = false;
     resetLadderSampling(state);
     return { kind, from, to, reason, fps };
@@ -279,17 +291,25 @@ export function stepLadder(
             return change(state, state.rung + 1, reason, fps);
         }
     }
-    if (
+    const fastEnough =
         state.canStepUp &&
         state.rung > 0 &&
         state.fastSeconds >= STEP_UP_AFTER_S - eps &&
         sinceChange >= MIN_CHANGE_GAP_S - eps &&
-        !isBlocked(state, state.rung - 1) &&
-        !options.holds?.(state.rung - 1)
-    )
+        !isBlocked(state, state.rung - 1);
+    if (fastEnough && state.rung <= state.topRung) {
+        if (state.outgrown) return null;
+        state.outgrown = true;
+        return { kind: "learn", rung: state.rung - 1 };
+    }
+    if (fastEnough && !options.holds?.(state.rung - 1))
         return change(state, state.rung - 1, "fast", fps);
 
-    if (!state.learned && state.stableSeconds >= LEARN_AFTER_S - eps) {
+    if (
+        !state.learned &&
+        !state.outgrown &&
+        state.stableSeconds >= LEARN_AFTER_S - eps
+    ) {
         state.learned = true;
         return { kind: "learn", rung: state.rung };
     }

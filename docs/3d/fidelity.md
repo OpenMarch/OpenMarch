@@ -286,7 +286,9 @@ onBattery, photo })`, `isCustom()`, and `classifyChange(prev, next)` that
 > WebGL probe; times are seconds of counted frames, so a paused window runs
 > out no ceiling; a step down right after a step down skips the 10 s gap;
 > and only Medium/High/Low's build (kits, crowd, performers) rebuilds, on a
-> tier picked by hand or at open. Battery keeps today's 1x and 30 fps cap
+> tier picked by hand or at open. A window that opens on Low is built for Low,
+> so it doesn't step above it: fast frames save the rung above for the next
+> window instead. Battery keeps today's 1x and 30 fps cap
 > (no Medium ceiling yet). On a software renderer the ladder does not run at
 > all: there a step only resizes the canvas, and each resize stalled playback
 > for about half a second in CI, so Automatic stays on Low. Measurements:

@@ -24,6 +24,7 @@ import {
     createLadderState,
     fallbackStep,
     ladderLogMessage,
+    rungOfTier,
     resetLadderSampling,
     stepDownNow,
     stepLadder,
@@ -76,13 +77,16 @@ function applyStep(event: Extract<LadderEvent, { kind: "down" | "up" }>): void {
 
 /** The ladder on the store's rung; what slow playback already asked for stands. */
 function ladderFromStore(): LadderState | null {
-    const { qualityMode, rung, softwareGl, fallbackDue } =
+    const { qualityMode, rung, softwareGl, fallbackDue, buildQuality } =
         useView3dSceneStore.getState();
     // Not when WebGL draws in software: a step only resizes the canvas, and
     // there a resize stalls playback for about half a second, so Automatic
     // stays on the rung it starts on (Low).
     if (qualityMode !== "auto" || rung === null || softwareGl) return null;
-    return createLadderState(rung, { due: fallbackDue });
+    return createLadderState(rung, {
+        due: fallbackDue,
+        topRung: buildQuality === "low" ? rungOfTier("low") : 0,
+    });
 }
 
 /**
