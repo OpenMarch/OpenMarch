@@ -118,6 +118,11 @@ export interface View3dLoadingState {
     /** Full performer clip sets (all height classes + crab) are baked. */
     performersFullReady: boolean;
     /**
+     * The performers drawn play the show as it is now. False while the motion worker makes the
+     * bake an edit asks for: they go on as they were then, and nothing loads again for it.
+     */
+    performersCurrent: boolean;
+    /**
      * Every direction change the current plans ask for is settled: built and baked, or
      * swapping on the count for good (no room, or it can't be built). The live view
      * doesn't wait for it; a video export does, so its frames don't change partway
@@ -127,7 +132,7 @@ export interface View3dLoadingState {
 }
 
 /** True once every progressive stage has finished (the loading notice is gone). */
-export function isSceneSettled(loading: View3dLoadingState): boolean {
+export function isSceneLoaded(loading: View3dLoadingState): boolean {
     return (
         loading.fieldReady &&
         loading.venueReady &&
@@ -138,6 +143,24 @@ export function isSceneSettled(loading: View3dLoadingState): boolean {
     );
 }
 
+/** True once the scene has loaded and draws the show as it is now. */
+export function isSceneSettled(loading: View3dLoadingState): boolean {
+    return isSceneLoaded(loading) && loading.performersCurrent;
+}
+
+/**
+ * Whether a bake the motion worker is sampling (`waiting`) keeps the scene
+ * loading: while it opens, since what's drawn then may not have the show's
+ * motion yet. Later ones, for an edit, don't bring the loading notice back,
+ * as the performers stand as they were.
+ */
+export function bakeHoldsLoading(
+    waiting: boolean,
+    loading: View3dLoadingState,
+): boolean {
+    return waiting && !isSceneLoaded(loading);
+}
+
 export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
     Object.freeze({
         fieldReady: false,
@@ -146,6 +169,7 @@ export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
         fieldDetailReady: false,
         performersReady: false,
         performersFullReady: false,
+        performersCurrent: false,
         directionChangesReady: false,
     });
 

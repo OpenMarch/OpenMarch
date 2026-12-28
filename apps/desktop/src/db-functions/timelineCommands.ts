@@ -6,6 +6,7 @@ import {
     type PathStyle,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { readTimelineTables, shapeFromRow } from "@/timeline/timelineRows";
 import {
     autoMoveNumber,
@@ -239,14 +240,18 @@ export const shiftTimelineInTransaction = async ({
                 ? b.start_beat - a.start_beat || b.id - a.id
                 : a.start_beat - b.start_beat || a.id - b.id,
         );
-        for (const a of ordered)
-            await tx
-                .update(assignments)
-                .set({
-                    start_beat: a.start_beat + delta,
-                    end_beat: a.end_beat + delta,
-                })
-                .where(eq(assignments.id, a.id));
+        await batchInTransaction(
+            tx,
+            ordered.map((a) =>
+                tx
+                    .update(assignments)
+                    .set({
+                        start_beat: a.start_beat + delta,
+                        end_beat: a.end_beat + delta,
+                    })
+                    .where(eq(assignments.id, a.id)),
+            ),
+        );
 
         // 4, 5. Shrink the transitions, then the timeline, to the target
         if (right)
