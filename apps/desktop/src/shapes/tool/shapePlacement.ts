@@ -13,7 +13,10 @@ import {
     samePosition,
     type TimelineMoveResult,
 } from "@/db-functions/timelineMoves";
-import type { DbConnection } from "@/db-functions/types";
+import { lockedItemMarcherIdsInTransaction } from "@/db-functions/lockedItems";
+import { marcherLabels } from "@/db-functions/timelineMoveNames";
+import { labelList } from "@/db-functions/timelineSplitMoves";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import {
     planCanvasEdit,
     timelineCoordinateRecords,
@@ -245,10 +248,35 @@ export interface PlacementWritten {
 }
 
 /**
+ * Refuses a change to a placed shape with locked marchers in it (#1282), naming them: a lock keeps
+ * a marcher where it is, so the write would move the others only, and the shape would be gone.
+ * `edit_shape` refuses the same edits (`commands/editShape.ts`)
+ */
+async function refuseLockedMembers(
+    database: DbConnection,
+    marcherIds: readonly number[],
+): Promise<void> {
+    const locked = await lockedItemMarcherIdsInTransaction(
+        database as unknown as DbTransaction,
+        marcherIds,
+    );
+    if (locked.size === 0) return;
+    const ids = [...locked].sort((a, b) => a - b);
+    throw new TimelineEditRefusedError("shapeLocked", {
+        marcherIds: ids,
+        params: {
+            count: ids.length,
+            names: labelList(await marcherLabels(database, ids), ids),
+        },
+    });
+}
+
+/**
  * Writes a placement and says what it wrote, telling the person nothing: the core of
  * {@link writePlacement}, which toasts around it. `database` is the connection to write through;
  * `quiet` and `beforeWrite` are the timeline write's (an agent's edit: no toasts or follow-up
- * offers, and the show's revision checked under the history lock). Throws what the write throws.
+ * offers, and the show's revision checked under the history lock). Throws what the write throws,
+ * and refuses to change a placed shape (`replaces`) with a locked marcher in it.
  */
 // eslint-disable-next-line max-lines-per-function
 export async function writePlacementIn(
@@ -271,6 +299,7 @@ export async function writePlacementIn(
     const everyone = [...members, ...alongside.flatMap((a) => a.members)];
     const to = new Map(everyone.map((m) => [m.marcherId, m]));
     const marcherIds = everyone.map((m) => m.marcherId);
+    if (replaces) await refuseLockedMembers(database, marcherIds);
     /** The pieces beside the shape, saved after it in the same edit */
     const saveAlongside = async (
         tx: Parameters<typeof saveShapeRecipeInTransaction>[0]["tx"],
