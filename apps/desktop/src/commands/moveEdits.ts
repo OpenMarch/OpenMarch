@@ -21,6 +21,7 @@ import {
     mergeMovesInTransaction,
     splitMarchersIntoNewMoveInTransaction,
     splitMembershipBlocker,
+    refuseSplitLanes,
     splitRefusal,
 } from "@/db-functions/timelineSplitMoves";
 import { readShowTiming } from "@/timeline/showTiming";
@@ -312,7 +313,9 @@ export async function moveAt(
     db: DbConnection | DbTransaction,
     performer: number,
     at: { page: number; count: number },
-): Promise<{ id: number } | { refusal: CommandRefusal }> {
+): Promise<
+    { id: number; start: number; end: number } | { refusal: CommandRefusal }
+> {
     const missing = await performerRefusal(db, performer);
     if (missing) return { refusal: missing };
     const show = await readMoves(db);
@@ -324,7 +327,9 @@ export async function moveAt(
         (m) => m.start < beat.beat && beat.beat <= m.end,
         { pagesToo: true },
     );
-    return "refusal" in move ? move : { id: move.id };
+    return "refusal" in move
+        ? move
+        : { id: move.id, start: move.start, end: move.end };
 }
 
 const ids = (set: ReadonlySet<number>) => [...set].sort((a, b) => a - b);
@@ -678,6 +683,8 @@ async function splitOutPlan(
                 : "commands.splitMarchersOut.refusedFollow",
             { param: "performers", ids: shared.leaving },
         );
+    // The split's own drawn-path refusals, as the write makes them
+    await refuseSplitLanes(db as DbTransaction, move.id, chosen);
     return { move, chosen: ids(new Set(chosen)) };
 }
 

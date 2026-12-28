@@ -2799,6 +2799,70 @@ describeDbTests("edit_shape who goes where", (it) => {
         expect(await getCurrentUndoGroup(db)).toBe(steps);
     });
 
+    it("a new order on a page the shape carries onto gives that page its own copy, though nobody moves", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const page3 = await page3Of(db);
+        const placed = await callAgent("place_shape", {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "line",
+                start: { x_steps: -10, y_steps: 20 },
+                end: { x_steps: 10, y_steps: 20 },
+            },
+        });
+        const id = (placed.changed as { shapes: string[] }).shapes[0]!;
+        await callAgent("clear_positions", {
+            performers: IDS.map((m) => `m_${m}`),
+            page: `pg_${page3}`,
+        });
+        await timelineResolverSettled();
+        const listed = async (page: number) =>
+            (
+                (await callAgent("list_shapes", { page: `pg_${page}` }, false))
+                    .shapes as { id: string; params: { order: string } }[]
+            )[0]!;
+        const was = (await listed(page2)).params.order;
+        const spots = spotsAt(IDS, 25);
+
+        const dry = await runCommand(
+            editShapeCommand,
+            {
+                shape: Number(id.replace("sh_", "")),
+                when: { page: page3 },
+                order: "keep_order",
+            },
+            { surface: "agent", db, dryRun: true },
+        );
+        expect(dry.result).toMatchObject({
+            ok: true,
+            changed: { marchers: [] },
+        });
+        expect((dry.result as { changed: object }).changed).not.toHaveProperty(
+            "shapes",
+        );
+        const edited = await callAgent("edit_shape", {
+            shape: id,
+            when: { page: `pg_${page3}` },
+            order: "keep_order",
+        });
+        expect(edited).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(was).not.toBe("keep_order");
+        expect(await listed(page2)).toMatchObject({
+            id,
+            params: { order: was },
+        });
+        const copy = await listed(page3);
+        expect(copy.id).not.toBe(id);
+        expect(copy.params.order).toBe("keep_order");
+        expect(spotsAt(IDS, 25)).toEqual(spots);
+    });
+
     it("refuses who goes where that doesn't fit, with a shape change, at Home, or by strangers", async ({
         db,
         marchersAndPages: _,

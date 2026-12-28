@@ -516,7 +516,7 @@ describeDbTests("position commands", (it) => {
         expect(await getCurrentUndoGroup(db)).toBe(group + 2);
     });
 
-    it("refuses degrees and spacing_steps where they don't belong, naming them", async ({
+    it("refuses degrees, spacing_steps and pivot where they don't belong, naming them", async ({
         db,
         marchersAndPages: _,
     }) => {
@@ -528,6 +528,12 @@ describeDbTests("position commands", (it) => {
             [{ op: "line_side_to_side", degrees: 90 }, "degrees"],
             [{ op: "mirror_side_to_side", spacing_steps: 2 }, "spacing_steps"],
             [{ op: "rotate", degrees: 90, pivot: "middle" }, "pivot"],
+            [{ op: "line_side_to_side", pivot: "center" }, "pivot"],
+            [{ op: "space_front_to_back", pivot: "front" }, "pivot"],
+            [
+                { op: "round_to_grid", pivot: { x_steps: 0, y_steps: 4 } },
+                "pivot",
+            ],
         ] as const) {
             expect(
                 (

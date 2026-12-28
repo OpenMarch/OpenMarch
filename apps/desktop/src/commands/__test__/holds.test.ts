@@ -1460,5 +1460,15 @@ describeDbTests("set_hold_end and split_hold", (it) => {
                     at: { beat: 15 },
                 }),
         );
+        const split = await timelineState(db, [1, 2]);
+        expect(split).not.toEqual(shortened);
+        for (const [step, state] of [
+            [performUndo, shortened],
+            [performRedo, split],
+            [performUndo, shortened],
+        ] as const) {
+            await step(db);
+            expect(await timelineState(db, [1, 2])).toEqual(state);
+        }
     });
 });
