@@ -610,6 +610,13 @@ them.
 - **Turning** (2026-10-10): the whole performer turns over the Facing
   transition, the short way round. A snap turns in fixed time, about 0.2 s
   ending on its click, at any tempo (2026-10-11, the glossary's snap).
+- **The feet keep their line when only the facing changes** (2026-12-16). A
+  wind player marching on in a straight line turns the body over the feet: both
+  strides stay aimed along the path and the planted shoe stays put (at 4-to-5
+  it still slips a few inches along the path). Strides of different lengths
+  blend over the count of the turn. This holds in single time, for a turn of
+  more than 10 and up to 90 degrees that stays forward or stays backward
+  (`facingStep` in `planner.ts`); percussion keeps its crab change.
 - **Slides face the 50 with the front facing only** (2026-10-10). With any
   other facing the legs march forward when the travel is within 90 degrees
   of the facing, backward past it, and slide within the slide band of

@@ -2112,6 +2112,23 @@ describe("facing cues during travel", () => {
         ]);
     });
 
+    it("goes by the turn as it plays: an instant one takes the short way round", () => {
+        // Side 1 set as an exact 270 degrees, moving toward it
+        const plan = (span: number) =>
+            planMarcher({
+                ...input(repeat<Count>(8, [-STEP, 0]), {
+                    heading: heading.map((h) => 3 * h),
+                    x0: 10,
+                    m: withTurns,
+                }),
+                turnSpan: new Float64Array(9).fill(span),
+            });
+        const cue = (p: MarcherPlan) => p.events[eventIndexAt(p, 4.5)];
+        expect(cue(plan(0.4)).followTravel).toBe(true);
+        // Over a whole count it whirls the long way, as before
+        expect(cue(plan(1)).followTravel).toBeUndefined();
+    });
+
     it("blends the clamped slide into a long stride over the facing count", () => {
         const plan = planMarcher(
             input(repeat<Count>(8, [1.143, 0]), {

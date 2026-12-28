@@ -1150,7 +1150,10 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             prevRate !== 1
         )
             return null;
-        const turn = Math.abs(steps.heading[k] - steps.heading[k - 1]);
+        // as `headingAt` plays it: a turn inside its count goes the short way
+        const [h0, h1] = [steps.heading[k - 1], steps.heading[k]];
+        const instant = (input.turnSpan?.[Math.round(T[k + 1])] ?? 1) < 1;
+        const turn = Math.abs(instant ? angleDelta(h0, h1) : h1 - h0);
         if (
             turn <= SHARP_TURN ||
             turn > PLACE_TURN + 1e-6 ||
