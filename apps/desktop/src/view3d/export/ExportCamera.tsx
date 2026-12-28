@@ -22,7 +22,13 @@ import { followTarget, type PerformerPose } from "../window/camera/followMath";
 import { performerPoseInto } from "../window/camera/performerTrack";
 import { seatLens } from "../window/camera/seatLens";
 import { easeInOutCubic } from "../window/camera/rigMath";
-import { clearCrowdAround, sitOptions } from "../window/camera/CameraRig";
+import {
+    clearCrowdAround,
+    crowdSpot,
+    fadeCrowdIn,
+    keepCrowdClear,
+    sitOptions,
+} from "../window/camera/CameraRig";
 import {
     blendPoses,
     transitionPose,
@@ -66,8 +72,11 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
     } | null>(null);
     // Where the camera looks this frame, for focusing on its look-at point
     const lookAt = useRef<readonly [number, number, number]>([0, 0, 0]);
-    // The incoming camera a crossfade already cleared the crowd for
-    const clearedFor = useRef<number | null>(null);
+    // The camera the crowd is cleared for, as `lensFor`
+    const clearedFor = useRef<{
+        key: string;
+        seat: CameraSeat | undefined;
+    } | null>(null);
 
     // Focus distance for depth of field, as `CameraRig` gives it live (`cameraStore.focus`)
     useEffect(() => {
@@ -130,8 +139,17 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
             ._setHidden(
                 seat?.follow?.mode === "pov" ? seat.follow.marcherId : null,
             );
-        // A camera in the stands sees past the people around its seat, as it does when chosen
-        if (seat && !seat.follow) clearCrowdAround(seatPosition(seat));
+    };
+    /** Clears the crowd for the camera that comes on, as its cut does in the 3D View. */
+    const clearCrowdFor = (
+        seat: CameraSeat | undefined,
+        key: string,
+        pose: TransitionPose,
+    ) => {
+        const was = clearedFor.current;
+        if (was?.key === key && was.seat === seat) return;
+        clearedFor.current = { key, seat };
+        clearCrowdAround(crowdSpot(seat, pose));
     };
     const place = (pose: TransitionPose) => {
         lookAt.current = pose.target;
@@ -148,9 +166,12 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
 
         if (shot.kind === "camera") {
             setPictureTransition(null);
-            lensOn(seatOf(shot.cameraId), shot.cameraId);
+            const seat = seatOf(shot.cameraId);
+            lensOn(seat, shot.cameraId);
             const pose = poseOf(shot.cameraId);
-            if (pose) place(pose);
+            if (!pose) return;
+            clearCrowdFor(seat, shot.cameraId, pose);
+            place(pose);
             return;
         }
 
@@ -160,11 +181,15 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
             const to = poseOf(transition.to.cameraId);
             if (from && to) {
                 setPictureTransition(null);
-                lensOn(
-                    seatOf(transition.to.cameraId),
-                    `cut:${transition.to.cutId}`,
-                    false,
+                const incoming = seatOf(transition.to.cameraId);
+                lensOn(incoming, `cut:${transition.to.cutId}`, false);
+                keepCrowdClear(
+                    transition.t < 0.5
+                        ? crowdSpot(seatOf(transition.from.cameraId), from)
+                        : crowdSpot(incoming, to),
                 );
+                // Cleared again when the move ends, as the cut is put on live
+                clearedFor.current = null;
                 place(blendPoses(from, to, easeInOutCubic(transition.t)));
                 return;
             }
@@ -182,10 +207,7 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
             const pose = poseOf(transition.to.cameraId);
             const incoming = seatOf(transition.to.cameraId);
             // A camera in the stands fades in from a clear seat, as it does live
-            if (pose && clearedFor.current !== transition.to.cutId) {
-                clearedFor.current = transition.to.cutId;
-                clearCrowdAround(pose.position);
-            }
+            if (pose) fadeCrowdIn(incoming, pose);
             setPictureTransition(
                 pose && {
                     kind: "crossfade",
@@ -204,16 +226,16 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
 
         const cut = onCut ?? shownCut(shot.cuts, ms);
         if (!cut) return;
-        lensOn(seatOf(cut.cameraId), `cut:${cut.cutId}`);
+        const seat = seatOf(cut.cameraId);
+        const key = `cut:${cut.cutId}`;
+        lensOn(seat, key);
         // A missing camera's cut is the wide shot (`transitionPose` gives it)
         const pose = poseOf(cut.cameraId);
-        if (pose) place(pose);
+        if (!pose) return;
+        // A camera in the stands sees past the people around its seat, as it does when chosen
+        clearCrowdFor(seat, key, pose);
+        place(pose);
     }, -1);
 
     return null;
-}
-
-/** Where a seated camera stands. */
-function seatPosition(seat: CameraSeat): [number, number, number] {
-    return [...seat.position] as [number, number, number];
 }

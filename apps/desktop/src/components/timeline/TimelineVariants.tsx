@@ -85,6 +85,11 @@ import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useViewportExtent } from "./useViewportExtent";
 import {
+    useOpeningInput,
+    useOpeningRemount,
+    useTimelineOpening,
+} from "./useTimelineOpening";
+import {
     createLiveValue,
     type TimelineLiveValue,
     useLiveValue,
@@ -155,6 +160,8 @@ const useTimelineZoom = ({
     pixelsPerBeat,
     beatCount,
     model,
+    pending,
+    hasBeats,
     leadingInset,
     trailingInset,
     playheadBeat,
@@ -168,6 +175,9 @@ const useTimelineZoom = ({
     beatCount: number;
     /** What is drawn, whose counts can run past the ones Fit fits */
     model: TimelineViewModel;
+    /** Whether `beatCount` may still grow, as the show opens and its music is read */
+    pending: boolean;
+    hasBeats: boolean;
     leadingInset: number;
     /** Room after the last beat (`TIMELINE_END_INSET`), left out of the fit */
     trailingInset: number;
@@ -225,6 +235,43 @@ const useTimelineZoom = ({
         });
 
     /**
+     * Never smaller than the show: a remembered zoom from a longer show, a wider window, or a
+     * remembered Fit fits this one. Whether it had to.
+     */
+    const fitShow = (): boolean => {
+        if (fitValue === null || !onPixelsPerBeatChange) return false;
+        if (
+            !(rememberedFitted || pixelsPerBeat < fitValue) ||
+            Math.abs(pixelsPerBeat - fitValue) <= 0.01
+        )
+            return false;
+        onPixelsPerBeatChange(fitValue);
+        const viewport = viewportRef.current;
+        if (viewport) viewport.scrollLeft = 0;
+        return true;
+    };
+    const opening = useTimelineOpening({
+        viewportRef,
+        pending,
+        hasBeats,
+        onReady: fitShow,
+    });
+    const { waiting, isWaiting } = opening;
+    /**
+     * For the zoom's own inputs, which are only noted once there are counts. Before that there is
+     * nothing to fit: Fit does nothing, and a zoom only changes the scale the show may open at
+     */
+    const counted = useRef(hasBeats);
+    counted.current = hasBeats;
+    const zoomOpening = useMemo(
+        () => ({
+            ...opening,
+            isWaiting: () => isWaiting() && counted.current,
+        }),
+        [isWaiting, opening],
+    );
+
+    /**
      * Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left. In a `gesture`,
      * with more steps to come, what is off screen waits for its end (`useTimelineNearBeats`)
      */
@@ -280,6 +327,46 @@ const useTimelineZoom = ({
         );
     }, [leadingInset, pixelsPerBeat, viewportRef]);
 
+    /** Zooms by `factor` about the pointer */
+    const zoomBy = useOpeningInput(
+        zoomOpening,
+        "zoom",
+        (factor: number, pointerPx: number, gesture: boolean) => {
+            // Following, the playhead stays put on screen (UI-23)
+            const follow = followAnchor?.();
+            zoomTo(
+                latest.current.pixelsPerBeat * factor,
+                follow?.anchorPx ?? pointerPx,
+                follow?.anchorBeat,
+                gesture,
+            );
+        },
+        // On in the same direction about the same point, two zooms are one
+        (
+            [before, beforePx, gesture],
+            [factor, pointerPx],
+        ): [number, number, boolean] | null =>
+            beforePx === pointerPx && (before - 1) * (factor - 1) > 0
+                ? [before * factor, pointerPx, gesture]
+                : null,
+    );
+    /** A wheel over a timeline that isn't drawn yet, which the browser doesn't scroll by itself */
+    const scrollBy = useOpeningInput(
+        opening,
+        "scroll",
+        (deltaX: number, deltaY: number) => {
+            const viewport = viewportRef.current;
+            if (!viewport) return;
+            const sideways = wheelScrollsSideways(viewport, deltaX, deltaY);
+            viewport.scrollLeft += sideways ? deltaY : deltaX;
+            if (!sideways) viewport.scrollTop += deltaY;
+        },
+    );
+    useOpeningRemount(opening, () => {
+        zoomBeforeFit.current = null;
+        if (viewportRef.current) viewportRef.current.scrollLeft = 0;
+    });
+
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
@@ -303,15 +390,16 @@ const useTimelineZoom = ({
                     const wheel = pendingWheel.current;
                     pendingWheel.current = null;
                     if (!wheel) return;
-                    // Following, the playhead stays put on screen (UI-23)
-                    const follow = followAnchor?.();
-                    zoomTo(
-                        latest.current.pixelsPerBeat * wheel.factor,
-                        follow?.anchorPx ?? wheel.anchorPx,
-                        follow?.anchorBeat,
-                        !wheel.pressed,
-                    );
+                    // A zoom noted before the timeline is drawn leaves nothing out when it's made
+                    const gesture = !wheel.pressed && !isWaiting();
+                    zoomBy(wheel.factor, wheel.anchorPx, gesture);
                 });
+                return;
+            }
+            if (isWaiting()) {
+                event.preventDefault();
+                const line = event.deltaMode === 1 ? 16 : 1;
+                scrollBy(event.deltaX * line, event.deltaY * line);
                 return;
             }
             // A vertical scroll or swipe scrolls the timeline sideways, unless the tracks overflow
@@ -328,24 +416,13 @@ const useTimelineZoom = ({
             cancelAnimationFrame(frame.current);
             frame.current = 0;
         };
-    }, [followAnchor, viewportRef, zoomTo]);
+    }, [isWaiting, scrollBy, viewportRef, zoomBy]);
 
-    // Never smaller than the show: a remembered zoom from a longer show, a wider window, or a
-    // remembered Fit fits this one
     useEffect(() => {
-        if (fitValue === null || !onPixelsPerBeatChange) return;
-        if (
-            (rememberedFitted || pixelsPerBeat < fitValue) &&
-            Math.abs(pixelsPerBeat - fitValue) > 0.01
-        ) {
-            autoFitted.current = true;
-            onPixelsPerBeatChange(fitValue);
-            const viewport = viewportRef.current;
-            if (viewport) viewport.scrollLeft = 0;
-        }
+        if (!waiting && fitShow()) autoFitted.current = true;
         // Only when the fit itself changes, or on the first measure
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fitValue]);
+    }, [fitValue, waiting]);
 
     // Remember whether the timeline is fitted, so the next show opens fitted too. Not in the
     // commit where the effect above fits a resize: the zoom here is still the old one, and
@@ -355,12 +432,13 @@ const useTimelineZoom = ({
             autoFitted.current = false;
             return;
         }
-        if (fitValue === null || rememberedFitted === isFitted) return;
+        if (waiting || fitValue === null || rememberedFitted === isFitted)
+            return;
         onFittedChange?.(isFitted);
-    }, [fitValue, isFitted, onFittedChange, rememberedFitted]);
+    }, [fitValue, isFitted, onFittedChange, rememberedFitted, waiting]);
 
     // The same function across zooms and beats, so the transport and the Fit action stay put
-    const fit = useLatestCallback(() => {
+    const fit = useOpeningInput(zoomOpening, "fit", () => {
         const viewport = viewportRef.current;
         if (!viewport || !onPixelsPerBeatChange || fitValue === null) return;
         if (isFitted) {
@@ -373,13 +451,13 @@ const useTimelineZoom = ({
         zoomBeforeFit.current = pixelsPerBeat;
         onPixelsPerBeatChange(fitValue);
         viewport.scrollLeft = 0;
-    })!;
+    });
 
     /**
      * One click of the zoom buttons (tempo mode, for mouse users): twice or half the zoom, about
      * the playhead when it's in view (or followed), else about the middle of the view
      */
-    const step = useLatestCallback((direction: 1 | -1) => {
+    const step = useOpeningInput(zoomOpening, "step", (direction: 1 | -1) => {
         const viewport = viewportRef.current;
         if (!viewport) return;
         const next = pixelsPerBeat * ZOOM_STEP ** direction;
@@ -390,7 +468,7 @@ const useTimelineZoom = ({
         const inView = playheadPx >= 0 && playheadPx <= viewport.clientWidth;
         if (inView) zoomTo(next, playheadPx, playheadBeat);
         else zoomTo(next, viewport.clientWidth / 2);
-    })!;
+    });
 
     /**
      * Two fingers' navigation (tablet 3.1, `timelineGestures.ts`): the limits a pinch zooms within,
@@ -420,8 +498,10 @@ const useTimelineZoom = ({
         viewport.scrollLeft = target.scrollLeft;
     })!;
 
-    const canZoomIn = pixelsPerBeat < TIMELINE_MAX_PX_PER_BEAT - 0.001;
-    const canZoomOut = pixelsPerBeat > minimum + 0.01;
+    // Before the show's scale is known either may do something
+    const canZoomIn =
+        waiting || pixelsPerBeat < TIMELINE_MAX_PX_PER_BEAT - 0.001;
+    const canZoomOut = waiting || pixelsPerBeat > minimum + 0.01;
     // Tablet 3.2 (#885): the touch layout's ± buttons and the palette step the zoom as tempo
     // mode's transport buttons do. Only a timeline that owns its zoom registers them
     useActionHandler(
@@ -454,8 +534,9 @@ const useTimelineZoom = ({
     );
 
     return {
+        opening,
         fit,
-        fitted: isFitted,
+        fitted: waiting ? rememberedFitted : isFitted,
         near,
         drawReached,
         keepAllDrawn,
@@ -839,9 +920,9 @@ const TimelineSurface = memo(function TimelineSurface({
         ? TIMELINE_INITIAL_PAGE_WIDTH
         : 0;
     const surfaceWidth = width + initialPageWidth + TIMELINE_END_INSET;
-    const showWaveform = model.waveform.peaksByBeat.some(
-        (peaks) => peaks.length > 0,
-    );
+    const showWaveform =
+        model.waveform.loading === true ||
+        model.waveform.peaksByBeat.some((peaks) => peaks.length > 0);
     // A focused band (tempo mode) has its own measure row, so the timeline leaves its own out
     const measureRow = basic || !props.band?.focus;
     const rowsLayout = getTimelineRows({
@@ -919,6 +1000,8 @@ const TimelineSurface = memo(function TimelineSurface({
         // Fit fits up to where playback stops (endless counts rule 7), not the counts drawn past it
         beatCount: props.fitBeatCount ?? model.beatCount,
         model,
+        pending: props.fitPending ?? false,
+        hasBeats: model.beatCount > 0,
         leadingInset: initialPageWidth,
         trailingInset: TIMELINE_END_INSET,
         playheadBeat: positionBeat,
@@ -932,6 +1015,7 @@ const TimelineSurface = memo(function TimelineSurface({
         isTouch && props.onPixelsPerBeatChange !== undefined && !showTransport;
     // UI-23: the view follows the playhead
     const follow = useTimelineFollow({
+        opening: zoom.opening,
         viewportRef,
         viewportWidth: zoom.viewportWidth,
         contentWidth: surfaceWidth,
@@ -1209,9 +1293,12 @@ const TimelineSurface = memo(function TimelineSurface({
             viewportRef={viewportRef}
             className={className}
             pinnedHeight={audioTop}
+            waiting={zoom.opening.waiting}
+            // An empty timeline has no scale to get wrong
+            hidden={zoom.opening.waiting && model.beatCount > 0}
             overlay={
                 <>
-                    {follow.offscreen && (
+                    {follow.offscreen && !zoom.opening.waiting && (
                         <TimelinePlayheadChip
                             side={follow.offscreen}
                             top={TIMELINE_PAGE_ROW_TOP + 4}
