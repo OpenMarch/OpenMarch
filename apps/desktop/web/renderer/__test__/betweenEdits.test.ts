@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import { WEB_CHANNELS } from "../../protocol";
-import { registerPageHandlers } from "../handlers";
+import { openShowFile, registerPageHandlers } from "../handlers";
 import { ipcRenderer, startWorker } from "../ipc";
 
 /** Stands in for the worker's thread: keeps what it was sent and answers every call at once */
@@ -27,9 +27,9 @@ class AnsweringWorker extends EventTarget {
 const everythingElseRuns = () =>
     new Promise((resolve) => setTimeout(resolve, 50));
 
-const inserts = () =>
-    AnsweringWorker.channels.filter((c) => c === WEB_CHANNELS.insertAudio)
-        .length;
+const sent = (channel: string) =>
+    AnsweringWorker.channels.filter((c) => c === channel).length;
+const inserts = () => sent(WEB_CHANNELS.insertAudio);
 
 /** Answers the open file picker, as the browser does */
 function pick(file: File) {
@@ -51,18 +51,40 @@ function openEdit() {
     return { finish, done: withTimelineWriteLock(() => held) };
 }
 
+beforeAll(async () => {
+    vi.stubGlobal("Worker", AnsweringWorker);
+    registerPageHandlers();
+    await startWorker();
+});
+afterAll(() => vi.unstubAllGlobals());
+
+/** An edit cut off by another show opening would save the rest of itself in that show */
+describe("another show taking the open one's place in the web editor", () => {
+    it.each([
+        [WEB_CHANNELS.openShow, () => openShowFile(music())],
+        [
+            "newShow:createDraft",
+            () => ipcRenderer.invoke("newShow:createDraft"),
+        ],
+    ])("waits for the open edit (%s)", async (channel, replace) => {
+        const edit = openEdit();
+        const replaced = replace();
+        await everythingElseRuns();
+        const early = sent(channel);
+        // Before any check: an edit left open would hang the next test
+        edit.finish();
+        await replaced;
+
+        expect(early).toBe(0);
+        expect(sent(channel)).toBe(1);
+    });
+});
+
 /**
  * In the web editor every connection is one, so music stored during an edit would be part of it,
  * and lost if it rolls back (#907).
  */
 describe("music picked in the web editor", () => {
-    beforeAll(async () => {
-        vi.stubGlobal("Worker", AnsweringWorker);
-        registerPageHandlers();
-        await startWorker();
-    });
-    afterAll(() => vi.unstubAllGlobals());
-
     it("lets edits go on while the picker is open, then waits for the open one", async () => {
         const inserted = ipcRenderer.invoke("audio:insert");
         // The picker is up: an edit isn't kept waiting
