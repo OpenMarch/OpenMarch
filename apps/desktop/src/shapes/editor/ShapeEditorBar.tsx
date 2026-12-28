@@ -20,7 +20,12 @@ import { animated, to, useSpring } from "@react-spring/web";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import { setShapeEditorRect } from "./shapeEditorRect";
 import { MirrorControls } from "./MirrorControls";
-import { clearPlacement, hangFits, oneRowRoom } from "./editorPlacement";
+import {
+    clearPlacement,
+    editorRect,
+    hangFits,
+    oneRowRoom,
+} from "./editorPlacement";
 import {
     coverInset,
     fieldLayersIn,
@@ -2941,12 +2946,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
             hang > 0 && !hangFits(target, room.height, hang, room.fieldHeight),
         );
         // Where it's going, for the path bar to stack clear of (pathways interaction round 4)
-        setShapeEditorRect({
-            left: target.left,
-            top: target.top,
-            width: room.width,
-            height: room.height,
-        });
+        setShapeEditorRect(editorRect(target, room, hang, room.fieldHeight));
         const started = api.start({
             left: target.left,
             top: target.top,

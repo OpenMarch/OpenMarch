@@ -114,6 +114,21 @@ export function hangFits(
 export type BarRect = Rect;
 
 /**
+ * The placed editor with what hangs off it (`PlacementInput.hang`), on the side it hangs: away
+ * from the shape where there's room there (`hangFits`), else on the shape's side
+ */
+export function editorRect(
+    placement: Placement,
+    { width, height }: { readonly width: number; readonly height: number },
+    hang: number,
+    fieldHeight: number,
+): BarRect {
+    const { left, top, above } = placement;
+    const over = above === hangFits(placement, height, hang, fieldHeight);
+    return { left, top: over ? top - hang : top, width, height: height + hang };
+}
+
+/**
  * Where a second floating editor goes when a first one (`bar`) is already on the field: where
  * `editorPlacement` puts it, unless that covers the first bar, and then stacked clear of it, the
  * first bar taken as part of what it sits beside (under both, or above both without room below).

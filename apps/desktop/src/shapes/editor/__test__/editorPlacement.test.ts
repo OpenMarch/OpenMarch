@@ -4,6 +4,7 @@ import { FINGER_REACH } from "@/components/canvas/fieldLayers";
 import {
     clearPlacement,
     editorPlacement,
+    editorRect,
     GAP_PX,
     hangFits,
     stackedPlacement,
@@ -110,6 +111,54 @@ describe("something hanging off the editor, away from the shape (#1442)", () => 
         expect(hangFits({ top: 531, above: false }, 40, hang, 600)).toBe(false);
         expect(hangFits({ top: 30, above: true }, 40, hang, 600)).toBe(true);
         expect(hangFits({ top: 29, above: true }, 40, hang, 600)).toBe(false);
+    });
+});
+
+describe("where the editor says it is, for another bar to stack clear of", () => {
+    const size = { width: 300, height: 40 };
+    const HANG = 30;
+    /** The path bar, stacked under the rect the shape's editor publishes */
+    const stackedUnder = (rect: ReturnType<typeof editorRect>) =>
+        stackedPlacement(input(), rect);
+
+    it("takes in what hangs under it, so a bar stacked under it starts below that", () => {
+        const placed = editorPlacement(input({ hang: HANG }));
+        const rect = editorRect(placed, size, HANG, 600);
+        expect(rect.top).toBe(placed.top);
+        expect(rect.height).toBe(40 + HANG);
+        expect(stackedUnder(rect).top).toBeGreaterThanOrEqual(
+            placed.top + 40 + HANG + GAP_PX,
+        );
+    });
+
+    it("takes in what hangs over it when it's above the shape", () => {
+        const rect = editorRect(
+            { left: 250, top: 100, above: true },
+            size,
+            HANG,
+            600,
+        );
+        expect(rect).toEqual({
+            left: 250,
+            top: 70,
+            width: 300,
+            height: 70,
+        });
+    });
+
+    it("takes it in on the shape's side when the far side has no room", () => {
+        expect(
+            editorRect({ left: 250, top: 10, above: true }, size, HANG, 600),
+        ).toEqual({ left: 250, top: 10, width: 300, height: 70 });
+        expect(
+            editorRect({ left: 250, top: 550, above: false }, size, HANG, 600),
+        ).toEqual({ left: 250, top: 520, width: 300, height: 70 });
+    });
+
+    it("is the editor's own with nothing hanging off it", () => {
+        expect(
+            editorRect({ left: 250, top: 100, above: false }, size, 0, 600),
+        ).toEqual({ left: 250, top: 100, width: 300, height: 40 });
     });
 });
 
