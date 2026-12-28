@@ -51,6 +51,7 @@ interface ServiceWorkerScope {
 const worker = globalThis as unknown as ServiceWorkerScope;
 const build = __APP_BUILD__;
 const { id, version } = build;
+const threeD = build.threeD.reduce((sum, { bytes }) => sum + bytes, 0);
 const deps = {
     caches,
     fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
@@ -97,6 +98,7 @@ worker.addEventListener("install", (event) => {
                             build: { id, version },
                             transferred,
                             total,
+                            threeD,
                         } satisfies FromServiceWorker);
                 }),
             );
@@ -124,6 +126,9 @@ worker.addEventListener("message", (event) => {
     switch (message?.type) {
         case "which-build":
             event.ports[0]?.postMessage({ id, version });
+            break;
+        case "which-3d-files":
+            event.ports[0]?.postMessage(build.threeD);
             break;
         case "activate":
             event.waitUntil(worker.skipWaiting());
