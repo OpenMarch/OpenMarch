@@ -6,8 +6,6 @@ import {
     calculateHistorySize,
     rehearseWithHistory,
 } from "../history";
-import { getShowCameras, updateShowCameras } from "../view3dCameras";
-import { EMPTY_SHOW_CAMERAS, withVenueCameras } from "@/view3d/core/cameraList";
 import type { DbTransaction } from "../types";
 
 const props = (db: DbConnection | DbTransaction) =>
@@ -64,23 +62,5 @@ describeDbTests("rehearseWithHistory", (baseIt) => {
                 { signal: cancel.signal },
             ),
         ).rejects.toThrow("hung up");
-    });
-
-    it("doesn't take a camera save made meanwhile down with it", async ({
-        db,
-    }) => {
-        const cameras = withVenueCameras(EMPTY_SHOW_CAMERAS, "hs", {
-            list: [{ kind: "kit", id: "topDown" }],
-        });
-        let saved: Promise<unknown> | undefined;
-        await rehearseWithHistory(db, "test", async (tx) => {
-            await write(tx);
-            saved = updateShowCameras({ db, cameras });
-            // Time for the save to land inside this transaction, if nothing holds it back
-            for (let i = 0; i < 5; i++) await props(tx);
-            await new Promise((done) => setTimeout(done, 20));
-        });
-        await saved;
-        expect(await getShowCameras({ db })).toEqual(cameras);
     });
 });

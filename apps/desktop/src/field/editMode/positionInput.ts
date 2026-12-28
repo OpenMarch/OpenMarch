@@ -6,8 +6,8 @@ import type { FieldAxis } from "@/field/edits";
  *
  * - `24`: 24 steps.
  * - `+4` / `-4`: 4 steps further out / further in than now (Y: further back / further front).
- * - `47.5yd`: the 47.5 yard line (X on a football field: 8 steps to 5 yards from the 50). Also
- *   `+2.5yd`.
+ * - `47.5yd`: the 47.5 yard line (X on a football field: 8 steps to 5 yards from midfield,
+ *   the 50 unless `midfieldYards` says otherwise). Also `+2.5yd`.
  * - Arithmetic: `85.33/2`, `(40+48)/2`, `3*8`.
  *
  * Returns null for anything else, or a result below 0.
@@ -18,12 +18,15 @@ export function resolveTypedPosition(
         axis,
         football,
         current,
+        midfieldYards = 50,
     }: {
         axis: FieldAxis;
-        /** Yards count from the 50 (a field with hashes, as the yard-line names) */
+        /** Yards count from midfield (a field with hashes, as the yard-line names) */
         football: boolean;
         /** The distance now, for `+4` and `-4` */
         current: number;
+        /** The yard number at midfield (`footballMidfieldYards`) */
+        midfieldYards?: number;
     },
 ): number | null {
     let source = text.trim().toLowerCase().replace(/\s+/g, "");
@@ -40,10 +43,10 @@ export function resolveTypedPosition(
     if (value === null || !Number.isFinite(value)) return null;
     let distance: number;
     if (yards)
-        // Yard lines count down from the 50, 8 steps to 5 yards; "+2.5yd" is 2.5 yards further out
+        // Yard lines count down from midfield, 8 steps to 5 yards; "+2.5yd" is 2.5 yards further out
         distance = relative
             ? current + (value * 8) / 5
-            : ((50 - value) * 8) / 5;
+            : ((midfieldYards - value) * 8) / 5;
     else distance = relative ? current + value : value;
     distance = Number(distance.toFixed(6));
     if (distance < 0) return null;
@@ -105,8 +108,11 @@ export function evaluate(source: string): number | null {
 }
 
 /** What a distance from the center is as a yard line ("47.5"), on a football field; null past the goal line */
-export function yardLineOf(distance: number): string | null {
-    const yard = 50 - (distance * 5) / 8;
+export function yardLineOf(
+    distance: number,
+    midfieldYards = 50,
+): string | null {
+    const yard = midfieldYards - (distance * 5) / 8;
     if (yard < -1e-9) return null;
     return String(Number(Math.max(0, yard).toFixed(2)));
 }

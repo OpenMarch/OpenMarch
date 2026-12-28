@@ -109,6 +109,9 @@ function expectNobodyMoved(box: PlacedBox<BoxParams>, cut: BoxCut): string[] {
     const pieces = [split!.first, ...split!.alongside];
     const was = new Map(box.recipe.members.map((m) => [m.marcherId, m]));
     let seen = 0;
+    // The furthest anyone moved, checked once: an `expect` for each of the millions of spots
+    // took a third of the sweep
+    let moved = 0;
     for (const piece of pieces) {
         const params = piece.recipe.params as BoxParams & { spots: number };
         const spots =
@@ -120,17 +123,17 @@ function expectNobodyMoved(box: PlacedBox<BoxParams>, cut: BoxCut): string[] {
         for (const m of piece.members) {
             seen++;
             const before = was.get(m.marcherId)!;
-            expect(Math.hypot(m.x - before.x, m.y - before.y)).toBeLessThan(
-                1e-6,
-            );
+            moved = Math.max(moved, Math.hypot(m.x - before.x, m.y - before.y));
             if (spots) {
                 const s = spots[m.slot]!;
-                expect(Math.hypot(s.x - before.x, s.y - before.y)).toBeLessThan(
-                    1e-6,
+                moved = Math.max(
+                    moved,
+                    Math.hypot(s.x - before.x, s.y - before.y),
                 );
             }
         }
     }
+    expect(moved, JSON.stringify(cut)).toBeLessThan(1e-6);
     expect(seen).toBe(box.recipe.members.length);
     return pieces.map((p) => pieceName(p.recipe));
 }

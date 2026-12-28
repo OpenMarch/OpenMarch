@@ -311,7 +311,7 @@ const params = z
                             .min(1)
                             .max(100)
                             .describe(
-                                "A section's name as get_show_summary lists it, like Trumpet: every marcher in it.",
+                                "A section's name as get_show_summary lists it, like Trumpet: every unlocked marcher in it.",
                             ),
                     })
                     .strict(),
@@ -448,11 +448,12 @@ function clickedLineOf(
                 "points, or start with end or direction_degrees, not both",
             ),
         };
-    if (spec.closed && points.length < 3)
+    const different = new Set(points.map((q) => `${q.x_steps},${q.y_steps}`));
+    if (spec.closed && different.size < 3)
         return {
             refusal: invalid(
                 shapeParam("closed"),
-                "at least 3 points to close a line",
+                "at least 3 different points to close a line",
             ),
         };
     const clicked = points.map((q) => ({
@@ -471,7 +472,7 @@ function clickedLineOf(
                 "a line at least 0.5 steps long",
             ),
         };
-    // Repeated points count once, so a closed line needs 3 different ones
+    // Points too close to tell apart count once
     if (spec.closed && !isClosed(built as LineParams))
         return {
             refusal: invalid(
@@ -660,7 +661,7 @@ function shapeOf(
     return { kind: boxTool, params: made };
 }
 
-/** The marchers named, or every marcher in the section; or why they can't be placed */
+/** The marchers named, or every unlocked marcher in the section; or why they can't be placed */
 async function performersOf(
     who: PlaceShapeParams["performers"],
     ctx: CommandContext,
@@ -673,14 +674,24 @@ async function performersOf(
 > {
     const rows = await getMarcherRowsIncludingItems({ db: ctx.db });
     if (!Array.isArray(who)) {
-        const ids = rows
-            .filter((r) => r.type !== "item" && r.section === who.section)
-            .map((r) => r.id);
-        if (ids.length === 0)
+        const members = rows.filter(
+            (r) => r.type !== "item" && r.section === who.section,
+        );
+        if (members.length === 0)
             return {
                 refusal: refuse(
                     "not_found",
                     tolgee.t("commands.placeShape.noSuchSection"),
+                    { param: "performers.section" },
+                ),
+            };
+        // The shape is sized for those it can move: the section's locked ones stay put
+        const ids = members.filter((r) => !r.locked).map((r) => r.id);
+        if (ids.length === 0)
+            return {
+                refusal: refuse(
+                    "locked",
+                    tolgee.t("commands.refusals.locked"),
                     { param: "performers.section" },
                 ),
             };

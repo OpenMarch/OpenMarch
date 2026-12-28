@@ -44,6 +44,8 @@ interface ShortcutOverridesStore {
     removeBinding: (id: ActionId, binding: string) => void;
     resetAction: (id: ActionId) => void;
     resetAll: () => void;
+    /** Replaces every override at once, as importing a shortcuts file does (ADR 0024). */
+    replaceAll: (overrides: ShortcutOverrides) => void;
 }
 
 export const useShortcutOverridesStore = create<ShortcutOverridesStore>(
@@ -78,6 +80,7 @@ export const useShortcutOverridesStore = create<ShortcutOverridesStore>(
                 update(rest);
             },
             resetAll: () => update({}),
+            replaceAll: (overrides) => update(normalizeOverrides(overrides)),
         };
     },
 );

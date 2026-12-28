@@ -1,5 +1,12 @@
 # 3D View Worker Procedure
 
+> **Paused.** This protocol coordinates through the fork's `main`
+> (`AlexDumo/OpenMarch-timeline`), which no longer takes new work: development
+> moved to `OpenMarch/OpenMarch` when 0.2.0 shipped. Don't start or resume a
+> work package with it. File the work as an issue on `OpenMarch/OpenMarch` and
+> follow [work-tracking.md](../agents/work-tracking.md); the phase files stay
+> as the spec and the record.
+
 The procedure an agent (or a person) follows to take one 3D View work package
 from `open` to `in-review`. It is tool-agnostic. The Claude Code skill
 `/3d-work` and the `3d-worker` agent both just run this file.

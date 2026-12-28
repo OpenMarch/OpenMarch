@@ -54,70 +54,85 @@ type Glyph = {
     rh: number;
 };
 
+/** Baseline from the top of a cell, pixels. */
+const BASELINE = BUFFER + Math.round(FONT_PX * 0.8);
+
+type GlyphSheet = {
+    glyphs: ReadonlyMap<string, Glyph>;
+    data: Uint8Array<ArrayBuffer>;
+    width: number;
+    height: number;
+};
+
+/** Every font's sheet, kept because the field can mount several times as a show opens. */
+const sheets = new Map<string, GlyphSheet>();
+
+function glyphSheet(family: string): GlyphSheet {
+    let sheet = sheets.get(family);
+    if (!sheet) {
+        sheet = drawGlyphSheet(family);
+        sheets.set(family, sheet);
+    }
+    return sheet;
+}
+
+function drawGlyphSheet(family: string): GlyphSheet {
+    const chars: string[] = [];
+    for (let c = 32; c < 127; c++) chars.push(String.fromCharCode(c));
+    const rows = Math.ceil(chars.length / COLS);
+    const width = COLS * CELL;
+    const height = 1 << Math.ceil(Math.log2(rows * CELL));
+    const data = new Uint8Array(width * height);
+    const glyphs = new Map<string, Glyph>();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = CELL;
+    canvas.height = CELL;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.font = fontWithSize(family, FONT_PX);
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "black";
+
+    const scratch = createScratch();
+    chars.forEach((ch, i) => {
+        const cx = (i % COLS) * CELL;
+        const cy = Math.floor(i / COLS) * CELL;
+        ctx.clearRect(0, 0, CELL, CELL);
+        ctx.fillText(ch, BUFFER, BASELINE);
+        const advance = ctx.measureText(ch).width / FONT_PX;
+        const [ix0, iy0, ix1, iy1] = writeDistanceField(
+            ctx.getImageData(0, 0, CELL, CELL).data,
+            data,
+            cy * width + cx,
+            width,
+            scratch,
+        );
+        const rx = Math.max(0, ix0 - INK_MARGIN);
+        const ry = Math.max(0, iy0 - INK_MARGIN);
+        const rw = ix1 < 0 ? 0 : Math.min(CELL, ix1 + 1 + INK_MARGIN) - rx;
+        const rh = iy1 < 0 ? 0 : Math.min(CELL, iy1 + 1 + INK_MARGIN) - ry;
+        glyphs.set(ch, { x: cx, y: cy, advance, rx, ry, rw, rh });
+    });
+    return { glyphs, data, width, height };
+}
+
 /** The printable ASCII glyphs of one font, as a distance field. */
 export class GlyphAtlas {
     readonly texture: DataTexture;
-    private readonly glyphs = new Map<string, Glyph>();
+    private readonly glyphs: ReadonlyMap<string, Glyph>;
     private readonly width: number;
     private readonly height: number;
-    /** Baseline from the top of a cell, pixels. */
-    private readonly baseline = BUFFER + Math.round(FONT_PX * 0.8);
 
     /** @param family - a CSS font, without its size (`bold "Courier New", monospace`) */
     constructor(family: string) {
-        const chars: string[] = [];
-        for (let c = 32; c < 127; c++) chars.push(String.fromCharCode(c));
-        const rows = Math.ceil(chars.length / COLS);
-        this.width = COLS * CELL;
-        this.height = 1 << Math.ceil(Math.log2(rows * CELL));
-        const data = new Uint8Array(this.width * this.height);
-
-        const canvas = document.createElement("canvas");
-        canvas.width = CELL;
-        canvas.height = CELL;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-        ctx.font = fontWithSize(family, FONT_PX);
-        ctx.textBaseline = "alphabetic";
-        ctx.fillStyle = "black";
-
-        const outer = new Float64Array(CELL * CELL);
-        const inner = new Float64Array(CELL * CELL);
-        const f = new Float64Array(CELL);
-        const z = new Float64Array(CELL + 1);
-        const v = new Uint16Array(CELL);
-
-        chars.forEach((ch, i) => {
-            const cx = (i % COLS) * CELL;
-            const cy = Math.floor(i / COLS) * CELL;
-            ctx.clearRect(0, 0, CELL, CELL);
-            ctx.fillText(ch, BUFFER, this.baseline);
-            const advance = ctx.measureText(ch).width / FONT_PX;
-            const img = ctx.getImageData(0, 0, CELL, CELL).data;
-            const [ix0, iy0, ix1, iy1] = seedDistances(img, outer, inner);
-            edt(outer, CELL, CELL, f, v, z);
-            edt(inner, CELL, CELL, f, v, z);
-            for (let y = 0; y < CELL; y++) {
-                for (let x = 0; x < CELL; x++) {
-                    const p = y * CELL + x;
-                    const d = Math.sqrt(outer[p]) - Math.sqrt(inner[p]);
-                    const value = Math.round(255 - 255 * (d / RADIUS + CUTOFF));
-                    data[(cy + y) * this.width + cx + x] = Math.max(
-                        0,
-                        Math.min(255, value),
-                    );
-                }
-            }
-            const rx = Math.max(0, ix0 - INK_MARGIN);
-            const ry = Math.max(0, iy0 - INK_MARGIN);
-            const rw = ix1 < 0 ? 0 : Math.min(CELL, ix1 + 1 + INK_MARGIN) - rx;
-            const rh = iy1 < 0 ? 0 : Math.min(CELL, iy1 + 1 + INK_MARGIN) - ry;
-            this.glyphs.set(ch, { x: cx, y: cy, advance, rx, ry, rw, rh });
-        });
-
+        const { glyphs, data, width, height } = glyphSheet(family);
+        this.glyphs = glyphs;
+        this.width = width;
+        this.height = height;
         this.texture = new DataTexture(
             data,
-            this.width,
-            this.height,
+            width,
+            height,
             RedFormat,
             UnsignedByteType,
         );
@@ -152,7 +167,7 @@ export class GlyphAtlas {
         at: number,
     ) {
         quad[at] = pen + (glyph.rx - BUFFER) / FONT_PX;
-        quad[at + 1] = baseline + (glyph.ry - this.baseline) / FONT_PX;
+        quad[at + 1] = baseline + (glyph.ry - BASELINE) / FONT_PX;
         quad[at + 2] = glyph.rw / FONT_PX;
         quad[at + 3] = glyph.rh / FONT_PX;
         uv[at] = (glyph.x + glyph.rx) / this.width;
@@ -213,17 +228,87 @@ function seedDistances(
     return [ix0, iy0, ix1, iy1];
 }
 
-/** 2D Euclidean distance transform (Felzenszwalb & Huttenlocher), in place. */
+type Scratch = {
+    outer: Float64Array;
+    inner: Float64Array;
+    f: Float64Array;
+    v: Uint16Array;
+    z: Float64Array;
+};
+
+export const createScratch = (): Scratch => ({
+    outer: new Float64Array(CELL * CELL),
+    inner: new Float64Array(CELL * CELL),
+    f: new Float64Array(CELL),
+    v: new Uint16Array(CELL),
+    z: new Float64Array(CELL + 1),
+});
+
+/** Pixels from the ink at which the distance field has faded to 0. */
+const REACH = Math.ceil(RADIUS * (1 - CUTOFF));
+
+/**
+ * Writes one cell's distance field into `out`, which starts zeroed, and
+ * returns the glyph's ink box as {@link seedDistances} does.
+ *
+ * Every app start draws four fonts this way, so it only works out the pixels
+ * that can be anything but 0, those within {@link REACH} of the ink. The
+ * result is the same as transforming the whole cell.
+ */
+export function writeDistanceField(
+    img: Uint8ClampedArray,
+    out: Uint8Array,
+    offset: number,
+    stride: number,
+    scratch: Scratch,
+): [number, number, number, number] {
+    const { outer, inner } = scratch;
+    const ink = seedDistances(img, outer, inner);
+    const [ix0, iy0, ix1, iy1] = ink;
+    if (ix1 < 0) return ink;
+
+    const around = (margin: number): Box => ({
+        x0: Math.max(0, ix0 - margin),
+        y0: Math.max(0, iy0 - margin),
+        x1: Math.min(CELL - 1, ix1 + margin),
+        y1: Math.min(CELL - 1, iy1 + margin),
+    });
+    const reach = around(REACH);
+    // A column without ink has no distance to spread down it
+    edt(outer, reach, ix0, ix1, scratch);
+    // The nearest blank pixel to any ink is at most one outside the ink box
+    const inside = around(1);
+    edt(inner, inside, inside.x0, inside.x1, scratch);
+
+    for (let y = reach.y0; y <= reach.y1; y++) {
+        for (let x = reach.x0; x <= reach.x1; x++) {
+            const p = y * CELL + x;
+            const d = Math.sqrt(outer[p]) - Math.sqrt(inner[p]);
+            const value = Math.round(255 - 255 * (d / RADIUS + CUTOFF));
+            out[offset + y * stride + x] = Math.max(0, Math.min(255, value));
+        }
+    }
+    return ink;
+}
+
+/** Both corners are inside the box. */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/**
+ * 2D Euclidean distance transform (Felzenszwalb & Huttenlocher) of a box in a
+ * cell, in place. Only columns `fromX` to `toX` hold distances to start from.
+ */
 function edt(
     data: Float64Array,
-    width: number,
-    height: number,
-    f: Float64Array,
-    v: Uint16Array,
-    z: Float64Array,
+    { x0, y0, x1, y1 }: Box,
+    fromX: number,
+    toX: number,
+    { f, v, z }: Scratch,
 ) {
-    for (let x = 0; x < width; x++) edt1d(data, x, width, height, f, v, z);
-    for (let y = 0; y < height; y++) edt1d(data, y * width, 1, width, f, v, z);
+    for (let x = fromX; x <= toX; x++)
+        edt1d(data, y0 * CELL + x, CELL, y1 - y0 + 1, f, v, z);
+    for (let y = y0; y <= y1; y++)
+        edt1d(data, y * CELL + x0, 1, x1 - x0 + 1, f, v, z);
 }
 
 function edt1d(

@@ -44,6 +44,8 @@ Open [editor.openmarch.com](https://editor.openmarch.com) in a browser. You don'
 - Your shows stay in that browser, on that device. Select <Ui k="web.backUp" /> often to save a `.dots` copy somewhere else: if the browser's data is cleared, your backups are the only copies.
 - On an iPad, add the editor to your Home Screen the first time and open it from there.
 
+The nightly web editor, [editor-nightly.openmarch.com](https://editor-nightly.openmarch.com), is where changes are tried first. It also works without an internet connection: the first time you open it, it saves itself in the browser, with a small progress ring at the top left. Once it says <Ui k="offline.pill.ready" />, it opens, edits and saves your shows offline. If it says <Ui k="offline.pill.failed" />, select that and then <Ui k="updates.action.retry" />. <Ui k="settings.general.offlineUse" /> in <Ui k="settings.title" /> › <Ui k="settings.general" /> shows where it stands. The 3D View's performers and venues aren't saved with it, so offline the 3D View shows plain stand-in figures. It keeps its own shows, apart from the ones in the regular web editor.
+
 [Save and open shows](/guides/files/save-and-open/) explains where the web editor keeps shows and how to back them up. The web editor has most of the desktop app, but no PDF exports (drill charts and coordinate sheets) and no <Ui k="settings.repairDotsFile" />. The 3D View opens in a pop-up window, so allow pop-ups for the site if your browser blocks them.
 
 ## macOS 12 Monterey
@@ -60,7 +62,7 @@ Tablet support is in preview. Use the web editor in Safari on an iPad or in Chro
 
 ## Update OpenMarch
 
-The desktop app looks for a new version when it starts and every hour after. When it finds one, it downloads it in the background: a small progress ring next to the version number at the top left shows how far along it is, and becomes <Ui k="updates.pill.ready" /> once it's done. A downloaded update installs the next time you quit. To install it straight away, select the button and then <Ui k="updates.action.updateNow" />: OpenMarch closes your show, installs the update and opens again with your show. Your work is already saved.
+The desktop app looks for a new version when it starts and every hour after. When it finds one, it downloads it in the background: a small progress ring next to the version number at the top left shows how far along it is, and becomes <Ui k="updates.pill.ready" /> once it's done. A downloaded update installs the next time you quit. Select the button to see a short list of what changed. To install the update straight away, choose <Ui k="updates.action.updateNow" />: OpenMarch closes your show, installs the update and opens again with your show. Your work is already saved.
 
 - To look for an update yourself, choose <Ui k="menu.checkForUpdates" /> (in the OpenMarch menu on a Mac, the Help menu elsewhere), or <Ui k="settings.general.checkForUpdates" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />.
 - Updates download on their own. To be asked first, turn off <Ui k="settings.general.automaticDownload" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />; the button then shows <Ui k="updates.pill.available" /> and offers <Ui k="updates.action.download" />, followed by the download's progress.
@@ -68,6 +70,7 @@ The desktop app looks for a new version when it starts and every hour after. Whe
 - If an update fails, the button turns red and offers <Ui k="updates.action.downloadInstaller" />, which opens the release page so you can install the new version yourself.
 - On Linux, the `.deb` doesn't install updates when you quit: select the button and then <Ui k="updates.action.updateNow" />, and enter your computer's password when it asks.
 - The Snap Store version updates through the Snap Store instead.
+- To get the latest version of the web editor, reload the page. The nightly web editor updates like the desktop app: select <Ui k="updates.pill.ready" /> and then <Ui k="updates.action.updateNow" />, or close every OpenMarch tab and window and open it again. <Ui k="settings.general.checkForUpdates" /> is in <Ui k="settings.title" /> › <Ui k="settings.general" /> and the command palette.
 
 ## Related
 

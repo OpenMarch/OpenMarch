@@ -454,6 +454,31 @@ describeDbTests("delete_pages", (it) => {
         ]);
     });
 
+    it('"delete" on every page before the last leaves the show ending where it did', async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const lastId = await pageStarting(db, 41);
+        const others = (await flagsOf(db))
+            .map((f) => f.page.id)
+            .filter((id) => id !== 0 && id !== lastId);
+        await expectSameEdit(
+            db,
+            MARCHERS,
+            () => deletePagesWithMoves({ db, pageIds: new Set(others) }),
+            () =>
+                agent(db, deletePagesCommand, {
+                    pages: others,
+                    moves: "delete",
+                }),
+        );
+        expect((await flagsOf(db)).map((f) => f.range)).toEqual([
+            null,
+            { start: 1, end: 49 },
+        ]);
+    });
+
     it("refuses Home, unknown pages and bare numbers, writing nothing; a dry run writes nothing", async ({
         db,
         marchersAndPages: _,

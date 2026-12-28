@@ -1,7 +1,7 @@
 import { eq, ne } from "drizzle-orm";
 import { DbConnection, DbTransaction } from "./types";
 import { schema } from "@/global/database/db";
-import { transactionWithHistory, createAllUndoTriggers } from "./history";
+import { transactionWithHistory, setUpUndoTriggers } from "./history";
 import {
     giveNewMarchersHomesInTransaction,
     removeDeletedMarchersFromTimelinesInTransaction,
@@ -26,6 +26,12 @@ export interface NewMarcherArgs {
     notes?: string | null;
     /** `item` for a prop or piece of equipment (`createItems`); a performer by default */
     type?: "marcher" | "item";
+    /**
+     * Kept from being selected or moved on the field (`lockedItems.ts`). Unlocked unless given: only
+     * a front ensemble preset's players start locked, being placed already. An item's lock is its
+     * own (`createItems`)
+     */
+    locked?: boolean;
 }
 
 /**
@@ -42,6 +48,8 @@ export interface ModifiedMarcherArgs {
     drill_order?: number;
     year?: string | null;
     notes?: string | null;
+    /** Locks the performer, or unlocks them; they keep their moves either way */
+    locked?: boolean;
 }
 
 const undoTriggersReadyMap = new WeakMap<DbConnection, Promise<void>>();
@@ -49,7 +57,7 @@ const undoTriggersReadyMap = new WeakMap<DbConnection, Promise<void>>();
 const ensureUndoTriggers = async (db: DbConnection) => {
     let undoTriggersReady = undoTriggersReadyMap.get(db);
     if (!undoTriggersReady) {
-        undoTriggersReady = createAllUndoTriggers(db).catch((error) => {
+        undoTriggersReady = setUpUndoTriggers(db).catch((error) => {
             undoTriggersReadyMap.delete(db);
             throw error;
         });

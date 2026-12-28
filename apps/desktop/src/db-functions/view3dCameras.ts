@@ -61,8 +61,7 @@ export async function updateShowCameras({
 }): Promise<ShowCameras> {
     const validated = showCamerasSchema.parse(cameras);
     const json_data = JSON.stringify(validated);
-    // Under the history lock: written inside an edit's open transaction, it would be undone with that
-    // edit when it's refused, or with an agent's dry run, which always rolls back
+    // Under the write lock: inside an open edit it would join it, and be lost if that rolls back
     await withTimelineWriteLock(() =>
         db
             .insert(schema.view3d_cameras)

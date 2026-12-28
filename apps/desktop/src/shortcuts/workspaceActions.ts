@@ -39,6 +39,10 @@ const PREVIEW_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "timelineZoomIn",
     "timelineZoomOut",
     "timelineFit",
+    // the zoom box stays on the field in Preview (#1500: its buttons run these)
+    "fieldZoomIn",
+    "fieldZoomOut",
+    "fieldZoomReset",
     "openSettings",
     "checkForUpdates",
     "openView3d",

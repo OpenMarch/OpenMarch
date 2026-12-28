@@ -118,6 +118,34 @@ const expectPageEndsExact = async (
 };
 
 describeDbTests("page → timeline converter", (it) => {
+    it("keeps counts before set 1 that are in no page, and every page's show time (#1018)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        // Set 1 starts two counts late, as in older files with a "hidden measure"
+        const start = (await readShowTiming(db)).pages[1]!;
+        await db
+            .update(schema.pages)
+            .set({ start_beat: start.beats[2]!.id })
+            .where(eq(schema.pages.id, start.id));
+        const before = await readShowTiming(db);
+        expect(before.pages[1]!.beats[0]!.index).toBe(3);
+
+        await convert(db);
+
+        const { beats, pages } = await readShowTiming(db);
+        expect({ beats, pages }).toEqual(before);
+        expect(pages[1]!.timestamp).toBe(1);
+        for (const page of pages.slice(1)) {
+            expect(page.timestamp).toBe(page.beats[0]!.timestamp);
+            expect(page.timestamp + page.duration).toBe(
+                timeAtBeat(beats, pageEndBeat(page)),
+            );
+        }
+        await startTimelineResolver(db);
+        expect(await expectPageEndsExact(db)).toBe(8 * 76);
+    });
+
     it("puts every marcher on its marcher_pages coordinate at every page end, bit for bit", async ({
         db,
         marchersAndPages,
