@@ -1446,6 +1446,7 @@ function buildSets(
             counts: 0,
             isSubset: false,
             notes: notesFor(0, undefined),
+            added: true,
             coordinates: pickCoordinates(pages, 0, markerIds),
         });
     }

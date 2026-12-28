@@ -84,8 +84,8 @@ export interface DrillImportField {
     /** The show's first page's letter, when it has one */
     firstPageLetter?: string;
     /**
-     * When adding: whether the drill's first set lands on a lettered page, because it is the
-     * lettered page that follows the show's last one (45A after 45)
+     * When adding: whether the drill's first set lands on a lettered page, because the drill
+     * opens on one of the number the show ends on (45A after 45)
      */
     firstPageIsSubset?: boolean;
     /**

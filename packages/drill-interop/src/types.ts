@@ -300,8 +300,8 @@ export interface DrillSet {
     /** Optional director note attached to the set. */
     notes?: string;
     /**
-     * Set by the reader when the file names no set here: the last frame anyone moves after the
-     * last named set.
+     * Set by the reader when the file has no set here: the opening formation when the first set
+     * comes later, or the last frame anyone moves after the last named set.
      */
     added?: true;
     /** Performer id -> position at this set, in source field units. */
@@ -456,6 +456,8 @@ export interface DrillImage {
 export interface DrillAudio {
     /** Original file name within the package. */
     name: string;
-    /** Raw file bytes. */
+    /** Raw file bytes; none when it is {@link tooLarge}. */
     data: Uint8Array;
+    /** Set when the package's music is too large to unzip, so `data` is empty. */
+    tooLarge?: true;
 }
