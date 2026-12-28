@@ -184,21 +184,26 @@ const selectedPageBoxNow = (
 };
 
 /**
- * An undo or redo that goes to the page already selected and grows or shrinks it (a page deleted
- * next to it, or brought back): when that page's box was the window as the action started, its
- * box at the new size is selected, as the edit itself selected it (#1553). The timeline page
- * bridge goes to a page only when another one is selected, so it doesn't here, and the old
- * window would match no page box. A window changed since, playback and an isolated move are left
- * alone, as the bridge leaves them.
+ * When the selected page's box was the window as an undo or redo started, the box of the page it
+ * goes to is selected, at its size now. The timeline page bridge goes to a page only when another
+ * one is selected and the playhead isn't already on it, so without this the old window stays:
+ *
+ * - The same page, grown or shrunk (a page deleted next to it, or brought back), keeps its box
+ *   selected, as the edit itself selected it (#1553).
+ * - A page brought back with the playhead already on its flag is selected whole, not left inside
+ *   the window of the page before it that had grown over it.
+ *
+ * A window changed since, playback and an isolated move are left alone, as the bridge leaves them.
  */
 const followSelectedPageBox = (
     pages: readonly FlagPage[],
     before: SelectedPageBox,
+    pageId: number,
 ) => {
     const store = useTimelineSelectionStore.getState();
     if (getIsPlaying() || store.isolation) return;
     if (!selectionIsRange(store.selection, before.start, before.end)) return;
-    const box = pageBoxOf(pages, before.pageId);
+    const box = pageBoxOf(pages, pageId);
     if (!box || (box.start === before.start && box.end === before.end)) return;
     store.selectRange(box.start, box.end);
 };
@@ -351,8 +356,7 @@ export const usePerformHistoryAction = () => {
         setPendingHistoryFocus(null);
         if (selectedPageContext?.selectedPage?.id !== page.id)
             setSelectedPage(page);
-        else if (focus.pageBox?.pageId === page.id)
-            followSelectedPageBox(pages, focus.pageBox);
+        if (focus.pageBox) followSelectedPageBox(pages, focus.pageBox, page.id);
         if (focus.marcherIds)
             selectHistoryMarchers(focus.marcherIds, qc, ports);
         // eslint-disable-next-line react-hooks/exhaustive-deps

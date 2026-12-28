@@ -132,12 +132,10 @@ for (const mode of ["expert", "basic"] as const)
                         name: "Page 2" | "Page 3",
                         box: 8 | 16,
                         counts: 8 | 16,
-                        { boxPressed = true } = {},
                     ) => {
                         await expect
                             .poll(() => playhead(page))
                             .toContain(`${name}, count ${counts} of ${counts}`);
-                        if (!boxPressed) return;
                         await expect(pageBox(page, box)).toHaveAttribute(
                             "aria-pressed",
                             "true",
@@ -160,12 +158,7 @@ for (const mode of ["expert", "basic"] as const)
                     await waitForIdle(page);
                     await page.keyboard.press("ControlOrMeta+z");
                     await waitForIdle(page);
-                    // Known gap, not this test's: in Expert, an undo from the page
-                    // that shrinks back reaches page 3 with no page box pressed
-                    // (the #1553 symptom), so only the playhead is checked there
-                    await selected("Page 3", 16, 8, {
-                        boxPressed: !(mode === "expert" && from.box === 8),
-                    });
+                    await selected("Page 3", 16, 8);
 
                     // Redo with page 2 selected: it grows to 16 counts, its box with it
                     await goToPage(page, 8);
