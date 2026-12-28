@@ -1,7 +1,4 @@
-import {
-    incrementHistoryGroupInTransaction,
-    getCurrentHistoryGroup,
-} from "../global/classes/History";
+import { getCurrentHistoryGroup } from "../global/classes/History";
 import { assert } from "../utilities/assert";
 import { mainProcessLog } from "../utilities/mainProcessLog";
 import { DbConnection, DbTransaction } from "./types";
@@ -16,6 +13,10 @@ import {
     emitTimelineChange,
     notifyTimelineBatch,
 } from "./timelineChanges";
+import {
+    closeUndoGroupInTransaction,
+    openUndoGroupInTransaction,
+} from "./historyBookkeeping";
 import { timelineHistoryFocus } from "./timelineHistoryFocus";
 import {
     keepHeldMarksTrueInTransaction,
@@ -314,14 +315,8 @@ export const transactionWithHistory = async <T>(
             try {
                 // Cancelled while it waited for the lock: nothing has run
                 options.signal?.throwIfAborted();
-                await incrementHistoryGroupInTransaction(tx, "undo");
-                let groupBefore = (
-                    await tx.query.history_stats.findFirst({
-                        columns: {
-                            cur_undo_group: true,
-                        },
-                    })
-                )?.cur_undo_group;
+                const { group, tables } = await openUndoGroupInTransaction(tx);
+                let groupBefore = group;
 
                 if (!groupBefore) {
                     const currentUndoElements = await tx
@@ -348,30 +343,23 @@ export const transactionWithHistory = async <T>(
                 // Each Held mark's arrival, and the counts of its marcher's rows, so the step
                 // after the edit can tell a deleted arrival from a re-timed one (ADR 0012
                 // amendment 2026-10-30, Upkeep)
-                const heldBefore = await readHeldUpkeepBefore(tx);
+                const heldBefore = await readHeldUpkeepBefore(
+                    tx,
+                    tables.heldMarks,
+                );
                 // Execute the function
                 result = await func(tx);
                 // Held marks follow a re-timed arrival, go with a deleted one and are trimmed
                 // where a re-timed row covers them, in the edit's undo step. Never in undo or
                 // redo replay
-                await keepHeldMarksTrueInTransaction(tx, heldBefore);
+                await keepHeldMarksTrueInTransaction(
+                    tx,
+                    heldBefore,
+                    tables.heldMarks,
+                );
 
-                const groupAfter =
-                    (
-                        await tx
-                            .select({
-                                max: max(schema.history_undo.history_group),
-                            })
-                            .from(schema.history_undo)
-                            .get()
-                    )?.max ??
-                    (
-                        await tx.query.history_stats.findFirst({
-                            columns: {
-                                cur_undo_group: true,
-                            },
-                        })
-                    )?.cur_undo_group;
+                const { groupAfter, groupAfterIncremented, checkAndDrain } =
+                    await closeUndoGroupInTransaction(tx, tables);
 
                 // Ensure that the group was not changed by the function
                 // This is important to ensure predictable undo/redo behavior
@@ -385,13 +373,6 @@ export const transactionWithHistory = async <T>(
                             : "Group after is greater than the expected. This means that the function incremented the group number after performing database actions. This will cause these actions to be treated separately in the undo/redo history"
                     }`,
                 );
-                await incrementHistoryGroupInTransaction(tx, "undo");
-
-                const groupAfterIncremented = await getCurrentHistoryGroup(
-                    tx,
-                    "undo",
-                );
-
                 // Ensure that the group was incremented by the function
                 // This is important to ensure predictable undo/redo behavior
                 assert(
@@ -406,7 +387,7 @@ export const transactionWithHistory = async <T>(
                  */
 
                 // Spec §6: commit-time invariants, then drain the change log
-                drained = await checkAndDrainTimelineChangesInTransaction(tx);
+                drained = await checkAndDrain();
 
                 // P7.15: edits the change log doesn't carry still refresh the views that read rows
                 touchedDisplayTables = await undoGroupTouchesDisplayTables(
@@ -1057,10 +1038,18 @@ async function executeHistoryActionUnlocked(
  * file is opened, and after any write that bypasses the wrapper (migrations, repair, conversion),
  * so rows those writes logged are never delivered as part of a later edit's batch.
  *
+ * An empty log means no such write happened, so there is nothing to clear, and what the listeners
+ * have already built, or are building, is current.
+ *
  * @param db database connection
  */
 export async function resetTimelineChangeLog(db: DbConnection | DB) {
     await withTransactionWithHistoryLock(async () => {
+        const logged = await db
+            .select()
+            .from(schema.timeline_change_log)
+            .limit(1);
+        if (logged.length === 0) return;
         // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
         // even when it is empty, which counts as a write. Every open calls this, and a write
         // would make an unchanged show look edited, so a working copy would publish it again

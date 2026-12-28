@@ -10,6 +10,7 @@ import { thirdPartyNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
 import { WORKER_POLICIES } from "./src/security/appCsp";
 import { DEMOS } from "./web/demos";
+import { packed3dAssets } from "./vite.web3dAssets.mts";
 import { buildVersion, offlineApp } from "./vite.webOffline.mts";
 import { worksOffline } from "./web/offline/channels";
 
@@ -372,6 +373,18 @@ export default defineConfig(({ mode, command }) => {
                     find: /^(node:)?worker_threads$/,
                     replacement: web("renderer/workerThreads.ts"),
                 },
+                // Drill chart PDFs (src/components/exporting/utils/drillChartPdf.ts):
+                // PDFKit's browser build bundles its fonts and Node shims, and
+                // sanitize-html only uses PostCSS for style attributes, which the
+                // notes never keep; PostCSS would pull in `fs` and `path` (above).
+                {
+                    find: /^pdfkit$/,
+                    replacement: "pdfkit/js/pdfkit.standalone.js",
+                },
+                {
+                    find: /^postcss$/,
+                    replacement: web("renderer/postcssStub.ts"),
+                },
                 {
                     find: "@sentry/electron/renderer",
                     replacement: web("renderer/sentry.ts"),
@@ -380,6 +393,7 @@ export default defineConfig(({ mode, command }) => {
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
         plugins: [
+            packed3dAssets(),
             modelImportWorker(),
             resolveElectron(),
             tailwindcss(),
@@ -400,7 +414,11 @@ export default defineConfig(({ mode, command }) => {
         ],
         worker: {
             format: "es",
-            plugins: () => [resolveElectron(), modelImportWorker()],
+            plugins: () => [
+                packed3dAssets(),
+                resolveElectron(),
+                modelImportWorker(),
+            ],
         },
         define: {
             // The preload reads these from Node's `process` under Electron.

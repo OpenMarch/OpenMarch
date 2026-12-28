@@ -14,9 +14,12 @@
     files: [
         "dist-electron",
         "dist",
+        // Only the packages the main process loads: electron-builder leaves out devDependencies,
+        // where the packages only the windows use are listed (they are in dist already)
         "node_modules",
         "electron/database/migrations",
-        "!**/node_modules/canvas/**",
+        "!**/node_modules/**/*.map",
+        "!**/node_modules/@openmarch/*/{src,scripts,.turbo,test-output}",
     ],
     artifactName: "${productName}-${platform}-${arch}.${ext}",
 

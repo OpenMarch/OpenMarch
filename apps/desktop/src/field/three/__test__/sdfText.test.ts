@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DataTexture } from "three";
 import {
     createScratch,
+    GlyphAtlas,
     TextBatch,
     writeDistanceField,
-    type GlyphAtlas,
     type TextLabel,
 } from "../sdfText";
 
@@ -183,5 +183,93 @@ describe("writeDistanceField", () => {
         const out = new Uint8Array(CELL * CELL);
         writeDistanceField(img, out, 0, CELL, scratch);
         expect(out).toEqual(wholeCell(img));
+    });
+});
+
+describe("GlyphAtlas", () => {
+    /** A 2D context that "draws" each character as its own block of ink; the text it drew. */
+    const stubCanvas = () => {
+        const drawn: string[] = [];
+        let ink = "";
+        const context = {
+            clearRect: () => (ink = ""),
+            fillText: (ch: string) => {
+                ink = ch;
+                drawn.push(ch);
+            },
+            measureText: (ch: string) => ({ width: ch.charCodeAt(0) / 4 }),
+            getImageData: (_x: number, _y: number, w: number, h: number) => {
+                const data = new Uint8ClampedArray(w * h * 4);
+                if (ink !== " ")
+                    for (let y = 10; y < 40; y++)
+                        for (let x = 10; x < 10 + (ink.charCodeAt(0) % 30); x++)
+                            data[(y * w + x) * 4 + 3] = x === 10 ? 128 : 255;
+                return { data };
+            },
+        };
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            context as unknown as null,
+        );
+        return drawn;
+    };
+    const pixels = (atlas: GlyphAtlas) =>
+        Array.from(atlas.texture.image.data as Uint8Array);
+
+    // Sheets are kept per font, so each test has its own
+    afterEach(() => vi.restoreAllMocks());
+
+    it("draws a glyph the first time it is used, and once", () => {
+        const drawn = stubCanvas();
+        const atlas = new GlyphAtlas("Once");
+        expect(drawn).toEqual([]);
+        const uploads = atlas.texture.version;
+
+        const first = atlas.glyph("A");
+        expect(atlas.texture.version).toBeGreaterThan(uploads);
+        const uploaded = atlas.texture.version;
+        expect(atlas.glyph("A")).toBe(first);
+        expect(atlas.measure("AA")).toBe(first.advance * 2);
+
+        expect(drawn).toEqual(["A"]);
+        expect(atlas.texture.version).toBe(uploaded);
+    });
+
+    it("makes the same atlas in any order", () => {
+        stubCanvas();
+        const chars = Array.from({ length: 95 }, (_, i) =>
+            String.fromCharCode(32 + i),
+        );
+        const forward = new GlyphAtlas("Forward");
+        const backward = new GlyphAtlas("Backward");
+        const glyphs = chars.map((ch) => forward.glyph(ch));
+        for (const ch of [...chars].reverse()) backward.glyph(ch);
+
+        expect(chars.map((ch) => backward.glyph(ch))).toEqual(glyphs);
+        expect(pixels(backward)).toEqual(pixels(forward));
+        // Every glyph has a cell of its own
+        expect(new Set(glyphs.map(({ x, y }) => `${x},${y}`)).size).toBe(95);
+    });
+
+    it("shares its glyphs with other atlases of the font, each uploading them itself", () => {
+        const drawn = stubCanvas();
+        const first = new GlyphAtlas("Shared");
+        const second = new GlyphAtlas("Shared");
+        const before = second.texture.version;
+
+        const glyph = first.glyph("A");
+        expect(second.texture.version).toBe(before);
+        expect(second.glyph("A")).toBe(glyph);
+        expect(second.texture.version).toBeGreaterThan(before);
+
+        expect(drawn).toEqual(["A"]);
+        expect(pixels(second)).toEqual(pixels(first));
+    });
+
+    it("draws ? for a character outside the atlas", () => {
+        const drawn = stubCanvas();
+        const atlas = new GlyphAtlas("Outside");
+        for (const ch of ["é", "日", "😀", "\n", "\u007f"])
+            expect(atlas.glyph(ch)).toBe(atlas.glyph("?"));
+        expect(drawn).toEqual(["?"]);
     });
 });
