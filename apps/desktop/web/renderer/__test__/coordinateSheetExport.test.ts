@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     createCoordinateSheetExportHandlers,
@@ -13,6 +14,7 @@ function setup(overrides: Partial<CoordinateSheetExportDeps> = {}) {
     let id = 0;
     const lib = {
         workers: 2,
+        stopWorkers: vi.fn(),
         prepareWorkers: vi.fn(async () => {}),
         renderCoordinateSheetPdf: vi.fn(
             async (args: { sheets: CoordinateSheet[] }) =>
@@ -102,6 +104,31 @@ describe("coordinate sheet export on the web", () => {
         ]);
     });
 
+    it("zips every PDF when their names would be the same", async () => {
+        const { zipPaths } = await import("../coordinateSheetRender");
+        const { deps, lib, handlers } = setup();
+        lib.zipPaths.mockImplementation(zipPaths);
+        const { path } = await handlers.exportSheets(
+            request({
+                organizeBySection: true,
+                quarterPages: true,
+                sheets: [sheet("T1", "A/B"), sheet("T2", "AB")],
+            }),
+        );
+        await handlers.deliver(path);
+        const zip = vi.mocked(deps.download).mock.calls[0][0];
+        const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+        expect(
+            Object.entries(files).map(([name, bytes]) => [
+                name,
+                new TextDecoder().decode(bytes),
+            ]),
+        ).toEqual([
+            ["Fall Show-2026-01-15-AB.pdf", "%PDF T1"],
+            ["Fall Show-2026-01-15-AB (2).pdf", "%PDF T2"],
+        ]);
+    });
+
     it("names quarter-page exports apart from full-page ones", async () => {
         const { deps, handlers } = setup();
         const result = await handlers.exportSheets(
@@ -164,6 +191,7 @@ describe("coordinate sheet export on the web", () => {
             await vi.waitFor(() => expect(waiting).toHaveLength(2));
 
             handlers.cancel();
+            expect(lib.stopWorkers).toHaveBeenCalledOnce();
             for (const finish of waiting) finish();
             await expect(result).resolves.toEqual({
                 success: false,
@@ -171,6 +199,24 @@ describe("coordinate sheet export on the web", () => {
                 cancelled: true,
             });
             expect(lib.renderCoordinateSheetPdf).toHaveBeenCalledTimes(2);
+        });
+
+        it("counts as cancelled when its workers are stopped", async () => {
+            const { lib, handlers } = setup();
+            let stop = () => {};
+            lib.renderCoordinateSheetPdf.mockImplementation(
+                () =>
+                    new Promise((_, reject) => {
+                        stop = () => reject(new Error("Export stopped"));
+                    }),
+            );
+            lib.stopWorkers.mockImplementation(() => stop());
+            const result = handlers.exportSheets(request());
+            await vi.waitFor(() =>
+                expect(lib.renderCoordinateSheetPdf).toHaveBeenCalled(),
+            );
+            handlers.cancel();
+            await expect(result).resolves.toMatchObject({ cancelled: true });
         });
 
         it("draws nothing more when another export starts", async () => {

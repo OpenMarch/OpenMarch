@@ -36,6 +36,9 @@ export const prepareWorkers = async () => {
 export const renderCoordinateSheetPdf = (args: CoordinateSheetPdfArgs) =>
     pool.render(args);
 
+/** Stops the PDFs being drawn, which then fail. The next export starts new workers. */
+export const stopWorkers = () => pool.dispose();
+
 /**
  * One zip of `files`, keeping their folders ("Brass/B1.pdf"). PDFs are
  * already compressed, so they're stored as they are.

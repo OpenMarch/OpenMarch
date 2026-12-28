@@ -380,6 +380,10 @@ function CoordinateSheetExport() {
                 showTexts ?? [],
             );
 
+            // Closed while the fonts were loading
+            if (isWebBuild && isCancelled.current)
+                throw new Error(t("exportCoordinates.cancelledByUser"));
+
             // Continue with fun phrases during PDF generation
             setProgress(85);
 

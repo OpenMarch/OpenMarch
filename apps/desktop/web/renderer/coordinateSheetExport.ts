@@ -29,6 +29,8 @@ interface CoordinateSheetRender {
     ) => File;
     /** How many PDFs are drawn at once. */
     workers: number;
+    /** Stops the PDFs being drawn, which then fail. */
+    stopWorkers: () => void;
 }
 
 export interface CoordinateSheetExportDeps {
@@ -74,6 +76,8 @@ export function createCoordinateSheetExportHandlers(
     const sessions = new Map<string, Session>();
     /** The export being drawn: an older or cancelled one stops. */
     let current: symbol | null = null;
+    /** Its drawing code, once that has loaded. */
+    let currentLib: CoordinateSheetRender | null = null;
 
     async function loadLib(): Promise<CoordinateSheetRender> {
         try {
@@ -110,7 +114,9 @@ export function createCoordinateSheetExportHandlers(
             sessions.clear();
             const drawing = Symbol("export");
             current = drawing;
+            currentLib = null;
             const lib = await loadLib();
+            currentLib = lib;
             try {
                 const { organizeBySection, ...drawArgs } = request;
                 const exportedOn = deps.now?.() ?? new Date();
@@ -154,6 +160,8 @@ export function createCoordinateSheetExportHandlers(
                 sessions.set(path, { lib, name, files, ready: null });
                 return { success: true, path, files: files.length };
             } catch (error) {
+                if (current !== drawing)
+                    return { success: false, path: "", cancelled: true };
                 console.error("Drawing coordinate sheets failed:", error);
                 if (error instanceof WorkerLoadError)
                     throw await deps.explainLoadFailure(error);
@@ -169,7 +177,9 @@ export function createCoordinateSheetExportHandlers(
 
         /** Stops the export being drawn. Files already made can still be saved. */
         cancel(): void {
+            if (!current) return;
             current = null;
+            currentLib?.stopWorkers();
         },
 
         /** Whether `exportDir` is a coordinate sheet export. */
