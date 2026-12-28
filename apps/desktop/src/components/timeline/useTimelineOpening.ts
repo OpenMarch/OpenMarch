@@ -13,6 +13,8 @@ import {
     setTimelineDue,
     useTimelineDueStore,
 } from "@/timeline/timelineDue";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import { useFieldQualityStore } from "@/field/fieldQuality";
 import { useLatestCallback } from "./useLatestCallback";
 
 /** One thing asked of the view before it was drawn: which input (`useOpeningInput`), with what */
@@ -115,6 +117,13 @@ export function useTimelineOpening({
 /** `pending`, but no longer than until the timeline is due (`useTimelineDueStore`) */
 export const usePendingUntilDue = (pending: boolean, hasCounts: boolean) => {
     const due = useTimelineDueStore((s) => s.due);
+    // No WebGL, whether the probe or the field's own canvas found out, or moves that can't be read
+    const noWebGL = useFieldQualityStore((s) => s.gl?.kind === "none");
+    const noMoves = useTimelineResolverStore((s) => s.status === "error");
+    const noField = noWebGL || noMoves;
+    useEffect(() => {
+        if (noField) setTimelineDue();
+    }, [noField]);
     useEffect(() => {
         // Also with nothing pending: a show without a field never says it's drawn
         if (!hasCounts || due) return;

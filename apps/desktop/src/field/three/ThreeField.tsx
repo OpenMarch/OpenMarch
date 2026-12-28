@@ -129,7 +129,7 @@ import {
     setViewTurn,
 } from "./fieldNavigation";
 import { useOpeningLayout } from "./openingLayout";
-import { noteFieldDrawn, setTimelineDue } from "@/timeline/timelineDue";
+import { noteFieldDrawn } from "@/timeline/timelineDue";
 import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
@@ -371,11 +371,6 @@ function ThreeFieldView() {
     useGpuCrashWatch();
     const quality = useFieldQuality();
     useFieldQualityNotice(quality.reason);
-    const cannotDraw = quality.reason === "noWebGL";
-    useEffect(() => {
-        // The timeline waits for the field, which won't come
-        if (cannotDraw) setTimelineDue();
-    }, [cannotDraw]);
     // A new key starts the field over on a new canvas, with a new context
     const [canvasKey, setCanvasKey] = useState(0);
     const startOver = useCallback(() => setCanvasKey((key) => key + 1), []);

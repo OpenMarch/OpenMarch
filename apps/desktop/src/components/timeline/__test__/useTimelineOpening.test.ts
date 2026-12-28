@@ -5,6 +5,8 @@ import {
     noteFieldDrawn,
     useTimelineDueStore,
 } from "@/timeline/timelineDue";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import { useFieldQualityStore } from "@/field/fieldQuality";
 import { usePendingUntilDue } from "../useTimelineOpening";
 
 describe("usePendingUntilDue", () => {
@@ -12,7 +14,11 @@ describe("usePendingUntilDue", () => {
         vi.useFakeTimers();
         useTimelineDueStore.setState({ fieldDrawn: false, due: false });
     });
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => {
+        vi.useRealTimers();
+        useFieldQualityStore.setState({ gl: null });
+        useTimelineResolverStore.setState({ status: "off" });
+    });
     const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
     const wait = (hasCounts: boolean, pending = true) =>
         renderHook((props) => usePendingUntilDue(props.pending, props.counts), {
@@ -40,6 +46,25 @@ describe("usePendingUntilDue", () => {
         // What's read already, silence too, shows without a field as well
         pass(LONGEST_LENGTH_WAIT_MS);
         expect(useTimelineDueStore.getState().fieldDrawn).toBe(true);
+    });
+
+    it("doesn't wait for a field that can't be drawn", () => {
+        const { result } = wait(true);
+        expect(result.current).toBe(true);
+        act(() => {
+            useFieldQualityStore.setState({
+                gl: { kind: "none", renderer: null },
+            });
+        });
+        expect(result.current).toBe(false);
+    });
+
+    it("doesn't wait for a field whose moves can't be read", () => {
+        const { result } = wait(true);
+        act(() => {
+            useTimelineResolverStore.setState({ status: "error" });
+        });
+        expect(result.current).toBe(false);
     });
 
     it("stops waiting soon after the field is drawn, however often it's drawn", () => {
