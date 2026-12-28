@@ -27,8 +27,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import DrawWhenNeeded from "./DrawWhenNeeded";
-import { followsChained, requestDraw, requestLitDraw } from "./drawWake";
-import { frameCapped } from "./drawPolicy";
+import { requestDraw, requestLitDraw } from "./drawWake";
 import { useQuery } from "@tanstack/react-query";
 import {
     fieldFootprint,
@@ -81,6 +80,7 @@ import {
     waitForFieldFonts,
     type FieldSurface,
 } from "@/view3d/core/field";
+import { syncCrowdLevel } from "./crowdLevel";
 import { syncLightPools } from "./fieldLightPools";
 import { KIT_FIELD_ART, KIT_FIELD_TURF } from "@/view3d/core/kits/fieldLook";
 import { kitFieldStyle } from "@/view3d/core/kits/fieldStyle";
@@ -105,6 +105,7 @@ import type {
     CameraSeat,
     FieldFootprint,
     KitResult,
+    LightingPreset,
     VenueKitId,
     VenueParams,
 } from "@/view3d/core/types";
@@ -123,17 +124,8 @@ import {
     useView3dSceneStore,
 } from "./sceneStore";
 import { useFieldImage } from "./useFieldImage";
-import {
-    LIGHTEN_LOG_MESSAGE,
-    createLadderState,
-    fallbackStep,
-    ladderLogMessage,
-    resetLadderSampling,
-    stepLadder,
-    type LadderState,
-} from "./qualityLadder";
-import { saveLearnedRung } from "./qualityPreference";
 import { TIER_SETTINGS, drawsShadows, pixelRatioFor } from "./qualityTiers";
+import { useQualityLadder } from "./useQualityLadder";
 import Performers from "./performers/Performers";
 import PropBlocks from "./props/PropBlocks";
 import PitModels from "./props/PitModels";
@@ -1063,6 +1055,7 @@ export function SceneContents({
         let cancelled = false;
         let cancelPauseWait = () => {};
         let crowd: ReturnType<typeof buildCrowd> | null = null;
+        let stopLevel = () => {};
         const softwareGl = useView3dSceneStore.getState().softwareGl;
         const hasParallelExtension = gl.extensions.has(
             "KHR_parallel_shader_compile",
@@ -1138,6 +1131,7 @@ export function SceneContents({
                         crowd = builtCrowd;
                         // Seat rows are in kit-root space, so the crowd lives under the root.
                         kit.root.add(crowd.object);
+                        stopLevel = syncCrowdLevel(crowd);
                         clearAroundCamera(crowd, kit, camera);
                         crowdLoadedOnceRef.current = true;
                         recordStageMark("crowd-mount");
@@ -1170,6 +1164,7 @@ export function SceneContents({
             cancelled = true;
             cancelPauseWait();
             cancelPaint();
+            stopLevel();
             if (crowd) {
                 kit.root.remove(crowd.object);
                 const store = useView3dSceneStore.getState();
@@ -1273,7 +1268,12 @@ export function SceneContents({
     // New materials, such as rebuilt marchers, start the wait again. Only
     // where the GPU compiles in parallel: elsewhere the compile would block
     // the window, so it waits for the switch the viewer asked for.
-    const warmRef = useRef({ programs: -1, timer: 0 });
+    const warmRef = useRef({ programs: -1, timer: 0, round: 0 });
+    /** What the other tiers' shaders are compiled for: null while they aren't. */
+    const tiersWarmedRef = useRef<{
+        kit: KitResult;
+        lighting: LightingPreset;
+    } | null>(null);
     useFrame(() => {
         if (
             !canParallelCompile(
@@ -1286,6 +1286,8 @@ export function SceneContents({
         const programs = gl.info.programs?.length ?? 0;
         if (programs === warm.programs) return;
         warm.programs = programs;
+        warm.round++;
+        tiersWarmedRef.current = null;
         window.clearTimeout(warm.timer);
         warm.timer = window.setTimeout(() => {
             if (useView3dSyncStore.getState().clock?.playing) {
@@ -1348,7 +1350,8 @@ export function SceneContents({
                 });
                 setKitShadows(kit.root, on);
             };
-            void warmVariants(
+            const warmed = { kit, lighting };
+            const tiersCompiled = warmVariants(
                 gl,
                 scene,
                 camera,
@@ -1361,6 +1364,12 @@ export function SceneContents({
                 }),
                 () => setShadows(drawsShadows(tier, buildQuality)),
             );
+            const compiledRound = ++warm.round;
+            void tiersCompiled.then(() => {
+                // unless new materials have come since
+                if (compiledRound === warm.round)
+                    tiersWarmedRef.current = warmed;
+            });
             gl.setRenderTarget(drawingTo);
             if (stand.target && stand.target !== postSceneTarget())
                 stand.target.dispose();
@@ -1421,67 +1430,12 @@ export function SceneContents({
     );
 
     // Automatic quality (fidelity.md §4): steps along the ladder of tiers and
-    // render scales while frames are slow or fast, and saves the rung it
-    // settles on. Only in `auto`, never while the battery frame cap holds the
-    // rate down on purpose, never while exporting or loading, and only for
-    // frames that follow straight on from the last (`followsChained`): a
-    // paused, still view samples nothing. Choosing a mode, a new rung or the
-    // cap lifting measures afresh. A step is live: it never rebuilds the
-    // scene.
-    const ladderRef = useRef<LadderState | null>(null);
-    const qualityMode = useView3dSceneStore((s) => s.qualityMode);
-    const softwareGl = useView3dSceneStore((s) => s.softwareGl);
-    const onBattery = useView3dSceneStore((s) => s.onBattery);
-    const playing = useView3dSyncStore((s) => !!s.clock?.playing);
-    const capped = frameCapped(onBattery, playing);
-    useEffect(() => {
-        const { rung } = useView3dSceneStore.getState();
-        // Not when WebGL draws in software: a step only resizes the canvas,
-        // and there a resize stalls playback for about half a second, so
-        // Automatic stays on the rung it starts on (Low).
-        ladderRef.current =
-            qualityMode === "auto" && rung !== null && !softwareGl
-                ? createLadderState(rung)
-                : null;
-    }, [qualityMode, softwareGl, capped]);
-    useFrame(({ clock }, dt) => {
-        const ladder = ladderRef.current;
-        if (!ladder) return;
-        const store = useView3dSceneStore.getState();
-        if (store.exporting) return;
-        if (store.qualityMode !== "auto" || store.rung === null) return;
-        const { loading } = store;
-        if (
-            !loading.venueReady ||
-            !loading.crowdReady ||
-            !loading.performersReady ||
-            !loading.fieldDetailReady
-        ) {
-            resetLadderSampling(ladder);
-            return;
-        }
-        const syncClock = useView3dSyncStore.getState().clock;
-        if (frameCapped(store.onBattery, !!syncClock?.playing)) return;
-        if (!followsChained(clock.elapsedTime)) return;
-        const event = stepLadder(ladder, dt, {
-            // Heavy imported models first (#1091): their Light copies, then
-            // measure again.
-            beforeStepDown: () => {
-                if (fallbackStep(store) !== "lightenHeavyModels") return false;
-                // eslint-disable-next-line no-console -- like the ladder's own line
-                console.info(LIGHTEN_LOG_MESSAGE);
-                store._lightenHeavyModels();
-                return true;
-            },
-        });
-        if (!event) return;
-        if (event.kind === "learn") {
-            saveLearnedRung(event.rung);
-            return;
-        }
-        // eslint-disable-next-line no-console -- design.md §9 asks for a log line
-        console.info(ladderLogMessage(event));
-        store._setRung(event.to);
+    // render scales while frames are slow or fast. A step is live: it never
+    // rebuilds the scene.
+    useQualityLadder(() => {
+        const { kit, lighting } = useView3dSceneStore.getState();
+        const warmed = tiersWarmedRef.current;
+        return warmed?.kit === kit && warmed?.lighting === lighting;
     });
 
     // `?view3dGpuLoad=<n>`: an artificial GPU cost, to watch the ladder.

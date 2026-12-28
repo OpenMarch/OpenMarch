@@ -4,7 +4,8 @@
  * never in the show file.
  *
  * - `auto`: start on the rung Automatic learned on this computer, or on
- *   Medium, and step along the ladder while drawing (`qualityLadder.ts`).
+ *   Medium, and step along the ladder while drawing (`qualityLadder.ts`,
+ *   `useQualityLadder.ts`).
  * - `low`, `medium` or `high`: fixed; the ladder is off.
  *
  * Software WebGL always draws at Low (`sceneStore.ts`).

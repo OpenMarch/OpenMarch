@@ -19,6 +19,10 @@
  * - **At most one change per 10 s**, except a step down right after a step
  *   down: a machine that is far too slow keeps going down on the step-down
  *   timers alone.
+ * - **Held:** a step that would stop the picture while the show plays is
+ *   only noted (`due`, `holds`); the caller makes it once the show stands
+ *   still (`useQualityLadder.ts`, {@link stepDownNow}). Playback that has
+ *   caught up for 1.5 s takes a held step down back; a pause doesn't.
  * - **Learned:** after 60 s on a rung without a change, the rung is saved
  *   for this computer (`learnedRung.ts`) and the next window starts there.
  *
@@ -62,6 +66,8 @@ export const FALLBACK_AFTER_S = 3;
 export const PANIC_MIN_FPS = 15;
 /** Seconds of consecutive very slow windows before stepping down. */
 export const PANIC_AFTER_S = 1.5;
+/** Seconds of consecutive windows that aren't slow which take back a held step down. */
+export const CAUGHT_UP_AFTER_S = 1.5;
 /** Frame rate the window aims for: the display's, at most 60. */
 export const TARGET_FPS = 60;
 /** A window counts as fast above the target minus this. */
@@ -93,6 +99,12 @@ export interface LadderState {
     slowSeconds: number;
     verySlowSeconds: number;
     fastSeconds: number;
+    /** Seconds of consecutive windows that aren't slow. */
+    okSeconds: number;
+    /** A step down is held (`LadderOptions.holds`): it stands through a reset of the sampling. */
+    due: boolean;
+    /** The frame rate that asked for the held step. */
+    heldFps: number;
     /** `clock` at the last change, or -Infinity before one. */
     changedAt: number;
     lastChange: "down" | "up" | null;
@@ -108,7 +120,10 @@ export interface LadderState {
 
 export function createLadderState(
     rung: number,
-    { canStepUp = true }: { canStepUp?: boolean } = {},
+    {
+        canStepUp = true,
+        due = false,
+    }: { canStepUp?: boolean; due?: boolean } = {},
 ): LadderState {
     return {
         rung: clampRung(rung),
@@ -119,6 +134,9 @@ export function createLadderState(
         slowSeconds: 0,
         verySlowSeconds: 0,
         fastSeconds: 0,
+        okSeconds: 0,
+        due,
+        heldFps: 0,
         changedAt: -Infinity,
         lastChange: null,
         blockedUntil: new Map(),
@@ -128,13 +146,14 @@ export function createLadderState(
     };
 }
 
-/** Starts measuring again, for example after the scene was rebuilt. */
+/** Starts measuring again, for example after the scene was rebuilt. A held step stays due. */
 export function resetLadderSampling(state: LadderState): void {
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
     state.slowSeconds = 0;
     state.verySlowSeconds = 0;
     state.fastSeconds = 0;
+    state.okSeconds = 0;
 }
 
 export type LadderEvent =
@@ -157,6 +176,11 @@ export interface LadderOptions {
      * the ladder then measures again instead of stepping.
      */
     beforeStepDown?: () => boolean;
+    /**
+     * Whether a step to rung `to` has to wait, as it would stop the picture
+     * of a show that plays. A step down is then `due`.
+     */
+    holds?: (to: number) => boolean;
 }
 
 /** Whether `rung` is blocked by a ceiling at `clock`. */
@@ -169,7 +193,7 @@ function change(
     to: number,
     reason: "slow" | "verySlow" | "fast",
     fps: number,
-): LadderEvent {
+): Extract<LadderEvent, { kind: "down" | "up" }> {
     const from = state.rung;
     const kind = to > from ? "down" : "up";
     if (kind === "down") {
@@ -185,6 +209,7 @@ function change(
     state.lastChange = kind;
     state.stableSeconds = 0;
     state.learned = false;
+    state.due = false;
     resetLadderSampling(state);
     return { kind, from, to, reason, fps };
 }
@@ -225,8 +250,11 @@ export function stepLadder(
     state.fastSeconds =
         fps > target - STEP_UP_MARGIN_FPS ? state.fastSeconds + window : 0;
 
+    state.okSeconds = fps < FALLBACK_MIN_FPS ? 0 : state.okSeconds + window;
+
     // The epsilon absorbs rounding in the sum of sample windows.
     const eps = 1e-9;
+    if (state.okSeconds >= CAUGHT_UP_AFTER_S - eps) state.due = false;
     const sinceChange = state.clock - state.changedAt;
     const reason =
         state.verySlowSeconds >= PANIC_AFTER_S - eps
@@ -239,6 +267,11 @@ export function stepLadder(
             state.lastChange === "down" ||
             sinceChange >= MIN_CHANGE_GAP_S - eps;
         if (mayStep) {
+            if (options.holds?.(state.rung + 1)) {
+                state.due = true;
+                state.heldFps = fps;
+                return null;
+            }
             if (options.beforeStepDown?.()) {
                 resetLadderSampling(state);
                 return null;
@@ -251,7 +284,8 @@ export function stepLadder(
         state.rung > 0 &&
         state.fastSeconds >= STEP_UP_AFTER_S - eps &&
         sinceChange >= MIN_CHANGE_GAP_S - eps &&
-        !isBlocked(state, state.rung - 1)
+        !isBlocked(state, state.rung - 1) &&
+        !options.holds?.(state.rung - 1)
     )
         return change(state, state.rung - 1, "fast", fps);
 
@@ -260,6 +294,17 @@ export function stepLadder(
         return { kind: "learn", rung: state.rung };
     }
     return null;
+}
+
+/** Makes the step down that was held (`due`): null on the lowest rung. */
+export function stepDownNow(
+    state: LadderState,
+): Extract<LadderEvent, { kind: "down" | "up" }> | null {
+    if (state.rung >= LADDER.length - 1) {
+        state.due = false;
+        return null;
+    }
+    return change(state, state.rung + 1, "slow", state.heldFps);
 }
 
 /** "High, 75%" style label for logs. */

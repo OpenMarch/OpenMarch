@@ -1,8 +1,9 @@
 /**
  * The web build's entry, in place of Electron starting the app: start the
  * worker that stands in for the main process, which reopens the show from
- * before a reload, then load the app's own preload and renderer, in that
- * order, as Electron loads them.
+ * before a reload, and load the app's own preload and renderer, in that
+ * order, as Electron loads them. The app's code loads while the worker
+ * starts; the editor mounts once the show is open (`holdEditorStart`).
  *
  * The settings window (`#settings`, as in Electron) needs no show,
  * so it runs without a worker. Nor does the 3D View window (`?view=3d`),
@@ -13,6 +14,8 @@ import {
     changedSinceDownload,
     isReloadingOnPurpose,
     markChanged,
+    prepareReload,
+    reloadPage,
     setStoredInBrowser,
     storageLost,
 } from "./handlers";
@@ -31,8 +34,24 @@ import { isAppleTouchDevice } from "./filePicking";
 import { startTouchGestureGuard } from "./touchGestures";
 import tolgee from "../../src/global/singletons/Tolgee";
 import { useWebWelcomeStore } from "../../src/stores/WebWelcomeStore";
-import { storageKey } from "./channel";
-import { invokeWorker, ipcRenderer, startWorker } from "./ipc";
+import { storageKey, WEB_CHANNEL } from "./channel";
+import {
+    createAppUpdates,
+    registerUpdateHandlers,
+    removeStoredApp,
+    type AppUpdates,
+} from "./appUpdates";
+import { dropped3dChannel, store3dFiles } from "../offline/threeD";
+import { runningBuild } from "../offline/runningBuild";
+import { UPDATE_IPC_CHANNELS } from "../../src/global/updates";
+import {
+    emit,
+    handleInPage,
+    invokeWorker,
+    ipcRenderer,
+    startWorker,
+} from "./ipc";
+import { holdEditorStart } from "../../src/utilities/editorStart";
 import { installView3dApi, registerView3dHost } from "./view3d";
 import { initVariants, mountVariantSwitch } from "../variants";
 import { isLabBuild, keepLabWidgetOut, startLabBuild } from "./lab";
@@ -173,7 +192,7 @@ function followLibrary(status: WorkerStatus) {
 
 /**
  * Says once per browser session what the web editor is (or, the first time
- * in Safari on an iPad, how to add it to the Home Screen), and warns when
+ * in Safari on an iPad or iPhone, how to add it to the Home Screen), and warns when
  * shows can't be kept. A memory-only tab asks before closing with changes
  * that haven't been downloaded.
  */
@@ -260,6 +279,98 @@ async function reopenHandedOffShow() {
     );
 }
 
+const isOfflineBuild = import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
+
+/**
+ * The updater, for a build that keeps itself on this device (ADR 0028). Null where it can't: a
+ * dev server, or a page that isn't on HTTPS, which has no service workers.
+ */
+function createUpdates(): AppUpdates | null {
+    const running = runningBuild();
+    if (!isOfflineBuild || !running || !navigator.serviceWorker) return null;
+    const scope = new URL(import.meta.env.BASE_URL, window.location.href).href;
+    return createAppUpdates({
+        serviceWorkers: navigator.serviceWorker,
+        scope,
+        running,
+        channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
+        onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
+        prepareReload,
+        reload: reloadPage,
+        store3d: (files, onProgress) =>
+            store3dFiles(
+                {
+                    caches,
+                    // The person may be working: their own requests go first
+                    fetch: (url, init) =>
+                        fetch(url, { ...init, priority: "low" }),
+                    scope,
+                    storage: navigator.storage,
+                    locks: navigator.locks,
+                },
+                files,
+                onProgress,
+            ),
+    });
+}
+
+/** Once the app is up, so storing it doesn't slow the start */
+async function keepAppOnDevice(updates: AppUpdates | null) {
+    try {
+        if (updates) {
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible")
+                    updates.checkIfDue();
+            });
+            window.addEventListener("online", () => updates.checkIfDue());
+            const scope = new URL(
+                import.meta.env.BASE_URL,
+                window.location.href,
+            );
+            new BroadcastChannel(dropped3dChannel(scope.href)).onmessage = () =>
+                updates.dropped3d();
+            await updates.start();
+        } else if (!isOfflineBuild && !isLabBuild && navigator.serviceWorker)
+            await removeStoredApp(
+                navigator.serviceWorker,
+                caches,
+                new URL(import.meta.env.BASE_URL, window.location.href).href,
+            );
+    } catch (error) {
+        console.error("Couldn't keep the app on this device:", error);
+    }
+}
+
+const loadPreload = () => import("@om-electron/preload/index");
+
+/** The app's own preload, then its renderer. */
+async function loadApp() {
+    await loadPreload();
+    await import("@/main");
+}
+
+/** With a show open, fetches the field's own chunk beside the app's rather than after it. */
+async function loadFieldEarly() {
+    if (!(await invokeWorker<boolean>("database:isReady"))) return;
+    // It imports from the app's chunks, which expect the preload to have run
+    await loadPreload();
+    await import("@/field/three/ThreeField");
+}
+
+/** Starts the worker, which reopens the show from before a reload. */
+async function startShow() {
+    const status = await startWorker();
+    setStoredInBrowser(status.storage === "opfs");
+    followLibrary(status);
+    // Also with storage: one that failed hands its show off too.
+    await reopenHandedOffShow();
+    if (isLabBuild) await startLabBuild();
+    warnAboutStorage(status);
+    registerView3dHost();
+    // Only a head start: the editor asks for it again, and reports a failure
+    loadFieldEarly().catch(() => {});
+}
+
 async function start() {
     window.__openmarchPlatform = detectPlatform();
     suppressBrowserContextMenu();
@@ -274,6 +385,8 @@ async function start() {
     }
     const isSettingsTab = window.location.hash === "#settings";
     registerPageHandlers({ isSettingsTab });
+    const updates = isSettingsTab ? null : createUpdates();
+    registerUpdateHandlers(handleInPage, updates);
 
     if (!isSettingsTab) {
         // A lab test comparing versions (../LAB.md); nothing otherwise
@@ -284,25 +397,28 @@ async function start() {
             storageLost();
             showTranslatedNotice("web.storageNotice.lost");
         });
+        const shown = startShow();
+        holdEditorStart(shown);
+        const app = loadApp();
+        // Reported below, once the worker's own failure had its say
+        app.catch(() => {});
         try {
-            const status = await startWorker();
-            setStoredInBrowser(status.storage === "opfs");
-            followLibrary(status);
-            // Also with storage: one that failed hands its show off too.
-            await reopenHandedOffShow();
-            if (isLabBuild) await startLabBuild();
-            warnAboutStorage(status);
-            registerView3dHost();
+            await shown;
         } catch (error) {
-            document.body.textContent = await startFailedText(
+            const text = await startFailedText(
                 error instanceof Error ? error.message : String(error),
             );
+            // The preload adds its spinner to the page as it loads: after it, so the text stays
+            await app.catch(() => {});
+            document.body.textContent = text;
             throw error;
         }
+        await app;
+        void keepAppOnDevice(updates);
+        return;
     }
 
-    await import("@om-electron/preload/index");
-    await import("@/main");
+    await loadApp();
 }
 
 void start();

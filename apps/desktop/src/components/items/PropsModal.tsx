@@ -176,7 +176,11 @@ function PropList({
                                 params={{ count: selectedProps.length }}
                             />
                         </span>
-                        <PropColorControl items={selectedProps} />
+                        <PropColorControl
+                            // A color picked for these props is theirs, not the next selection's
+                            key={selectedProps.map((p) => p.id).join()}
+                            items={selectedProps}
+                        />
                     </div>
                     <Button
                         size="compact"

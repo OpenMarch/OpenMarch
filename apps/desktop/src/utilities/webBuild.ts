@@ -6,8 +6,14 @@
 export const isWebBuild = import.meta.env.VITE_PUBLIC_WEB_BUILD === "true";
 
 /**
- * "stable", "nightly", "preview" (preview.openmarch.com) or "dev" in the web
- * build (the fork adds "examples", and
+ * Whether this copy of the app updates itself and can say so: the desktop app, and web builds that
+ * keep themselves on the person's device (ADR 0028). Other web builds are the latest on each load.
+ */
+export const hasUpdater =
+    !isWebBuild || import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
+
+/**
+ * "stable", "nightly" or "dev" in the web build (the fork adds "examples", and
  * "lab" for lab.openmarch.com test builds); undefined in Electron.
  */
 export const webChannel: string | undefined = import.meta.env

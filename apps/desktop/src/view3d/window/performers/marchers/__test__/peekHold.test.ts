@@ -89,7 +89,7 @@ describe("a peeked atlas and useSettledFlatsWear", () => {
                     32,
                     cache,
                 );
-                const flats = useMarcherFlats(
+                const { flats } = useMarcherFlats(
                     settled ? [look(settled.key)] : [],
                     "high",
                 );
