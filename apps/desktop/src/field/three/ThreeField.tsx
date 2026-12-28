@@ -1285,7 +1285,9 @@ function usePreviewFit(
  * show fitted once it's `ready`, and points the camera at the store's view.
  * Until the view has `settled`, a resize fits it again. After that a resize
  * keeps the zoom and where the field sits from the top-left; in Preview it
- * fits the field again, unless a glide is following the pane.
+ * fits the field again, unless a glide is following the pane. A field of
+ * another size is always fitted again; a strip coming or going beside it isn't
+ * one, so moving equipment never moves the view.
  */
 function FieldCamera({
     fieldProperties,
@@ -1306,15 +1308,26 @@ function FieldCamera({
     const camera = useThree((s) => s.camera) as OrthographicCamera;
     const invalidate = useThree((s) => s.invalidate);
 
+    /** The field's own size, strips aside, that the view was last set for */
+    const viewedField = useRef<{ width: number; height: number } | null>(null);
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
         useFieldViewStore.setState({ width, height, field });
         if (width <= 0 || height <= 0 || !ready) return;
+        const viewed = viewedField.current;
+        const fieldResized =
+            viewed !== null &&
+            (viewed.width !== fieldProperties.width ||
+                viewed.height !== fieldProperties.height);
+        viewedField.current = {
+            width: fieldProperties.width,
+            height: fieldProperties.height,
+        };
         if (!opened.current) {
             opened.current = true;
             resetView();
         } else {
-            fitAfterResize(settled.current);
+            fitAfterResize(settled.current, fieldResized);
         }
     }, [width, height, fieldProperties, strips, ready, opened, settled]);
 

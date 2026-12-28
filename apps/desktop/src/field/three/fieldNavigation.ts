@@ -477,8 +477,12 @@ export function settleView() {
  * glide waiting for the new size starts; Preview keeps the field fitted; until
  * the view has `settled`, the field fits again. Otherwise a resize keeps the
  * zoom and the top-left (UI-19), and a glide under way follows the pane.
+ *
+ * With `fieldResized` the field itself changed size (another template, or its undo): the view
+ * from before was the old field's, so the new one is fitted and is 100%, wherever the user had
+ * moved to. A glide to the fit already heads there.
  */
-export function fitAfterResize(settled: boolean) {
+export function fitAfterResize(settled: boolean, fieldResized = false) {
     if (rebaseOnResize) {
         rebaseOnResize = false;
         const fit = fittedView();
@@ -490,6 +494,9 @@ export function fitAfterResize(settled: boolean) {
         glideToFit();
     } else if (isPreviewMode() || viewLocked()) {
         if (gliding === null) resetView();
+    } else if (fieldResized) {
+        // `navigated` tells a glide elsewhere (`glideTo`) from the glide to the fit
+        if (gliding === null || navigated) resetView();
     } else if (!settled) {
         settleView();
     }

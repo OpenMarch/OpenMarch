@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
     attachFieldNavigation,
     enterFieldEditView,
+    fitAfterResize,
     glideTo,
+    glideToFit,
     isGliding,
     leaveFieldEditView,
     setView,
     setViewTurn,
+    threeZoomControls,
 } from "../fieldNavigation";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { useFieldViewStore } from "../fieldView";
@@ -103,6 +106,57 @@ describe("the Edit field mode's view", () => {
         const back = useFieldViewStore.getState();
         expect(back.baseZoom).toBe(2);
         expect(back.zoom / back.baseZoom).toBeCloseTo(1);
+    });
+});
+
+/** Another field template, or its undo: the field changes size under a settled view (#1266) */
+describe("a field of another size", () => {
+    const view = () => useFieldViewStore.getState();
+    /** The whole of the field shown, inside the pane, and read as 100% */
+    const expectFitted = () => {
+        const { zoom, baseZoom, panX, panY, field, width, height } = view();
+        expect(zoom).toBeCloseTo(baseZoom);
+        expect(panX).toBeGreaterThanOrEqual(0);
+        expect(panY).toBeGreaterThanOrEqual(0);
+        expect(panX + field.width * zoom).toBeLessThanOrEqual(width);
+        expect(panY + field.height * zoom).toBeLessThanOrEqual(height);
+    };
+
+    it("is fitted again and is 100%", () => {
+        useFieldViewStore.setState({ field: { width: 800, height: 400 } });
+        fitAfterResize(true, true);
+        expectFitted();
+        expect(view().zoom).toBeLessThan(START.zoom);
+    });
+
+    it("is fitted again after the user has zoomed in on the old one", () => {
+        setView({ ...START, zoom: 5, panX: -300, panY: -100 });
+        useFieldViewStore.setState({ field: { width: 800, height: 400 } });
+        fitAfterResize(true, true);
+        expectFitted();
+    });
+
+    it("is where a glide to the fit under way lands", async () => {
+        glideToFit();
+        await frame();
+        useFieldViewStore.setState({ field: { width: 800, height: 400 } });
+        fitAfterResize(true, true);
+        for (let i = 0; i < 100; i++) await frame();
+        expectFitted();
+    });
+
+    it("isn't what a resized pane is: that keeps the zoom, the place and the percentage", () => {
+        setView({ ...START, zoom: 3, panX: -40, panY: -20 });
+        const before = view();
+        useFieldViewStore.setState({ width: 700, height: 450 });
+        fitAfterResize(true);
+        expect(view()).toMatchObject({
+            zoom: before.zoom,
+            panX: before.panX,
+            panY: before.panY,
+            baseZoom: before.baseZoom,
+        });
+        expect(threeZoomControls.getZoom()).toBe(before.zoom);
     });
 });
 
