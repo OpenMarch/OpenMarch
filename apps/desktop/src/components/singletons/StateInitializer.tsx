@@ -44,9 +44,7 @@ function StateInitializer() {
     // Select the currently selected audio file
     useEffect(() => {
         if (!selectedAudioFile) {
-            AudioFile.getSelectedAudioFile().then((audioFile) => {
-                setSelectedAudioFile({ ...audioFile, data: undefined });
-            });
+            AudioFile.getSelectedAudioFileDetails().then(setSelectedAudioFile);
         }
     }, [selectedAudioFile, setSelectedAudioFile]);
 

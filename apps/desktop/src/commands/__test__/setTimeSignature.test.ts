@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
+import { ensureCountsInTransaction } from "@/db-functions/endlessCounts";
 import { resetHistorySteps } from "@/db-functions/historySteps";
 import {
     getWorkspaceSettingsParsed,
@@ -50,6 +51,7 @@ const stored = async (db: DbConnection) =>
                 grouping: schema.measures.grouping,
                 mark: schema.measures.rehearsal_mark,
                 notes: schema.measures.notes,
+                number: schema.measures.number_override,
             })
             .from(schema.measures)
             .orderBy(schema.measures.start_beat),
@@ -133,6 +135,54 @@ async function bothWays(
     return result;
 }
 
+/**
+ * `bars` of `per` counts from count 1 through `counts`, with `facts` on those starting at those
+ * counts
+ */
+async function barsOf(
+    db: DbConnection,
+    {
+        per,
+        counts,
+        facts,
+    }: {
+        per: number;
+        counts: number;
+        facts: Record<number, Partial<typeof schema.measures.$inferInsert>>;
+    },
+) {
+    // stores nothing when the show already has counts 1 to `counts`
+    await db.transaction((tx) =>
+        ensureCountsInTransaction({ tx, through: counts + 1 }),
+    );
+    const ids = (
+        await db.select().from(schema.beats).orderBy(schema.beats.position)
+    ).map((b) => b.id);
+    await db.delete(schema.measures).run();
+    for (let b = 1; b <= counts; b += per)
+        await db
+            .insert(schema.measures)
+            .values({
+                start_beat: ids[b]!,
+                ...(b === 1
+                    ? {
+                          meter: `${per}/4`,
+                          grouping: Array(per).fill(2).join("+"),
+                      }
+                    : {}),
+                ...facts[b],
+            })
+            .run();
+}
+
+/** Each measure by its first count: its number and rehearsal mark, as Edit music reads them */
+const numberedNow = async (db: DbConnection) =>
+    Object.fromEntries(
+        (await readTempo(db)).data.measures
+            .filter((m) => m.id !== null)
+            .map((m) => [m.start, { number: m.number, mark: m.mark }]),
+    );
+
 describeDbTests("set_time_signature", (it) => {
     beforeEach(() => resetHistorySteps());
 
@@ -174,6 +224,77 @@ describeDbTests("set_time_signature", (it) => {
 
         await performUndo(db);
         expect(await stored(db)).toBe(before);
+    });
+
+    it("gives a regrouped bar the hand-set number of the count it now holds", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await barsOf(db, {
+            per: 4,
+            counts: 48,
+            facts: { 17: { rehearsal_mark: "C", number_override: 101 } },
+        });
+        await bothWays(db, { measure: 1, time_signature: "3/4" });
+        expect((await numberedNow(db))[16]).toEqual({
+            number: 101,
+            mark: "C",
+        });
+    });
+
+    it("keeps the first rehearsal mark and the latest number of measures that become one", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await barsOf(db, {
+            per: 4,
+            counts: 48,
+            facts: {
+                9: { rehearsal_mark: "C", number_override: 101 },
+                13: { rehearsal_mark: "D", number_override: 200 },
+            },
+        });
+        await bothWays(db, { measure: 1, time_signature: "7/4" });
+        expect((await numberedNow(db))[8]).toEqual({ number: 200, mark: "C" });
+    });
+
+    it("a number on a bar pushed past the stored counts is dropped, not given to the bar before", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await barsOf(db, {
+            per: 2,
+            counts: 96,
+            facts: { 95: { rehearsal_mark: "Z", number_override: 101 } },
+        });
+        await bothWays(db, {
+            measure: 1,
+            time_signature: "4/4",
+            only_this_measure: true,
+        });
+        const after = await numberedNow(db);
+        // the mark still goes to the measure at its old count
+        expect(after[95]).toEqual({ number: 47, mark: "Z" });
+        expect(Object.values(after).map((m) => m.number)).not.toContain(101);
+    });
+
+    it("carries the number in a show with no time signature written", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await barsOf(db, {
+            per: 4,
+            counts: 48,
+            facts: {
+                1: { meter: null, grouping: null },
+                17: { rehearsal_mark: "C", number_override: 101 },
+            },
+        });
+        await bothWays(db, { measure: 1, time_signature: "3/4" });
+        expect((await numberedNow(db))[16]).toEqual({
+            number: 101,
+            mark: "C",
+        });
     });
 
     it("writes what Edit music's time signature menu writes", async ({

@@ -16,9 +16,9 @@ import type {
     Object3D,
     TypedArray,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Detail } from "@/view3d/core/instruments/model";
 import { pitAssetFile } from "@/view3d/core/pit/pitModels";
+import { loadGlb } from "@/view3d/window/assetFiles";
 
 const pitUrls = import.meta.glob<string>("../../assets/pit/*.glb", {
     query: "?url",
@@ -108,7 +108,7 @@ export function partsOf(scene: Object3D, name: string): PitPart[] {
 async function loadFile(file: string): Promise<PitPart[]> {
     const url = urlOf(file);
     if (!url) throw new Error(`no bundled asset ${file}`);
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const gltf = await loadGlb(url);
     return partsOf(gltf.scene, file);
 }
 

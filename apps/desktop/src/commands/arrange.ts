@@ -4,7 +4,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
 import { idSchema } from "@/agents/agentIds";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
-import { allItemsQueryOptions } from "@/hooks/queries/useItems";
+import { unlockedSelectionIds } from "@/items/lockedItems";
 import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import { useUiSettingsStore, type UiSettings } from "@/stores/UiSettingsStore";
 import * as CoordinateActions from "@/utilities/CoordinateActions";
@@ -29,17 +29,6 @@ import type { CommandDefinition } from "./types";
 
 async function fieldProperties(): Promise<FieldProperties> {
     return queryClient.fetchQuery(fieldPropertiesQueryOptions());
-}
-
-/** The selection without locked items, which stay where they are (props epic, fork #1239) */
-function unlockedSelection(): number[] {
-    const items = queryClient.getQueryData(allItemsQueryOptions().queryKey);
-    const locked = new Set(
-        (items ?? []).filter((i) => i.locked).map((i) => i.marcher_id),
-    );
-    return getSelectedMarchers()
-        .map((m) => m.id)
-        .filter((id) => !locked.has(id));
 }
 
 const performers = z
@@ -208,7 +197,7 @@ export const arrangePerformersCommand: CommandDefinition<ArrangeParams> = {
         idempotent: false,
         required: ["when"],
     },
-    fromSelection: () => ({ performers: unlockedSelection() }),
+    fromSelection: () => ({ performers: unlockedSelectionIds() }),
     stepPage: ({ when }) => (when && "page" in when ? when.page : null),
     run: async ({ performers: ids, op, pivot, when }, ctx) => {
         const field = await fieldProperties();
