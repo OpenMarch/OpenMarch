@@ -1409,7 +1409,8 @@ function baseName(path: string | undefined): string | undefined {
  * record flagged as a subset.
  *
  * `endCount`, when given, adds one set after the named ones: {@link END_SET_NAME}
- * on that count, for a move the show makes after its last named set.
+ * on that count, a subset of the last one, for a move the show makes after its
+ * last named set.
  */
 function buildSets(
     parsedSets: ParsedSet[],
@@ -1474,7 +1475,9 @@ function buildSets(
             name: END_SET_NAME,
             startCount: endCount,
             counts: endCount - counts[counts.length - 1]!,
-            isSubset: false,
+            // Lettered, as the closing hold is: the file has no number for it, and the next part
+            // goes on from the last number the file does have
+            isSubset: true,
             notes: notesFor(endCount, undefined),
             added: true,
             coordinates: pickCoordinates(pages, endCount, markerIds),

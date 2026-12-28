@@ -141,7 +141,7 @@ describe("set list", () => {
         ).toEqual([
             ["", 0, false],
             ["1", 0, true],
-            ["END", 8, false],
+            ["END", 8, true],
         ]);
     });
 
