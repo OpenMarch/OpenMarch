@@ -332,8 +332,10 @@ describe("the stored app", () => {
                 await vi.waitFor(() =>
                     expect(files("threeD")).toEqual([urls[0]]),
                 );
-                // Doesn't wait for the download
+                // Doesn't wait for the download, and works with no room for a note
+                storage.room = -3;
                 expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(true);
+                storage.room = Infinity;
                 answer();
                 expect(await storing).toBe(false);
                 expect(files("threeD")).toEqual([]);

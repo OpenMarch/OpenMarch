@@ -47,6 +47,15 @@ async function wasJustFull(deps: Stored, now: number) {
     return !!note && now - Number(await note.text()) < WAIT_AFTER_FULL_MS;
 }
 
+/**
+ * There while a download goes on. Removing it stops the download: on a full device that works
+ * where writing a note may not.
+ */
+const underWay = ({ scope }: Stored) => ({
+    cache: `openmarch-app:${scope}:3d-under-way`,
+    url: `${scope}3d-under-way`,
+});
+
 /** Held while a file is written, and alone while they are all removed: never for a download */
 const writing = ({ scope }: Stored) => `openmarch-app:${scope}:3d-write`;
 
@@ -85,7 +94,10 @@ export const store3dFiles = (
             !(await hasRoom(deps.storage, bytes))
         )
             return false;
+        const mark = underWay(deps);
+        const marks = await deps.caches.open(mark.cache);
         try {
+            await marks.put(mark.url, new Response());
             await storeFiles(deps, "threeD", wanted, onProgress, {
                 save: async (files, url, response) => {
                     // Read first: a show that needs the room waits for the write only
@@ -96,7 +108,7 @@ export const store3dFiles = (
                         { mode: "shared" },
                         async () => {
                             // Or this download would take back the room a show was just given
-                            if (await wasJustFull(deps, now))
+                            if (!(await marks.match(mark.url)))
                                 throw new Error("A show needed the room");
                             await files.put(
                                 url,
@@ -106,9 +118,12 @@ export const store3dFiles = (
                     );
                 },
             });
+            await marks.delete(mark.url);
             return true;
         } catch (error) {
             console.warn("Couldn't keep the 3D View on this device:", error);
+            // Its room may be what the note needs
+            await marks.delete(mark.url);
             if (isDeviceFull(error)) await noteFull(deps, now);
             return false;
         }
@@ -120,6 +135,8 @@ export const store3dFiles = (
  */
 export const drop3dFiles = (deps: Shared, now = Date.now()): Promise<boolean> =>
     deps.locks.request(writing(deps), async () => {
+        const { cache, url } = underWay(deps);
+        await (await deps.caches.open(cache)).delete(url);
         const files = await deps.caches.open(cacheNames(deps.scope).threeD);
         const stored = await files.keys();
         // One by one: deleting the whole cache frees nothing while a window has it open
