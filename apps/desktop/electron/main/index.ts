@@ -105,6 +105,7 @@ import {
     isSettingsWindowContents,
     openSettingsWindow,
 } from "./settings-window";
+import { singleDialog } from "./singleDialog";
 import { createSettingsGate } from "./settingsGate";
 import {
     AGENTS_TURN_OFF_CHANNEL,
@@ -1490,7 +1491,8 @@ app.on("browser-window-focus", followKeyFocus);
 app.on("browser-window-blur", followKeyFocus);
 
 // The editor sends each menu item's key as the user has it (fork #1494); the menu is built again
-// when one changes. Only the label follows it: the keys are still the registry's.
+// when one changes. The registry still owns the keys, so items only show them, except Open's and
+// New's, which the menu registers while the editor isn't focused (`editorHasKeys`).
 ipcMain.on(MENU_SHORTCUTS_CHANNEL, (event, payload: unknown) => {
     if (!win || event.sender !== win.webContents) return;
     const next = parseMenuShortcuts(payload);
@@ -1908,10 +1910,15 @@ export async function requestNewShowFromMenu() {
     return 200;
 }
 
+// A held Open or New key can reach main again while its dialog is up
+const newShowDialog = singleDialog();
+const openShowDialog = singleDialog();
+
 export async function newFile() {
     console.log("newFile");
 
-    if (!win) return -1;
+    const parent = win;
+    if (!parent) return -1;
 
     let filePath: string | undefined;
 
@@ -1926,19 +1933,22 @@ export async function newFile() {
         );
         filePath = process.env.PLAYWRIGHT_NEW_FILE_PATH;
     } else {
-        const dialogResult = await dialog.showSaveDialog(win, {
-            buttonLabel: t("fileDialog.newShow.button"),
-            defaultPath: dialogDefaultPath({
-                nearFile: DatabaseServices.getDbPath(),
+        const dialogResult = await newShowDialog(parent, () =>
+            dialog.showSaveDialog(parent, {
+                buttonLabel: t("fileDialog.newShow.button"),
+                defaultPath: dialogDefaultPath({
+                    nearFile: DatabaseServices.getDbPath(),
+                }),
+                filters: [
+                    {
+                        name: t("fileDialog.filters.openMarchFile"),
+                        extensions: ["dots"],
+                    },
+                ],
             }),
-            filters: [
-                {
-                    name: t("fileDialog.filters.openMarchFile"),
-                    extensions: ["dots"],
-                },
-            ],
-        });
-        if (dialogResult.canceled || !dialogResult.filePath) return;
+        );
+        if (!dialogResult || dialogResult.canceled || !dialogResult.filePath)
+            return;
         filePath = dialogResult.filePath;
         rememberDialogFolder(filePath);
     }
@@ -2051,18 +2061,20 @@ const showFileDialogFilters = (): Electron.FileFilter[] => [
 export async function loadDatabaseFile() {
     console.log("loadDatabaseFile");
 
-    if (!win) return -1;
+    const parent = win;
+    if (!parent) return -1;
 
     // If there is no previous path, open a dialog
-    dialog
-        .showOpenDialog(win, {
+    openShowDialog(parent, () =>
+        dialog.showOpenDialog(parent, {
             defaultPath: dialogDefaultPath({
                 nearFile: DatabaseServices.getDbPath(),
             }),
             filters: showFileDialogFilters(),
-        })
+        }),
+    )
         .then(async (path) => {
-            if (path.canceled) return -1;
+            if (!path || path.canceled) return -1;
             rememberDialogFolder(path.filePaths[0]);
 
             // setActiveDb saves the path once the file opens; a page-era file only asks first.
