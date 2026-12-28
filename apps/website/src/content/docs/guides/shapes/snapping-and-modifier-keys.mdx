@@ -29,6 +29,7 @@ Shapes snap to half steps until you set [coordinate rounding](/guides/marchers/m
 
 - On an axis set to a step size, the grid decides where a shape lands, and yard lines and hashes don't pull it. An axis set to <Ui k="coordinateRoundingSettings.none" /> or <Ui k="coordinateRoundingSettings.lines" /> keeps half steps and the pull.
 - A circle's center and radius go on the grid. The marchers between its front, back and sides stand wherever the ring takes them.
+- A line too short to put its marchers a grid spot apart ends where you let go, so they stand off the grid.
 - A number you type is kept exactly, on the grid or not.
 
 ## Land on yard lines, hashes and sidelines

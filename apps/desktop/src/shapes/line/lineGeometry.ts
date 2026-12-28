@@ -2567,9 +2567,12 @@ function keptDirection(d: EndDrag, env: ToolEnv): XY | null {
         const way =
             d.axis ?? (d.offset || followsRounding(env) ? larger : null);
         const part = way ? Math.abs(u[way]) : 1;
+        // At 45° both parts are the same length, so it has to suit both axes
+        const diagonal = Math.abs(Math.abs(u.x) - Math.abs(u.y)) < 1e-6;
+        const grid = diagonal && followsRounding(env) ? null : way;
         const per = d.fit
-            ? intervalUnit(env, way) * d.gaps
-            : gridUnit(env, way);
+            ? intervalUnit(env, grid) * d.gaps
+            : gridUnit(env, grid);
         k = onUnits((k * part) / per, 1) * (per / part);
     }
     return { x: u.x * k, y: u.y * k };

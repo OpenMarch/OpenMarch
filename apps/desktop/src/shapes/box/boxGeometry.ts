@@ -982,13 +982,13 @@ export function stretchBox(
             base,
             n,
             env,
-            (flat) =>
+            (flat, flatEnv) =>
                 reshapeSpread(
                     flat,
                     n,
                     key,
                     fieldToFrame(boxFrame(base, n), to),
-                    env,
+                    flatEnv,
                 ),
             // The opposite side stays exactly where it was: the center isn't snapped that way
             () => ({

@@ -19,6 +19,7 @@ import {
 } from "../line/lineGeometry";
 import { arcTool } from "../arc/arcTool";
 import { resplit } from "../placed/placedBox";
+import { withMode } from "../distribute/modes";
 import { gridUnit, breakTies } from "../tool/stepGrid";
 import { NO_ROLES, shapeNudge, toolEnvFor } from "../tool/toolEnv";
 import type { AnyToolKind, ToolEnv } from "../tool/toolKind";
@@ -482,6 +483,29 @@ describe("other shapes and step sizes", () => {
         ) as LineParams;
         expect(gapOf(line)).toEqual([2.5, 0]);
         expectOnGrid(spotsOf(lineTool, line, 6), QUARTER);
+    });
+
+    it("sizes a spread box turned a quarter on the axis its side runs along", () => {
+        const env = envWith({ nearestXSteps: 0.5, nearestYSteps: 1 });
+        const drawn = drawBox(env, 24, at(1, 9), at(14, 20));
+        const spread = withMode(boxTool, drawn, 24, "spread", env);
+        const p = turnShape(boxTool, spread, 24, Math.PI / 2, "c", env);
+        const { center, halfWidth } = boxTool.frameOf(p as BoxParams, 24);
+        // Its width runs up the field: 20½ steps from the side that stays put
+        const to = { x: center.x, y: center.y + 20.5 * STEP - halfWidth };
+        const q = boxTool.dragHandle(p as BoxParams, 24, "e", to, env);
+        const width = (2 * boxTool.frameOf(q, 24).halfWidth) / STEP;
+        expect(width).toBeGreaterThan(19);
+        expect(width).toBeCloseTo(Math.round(width), 6);
+    });
+
+    it("keeps a 45° line on both axes' grids as constrain changes its length", () => {
+        const rounding = { nearestXSteps: 0.25, nearestYSteps: 1 };
+        const p = drawLine(envWith(rounding), 6, at(0, 10), at(10, 20));
+        const env = envWith(rounding, { constrain: true });
+        const q = lineTool.dragHandle(p, 6, "p1", at(13.2, 23.2), env);
+        expect(q).not.toBe(p);
+        expectOnGrid(spotsOf(lineTool, q, 6), rounding);
     });
 
     it("splits a box turned a quarter again on each axis's own grid", () => {
