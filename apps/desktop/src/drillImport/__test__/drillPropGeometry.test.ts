@@ -353,7 +353,7 @@ describe("generated prop shapes", () => {
             }
         });
 
-        it("lifts the two stairs of file 34, turned 135 and -45 degrees end to end, toward the seam between them", () => {
+        it("lifts two stairs turned 135 and -45 degrees end to end toward the seam between them", () => {
             const width = 9 * 0.3048;
             // The prop's width axis points by its turn, clockwise on the canvas (y down), as
             // `onFootprint` in `planDrillImport.ts` takes it
@@ -362,7 +362,6 @@ describe("generated prop shapes", () => {
                 Math.sin((degrees * Math.PI) / 180),
             ];
             // The seam is the origin; each prop's center is half a width from it along its axis
-            // (file 34: the two sit end to end, a performer at the seam)
             const toward = STAIRS_RISE_TOWARD === "right" ? 1 : -1;
             const highEnd = (degrees: number) => {
                 const [ax, ay] = axis(degrees);

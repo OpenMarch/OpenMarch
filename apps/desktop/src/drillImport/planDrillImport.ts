@@ -268,8 +268,10 @@ export const PACE_TOLERANCE = 0.05;
 export const PANEL_DEPTH_STEPS = 0.25;
 /**
  * A prop's box in meters, as its item is sized: the file's size (a default without one), a flat
- * panel the file sizes given a little depth so it draws. A round prop is as deep as it is wide:
- * its width is its diameter, at least {@link MIN_PROP_DEPTH_M}.
+ * panel the file sizes given a little depth so it draws. A width or depth is at least
+ * {@link MIN_PROP_DEPTH_M} and a height at least 0, whatever the file says, a value that isn't
+ * finite among them: an item of no size can't be stored. A round prop is as deep as it is wide:
+ * its width is its diameter.
  */
 export function propItemSize(
     p: Pick<DrillPerformer, "propSize" | "propSizeSource" | "propModel">,
@@ -278,21 +280,18 @@ export function propItemSize(
     /** Source units to meters; a prop's depth runs along Y, so it takes the Y scale */
     const unitsToMeters = (u: number, stepsPerUnit = grid.stepsPerUnitX) =>
         u * stepsPerUnit * FEET_PER_STEP * METERS_PER_FOOT;
+    const atLeast = (v: number, min: number) =>
+        Number.isFinite(v) ? Math.max(v, min) : min;
     const size = p.propSize ?? { width: 0.5, depth: 0.5, height: 0 };
     const depth =
         size.depth === 0 && p.propSizeSource === "file"
             ? PANEL_DEPTH_STEPS * FEET_PER_STEP * METERS_PER_FOOT
             : unitsToMeters(size.depth, grid.stepsPerUnitY);
-    const width = unitsToMeters(size.width);
-    const height = unitsToMeters(size.height);
-    if (propKindOf(p)?.size === "diameter") {
-        // Never thinner than a box, nor a size that isn't a number
-        const diameter = Number.isFinite(width)
-            ? Math.max(width, MIN_PROP_DEPTH_M)
-            : MIN_PROP_DEPTH_M;
-        return { width: diameter, depth: diameter, height };
-    }
-    return { width, depth: Math.max(depth, MIN_PROP_DEPTH_M), height };
+    const width = atLeast(unitsToMeters(size.width), MIN_PROP_DEPTH_M);
+    const height = atLeast(unitsToMeters(size.height), 0);
+    if (propKindOf(p)?.size === "diameter")
+        return { width, depth: width, height };
+    return { width, depth: atLeast(depth, MIN_PROP_DEPTH_M), height };
 }
 
 /** A prop lower than this is a Floor prop (a tarp, a mat), in meters */
