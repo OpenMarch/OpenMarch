@@ -27,10 +27,11 @@
  *   crowd and casts no shadows, so a tier above it would only look like Low
  *   under another name. Frames fast enough to climb out save the rung above
  *   instead, and the next window is built for that one.
- * - **Held:** a step that would stop the picture while the show plays is
- *   only noted (`due`, `holds`); the caller makes it once the show stands
- *   still (`useQualityLadder.ts`, {@link stepDownNow}). Playback that has
- *   caught up for 1.5 s takes a held step down back; a pause doesn't.
+ * - **Held:** no step is made while the show plays (`held`), only noted
+ *   (`due`, `dueUp`); the caller makes it once the show stands still
+ *   (`useQualityLadder.ts`, {@link stepDownNow}, {@link stepUpNow}). Playback
+ *   that has caught up for 1.5 s takes a held step down back, and one window
+ *   that isn't fast a held step up; a pause doesn't.
  * - **Learned:** after 60 s on a rung without a change, the rung is saved
  *   for this computer (`qualityPreference.ts`) and the next window starts there.
  *
@@ -128,8 +129,10 @@ export interface LadderState {
     fastSeconds: number;
     /** Seconds of consecutive windows that aren't slow. */
     okSeconds: number;
-    /** A step down is held (`LadderOptions.holds`): it stands through a reset of the sampling. */
+    /** A step down is held (`LadderOptions.held`): it stands through a reset of the sampling. */
     due: boolean;
+    /** The same for a step up. */
+    dueUp: boolean;
     /** The frame rate that asked for the held step. */
     heldFps: number;
     /** `clock` at the last change, or -Infinity before one. */
@@ -167,6 +170,7 @@ export function createLadderState(
         fastSeconds: 0,
         okSeconds: 0,
         due,
+        dueUp: false,
         heldFps: 0,
         changedAt: -Infinity,
         lastChange: null,
@@ -208,11 +212,8 @@ export interface LadderOptions {
      * the ladder then measures again instead of stepping.
      */
     beforeStepDown?: () => boolean;
-    /**
-     * Whether a step to rung `to` has to wait, as it would stop the picture
-     * of a show that plays. A step down is then `due`.
-     */
-    holds?: (to: number) => boolean;
+    /** Steps have to wait, as the show plays: they are then `due` or `dueUp`. */
+    held?: boolean;
 }
 
 /** Whether `rung` is blocked by a ceiling at `clock`. */
@@ -243,6 +244,7 @@ function change(
     state.learned = false;
     state.outgrown = false;
     state.due = false;
+    state.dueUp = false;
     resetLadderSampling(state);
     return { kind, from, to, reason, fps };
 }
@@ -284,6 +286,7 @@ export function stepLadder(
     state.fastSeconds =
         fps > target - STEP_UP_MARGIN_FPS ? state.fastSeconds + window : 0;
 
+    if (state.fastSeconds === 0) state.dueUp = false;
     state.okSeconds = slow ? 0 : state.okSeconds + window;
 
     // The epsilon absorbs rounding in the sum of sample windows.
@@ -301,7 +304,7 @@ export function stepLadder(
             state.lastChange === "down" ||
             sinceChange >= MIN_CHANGE_GAP_S - eps;
         if (mayStep) {
-            if (options.holds?.(state.rung + 1)) {
+            if (options.held) {
                 state.due = true;
                 state.heldFps = fps;
                 return null;
@@ -324,8 +327,12 @@ export function stepLadder(
         state.outgrown = true;
         return { kind: "learn", rung: state.rung - 1 };
     }
-    if (fastEnough && !options.holds?.(state.rung - 1))
+    if (fastEnough && !options.held)
         return change(state, state.rung - 1, "fast", fps);
+    if (fastEnough) {
+        state.dueUp = true;
+        state.heldFps = fps;
+    }
 
     if (
         !state.learned &&
@@ -347,6 +354,14 @@ export function stepDownNow(
         return null;
     }
     return change(state, state.rung + 1, "slow", state.heldFps);
+}
+
+/** Makes the step up that was held (`dueUp`): null when none is. */
+export function stepUpNow(
+    state: LadderState,
+): Extract<LadderEvent, { kind: "down" | "up" }> | null {
+    if (!state.dueUp) return null;
+    return change(state, state.rung - 1, "fast", state.heldFps);
 }
 
 /** "High, 75%" style label for logs. */

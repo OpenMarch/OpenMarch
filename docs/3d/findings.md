@@ -1228,7 +1228,8 @@ college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
   Only frames that `DrawWhenNeeded` asked for at once count
   (`noteChained`/`followsChained`), so a frame after a pause, a wake-up or
   the battery cap's wait is never a sample; a paused, still view draws and
-  samples nothing (idle draws 0 in every bench context).
+  samples nothing (idle draws 0 in every bench context). Since 2026-12-28 no
+  step is made while the show plays: it waits for the stop (fidelity.md §4).
 - UI: Quality is Automatic / Low / Medium / High; in Automatic the hint ends
   "Now: Medium" (`settings.view3d.quality.auto.now`). The notice still
   appears when Automatic reaches Low.

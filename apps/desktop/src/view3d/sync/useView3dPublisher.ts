@@ -34,6 +34,8 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { useIsPlaying } from "@/context/IsPlayingContext";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { pauseTimelinePlayback } from "@/timeline/timelineTransport";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import {
@@ -88,6 +90,7 @@ import {
     VIEW3D_TIMELINE_QUERY_KEY,
     hiddenPropsOf,
     isView3dPlaybackAction,
+    VIEW3D_PAUSE,
     VIEW3D_SET_SPEED,
     wallNowMs,
     type View3dClock,
@@ -604,6 +607,12 @@ export function useView3dPlaybackRequests() {
                     const { speed } = request;
                     if (typeof speed === "number" && Number.isFinite(speed))
                         usePlaybackSpeedStore.getState().setSpeed(speed);
+                    return;
+                }
+                if (request?.action === VIEW3D_PAUSE) {
+                    const { isPlaying, setIsPlaying } =
+                        useIsPlayingStore.getState();
+                    if (isPlaying) pauseTimelinePlayback(setIsPlaying);
                     return;
                 }
                 if (!isView3dPlaybackAction(request?.action)) return;

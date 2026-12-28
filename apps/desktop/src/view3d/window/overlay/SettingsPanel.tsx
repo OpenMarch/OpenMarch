@@ -29,6 +29,7 @@ import {
 import clsx from "clsx";
 import Shortcut from "@/components/ui/Shortcut";
 import { FOLLOW_KEY, POV_KEY, useFollowStore } from "../camera/followStore";
+import { chooseQuality } from "../chooseQuality";
 import { useView3dSceneStore } from "../sceneStore";
 import { setAutoOpen, useAutoOpenSetting } from "./autoOpenSetting";
 import { QUALITY_MODES } from "../qualityPreference";
@@ -425,7 +426,6 @@ function EndZoneTextField({
 function QualityRow() {
     const { t } = useTranslate();
     const mode = useView3dSceneStore((s) => s.qualityMode);
-    const setMode = useView3dSceneStore((s) => s.setQualityMode);
     const autoLowered = useView3dSceneStore((s) => s.autoLowered);
     const softwareGl = useView3dSceneStore((s) => s.softwareGl);
     const tier = useView3dSceneStore((s) => s.tier);
@@ -446,7 +446,7 @@ function QualityRow() {
                     value,
                     label: t(`settings.view3d.quality.${value}`),
                 }))}
-                onChange={setMode}
+                onChange={chooseQuality}
                 label={t("settings.view3d.quality")}
                 testId="view3d-quality-picker"
             />

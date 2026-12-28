@@ -4,6 +4,7 @@ import {
     QUALITY_STORAGE_KEY,
 } from "../qualityPreference";
 import { RESOLUTION_STORAGE_KEY } from "../renderPrefs";
+import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { startPrefsSync, useView3dSceneStore } from "../sceneStore";
 
 /** What the browser does in this window when another one saves a key. */
@@ -41,6 +42,23 @@ describe("startPrefsSync", () => {
         expect(s.tier).toBe("low");
         expect(s.renderScale).toBe(0.75);
         expect(s.autoLowered).toBe(true);
+    });
+
+    it("waits for a show that plays to stop before the quality changes", () => {
+        const setPlaying = (playing: boolean) =>
+            useView3dSyncStore.setState({
+                clock: { playing } as ReturnType<
+                    typeof useView3dSyncStore.getState
+                >["clock"],
+            });
+        useView3dSceneStore.getState().setQualityMode("high");
+        stop = startPrefsSync();
+        setPlaying(true);
+        savedElsewhere(QUALITY_STORAGE_KEY, "low");
+        expect(useView3dSceneStore.getState().tier).toBe("high");
+        setPlaying(false);
+        expect(useView3dSceneStore.getState().tier).toBe("low");
+        useView3dSyncStore.setState({ clock: null });
     });
 
     it("stops listening", () => {

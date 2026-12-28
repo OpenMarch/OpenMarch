@@ -252,7 +252,9 @@ shares, so an open 3D View applies a change as it is saved:
 
 - **Quality**: Automatic (default), Low, Medium or High. Automatic starts on
   the level it settled on here last time, or Medium, and steps down or up
-  while the view draws (fidelity.md §4). The others are fixed. The fidelity
+  (fidelity.md §4), never while the show plays: a step waits until it has
+  stopped for a second. The others are fixed. Picking one while the show
+  plays pauses it, then changes the quality; the viewer presses Play again. The fidelity
   brief's later Graphics work (Advanced rows) extends this row.
 - **Resolution**: the most device pixels drawn per screen pixel: Sharp (2x,
   default), Balanced (1.5x) or Fast (1x). Low quality and battery saving

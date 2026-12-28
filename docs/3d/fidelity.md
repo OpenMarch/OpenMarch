@@ -320,6 +320,10 @@ always aims for 60, as a browser doesn't tell the refresh rate.
   second step-down from the same rung in a session makes it permanent for the
   session. At most one change per 10 s. This bounds flicker to one
   oscillation per two minutes.
+- **Never while the show plays** (owner, 2026-12-28), nor while its playhead is
+  dragged: not even a render scale. A step that playback asks for, down or up,
+  is made once the show has stood still for a second, one step per stop.
+  Picking a quality pauses the show first, and leaves it paused.
 - The settled rung persists as `learnedRung`/`learnedTier` after 60 s stable.
 - **Never automatic:** anything in `classifyChange().rebuild` (field texture,
   crowd, performer detail, grass). Those follow the tier chosen at open.

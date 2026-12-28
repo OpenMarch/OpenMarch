@@ -5,11 +5,10 @@
  * straight on from the last (`followsChained`): a paused, still view samples
  * nothing.
  *
- * A step applies live, also while the show plays, but never where it would
- * stop the picture: while the show plays or its playhead is dragged, heavy
- * imported models aren't exchanged for their Light copies, and the tier isn't
- * changed before its shaders are compiled. A step down held for that waits
- * for the show to stop, and then for {@link HOLD_SETTLE_MS} more, so pausing
+ * Nothing changes while the show plays or its playhead is dragged: neither
+ * the tier, nor the render scale, nor heavy imported models for their Light
+ * copies. A step that playback asked for, down or up, waits for the show to
+ * stop, and then for {@link HOLD_SETTLE_MS} more, so pausing
  * and starting again at once doesn't run into it. Dragging the playhead, or
  * seeking, meanwhile puts it off again.
  */
@@ -19,7 +18,6 @@ import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { frameCapped } from "./drawPolicy";
 import { followsChained } from "./drawWake";
 import {
-    LADDER,
     LIGHTEN_LOG_MESSAGE,
     createLadderState,
     fallbackStep,
@@ -28,6 +26,7 @@ import {
     resetLadderSampling,
     stepDownNow,
     stepLadder,
+    stepUpNow,
     type LadderEvent,
     type LadderState,
 } from "./qualityLadder";
@@ -93,16 +92,10 @@ function ladderFromStore(): LadderState | null {
     });
 }
 
-/**
- * @param shadersReady - whether the other tiers' shaders are compiled, so that
- * changing the tier now wouldn't stop the picture
- */
-export function useQualityLadder(shadersReady: () => boolean): void {
+export function useQualityLadder(): void {
     const ladder = useRef<LadderState | null>(null);
     /** A step waits for the show to stand still */
     const waiting = useRef(false);
-    const readyRef = useRef(shadersReady);
-    readyRef.current = shadersReady;
     const qualityMode = useView3dSceneStore((s) => s.qualityMode);
     const softwareGl = useView3dSceneStore((s) => s.softwareGl);
     const onBattery = useView3dSceneStore((s) => s.onBattery);
@@ -125,20 +118,20 @@ export function useQualityLadder(shadersReady: () => boolean): void {
         let timer: ReturnType<typeof setTimeout> | undefined;
         /** The show has stood still for long enough */
         let still = false;
-        const due = () => !!ladder.current?.due;
+        const due = () => !!ladder.current?.due || !!ladder.current?.dueUp;
         const apply = () => {
             // Not into a scene that's loading or being exported: once that's over
             if (!waiting.current || !still || !canStep()) return;
             waiting.current = false;
             const state = ladder.current;
             if (!state) return;
-            if (lightens()) {
+            if (state.due && lightens()) {
                 state.due = false;
                 resetLadderSampling(state);
                 lighten();
                 return;
             }
-            const event = stepDownNow(state);
+            const event = state.due ? stepDownNow(state) : stepUpNow(state);
             if (event) applyStep(event, targetFps.current);
         };
         const settle = () => {
@@ -210,14 +203,9 @@ export function useQualityLadder(shadersReady: () => boolean): void {
         if (!followsChained(elapsedTime)) return;
         // Paused frames say nothing about the playback that asked for the step
         if (waiting.current) return;
-        const moving = moves(useView3dSyncStore.getState().clock);
         const event = stepLadder(state, dt, {
             targetFps: targetFps.current,
-            holds: (to) =>
-                moving &&
-                ((to > state.rung && lightens()) ||
-                    (LADDER[to].tier !== LADDER[state.rung].tier &&
-                        !readyRef.current())),
+            held: moves(useView3dSyncStore.getState().clock),
             beforeStepDown: () => {
                 if (!lightens()) return false;
                 lighten();

@@ -277,6 +277,12 @@ export interface View3dPlaybackRequest {
  */
 export const VIEW3D_SET_SPEED = "setPlaybackSpeed";
 
+/**
+ * The playback request that pauses a show that plays, where it is, and never
+ * starts one. `playPage` would, if the show had just stopped by itself.
+ */
+export const VIEW3D_PAUSE = "pausePlayback";
+
 export function isView3dPlaybackAction(
     value: unknown,
 ): value is View3dPlaybackAction {

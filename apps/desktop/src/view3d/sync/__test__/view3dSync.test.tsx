@@ -20,6 +20,8 @@ import {
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { registerActionHandler } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { consumeEndRequest } from "@/timeline/timelineTransport";
 import { usePlaybackSpeedStore } from "@/stores/PlaybackSpeedStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { emitTimelineChange } from "@/db-functions/timelineChanges";
@@ -471,6 +473,20 @@ describe("useView3dPlaybackRequests", () => {
         onRequest?.({ action: "setPlaybackSpeed", speed: "2" });
         expect(usePlaybackSpeedStore.getState().speed).toBe(8);
         usePlaybackSpeedStore.getState().setSpeed(1);
+    });
+
+    it("pauses a show that plays, and never starts one that doesn't", () => {
+        renderHook(() => useView3dPlaybackRequests());
+        onRequest?.({ action: "pausePlayback" });
+        expect(useIsPlayingStore.getState().isPlaying).toBe(false);
+        useTimelineSelectionStore
+            .getState()
+            .setPlayback({ kind: "preview", from: 0, to: 8 });
+        useIsPlayingStore.getState().setIsPlaying(true);
+        onRequest?.({ action: "pausePlayback" });
+        expect(useIsPlayingStore.getState().isPlaying).toBe(false);
+        expect(consumeEndRequest()).toBe("pause");
+        useTimelineSelectionStore.getState().setPlayback(null);
     });
 
     it("lets go when the window closes with the key held", () => {

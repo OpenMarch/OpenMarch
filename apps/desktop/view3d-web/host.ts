@@ -154,6 +154,7 @@ class WebHost {
         // Browsers don't tell a page its display's refresh rate
         refreshRate: () => Promise.resolve(null),
         requestPlayback: (action) => this.runPlayback(action),
+        pausePlayback: () => this.pause(),
     };
 
     private read(

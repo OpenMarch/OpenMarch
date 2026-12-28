@@ -31,10 +31,11 @@
  * - `onBattery`: the window's own reading of the battery; on battery the
  *   frame rate is capped (`drawPolicy.ts`).
  * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`,
- *   `medium` or `high`), saved per computer. Set it with `setQualityMode`.
+ *   `medium` or `high`), saved per computer. Controls set it with `chooseQuality`.
  *   In `auto` the scene steps along the ladder with `_setRung()` while it
- *   draws, and `autoLowered` says the ladder reached Low. A step that would
- *   stop the picture waits for the show to stand still (`fallbackDue`).
+ *   draws, and `autoLowered` says the ladder reached Low. Nothing changes the
+ *   quality while the show plays: a step down waits for it to stand still
+ *   (`fallbackDue`), and a choice pauses it first (`chooseQuality.ts`).
  * - `resolution`: the most device pixels drawn per screen pixel
  *   (`renderPrefs.ts`), saved per computer. Set it with `setResolution`.
  * - `softwareGl`: WebGL draws in software here (SwiftShader, llvmpipe,
@@ -82,6 +83,7 @@ import {
     startQuality,
     type QualityMode,
 } from "./qualityPreference";
+import { dropWaitingChange, onceStopped } from "./onceStopped";
 import { LADDER, clampRung } from "./qualityLadder";
 import {
     TIER_SETTINGS,
@@ -380,9 +382,11 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
         }),
     _loadPref: (key) => {
         if (key === null || key === QUALITY_STORAGE_KEY) {
-            const mode = loadQualityMode();
-            if (mode !== get().qualityMode)
-                set(qualityFields(mode, get().softwareGl));
+            // It doesn't pause this window's show, but waits for it to stop
+            if (loadQualityMode() !== get().qualityMode)
+                onceStopped(() =>
+                    set(qualityFields(loadQualityMode(), get().softwareGl)),
+                );
         }
         if (key === null || key === RESOLUTION_STORAGE_KEY)
             set({ resolution: loadResolution() });
@@ -431,5 +435,8 @@ export function startPrefsSync(): () => void {
     const onStorage = (event: StorageEvent) =>
         useView3dSceneStore.getState()._loadPref(event.key);
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+        window.removeEventListener("storage", onStorage);
+        dropWaitingChange();
+    };
 }
