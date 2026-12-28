@@ -30,17 +30,24 @@ describe("OfflinePill", () => {
     });
 
     it("says it's ready for 5 seconds", async () => {
-        await show({ kind: "ready", justFinished: true });
+        await show({ kind: "ready", threeD: true, justFinished: true });
         expect(screen.getByTestId("offline-pill")).toHaveTextContent(
-            "Ready offline, except 3D models",
+            /^Ready offline$/,
         );
         act(() => void vi.advanceTimersByTime(5_000));
         expect(screen.queryByTestId("offline-pill")).not.toBeInTheDocument();
     });
 
     it("says nothing on a later visit", async () => {
-        await show({ kind: "ready", justFinished: false });
+        await show({ kind: "ready", threeD: true, justFinished: false });
         expect(screen.queryByTestId("offline-pill")).not.toBeInTheDocument();
+    });
+
+    it("says when the 3D models aren't here", async () => {
+        await show({ kind: "ready", threeD: false, justFinished: true });
+        expect(screen.getByTestId("offline-pill")).toHaveTextContent(
+            "Ready offline, except 3D models",
+        );
     });
 
     it("keeps saying it failed", async () => {

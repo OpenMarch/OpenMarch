@@ -125,9 +125,12 @@ import {
     leaveFieldEditView,
     glideToFitAfterResize,
     resetView,
+    refitOpeningView,
     settleView,
     setViewTurn,
 } from "./fieldNavigation";
+import { useOpeningLayout } from "./openingLayout";
+import { noteFieldDrawn } from "@/timeline/timelineDue";
 import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
@@ -873,7 +876,9 @@ function ThreeFieldView() {
     const settled = useRef(false);
     // Here, not in the camera: a canvas started over after a lost context
     // keeps the view
+    const fitted = useRef(false);
     const opened = useRef(false);
+    const laidOut = useOpeningLayout(ready);
     usePreviewFit(preview, ready, settled);
     useFieldEditFit(fieldEditing, ready);
     // Record mode: the path chip's edits wait until Done (the takes own the field)
@@ -954,8 +959,11 @@ function ThreeFieldView() {
                             fieldProperties={fieldProperties}
                             strips={strips}
                             ready={ready}
+                            complete={ready && timeline.ready && !!marcherIds}
+                            fitted={fitted}
                             opened={opened}
                             settled={settled}
+                            laidOut={laidOut}
                         />
                         <EditorInput
                             editor={editor}
@@ -1305,7 +1313,9 @@ function usePreviewFit(
 
 /**
  * Keeps the view store's size and field in step with the canvas, opens the
- * show fitted once it's `ready`, and points the camera at the store's view.
+ * show fitted once it's `ready` (and fits what it knows of the field until
+ * then, so no frame shows it zoomed in), and points the camera at the store's
+ * view.
  * Until the view has `settled`, a resize fits it again. After that a resize
  * keeps the zoom and where the field sits from the top-left; in Preview it
  * fits the field again, unless a glide is following the pane.
@@ -1314,32 +1324,58 @@ function FieldCamera({
     fieldProperties,
     strips,
     ready,
+    complete,
+    fitted,
     opened,
     settled,
+    laidOut,
 }: {
     fieldProperties: FieldProperties;
     /** The strips beside the field, which the view fits and keeps in reach with it */
     strips: readonly FieldRect[];
     ready: boolean;
+    /** Whether the marchers have come too: the next frame shows the show */
+    complete: boolean;
+    /** Whether the view has been fitted at all, ready or not */
+    fitted: RefObject<boolean>;
     opened: RefObject<boolean>;
     settled: RefObject<boolean>;
+    /** Whether the panels are done opening (`useOpeningLayout`): the view isn't settled before */
+    laidOut: () => boolean;
 }) {
     const width = useThree((s) => s.size.width);
     const height = useThree((s) => s.size.height);
     const camera = useThree((s) => s.camera) as OrthographicCamera;
     const invalidate = useThree((s) => s.invalidate);
 
+    useFrame(() => {
+        if (complete) noteFieldDrawn();
+    });
+
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
         useFieldViewStore.setState({ width, height, field });
-        if (width <= 0 || height <= 0 || !ready) return;
+        if (width <= 0 || height <= 0) return;
         if (!opened.current) {
-            opened.current = true;
-            resetView();
+            opened.current = ready;
+            // Fitted before it's ready, the field can already be moved: that view stays
+            if (fitted.current) refitOpeningView();
+            else resetView();
+            fitted.current = true;
         } else {
-            fitAfterResize(settled.current);
+            fitAfterResize(settled.current && laidOut());
         }
-    }, [width, height, fieldProperties, strips, ready, opened, settled]);
+    }, [
+        width,
+        height,
+        fieldProperties,
+        strips,
+        ready,
+        fitted,
+        opened,
+        settled,
+        laidOut,
+    ]);
 
     // The field turned on screen (`fieldViewTurns.ts`). The Edit field mode's rulers read the
     // field as the audience sees it, so it turns back while it's on

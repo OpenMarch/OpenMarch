@@ -177,21 +177,16 @@ const getFirstAppearanceValue = <K extends keyof AppearanceComponentOptional>(
     return null;
 };
 
+/**
+ * Numbers show only when the marcher does and nothing in the stack hides them. A style's T is
+ * only on or off, and on is what a new tag appearance has, so it never overrides an off below it,
+ * however many tags there are.
+ */
 const resolveLabelVisibleFromStack = (
     appearances: AppearanceComponentOptional[],
     visible: boolean,
-): boolean => {
-    if (!visible) {
-        return false;
-    }
-    if (appearances.length === 0) {
-        return true;
-    }
-    if (appearances.length > 1 && appearances[0].label_visible) {
-        return appearances[1].label_visible;
-    }
-    return appearances[0].label_visible;
-};
+): boolean =>
+    visible && appearances.every((appearance) => appearance.label_visible);
 
 const shapeTypeToSchemaShape = (
     shapeType: string | null | undefined,
@@ -222,8 +217,9 @@ export type MarcherLook = {
 
 /**
  * A marcher's look from its appearance stack (highest priority first): each value from the first
- * appearance that sets it, else the field theme. The one resolver: `resolveAppearanceFromStack`, the drill-chart export and the
- * three.js field all use it, so they draw the same look.
+ * appearance that sets it, else the field theme, except drill numbers, which show only if no
+ * appearance hides them. The one resolver: `resolveAppearanceFromStack`, the drill-chart export
+ * and the three.js field all use it, so they draw the same look.
  */
 export function resolveMarcherLook(
     appearancesInput:
