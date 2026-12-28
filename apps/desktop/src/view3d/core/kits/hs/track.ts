@@ -249,10 +249,16 @@ export function buildFence(f: Frame, gate = 4.5): Built {
     };
 }
 
+/**
+ * The shortest surface (meters, end line to end line) that gets goal posts: a
+ * six-man football field with its end zones is 100 yards, 91.4 m.
+ */
+export const GOAL_POST_MIN_LENGTH = 91;
+
 /** High school goal posts: 23 ft 4 in wide, 10 ft crossbar, slingshot base. */
 export function buildGoalPosts(f: Frame): Built | null {
     // Only for football-length surfaces.
-    if (f.halfW * 2 < 95) return null;
+    if (f.halfW * 2 < GOAL_POST_MIN_LENGTH) return null;
     const yellow = 0xe0b92c;
     const pad = 0x3b3e45;
     const parts: {

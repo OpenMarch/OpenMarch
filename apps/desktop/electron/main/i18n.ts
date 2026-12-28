@@ -10,17 +10,17 @@
  */
 import { TolgeeCore, type TranslateParams } from "@tolgee/core";
 import { FormatIcu } from "@tolgee/format-icu";
-import en from "../../i18n/en.json";
-import es from "../../i18n/es.json";
-import fr from "../../i18n/fr.json";
-import ja from "../../i18n/ja.json";
-import ptBR from "../../i18n/pt-BR.json";
-import id from "../../i18n/id.json";
-import ms from "../../i18n/ms.json";
-import fil from "../../i18n/fil.json";
-import zhHans from "../../i18n/zh-Hans.json";
-import zhHant from "../../i18n/zh-Hant.json";
-import th from "../../i18n/th.json";
+import en from "../../i18n/en.json?raw";
+import es from "../../i18n/es.json?raw";
+import fr from "../../i18n/fr.json?raw";
+import ja from "../../i18n/ja.json?raw";
+import ptBR from "../../i18n/pt-BR.json?raw";
+import id from "../../i18n/id.json?raw";
+import ms from "../../i18n/ms.json?raw";
+import fil from "../../i18n/fil.json?raw";
+import zhHans from "../../i18n/zh-Hans.json?raw";
+import zhHant from "../../i18n/zh-Hant.json?raw";
+import th from "../../i18n/th.json?raw";
 
 /** The app's languages; the same codes as `src/utilities/languages.ts`. */
 export const MAIN_LANGUAGES = [
@@ -40,25 +40,34 @@ export type MainLanguage = (typeof MAIN_LANGUAGES)[number];
 
 const FALLBACK: MainLanguage = "en";
 
-const tolgee = TolgeeCore()
-    .use(FormatIcu())
-    .init({
-        language: FALLBACK,
-        fallbackLanguage: FALLBACK,
-        staticData: {
-            en,
-            es,
-            fr,
-            ja,
-            "pt-BR": ptBR,
-            id,
-            ms,
-            fil,
-            "zh-Hans": zhHans,
-            "zh-Hant": zhHant,
-            th,
-        },
-    });
+/** Each language's file as text: reading all eleven held up every launch, and main shows one. */
+const LANGUAGE_FILES: Record<MainLanguage, string> = {
+    en,
+    es,
+    fr,
+    ja,
+    "pt-BR": ptBR,
+    id,
+    ms,
+    fil,
+    "zh-Hans": zhHans,
+    "zh-Hant": zhHant,
+    th,
+};
+
+const tolgee = TolgeeCore().use(FormatIcu()).init({
+    language: FALLBACK,
+    fallbackLanguage: FALLBACK,
+});
+
+const loaded = new Set<MainLanguage>();
+
+/** Reads a language's file the first time text is shown in it, before that text. */
+function load(language: MainLanguage) {
+    if (loaded.has(language)) return;
+    tolgee.addStaticData({ [language]: JSON.parse(LANGUAGE_FILES[language]) });
+    loaded.add(language);
+}
 
 let current: MainLanguage = FALLBACK;
 const listeners = new Set<(language: MainLanguage) => void>();
@@ -100,5 +109,7 @@ export function t(
     key: string,
     params?: TranslateParams<string | number>,
 ): string {
+    load(FALLBACK);
+    load(current);
     return tolgee.t({ key, params, language: current });
 }

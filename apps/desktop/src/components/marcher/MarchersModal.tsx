@@ -22,6 +22,7 @@ export default function MarchersModal() {
             contents={<MarcherListContents />}
             newContentId="marchers"
             buttonLabel={<UsersThreeIcon size={24} />}
+            action="sidebarMarchers"
         />
     );
 }
@@ -117,6 +118,13 @@ export function MarcherFormContents(props: MarcherFormProps) {
             </div>
         </div>
     );
+}
+
+/** Opens the sidebar on a performer's edit view: the `editSelectedItem` action on a locked one. */
+export function openMarcherEditor(marcherId: number) {
+    const { setContent, setOpen } = useSidebarModalStore.getState();
+    setContent(<MarcherFormContents marcherIdToEdit={marcherId} />, "marchers");
+    setOpen(true);
 }
 
 /**

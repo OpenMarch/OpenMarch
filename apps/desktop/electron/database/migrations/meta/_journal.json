@@ -225,6 +225,13 @@
             "when": 1796675733433,
             "tag": "0031_camera_lane",
             "breakpoints": true
+        },
+        {
+            "idx": 32,
+            "version": "6",
+            "when": 1798181505585,
+            "tag": "0032_marcher_lock",
+            "breakpoints": true
         }
     ]
 }

@@ -92,6 +92,7 @@ describe("newerClock", () => {
 describe("payload guards", () => {
     it("accepts well-formed payloads", () => {
         expect(isView3dClock(clock())).toBe(true);
+        expect(isView3dClock(clock({ scrubbing: true }))).toBe(true);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: [1] }),
         ).toBe(true);
@@ -108,6 +109,7 @@ describe("payload guards", () => {
         expect(isView3dClock(null)).toBe(false);
         expect(isView3dClock({ ...clock(), seq: "1" })).toBe(false);
         expect(isView3dClock({ ...clock(), anchorShowMs: NaN })).toBe(false);
+        expect(isView3dClock({ ...clock(), scrubbing: 1 })).toBe(false);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: ["1"] }),
         ).toBe(false);
@@ -118,10 +120,18 @@ describe("payload guards", () => {
 
 describe("hidden props", () => {
     it("lists the hidden props' item ids, ascending, from the UI setting", () => {
-        expect(hiddenPropsOf({ 9: true, 3: true, 4: false })).toEqual({
+        const items = [9, 3, 4, 5].map((id) => ({ id, created_at: "then" }));
+        const settings = {
+            "9@then": true,
+            "3@then": true,
+            "4@then": false,
+            // Another show's prop 5
+            "5@before": true,
+        };
+        expect(hiddenPropsOf(settings, items)).toEqual({
             hiddenItemIds: [3, 9],
         });
-        expect(hiddenPropsOf({})).toEqual({ hiddenItemIds: [] });
+        expect(hiddenPropsOf({}, items)).toEqual({ hiddenItemIds: [] });
     });
 
     it("checks a payload the window receives", () => {

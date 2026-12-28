@@ -1,7 +1,4 @@
-import {
-    incrementHistoryGroupInTransaction,
-    getCurrentHistoryGroup,
-} from "../global/classes/History";
+import { getCurrentHistoryGroup } from "../global/classes/History";
 import { assert } from "../utilities/assert";
 import { mainProcessLog } from "../utilities/mainProcessLog";
 import { DbConnection, DbTransaction } from "./types";
@@ -16,6 +13,10 @@ import {
     emitTimelineChange,
     notifyTimelineBatch,
 } from "./timelineChanges";
+import {
+    closeUndoGroupInTransaction,
+    openUndoGroupInTransaction,
+} from "./historyBookkeeping";
 import { timelineHistoryFocus } from "./timelineHistoryFocus";
 import {
     keepHeldMarksTrueInTransaction,
@@ -27,7 +28,11 @@ import {
     touchesTimelineDisplayTables,
     undoGroupTouchesDisplayTables,
 } from "./timelineDisplay";
-import { createTriggers, type HistoryType } from "./historyTriggers";
+import {
+    createAllUndoTriggers,
+    createTriggers,
+    type HistoryType,
+} from "./historyTriggers";
 import {
     forgetStep,
     locateStep,
@@ -198,22 +203,44 @@ export const withTimelineWriteLock = <T>(
     operation: () => Promise<T>,
 ): Promise<T> => withTransactionWithHistoryLock(operation);
 
-const historyChangeListeners = new Set<() => void>();
+/** Settles once every edit asked for so far is over, for reads that mustn't start on an old show */
+export const openEditsFinished = (): Promise<void> =>
+    withTimelineWriteLock(async () => {});
+
+/**
+ * Repairs the open show's undo triggers, between edits: one made inside an edit that rolls back
+ * would be lost with it, and the table would keep no history.
+ * `createAllUndoTriggers` is for a file no edit can be open on (a conversion, a test).
+ */
+export const setUpUndoTriggers = (db: DbConnection | DB): Promise<void> =>
+    withTimelineWriteLock(() => createAllUndoTriggers(db));
+
+/**
+ * What a history change listener hears. `tables` are the tables an undo or redo wrote; an edit
+ * leaves it out, since which tables it wrote isn't known without reading them back.
+ */
+export type HistoryChange = { readonly tables?: ReadonlySet<string> };
+
+type HistoryChangeListener = (change: HistoryChange) => void;
+
+const historyChangeListeners = new Set<HistoryChangeListener>();
 
 /**
  * Calls `listener` after every committed undoable edit, undo and redo, until the returned function
  * unsubscribes it. A toast whose action undoes one edit (UI-14's delete toast) closes on the next
  * change, so its Undo can't undo something else.
  */
-export function subscribeHistoryChanges(listener: () => void): () => void {
+export function subscribeHistoryChanges(
+    listener: HistoryChangeListener,
+): () => void {
     historyChangeListeners.add(listener);
     return () => historyChangeListeners.delete(listener);
 }
 
-function notifyHistoryChange(): void {
+function notifyHistoryChange(change: HistoryChange = {}): void {
     for (const listener of [...historyChangeListeners]) {
         try {
-            listener();
+            listener(change);
         } catch (error) {
             console.error("A history change listener failed", error);
         }
@@ -280,25 +307,16 @@ export const transactionWithHistory = async <T>(
         let bounds: HistoryBounds | undefined;
         // eslint-disable-next-line max-lines-per-function
         const output = await db.transaction(async (tx) => {
-            const startMessage = `=========== start ${funcName} ============`;
             let result: T;
-            if (window.electron)
-                void window.electron?.log("info", startMessage);
-            // eslint-disable-next-line no-console
-            else console.log(startMessage);
+            // Renderer-only: a main-process log is an IPC round trip per edit (#1119)
+            console.debug(`=========== start ${funcName} ============`);
             let error: Error | undefined;
 
             try {
                 // Cancelled while it waited for the lock: nothing has run
                 options.signal?.throwIfAborted();
-                await incrementHistoryGroupInTransaction(tx, "undo");
-                let groupBefore = (
-                    await tx.query.history_stats.findFirst({
-                        columns: {
-                            cur_undo_group: true,
-                        },
-                    })
-                )?.cur_undo_group;
+                const { group, tables } = await openUndoGroupInTransaction(tx);
+                let groupBefore = group;
 
                 if (!groupBefore) {
                     const currentUndoElements = await tx
@@ -325,30 +343,23 @@ export const transactionWithHistory = async <T>(
                 // Each Held mark's arrival, and the counts of its marcher's rows, so the step
                 // after the edit can tell a deleted arrival from a re-timed one (ADR 0012
                 // amendment 2026-10-30, Upkeep)
-                const heldBefore = await readHeldUpkeepBefore(tx);
+                const heldBefore = await readHeldUpkeepBefore(
+                    tx,
+                    tables.heldMarks,
+                );
                 // Execute the function
                 result = await func(tx);
                 // Held marks follow a re-timed arrival, go with a deleted one and are trimmed
                 // where a re-timed row covers them, in the edit's undo step. Never in undo or
                 // redo replay
-                await keepHeldMarksTrueInTransaction(tx, heldBefore);
+                await keepHeldMarksTrueInTransaction(
+                    tx,
+                    heldBefore,
+                    tables.heldMarks,
+                );
 
-                const groupAfter =
-                    (
-                        await tx
-                            .select({
-                                max: max(schema.history_undo.history_group),
-                            })
-                            .from(schema.history_undo)
-                            .get()
-                    )?.max ??
-                    (
-                        await tx.query.history_stats.findFirst({
-                            columns: {
-                                cur_undo_group: true,
-                            },
-                        })
-                    )?.cur_undo_group;
+                const { groupAfter, groupAfterIncremented, checkAndDrain } =
+                    await closeUndoGroupInTransaction(tx, tables);
 
                 // Ensure that the group was not changed by the function
                 // This is important to ensure predictable undo/redo behavior
@@ -362,13 +373,6 @@ export const transactionWithHistory = async <T>(
                             : "Group after is greater than the expected. This means that the function incremented the group number after performing database actions. This will cause these actions to be treated separately in the undo/redo history"
                     }`,
                 );
-                await incrementHistoryGroupInTransaction(tx, "undo");
-
-                const groupAfterIncremented = await getCurrentHistoryGroup(
-                    tx,
-                    "undo",
-                );
-
                 // Ensure that the group was incremented by the function
                 // This is important to ensure predictable undo/redo behavior
                 assert(
@@ -383,7 +387,7 @@ export const transactionWithHistory = async <T>(
                  */
 
                 // Spec §6: commit-time invariants, then drain the change log
-                drained = await checkAndDrainTimelineChangesInTransaction(tx);
+                drained = await checkAndDrain();
 
                 // P7.15: edits the change log doesn't carry still refresh the views that read rows
                 touchedDisplayTables = await undoGroupTouchesDisplayTables(
@@ -402,8 +406,7 @@ export const transactionWithHistory = async <T>(
             } finally {
                 // `func` is done: nothing more joins this edit's commit callbacks
                 commitCallbacks = null;
-                const endMessage = `=========== end ${funcName} ============\n`;
-                mainProcessLog("info", endMessage);
+                console.debug(`=========== end ${funcName} ============`);
             }
             if (error) throw error;
 
@@ -596,7 +599,7 @@ export type HistoryTableRow = {
  * @returns the new undo group number
  */
 export async function incrementUndoGroup(db: DbConnection | DB) {
-    return await incrementGroup(db, "undo");
+    return await withTimelineWriteLock(() => incrementGroup(db, "undo"));
 }
 
 /**
@@ -751,7 +754,7 @@ const switchTriggerModeInTransaction = async (
     deleteRedoRows: boolean,
     tableNames?: Set<string>,
 ) => {
-    mainProcessLog("info", `------ Switching triggers to ${mode} mode ------`);
+    console.debug(`------ Switching triggers to ${mode} mode ------`);
     // assert that the table names, if provided, are all valid tables in the database
     if (tableNames) {
         for (const tableName of tableNames) {
@@ -799,7 +802,7 @@ const switchTriggerModeInTransaction = async (
     //     name: string;
     //     tbl_name: string;
     // }[];
-    mainProcessLog("info", "Existing triggers", existingTriggers);
+    console.debug("Existing triggers", existingTriggers);
     const tables = tableNames
         ? new Set(tableNames)
         : new Set(existingTriggers.map((t) => t.tbl_name));
@@ -807,12 +810,9 @@ const switchTriggerModeInTransaction = async (
         await db.run(sql.raw(`DROP TRIGGER IF EXISTS ${trigger.name};`));
     }
     for (const table of tables) {
-        await createTriggers(db, table, mode, deleteRedoRows, true);
+        await createTriggers(db, table, mode, deleteRedoRows);
     }
-    mainProcessLog(
-        "info",
-        `------ Done switching triggers to ${mode} mode ------`,
-    );
+    console.debug(`------ Done switching triggers to ${mode} mode ------`);
 };
 
 /** An error's message followed by the messages of its causes (SQLite's reason is often a cause). */
@@ -848,10 +848,10 @@ async function executeHistoryActionUnlocked(
     db: DbConnection,
     type: HistoryType,
 ): Promise<HistoryResponse> {
-    mainProcessLog(
-        "info",
-        `\n============ PERFORMING ${type.toUpperCase()} ============`,
-    );
+    // Progress goes to the renderer's console only: rapid undo and redo queued eight
+    // main-process log round trips a step on the IPC channel the show's SQL takes (#1119).
+    // A failure still reaches the main process.
+    console.debug(`============ PERFORMING ${type.toUpperCase()} ============`);
     let response: HistoryResponse = {
         success: false,
         tableNames: new Set(),
@@ -897,7 +897,6 @@ async function executeHistoryActionUnlocked(
 
         // sqlStatements = await getSqlStatements(currentGroup);
         if (sqlStatements.length === 0) {
-            mainProcessLog("info", "No actions to " + type);
             console.debug("No actions to " + type);
             await refreshCurrentGroups(db);
             return {
@@ -1005,7 +1004,7 @@ async function executeHistoryActionUnlocked(
         notifyTimelineBatch(committedBatch);
         if (touchesTimelineDisplayTables(tableNames))
             bumpTimelineDisplayVersion();
-        notifyHistoryChange();
+        notifyHistoryChange({ tables: tableNames });
 
         response = {
             success: true,
@@ -1026,9 +1025,8 @@ async function executeHistoryActionUnlocked(
             },
         };
     } finally {
-        mainProcessLog(
-            "info",
-            `============ FINISHED ${type.toUpperCase()} =============\n`,
+        console.debug(
+            `============ FINISHED ${type.toUpperCase()} =============`,
         );
     }
 
@@ -1040,10 +1038,18 @@ async function executeHistoryActionUnlocked(
  * file is opened, and after any write that bypasses the wrapper (migrations, repair, conversion),
  * so rows those writes logged are never delivered as part of a later edit's batch.
  *
+ * An empty log means no such write happened, so there is nothing to clear, and what the listeners
+ * have already built, or are building, is current.
+ *
  * @param db database connection
  */
 export async function resetTimelineChangeLog(db: DbConnection | DB) {
     await withTransactionWithHistoryLock(async () => {
+        const logged = await db
+            .select()
+            .from(schema.timeline_change_log)
+            .limit(1);
+        if (logged.length === 0) return;
         // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
         // even when it is empty, which counts as a write. Every open calls this, and a write
         // would make an unchanged show look edited, so a working copy would publish it again
@@ -1250,19 +1256,21 @@ export async function flattenUndoGroupsAbove(
         "info",
         `-------- Flattening undo groups above ${group} --------`,
     );
-    const merges =
-        (await db.get(
-            sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
-        )) != null;
-    await db
-        .update(schema.history_undo)
-        .set({ history_group: group })
-        .where(gt(schema.history_undo.history_group, group));
-    // Folded into `group`: the merged step is no one's alone
-    if (merges) {
-        recordGroupsGone("undo", { above: group });
-        recordGroupsGone("undo", { group });
-    }
+    await withTimelineWriteLock(async () => {
+        const merges =
+            (await db.get(
+                sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
+            )) != null;
+        await db
+            .update(schema.history_undo)
+            .set({ history_group: group })
+            .where(gt(schema.history_undo.history_group, group));
+        // Folded into `group`: the merged step is no one's alone
+        if (merges) {
+            recordGroupsGone("undo", { above: group });
+            recordGroupsGone("undo", { group });
+        }
+    });
     mainProcessLog(
         "info",
         `-------- Done flattening undo groups above ${group} --------`,

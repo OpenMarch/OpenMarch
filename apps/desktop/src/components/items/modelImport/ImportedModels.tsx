@@ -22,7 +22,8 @@ export function importedModels(
     return (assets ?? []).filter(isModelAsset).reverse();
 }
 
-const TILE_CLASS =
+/** A model tile: its picture, name and size, as a button */
+export const MODEL_TILE_CLASS =
     "rounded-6 hover:border-accent/60 focus-visible:outline-accent group flex min-w-0 flex-col gap-4 border border-transparent p-2 text-left outline-hidden duration-150 ease-out focus-visible:outline-2";
 
 /**
@@ -53,7 +54,7 @@ export default function ImportedModels({
                 <button
                     type="button"
                     onClick={() => runAction("importModel")}
-                    className={TILE_CLASS}
+                    className={MODEL_TILE_CLASS}
                     data-testid="import-model-tile"
                 >
                     <span className="rounded-4 bg-fg-2 border-stroke text-text-subtitle flex aspect-[4/3] items-center justify-center border border-dashed">
@@ -148,7 +149,7 @@ function ModelTile({
             title={t("props.imported.place", { name: asset.name })}
             aria-label={t("props.imported.place", { name: asset.name })}
             aria-describedby={footprintId}
-            className={clsx(TILE_CLASS, marked && "border-accent")}
+            className={clsx(MODEL_TILE_CLASS, marked && "border-accent")}
             data-testid="imported-model-tile"
         >
             <ModelThumbnail

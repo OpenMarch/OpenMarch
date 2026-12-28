@@ -305,6 +305,9 @@ export function applyTemplate(
     };
     for (const key of keptKeys)
         (next as unknown as Record<string, unknown>)[key] = current[key];
+    // A reset to the template the field is already based on restores its lines and settings,
+    // not the name the person gave it
+    if (templateIdOf(fp) === args.template) next.name = current.name;
     const kept = keptKeys.filter(
         (key) => !sameJson(current[key], fromTemplate[key]),
     );
