@@ -6,7 +6,7 @@ import type { FieldViewFrom } from "@/field/fieldViewFrom";
 
 /** A pill in an export tab's two-way choice, as the video background choice draws it */
 export const EXPORT_TOGGLE_ITEM_CLASS =
-    "text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent touch:min-h-44 flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4";
+    "text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent touch:min-h-44 flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 focus-visible:-translate-y-4";
 
 /**
  * "View from": the side an export shows the field from, the audience's or the performers'
@@ -16,10 +16,12 @@ export default function ViewFromChoice({
     value,
     onChange,
     className = "",
+    disabled = false,
 }: {
     value: FieldViewFrom;
     onChange: (value: FieldViewFrom) => void;
     className?: string;
+    disabled?: boolean;
 }) {
     return (
         <Form.Field
@@ -38,6 +40,7 @@ export default function ViewFromChoice({
             </div>
             <ToggleGroup.Root
                 type="single"
+                disabled={disabled}
                 value={value}
                 onValueChange={(next) => {
                     if (next) onChange(next as FieldViewFrom);
