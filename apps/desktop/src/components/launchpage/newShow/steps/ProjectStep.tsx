@@ -4,8 +4,10 @@ import { WizardFormField } from "@/components/ui/FormField";
 import { T, useTranslate } from "@tolgee/react";
 import { FolderOpenIcon } from "@phosphor-icons/react";
 import type { NewShowProjectData } from "../../newShowTypes";
-import { sanitizeFilename } from "../../newShowCompletion";
+import { folderOfPath, sanitizeFilename } from "../../newShowCompletion";
+import NewShowProblem from "../components/NewShowProblem";
 import { isWebBuild } from "@/utilities/webBuild";
+import type { FolderProblem } from "@om-electron/database/atomicFile";
 
 const normalizePath = (path: string) => path.replace(/\\/g, "/");
 
@@ -41,9 +43,15 @@ const ensureFileLocationHasProjectName = (
 interface ProjectStepProps {
     project: NewShowProjectData | null;
     onChange: (project: NewShowProjectData) => void;
+    /** Why the show can't be saved in the folder it has now */
+    folderProblem: FolderProblem | null;
 }
 
-export default function ProjectStep({ project, onChange }: ProjectStepProps) {
+export default function ProjectStep({
+    project,
+    onChange,
+    folderProblem,
+}: ProjectStepProps) {
     const { t } = useTranslate();
     const [projectName, setProjectName] = useState(project?.projectName ?? "");
     const [fileLocation, setFileLocation] = useState(
@@ -189,7 +197,14 @@ export default function ProjectStep({ project, onChange }: ProjectStepProps) {
                     </div>
                 )}
             </WizardFormField>
-            {fileExists && !isWebBuild && (
+            {folderProblem && (
+                <NewShowProblem>
+                    {t(`launchpage.newShow.folderProblem.${folderProblem}`, {
+                        folder: folderOfPath(project?.fileLocation ?? ""),
+                    })}
+                </NewShowProblem>
+            )}
+            {fileExists && !folderProblem && !isWebBuild && (
                 <WarningNote>
                     <T keyName="launchpage.newShow.fileExistsWarning" />
                 </WarningNote>

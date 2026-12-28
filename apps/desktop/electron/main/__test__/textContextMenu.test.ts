@@ -4,8 +4,8 @@ import { setMainLanguage } from "../i18n";
 import { textContextMenuTemplate } from "../textContextMenu";
 
 // A Japanese file of the test's own, so a translation pull can't change what it checks
-vi.mock("../../../i18n/ja.json", () => ({
-    default: { menu: { edit: { copy: "コピー" } } },
+vi.mock("../../../i18n/ja.json?raw", () => ({
+    default: JSON.stringify({ menu: { edit: { copy: "コピー" } } }),
 }));
 
 afterEach(() => {

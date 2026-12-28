@@ -15,7 +15,7 @@ import {
 import { createRangeTimelineInTransaction } from "./timelineMoveNames";
 import { createTimelinesInTransaction, findTimelineByRange } from "./timelines";
 import { readPageGrid } from "./timelineRipple";
-import { updateTimelineSlotDestinationInTransaction } from "./timelineTransitions";
+import { updateTimelineSlotDestinationsInTransaction } from "./timelineTransitions";
 import { clearOwnPageMoves } from "./timelineMoveHelpers";
 import {
     recipesFollowMembersInTransaction,
@@ -436,13 +436,15 @@ const writePlan = async (
         slots: [],
         convertedTransitionIds: [],
     };
-    for (const { row, point } of plan.setDestinations) {
-        await updateTimelineSlotDestinationInTransaction({
-            tx,
+    await updateTimelineSlotDestinationsInTransaction({
+        tx,
+        moves: plan.setDestinations.map(({ row, point }) => ({
             transitionId: row.transitionId,
             slotIndex: row.slotIndex,
             point,
-        });
+        })),
+    });
+    for (const { row } of plan.setDestinations) {
         result.slots.push({
             marcherId: row.marcherId,
             transitionId: row.transitionId,

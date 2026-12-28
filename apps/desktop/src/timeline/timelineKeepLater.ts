@@ -293,17 +293,47 @@ export type MarcherNameOf = (marcherId: number) => string | undefined;
 /** How many names the words list before they count the rest ("OT1, OT2 and 4 others"). */
 export const NAMES_SHOWN = 3;
 
-/** The marchers' names in drill order, or null when some aren't known. */
-const namesOf = (
+/**
+ * Drill numbers in reading order ("OT2" before "OT10"). One collator for every comparison:
+ * `localeCompare` with options builds a new one each call, which is far slower than comparing.
+ */
+const drillNames = new Intl.Collator(undefined, { numeric: true });
+
+/** Names in drill order; names the collator calls equal ("OT1" and "OT01") keep their order. */
+export const inDrillNameOrder = (names: readonly string[]): string[] =>
+    [...names].sort(drillNames.compare);
+
+/**
+ * The first two of `inDrillNameOrder(names)`, in one pass, for words that only count the rest.
+ * Takes at least two names.
+ */
+export function firstTwoInDrillOrder(
+    names: readonly string[],
+): [string, string] {
+    let first = names[0]!;
+    let second = names[1]!;
+    if (drillNames.compare(second, first) < 0)
+        [first, second] = [second, first];
+    for (let i = 2; i < names.length; i++) {
+        const name = names[i]!;
+        // Strictly before, so equal names keep their order as a stable sort would
+        if (drillNames.compare(name, second) >= 0) continue;
+        if (drillNames.compare(name, first) < 0) {
+            second = first;
+            first = name;
+        } else second = name;
+    }
+    return [first, second];
+}
+
+/** The marchers' names, in the order given, or null when some aren't known. */
+const knownNames = (
     ids: readonly number[],
     nameOf: MarcherNameOf | undefined,
 ): string[] | null => {
     if (!nameOf || ids.length === 0) return null;
     const names = ids.map(nameOf);
-    if (names.some((n) => !n)) return null;
-    return (names as string[]).sort((a, b) =>
-        a.localeCompare(b, undefined, { numeric: true }),
-    );
+    return names.some((n) => !n) ? null : (names as string[]);
 };
 
 /**
@@ -316,16 +346,36 @@ export function marcherNamesText(
     nameOf: MarcherNameOf | undefined,
     t: KeepTranslate = appTranslate,
 ): string | null {
-    const names = namesOf(ids, nameOf);
+    const names = knownNames(ids, nameOf);
     if (!names) return null;
-    if (names.length <= NAMES_SHOWN) return joinList(names);
+    if (names.length <= NAMES_SHOWN) return joinList(inDrillNameOrder(names));
     return joinList([
-        names[0]!,
-        names[1]!,
+        ...firstTwoInDrillOrder(names),
         t(
             "timeline.keep.names.others",
             "{count, plural, one {# other} other {# others}}",
             { count: names.length - 2 },
         ),
     ]);
+}
+
+/**
+ * `marcherNamesText` for many lists at once (a keyframe on every page): a list already named is
+ * looked up, since the same marchers are often on every page. Make a new one when the names or
+ * the language change.
+ */
+export function marcherNamesTexts(
+    nameOf: MarcherNameOf | undefined,
+    t: KeepTranslate = appTranslate,
+): (ids: readonly number[]) => string | null {
+    const named = new Map<string, string | null>();
+    return (ids) => {
+        const key = ids.join(",");
+        let text = named.get(key);
+        if (text === undefined) {
+            text = marcherNamesText(ids, nameOf, t);
+            named.set(key, text);
+        }
+        return text;
+    };
 }

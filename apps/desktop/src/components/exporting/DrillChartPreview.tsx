@@ -96,13 +96,10 @@ export default function DrillChartPreview({
         if (!source || !marchers.length || !pages.length) return;
         let cancelled = false;
         const pageIndex = individualCharts ? Math.min(1, pages.length - 1) : 0;
-        // The page shown, and for an individual chart the pages beside it, for its paths
-        const from = individualCharts ? Math.max(0, pageIndex - 1) : 0;
-        const to = individualCharts ? pageIndex + 2 : 1;
         void generateDrillChartExportSVGs({
             fieldProperties,
             marchers,
-            sortedPages: pages.slice(from, to),
+            sortedPages: pages,
             marcherPagesMap: source.positions,
             walkedPaths: source.positions.walkedPaths,
             sectionAppearances,
@@ -116,10 +113,11 @@ export default function DrillChartPreview({
             offFieldAt,
             items,
             onlyMarcherIds: new Set([marchers[0]!.id]),
+            onlyPageId: pages[pageIndex]!.id,
         }).then(
             ({ SVGs }) => {
-                // The first marcher's charts, or the overview's
-                const svg = SVGs[0]?.[pageIndex - from];
+                // The first marcher's chart, or the overview's
+                const svg = SVGs[0]?.[0];
                 if (cancelled) return;
                 if (!svg) {
                     setFailed(true);

@@ -1,9 +1,23 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
+import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
+
+/** The tables the marcher appearances are built from (`marcherAppearancesQueryOptions`) */
+const MARCHER_APPEARANCE_TABLES = [
+    "marchers",
+    "section_appearances",
+    "tags",
+    "tag_appearances",
+    "marcher_tags",
+    "field_properties",
+];
 
 export const tableNamesToQueryKeys = (tableNames: Set<string>): string[][] => {
     const queryKeys: string[][] = Array.from(tableNames)
         .map(singleTableNameToQueryKey)
         .flat();
+    // Last, since building the appearances reads the other queries' caches
+    if (MARCHER_APPEARANCE_TABLES.some((table) => tableNames.has(table)))
+        queryKeys.push([...marcherAppearancesKeys.all()]);
     return queryKeys;
 };
 
@@ -25,7 +39,11 @@ export const validateQueryKey = (
 ) => {
     const matches = currentCache.findAll({ queryKey });
 
-    if (matches.length === 0) {
+    // Only the 3D View reads the marcher appearances, and it may not be open
+    if (
+        matches.length === 0 &&
+        queryKey[0] !== marcherAppearancesKeys.all()[0]
+    ) {
         console.warn(
             `Query key '${queryKey}' not found in cache. No data will be fetched for this table.
 
