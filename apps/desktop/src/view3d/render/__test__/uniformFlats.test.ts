@@ -56,10 +56,10 @@ describe("dark cloth's added light", () => {
         ],
     ])("reaches only cloth, by the scene's light, on %s", (_, material) => {
         const fs = compile(material()).fragmentShader;
-        // jacket, sleeves, pants and cape: not skin, shoes, gloves or hats
+        // jacket, sleeves, pants, hats and cape: not skin, shoes or gloves
         const color = fs.slice(fs.indexOf("vec3 uniformColor() {"));
         const cloth = color.indexOf(
-            "omCloth = (part >= 1 && part <= 3) || part == 12;",
+            "omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 9 && part <= 12);",
         );
         expect(cloth).toBeGreaterThan(color.indexOf("int part ="));
         expect(cloth).toBeLessThan(color.indexOf("return uSkin;"));

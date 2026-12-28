@@ -196,7 +196,7 @@ uniform vec3 uMetal;
 float band(float d, float w) { float fw = fwidth(d) + 1e-5; return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
 // 1 where d > 0, antialiased
 float over(float d) { float fw = fwidth(d) + 1e-5; return smoothstep(-fw, fw, d); }
-// whether this fragment is cloth (jacket, sleeves, pants, cape); uniformColor() sets it
+// whether this fragment is cloth (uniform and hat); uniformColor() sets it
 bool omCloth = false;
 float segDist(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0); return length(p - a - ab * t); }
 
@@ -204,7 +204,8 @@ vec3 uniformColor() {
   vec3 p = vRest;
   if (uMirror > 0.5) p.x = -p.x;  // sash and split go the other way
   int part = int(vPart + 0.5);
-  omCloth = (part >= 1 && part <= 3) || part == 12;
+  // jacket, sleeves, pants, hats (not the plume, 8) and cape
+  omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 9 && part <= 12);
   float side = p.x >= 0.0 ? 1.0 : -1.0;
   if (part == 0) return uSkin;
   if (part == 4) return uShoes;
