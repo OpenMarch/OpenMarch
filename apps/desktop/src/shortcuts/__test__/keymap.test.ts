@@ -702,4 +702,30 @@ describe("3D View keys (#1499)", () => {
             },
         ]);
     });
+
+    it("conflict with Open and New, whose keys work with the 3D View in front", () => {
+        for (const isMac of [true, false]) {
+            expect(
+                findBindingOwners("view3dCrowd", "$mod+N", {}, isMac),
+            ).toEqual(["launchNewFileDialogue"]);
+            expect(
+                findBindingOwners("view3dCrowd", "$mod+O", {}, isMac),
+            ).toEqual(["launchLoadFileDialogue"]);
+        }
+        // A key that can type text is never registered for the 3D View (ADR 0003)
+        const typed = { launchNewFileDialogue: ["C"] };
+        expect(findConflicts(typed, undefined, false)).toEqual([]);
+    });
+
+    it("give way to the user's own key on an action the 3D View runs", () => {
+        const overrides = { playPause: ["P"] };
+        expect(
+            getEffectiveBindings("view3dFollowPerformer", overrides),
+        ).toEqual([]);
+        expect(findConflicts(overrides, undefined, false)).toEqual([]);
+        // Not the other way: the user's 3D View key leaves the editor's default, and says so
+        const crowd = { view3dCrowd: ["Space"] };
+        expect(getEffectiveBindings("playPause", crowd)).toContain("Space");
+        expect(findConflicts(crowd, undefined, false)).toHaveLength(1);
+    });
 });

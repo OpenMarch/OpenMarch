@@ -50,7 +50,7 @@ In the desktop app the 3D View opens where you last left it: the same monitor, t
 
 ## Play the show in 3D
 
-The 3D View has no playback of its own: play, pause, scrub or change pages in either window and both move together. The window has the editor's play, previous and next buttons and the playback speed. The editor's keys for playing, pages, counts and speed work in it too (<Kbd action="playPause" />, <Kbd action="previousPage" /> and <Kbd action="nextPage" />, <Kbd keys="Home" /> and <Kbd keys="End" />, <Kbd action="holdSlowerPlayback" /> and <Kbd action="holdFasterPlayback" />); they're explained in [Play the show](/guides/timeline/play-the-show/). <Kbd keys="C" /> is different: in the 3D View it turns the crowd on or off, not the loop. <Ui k="view3d.settings.panelTitle" plain /> (the gear) lists every key the 3D View takes on its <Ui k="view3d.settings.tabs.preferences" plain /> tab, under <Ui k="view3d.settings.shortcuts" plain />.
+The 3D View has no playback of its own: play, pause, scrub or change pages in either window and both move together. The window has the editor's play, previous and next buttons and the playback speed. The editor's keys for playing, pages, counts and speed work in it too (<Kbd action="playPause" />, <Kbd action="previousPage" /> and <Kbd action="nextPage" />, <Kbd keys="Home" /> and <Kbd keys="End" />, <Kbd action="holdSlowerPlayback" /> and <Kbd action="holdFasterPlayback" />); they're explained in [Play the show](/guides/timeline/play-the-show/). So do the keys for undo (<Kbd action="performUndo" />), redo (<Kbd action="performRedo" />), save (<Kbd action="saveNow" />) and the metronome (<Kbd action="toggleMetronome" />). <Kbd action="view3dCrowd" /> is different: in the 3D View it turns the crowd on or off, not the loop. <Ui k="view3d.settings.panelTitle" plain /> (the gear) lists every key the 3D View takes on its <Ui k="view3d.settings.tabs.preferences" plain /> tab, under <Ui k="view3d.settings.shortcuts" plain />. You can change them in Settings like any other (see [Change a shortcut](/guides/reference/keyboard-shortcuts/#change-a-shortcut)).
 
 <Media
   id="3d-controls"
@@ -62,11 +62,11 @@ Next to the controls, the readout shows the page, the count within the page and 
 
 ## See the marchers mid-step when paused
 
-While the show is paused, the marchers stand in the closed position: at attention, feet together, on their dots at that moment, even in the middle of a move. To see them as they actually are at that moment, mid-step, select <Ui k="view3d.pausedPose.label" /> (the footprints button next to the playback speed) or press <Kbd keys="S" /> in the 3D View. Do it again to go back to the closed position. The choice is kept on this computer. While the show plays, the marchers always march.
+While the show is paused, the marchers stand in the closed position: at attention, feet together, on their dots at that moment, even in the middle of a move. To see them as they actually are at that moment, mid-step, select <Ui k="view3d.pausedPose.label" /> (the footprints button next to the playback speed) or press <Kbd action="view3dPausedPose" /> in the 3D View. Do it again to go back to the closed position. The choice is kept on this computer. While the show plays, the marchers always march.
 
 ## Fill the screen
 
-Select <Ui k="view3d.overlay.enterFullscreen" /> in the 3D View, or press <Kbd keys="F" />. In fullscreen the controls fade out when the pointer is still and the readout grows, which suits a projector at rehearsal. Move the pointer to bring the controls back, and press <Kbd keys="F" /> or <Kbd keys="Escape" /> to leave fullscreen.
+Select <Ui k="view3d.overlay.enterFullscreen" /> in the 3D View, or press <Kbd action="view3dFullscreen" />. In fullscreen the controls fade out when the pointer is still and the readout grows, which suits a projector at rehearsal. Move the pointer to bring the controls back, and press <Kbd action="view3dFullscreen" /> or <Kbd action="view3dBack" /> to leave fullscreen.
 
 ## If the 3D View is slow
 

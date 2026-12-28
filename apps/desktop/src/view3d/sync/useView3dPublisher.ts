@@ -62,7 +62,11 @@ import { setSilkArtworkMutationOptions } from "@/hooks/queries/useSilkArtwork";
 import { silkArtworkImportSchema } from "@/view3d/core/silkArtwork";
 import { setUniformPackMutationOptions } from "@/hooks/queries/useUniformPack";
 import { storeUniformPackRequest } from "./uniformPackRequest";
-import { pressAction, type ReleaseReason } from "@/shortcuts/registry";
+import {
+    actionIgnoresRepeat,
+    pressAction,
+    type ReleaseReason,
+} from "@/shortcuts/registry";
 import { subscribeTimelineChanges } from "@/db-functions/timelineChanges";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { useView3dWindowStore } from "@/stores/View3dWindowStore";
@@ -613,6 +617,12 @@ export function useView3dPlaybackRequests() {
                     request.release === true ? "keyup" : "lost",
                 );
                 if (request.release === true) return;
+                // A held key's repeat, skipped where the editor's own would be
+                if (
+                    request.repeat === true &&
+                    actionIgnoresRepeat(request.action)
+                )
+                    return;
                 // The 3D View's keys and buttons arrive the same way
                 const release = pressAction(request.action, "other");
                 if (release) held.set(request.action, release);

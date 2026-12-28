@@ -161,13 +161,19 @@ const VIEW3D_API = {
      * Asks the editor to run one of its actions the window may ask for
      * (`VIEW3D_PLAYBACK_ACTIONS`: play/pause, a page or beat step, a playback
      * speed, undo and redo, save, the metronome), as its own button or key would. With
-     * `release`, the key that ran a held action (a speed key) was let go. The
+     * `release`, the key that ran a held action (a speed key) was let go; with
+     * `repeat`, a held key is repeating. The
      * new clock and selection arrive on `view3d:clock` and `view3d:selection`.
      */
-    requestPlayback: (action: View3dPlaybackAction, release = false) =>
+    requestPlayback: (
+        action: View3dPlaybackAction,
+        release = false,
+        repeat = false,
+    ) =>
         ipcRenderer.send("view3d:playback-request", {
             action,
             release,
+            repeat,
         } satisfies View3dPlaybackRequest),
 
     /**

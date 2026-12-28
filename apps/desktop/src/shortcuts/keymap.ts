@@ -20,6 +20,7 @@ import {
 } from "./definitions";
 import { isMacPlatform } from "./platform";
 import { keyTypesText } from "@/global/menuActions";
+import { isWebBuild } from "@/utilities/webBuild";
 import { VIEW3D_PLAYBACK_ACTIONS } from "@/view3d/sync/protocol";
 
 export type ShortcutOverrides = Partial<Record<ActionId, string[]>>;
@@ -58,6 +59,7 @@ export interface ShortcutContext {
 }
 
 interface ChosenKey {
+    id: ActionId;
     /** `$mod` resolved for the platform */
     binding: string;
     scope: ActionScope;
@@ -91,6 +93,7 @@ function chosenKeys(
         if (!def || !bindings) continue;
         for (const binding of bindings)
             keys.push({
+                id: id as ActionId,
                 binding: platformBinding(binding, isMac),
                 scope: def.scope,
             });
@@ -104,7 +107,8 @@ function chosenKeys(
  * action in an overlapping scope. A default that moves onto a key the user already uses (Cmd/Ctrl+S
  * became Save now while a saved Swap held it, fork #1491) yields to the user's choice instead of
  * colliding with it. Derived each time and never saved: resetting the other action gives the
- * default back, and an action the user never changed stays unchanged in storage.
+ * default back, and an action the user never changed stays unchanged in storage. A 3D View
+ * default also yields to the user's key on an action that works in that window.
  */
 export function getEffectiveBindings(
     id: ActionId,
@@ -120,7 +124,10 @@ export function getEffectiveBindings(
     return defaultBindings.filter((binding) => {
         const target = platformBinding(binding, isMac);
         return !taken.some(
-            (key) => key.binding === target && scopesOverlap(key.scope, scope),
+            (key) =>
+                key.binding === target &&
+                (scopesOverlap(key.scope, scope) ||
+                    (scope === "view3d" && firesInView3d(key, target))),
         );
     });
 }
@@ -172,14 +179,37 @@ export function runsInView3d(id: ActionId, scope: ActionScope): boolean {
     return scope === "view3d" || RUN_IN_VIEW3D.has(id);
 }
 
-/** Whether two actions' keys can collide: in the editor (`scopesOverlap`), or in the 3D View */
+/**
+ * Open and New: the main process registers their keys while the 3D View window is in front, if
+ * the key can't type text (ADR 0003)
+ */
+const MAIN_RUNS_IN_VIEW3D: ReadonlySet<string> = new Set([
+    "launchLoadFileDialogue",
+    "launchNewFileDialogue",
+]);
+
+/** Whether pressing `binding` with the 3D View in front can run the action */
+function firesInView3d(
+    { id, scope }: { id: ActionId; scope: ActionScope },
+    binding: string,
+): boolean {
+    return (
+        runsInView3d(id, scope) ||
+        (!isWebBuild &&
+            MAIN_RUNS_IN_VIEW3D.has(id) &&
+            !bindingTypesText(binding))
+    );
+}
+
+/** Whether two actions' `binding` can collide: in the editor (`scopesOverlap`), or in the 3D View */
 function actionsOverlap(
     a: { id: ActionId; scope: ActionScope },
     b: { id: ActionId; scope: ActionScope },
+    binding: string,
 ): boolean {
     return (
         scopesOverlap(a.scope, b.scope) ||
-        (runsInView3d(a.id, a.scope) && runsInView3d(b.id, b.scope))
+        (firesInView3d(a, binding) && firesInView3d(b, binding))
     );
 }
 
@@ -216,7 +246,7 @@ export function findConflicts(
         for (let i = 0; i < entries.length; i++) {
             for (let j = i + 1; j < entries.length; j++) {
                 if (entries[i].id === entries[j].id) continue;
-                if (actionsOverlap(entries[i], entries[j])) {
+                if (actionsOverlap(entries[i], entries[j], binding)) {
                     involved.add(entries[i].id);
                     involved.add(entries[j].id);
                 }
@@ -352,7 +382,7 @@ export function findBindingOwners(
             (entry) =>
                 entry.id !== id &&
                 entry.binding === target &&
-                actionsOverlap(entry, { id, scope: actions[id].scope }),
+                actionsOverlap(entry, { id, scope: actions[id].scope }, target),
         )
         .map((entry) => entry.id);
     return [...new Set(owners)];

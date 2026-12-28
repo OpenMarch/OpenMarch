@@ -268,6 +268,8 @@ export interface View3dPlaybackRequest {
      * go. The editor ends the hold.
      */
     release?: unknown;
+    /** True when a held key is repeating. The editor skips it where its own key would */
+    repeat?: unknown;
     /** With `VIEW3D_SET_SPEED` as the action: the speed to choose */
     speed?: unknown;
 }

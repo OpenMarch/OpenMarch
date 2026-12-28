@@ -53,6 +53,12 @@ const REPEATS: ReadonlySet<View3dPlaybackAction> = new Set([
     "performRedo",
 ]);
 
+/**
+ * True while a held key's repeat is running an action. The editor is told, so it can skip the
+ * repeat as it does for its own keys (undo while one is still running)
+ */
+let repeating = false;
+
 /** True when a key press is meant for a text field or an open menu (Space and Enter choose there) */
 function isTypingTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
@@ -68,7 +74,10 @@ function useEditorActions() {
     useEffect(() => {
         const offs = VIEW3D_PLAYBACK_ACTIONS.map((action) =>
             registerActionHandler(action, {
-                run: () => window.view3d.requestPlayback(action),
+                run: () =>
+                    repeating
+                        ? window.view3d.requestPlayback(action, false, true)
+                        : window.view3d.requestPlayback(action),
                 // The window can't see the editor's mode or state, so the editor decides: it
                 // ignores what it wouldn't run (Alt+Space's playOn in Basic), and the key is
                 // still taken here, as the old hard-coded keys were
@@ -139,8 +148,13 @@ export default function View3dShortcuts({
             // A second press of a held key (no keyup seen) lets go of the first
             held.get(event.code)?.("lost");
             held.delete(event.code);
-            const release = pressAction(entry.id, "key", event.timeStamp);
-            if (release) held.set(event.code, release);
+            repeating = event.repeat;
+            try {
+                const release = pressAction(entry.id, "key", event.timeStamp);
+                if (release) held.set(event.code, release);
+            } finally {
+                repeating = false;
+            }
         };
         window.addEventListener("keydown", onKeyDown, { capture: true });
         window.addEventListener("keyup", onKeyUp);

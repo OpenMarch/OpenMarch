@@ -56,7 +56,13 @@ type FromView3d =
     | { type: "directorCut"; cameraId: unknown }
     | { type: "silkArtwork"; silkArtwork: unknown }
     | { type: "uniformPack"; uniformPack: unknown }
-    | { type: "playback"; action: unknown; release?: unknown; speed?: unknown }
+    | {
+          type: "playback";
+          action: unknown;
+          release?: unknown;
+          repeat?: unknown;
+          speed?: unknown;
+      }
     | { type: "camera"; pose: unknown }
     | {
           type: "sql";
@@ -228,6 +234,7 @@ export function registerView3dHost() {
                     emit(VIEW3D_PLAYBACK_REQUEST_CHANNEL, {
                         action: message.action,
                         release: message.release,
+                        repeat: message.repeat,
                         speed: message.speed,
                     });
                     break;
@@ -443,8 +450,8 @@ export function installView3dApi() {
             get: () => Promise.resolve(null),
             set: () => Promise.resolve(),
         },
-        requestPlayback: (action, release = false) =>
-            post({ type: "playback", action, release }),
+        requestPlayback: (action, release = false, repeat = false) =>
+            post({ type: "playback", action, release, repeat }),
         requestPlaybackSpeed: (speed) =>
             post({ type: "playback", action: VIEW3D_SET_SPEED, speed }),
         sendCamera: (pose) => post({ type: "camera", pose }),

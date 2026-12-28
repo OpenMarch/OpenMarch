@@ -27,7 +27,7 @@ import Ui from "@/components/docs/Ui.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>In the 3D View, drag to orbit, drag with the right mouse button to pan, and scroll to zoom. Press <Kbd keys="1" /> to <Kbd keys="9" /> to jump to a camera.</InShort>
+<InShort>In the 3D View, drag to orbit, drag with the right mouse button to pan, and scroll to zoom. Press <Kbd action="view3dCamera1" /> to <Kbd action="view3dCamera9" /> to jump to a camera.</InShort>
 
 You can look at the show from anywhere: move the view with the mouse, jump to one of the venue's cameras, or sit in a seat in the stands. Cameras you add or change are saved with the show.
 
@@ -83,7 +83,7 @@ Every venue comes with its own cameras, such as the press box, the front row and
 
 </Steps>
 
-Or press <Kbd keys="1" /> to <Kbd keys="9" /> for the first nine cameras in the menu. Choosing the camera you're already on brings the view back to it after you've moved away.
+Or press <Kbd action="view3dCamera1" /> to <Kbd action="view3dCamera9" /> for the first nine cameras in the menu. Choosing the camera you're already on brings the view back to it after you've moved away.
 
 ## Sit in the stands
 
@@ -102,7 +102,7 @@ In a venue with stands, you can watch from any seat.
   alt="Pick a seat is selected next to the camera menu, the pointer moves to a seat in the visitors' stands across the field, and a click flies the view there, looking over the field at the band and the home stands with the press box above them. Then Human eye at the top left is selected, and the view widens to take in the whole field and the stands on both sides."
 />
 
-Press <Kbd keys="Escape" /> to stop picking without moving. Spectators around your seat step aside so they don't block the view. Drag, scroll and pan as anywhere else.
+Press <Kbd action="view3dBack" /> to stop picking without moving. Spectators around your seat step aside so they don't block the view. Drag, scroll and pan as anywhere else.
 
 ## See a seat as a person there does
 
@@ -148,11 +148,11 @@ Watch one performer through the show, from behind them or through their own eyes
 
 <Steps>
 
-1. Select <Ui k="view3d.overlay.followPerformer" /> (the walking figure next to the camera menu), or press <Kbd keys="P" />.
+1. Select <Ui k="view3d.overlay.followPerformer" /> (the walking figure next to the camera menu), or press <Kbd action="view3dFollowPerformer" />.
 
 2. Click a performer on the field. The view flies behind them and the camera menu shows who you follow, such as <Ui k="view3d.overlay.following" values={{ name: "T1" }} plain />. As they march, the camera moves with them, and when they turn it swings round to stay behind them.
 
-3. To see what they see, select <Ui k="view3d.overlay.pointOfView" /> (the eye), or press <Kbd keys="V" />. The view moves into their eyes and turns as they turn. Their arms and instrument are in front of you, as they'd see them. Their own head and hat are left out, so nothing blocks the view when you look up.
+3. To see what they see, select <Ui k="view3d.overlay.pointOfView" /> (the eye), or press <Kbd action="view3dPointOfView" />. The view moves into their eyes and turns as they turn. Their arms and instrument are in front of you, as they'd see them. Their own head and hat are left out, so nothing blocks the view when you look up.
 
 </Steps>
 
@@ -163,7 +163,7 @@ Two switches in <Ui k="view3d.settings.panelTitle" /> (the gear), on the <Ui k="
 - <Ui k="view3d.settings.followTurns" plain />: off, the camera behind them keeps facing the same way on the field when they turn.
 - <Ui k="view3d.settings.povShowsBody" plain />: off, their own body and instrument are hidden, for a clear view.
 
-To stop, select <Ui k="view3d.overlay.stopFollowing" /> (the cross) or press <Kbd keys="Escape" />: from their eyes, the first <Kbd keys="Escape" /> goes back behind them and the second stops following. Panning, double-clicking, sitting in a seat or choosing a camera also stops following.
+To stop, select <Ui k="view3d.overlay.stopFollowing" /> (the cross) or press <Kbd action="view3dBack" />: from their eyes, the first <Kbd action="view3dBack" /> goes back behind them and the second stops following. Panning, double-clicking, sitting in a seat or choosing a camera also stops following.
 
 ## Save your own cameras
 
