@@ -27,6 +27,7 @@ import {
 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { showAssetBlobCache } from "@/hooks/queries/useShowAssets";
+import { solidifyOpaqueBlends } from "@/view3d/core/solidBlends";
 import { partsOf, type PitPart } from "./pitModelAssets";
 
 /** Reads a part's bytes by hash; undefined when the show doesn't have it (or it's corrupt). */
@@ -185,6 +186,7 @@ async function parse(key: string): Promise<PitPart[]> {
     // The cache's array is shared with every reader: parse a copy
     const gltf = await new GLTFLoader().parseAsync(bytes.slice().buffer, "");
     if (textures.size > 0) await applyExportTextures(gltf, textures, readBytes);
+    solidifyOpaqueBlends(gltf.scene);
     return mergeByMaterial(
         partsOf(gltf.scene, `model part ${hash.slice(0, 12)}`),
     );

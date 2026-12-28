@@ -1,6 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachTimelineMiddlePan } from "../timelineMiddlePan";
 import { useTimelineFollow } from "../useTimelineFollow";
+import {
+    forgetOpeningInputs,
+    type TimelineOpening,
+} from "../useTimelineOpening";
 import type {
     TimelineBeatRange,
     TimelinePageMarker,
@@ -69,7 +74,10 @@ type Props = {
     loop: TimelineBeatRange | null;
 };
 
-const setup = (initial: Partial<Props> = {}) => {
+const setup = (
+    initial: Partial<Props> = {},
+    isWaiting: () => boolean = () => false,
+) => {
     const props: Props = {
         isPlaying: false,
         positionBeat: 0,
@@ -79,9 +87,15 @@ const setup = (initial: Partial<Props> = {}) => {
         ...initial,
     };
     const ref = { current: viewport };
+    const opening: TimelineOpening = {
+        waiting: isWaiting(),
+        isWaiting,
+        acts: new Map(),
+    };
     const hook = renderHook(
         (p: Props) =>
             useTimelineFollow({
+                opening,
                 viewportRef: ref,
                 viewportWidth: WIDTH,
                 contentWidth: 2000,
@@ -101,7 +115,7 @@ const setup = (initial: Partial<Props> = {}) => {
         Object.assign(props, next);
         hook.rerender({ ...props });
     };
-    return { ...hook, props, set };
+    return { ...hook, props, set, opening };
 };
 
 /** Plays from `from` to `to` beats, a little each frame, then lets a glide land */
@@ -166,6 +180,33 @@ describe("useTimelineFollow while playing", () => {
         frames(30);
         expect(harness.result.current.offscreen).toBeNull();
         expect(viewport.scrollLeft).toBe(800 - 40);
+    });
+
+    it("pauses when a middle-button drag leaves the playhead out of view", () => {
+        const detach = attachTimelineMiddlePan(viewport);
+        const harness = setup();
+        harness.set({ isPlaying: true, live: 10 });
+        frames(1);
+        const send = (type: string, clientX: number, buttons = 4) =>
+            content.dispatchEvent(
+                new MouseEvent(type, {
+                    bubbles: true,
+                    button: 1,
+                    buttons,
+                    clientX,
+                }),
+            );
+        send("pointerdown", 700);
+        send("pointermove", 100);
+        send("pointerup", 100, 0);
+        expect(viewport.scrollLeft).toBe(600);
+        frames(12);
+        expect(harness.result.current.offscreen).toBe("left");
+        // Crossing into page 2 doesn't pull the view back
+        playTo(harness, 10, 20);
+        frames(30);
+        expect(viewport.scrollLeft).toBe(600);
+        detach();
     });
 
     it("keeps following when a scroll leaves the playhead in view", () => {
@@ -371,5 +412,24 @@ describe("useTimelineFollow while stopped", () => {
         frames(30);
         expect(viewport.scrollLeft).toBe(0);
         expect(harness.result.current.offscreen).toBeNull();
+    });
+});
+
+describe("useTimelineFollow before the timeline is drawn", () => {
+    afterEach(forgetOpeningInputs);
+
+    it("leaves the view until then, and begins with a played playhead in view", () => {
+        let waiting = true;
+        const harness = setup({ live: 60 }, () => waiting);
+        harness.set({ isPlaying: true });
+        frames(10);
+        expect(viewport.scrollLeft).toBe(0);
+        waiting = false;
+        act(() => harness.opening.acts.get("play")!());
+        const landed = viewport.scrollLeft;
+        // The playhead's page, its flag 8% in
+        expect(landed).toBe(480 - 0.08 * WIDTH);
+        frames(30);
+        expect(viewport.scrollLeft).toBe(landed);
     });
 });

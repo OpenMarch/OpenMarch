@@ -433,4 +433,38 @@ describe("useStartFlagOverlay", () => {
         });
         expect(calls.count).toBe(0);
     });
+
+    it("doesn't render for the playhead's counts while nobody's dot is drawn", () => {
+        ready();
+        setWindow(4, 6);
+        setLevels(DEFAULT_START_FLAG_POSITIONS);
+        const at = (playheadBeat: number) =>
+            act(() => {
+                useTimelineSelectionStore.setState({ playheadBeat });
+            });
+        let renders = 0;
+        const { result, rerender } = renderHook(
+            (p: Props) => {
+                renders++;
+                return useStartFlagOverlay(p);
+            },
+            { initialProps: props() },
+        );
+        expect(result.current!.dots.dots).toHaveLength(0);
+        const before = renders;
+        for (const beat of [7, 8, 9, 12]) at(beat);
+        expect(renders).toBe(before);
+        // Whether the canvas is past the start flag still counts
+        at(4);
+        expect(result.current).toBeNull();
+        at(5);
+        expect(result.current).not.toBeNull();
+        // Selecting someone draws the window up to the playhead as it is by then
+        at(12);
+        rerender(props({ selectedIds: [1] }));
+        expect(result.current!.dots.dots).toHaveLength(1);
+        const drawn = result.current;
+        at(8);
+        expect(result.current).not.toBe(drawn);
+    });
 });

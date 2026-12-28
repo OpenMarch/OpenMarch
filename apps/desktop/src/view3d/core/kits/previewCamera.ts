@@ -2,6 +2,7 @@ import type { Vector3Tuple } from "three";
 import { ft } from "../environment/units";
 import type { FieldFootprint, VenueKitId } from "../types";
 import { fixedFieldFootprint } from "./fixedField";
+import { pressBoxWindow } from "./hs/pressBoxWindow";
 
 /**
  * Pure, zero-geometry opening camera poses (plus enclosure and lighting-table
@@ -61,6 +62,7 @@ export function isEnclosedKit(kitId: VenueKitId): boolean {
  * reflections already match the target venue.
  */
 export function lightingVenueForKit(kitId: VenueKitId): string | undefined {
+    if (kitId === "pro") return "pro";
     if (kitId === "markDiesel") return "markDiesel";
     if (kitId === "nightpound") return "nightpound";
     return undefined;
@@ -85,7 +87,7 @@ function standsPressEye(
     const y0 = top + pressLift;
     const storyH = pressHeight / stories;
     const eyeY = y0 + storyH * (stories - 1 + 0.55);
-    const eyeZ = frontZ + back - ft(2);
+    const eyeZ = frontZ + back - pressBoxWindow(storyH).eyeOut;
     return [cx, eyeY, eyeZ];
 }
 

@@ -423,7 +423,6 @@ describe("a look with flats", () => {
             "up",
             undefined,
             undefined,
-            undefined,
             "westPoint",
             "sash",
             {},
@@ -433,7 +432,6 @@ describe("a look with flats", () => {
         const guard = sectionUniform(
             "Color Guard",
             "up",
-            undefined,
             undefined,
             undefined,
             "westPoint",
@@ -446,7 +444,6 @@ describe("a look with flats", () => {
         const plain = sectionUniform(
             "Trumpet",
             "up",
-            undefined,
             undefined,
             undefined,
             "westPoint",
