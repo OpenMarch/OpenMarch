@@ -755,10 +755,10 @@ How it is built:
   marches through counts as near the playhead for those 3 seconds after it ends
   (`silkMemory`): it isn't let go or exchanged while the silk still shows it, and a
   paused show and an export build it too. So the silk is the same at a count once the
-  changes of the 3 seconds before it are built: always in an export, its first frame
-  included, and in a paused show once it has caught up. It isn't in the first 3 seconds of
+  changes of the 3 seconds before it are built: in an export from its first frame,
+  and in a paused show once it has caught up. It isn't in the first 3 seconds of
   play after a jump to just past a change, since a playing show builds only what is ahead,
-  nor past a change that had no room or couldn't be built. There the silk follows the
+  nor, in an export too, past a change that had no room or couldn't be built. There the silk follows the
   swap the performer was given, and it differs only in how it swings.
 - **The performer.** Each segment is stopped at a body about the performer's upright,
   given as shares of their height: a column from the feet to the shoulders (0.82), wider
