@@ -9,12 +9,12 @@ import type { ReactNode } from "react";
  * marchers the action restored.
  */
 
-type TestPage = { id: number; name: string };
+type TestPage = { id: number; name: string; beats: { index: number }[] };
 type TestMarcher = { id: number };
 
 const state = vi.hoisted(() => ({
-    pages: [] as { id: number; name: string }[],
-    selectedPage: null as { id: number; name: string } | null,
+    pages: [] as TestPage[],
+    selectedPage: null as TestPage | null,
     setSelectedPage: vi.fn(),
     setSelectedMarchers: vi.fn(),
     performHistoryAction: vi.fn(),
@@ -55,7 +55,11 @@ type Page = import("@/global/classes/Page").default;
 type Marcher = import("@/global/classes/Marcher").default;
 const { marcherKeys } = await import("../useMarchers");
 
-const page = (id: number): TestPage => ({ id, name: String(id) });
+const page = (id: number): TestPage => ({
+    id,
+    name: String(id),
+    beats: [{ index: id * 8 }],
+});
 
 const setUp = (marchers: TestMarcher[]) => {
     const qc = new QueryClient({

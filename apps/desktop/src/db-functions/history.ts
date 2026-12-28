@@ -535,6 +535,11 @@ export type HistoryResponse = {
      * timeline rows).
      */
     timelineBatch?: ChangeBatch;
+    /**
+     * The pages before the action, read only when it changed `pages`, to tell which pages it
+     * brought back (#1551).
+     */
+    pageIdsBefore?: ReadonlySet<number>;
 };
 
 /**
@@ -914,6 +919,10 @@ async function executeHistoryActionUnlocked(
             }
         }
 
+        const pageIdsBefore = tableNames.has(getTableName(schema.pages))
+            ? await readPageIds(db)
+            : undefined;
+
         let error: Error | undefined;
         let committedBatch: ChangeBatch | undefined;
         // Where the group went (its number on the other stack) and the groups left, for historySteps
@@ -1011,6 +1020,7 @@ async function executeHistoryActionUnlocked(
             tableNames,
             sqlStatements,
             timelineBatch: committedBatch,
+            pageIdsBefore,
         };
     } catch (err: any) {
         console.error(err);
@@ -1369,9 +1379,8 @@ async function performHistoryActionUnlocked(
     db: DB | DbConnection,
     options: { currentPageId?: number },
 ): Promise<PerformHistoryActionResponse> {
-    // The pages before the action, to tell which pages it brought back (#1551)
-    const pageIdsBefore = await readPageIds(db);
     const response = await executeHistoryActionUnlocked(db, type);
+    const { pageIdsBefore } = response;
     const timelineFocus = response.success
         ? await timelineHistoryFocus(
               db,
@@ -1381,9 +1390,7 @@ async function performHistoryActionUnlocked(
                   beatsChanged: response.tableNames.has(
                       getTableName(schema.beats),
                   ),
-                  restoredPageIds: response.tableNames.has(
-                      getTableName(schema.pages),
-                  )
+                  restoredPageIds: pageIdsBefore
                       ? new Set(
                             [...(await readPageIds(db))].filter(
                                 (id) => !pageIdsBefore.has(id),

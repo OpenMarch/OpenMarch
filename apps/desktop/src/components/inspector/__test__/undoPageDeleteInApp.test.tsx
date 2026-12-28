@@ -12,6 +12,8 @@ import {
 import { convertPagesToTimeline } from "@/test/convertPages";
 import tolgee from "@/global/singletons/Tolgee";
 import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
+import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
+import { useHistoryActionHandlers } from "@/shortcuts/handlers/useHistoryActionHandlers";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useTimelinePageBridge } from "@/timeline/useTimelinePageBridge";
@@ -20,6 +22,7 @@ import {
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
 import { deletePagesWithMoves } from "@/db-functions/pageDelete";
+import type { DbConnection } from "@/db-functions/types";
 
 /**
  * Undoing "Delete page and its moves" brings the page back with the playhead
@@ -51,9 +54,44 @@ let undo = () => {};
 
 function Commands() {
     useTimelinePageBridge(true);
+    useHistoryActionHandlers();
     const history = usePerformHistoryAction();
     undo = () => history.mutate("undo");
     return null;
+}
+
+/** A converted show in Expert, with this file's commands mounted; its pages 2 and 3. */
+async function openInExpert(db: DbConnection) {
+    await convertPagesToTimeline(db);
+    act(() => {
+        useEditorModeStore.setState({ mode: "expert", loaded: true });
+    });
+    mountFeature(<Commands />);
+    await waitFor(() => {
+        expect(probed().pages.length).toBeGreaterThan(3);
+        expect(useTimelineResolverStore.getState().status).toBe("ready");
+    });
+    const [, , page2, page3] = probed().pages;
+    await selectTimeline(page3!);
+    await selectTimeline(page2!);
+    return { page2: page2!, page3: page3! };
+}
+
+/** Deletes `page` with its moves, then selects `[start, 25)`, as the timeline does. */
+async function deletePage(
+    db: DbConnection,
+    page: { id: number },
+    start: number,
+) {
+    const pageCount = probed().pages.length;
+    await act(async () => {
+        await deletePagesWithMoves({ db, pageIds: new Set([page.id]) });
+        await harnessQueryClient().invalidateQueries();
+    });
+    await waitFor(() => expect(probed().pages.length).toBe(pageCount - 1));
+    act(() => {
+        useTimelineSelectionStore.getState().selectRange(start, 25);
+    });
 }
 
 describeDbTests("undoing Delete page and its moves", (it) => {
@@ -61,38 +99,69 @@ describeDbTests("undoing Delete page and its moves", (it) => {
         db,
         marchersAndPages: _,
     }) => {
-        await convertPagesToTimeline(db);
-        act(() => {
-            useEditorModeStore.setState({ mode: "expert", loaded: true });
-        });
-        mountFeature(<Commands />);
-        await waitFor(() => {
-            expect(probed().pages.length).toBeGreaterThan(3);
-            expect(useTimelineResolverStore.getState().status).toBe("ready");
-        });
-        const [, , page2, page3] = probed().pages;
-        const pageCount = probed().pages.length;
-        await selectTimeline(page3!);
-        await selectTimeline(page2!);
-
-        await act(async () => {
-            await deletePagesWithMoves({ db, pageIds: new Set([page3!.id]) });
-            await harnessQueryClient().invalidateQueries();
-        });
-        await waitFor(() => expect(probed().pages.length).toBe(pageCount - 1));
-        act(() => {
-            useTimelineSelectionStore.getState().selectRange(9, 25);
-        });
-        await waitFor(() => expect(probed().selectedPage?.id).toBe(page2!.id));
+        const { page2, page3 } = await openInExpert(db);
+        await deletePage(db, page3, 9);
+        await waitFor(() => expect(probed().selectedPage?.id).toBe(page2.id));
 
         act(() => undo());
         await waitFor(() => {
-            expect(probed().selectedPage?.id).toBe(page3!.id);
+            expect(probed().selectedPage?.id).toBe(page3.id);
             expect(timelineSelection().selection).toEqual({
                 kind: "range",
                 start: 17,
                 end: 25,
             });
+        });
+    });
+
+    /** Both deletes undone with the second press before the first undo's page is selected. */
+    const pressTwice = () =>
+        Promise.all([queueHistoryAction("undo"), queueHistoryAction("undo")]);
+    const undoTwiceQuickly = {
+        // Not in act(): it would hold back the first undo's effects until both are done
+        "queued presses (Ctrl+Z twice)": pressTwice,
+        "direct calls (the title bar's button twice)": async () => {
+            undo();
+            undo();
+        },
+    };
+    for (const [how, undoTwice] of Object.entries(undoTwiceQuickly))
+        it(`selects the last restored page's box in Expert when undo is pressed twice quickly: ${how}`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { page2, page3 } = await openInExpert(db);
+            await deletePage(db, page3, 9);
+            await deletePage(db, page2, 1);
+
+            await undoTwice();
+            await waitFor(() => {
+                expect(probed().selectedPage?.id).toBe(page3.id);
+                expect(timelineSelection().selection).toEqual({
+                    kind: "range",
+                    start: 17,
+                    end: 25,
+                });
+            });
+        });
+
+    it("keeps a window the user chose in Expert when undo is pressed twice quickly", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { page2, page3 } = await openInExpert(db);
+        await deletePage(db, page3, 9);
+        await deletePage(db, page2, 5);
+
+        await Promise.all([
+            queueHistoryAction("undo"),
+            queueHistoryAction("undo"),
+        ]);
+        await waitFor(() => expect(probed().selectedPage?.id).toBe(page3.id));
+        expect(timelineSelection().selection).toEqual({
+            kind: "range",
+            start: 5,
+            end: 25,
         });
     });
 });
