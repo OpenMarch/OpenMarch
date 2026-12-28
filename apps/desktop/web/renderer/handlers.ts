@@ -466,24 +466,29 @@ function registerAuthHandlers(isSettingsTab: boolean) {
         handleInPage(channel, handler);
 }
 
-async function closeShow() {
-    const { go, losing } = await confirmLeave();
-    if (!go) {
-        // "New file" in the editor asks for the new-show dialog after the
-        // reload (see src/utilities/openNewShowDialog.ts); there is none.
-        sessionStorage.removeItem("openmarch:openNewShowDialog");
-        return 0;
+function askForNewShowAfterReload() {
+    try {
+        sessionStorage.setItem("openmarch:openNewShowDialog", "1");
+    } catch {
+        // Blocked storage: the start page opens without the dialog.
     }
+}
+
+async function closeShow({ forNewShow = false } = {}) {
+    const { go, losing } = await confirmLeave();
+    if (!go) return 0;
     try {
         await invokeWorker(WEB_CHANNELS.closeShow, !!losing);
     } catch (error) {
-        sessionStorage.removeItem("openmarch:openNewShowDialog");
         window.alert(
             tolgee.t("web.showStaysOpen", { message: errorText(error) }),
         );
         return 0;
     }
     markDownloaded();
+    // Only now that the show is closed: the start page opens the dialog
+    // after the reload (see src/utilities/openNewShowDialog.ts).
+    if (forNewShow) askForNewShowAfterReload();
     reloadPage();
     return 200;
 }
@@ -651,7 +656,9 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             return wasOpen;
         },
     );
-    handleInPage("closeCurrentFile", () => closeShow());
+    handleInPage("closeCurrentFile", (options?: { forNewShow?: boolean }) =>
+        closeShow(options),
+    );
     handleInPage("newShow:choosePreviousDotsFile", async () => {
         const file = await pickShowFile();
         if (!file) return null;

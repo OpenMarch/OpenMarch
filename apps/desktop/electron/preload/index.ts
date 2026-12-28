@@ -522,7 +522,9 @@ const APP_API = {
      */
     repairDatabase: (dbPath: string): Promise<string | null> =>
         ipcRenderer.invoke("database:repair", dbPath),
-    closeCurrentFile: () => ipcRenderer.invoke("closeCurrentFile"),
+    /** `forNewShow`: the start page then opens the new-show dialog, if the show does close. */
+    closeCurrentFile: (options?: { forNewShow?: boolean }) =>
+        ipcRenderer.invoke("closeCurrentFile", options),
     // Saving through a working copy (ADR 0018)
     workingCopy: {
         /** The open show's save state, or null when it's edited in place. */
