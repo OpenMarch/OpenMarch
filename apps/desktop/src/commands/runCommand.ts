@@ -96,6 +96,26 @@ export function refuse(
     );
 }
 
+/** A plan's early return: `refuse` with `key`'s text, which may name `param` */
+export function refused(
+    code: RefusalCode,
+    key: string,
+    extra: Parameters<typeof refuse>[2] = {},
+    values: Record<string, unknown> = {},
+): { refusal: CommandRefusal } {
+    return {
+        refusal: refuse(
+            code,
+            tolgee.t(key, { param: extra.param, ...values }),
+            extra,
+        ),
+    };
+}
+
+/** `param` names ids the show doesn't have */
+export const notFound = (param: string, ids: number[]) =>
+    refused("not_found", "commands.refusals.notFound", { param, ids });
+
 /** A success. `summary` is one sentence in the app's language, never text the person wrote */
 export function succeed(
     summary: string,

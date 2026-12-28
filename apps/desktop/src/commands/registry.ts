@@ -2,11 +2,29 @@ import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionDefinition } from "@/shortcuts/definitions";
 import { configureFieldCommand } from "./configureField";
-import { addPagesCommand, splitPageCommand } from "./pages";
+import {
+    addPagesCommand,
+    editPagesCommand,
+    movePageFlagCommand,
+    splitPageCommand,
+} from "./pages";
 import { deletePagesCommand } from "./pageDeletes";
-import { mergeMoveCommand, splitMoveCommand } from "./moveEdits";
+import {
+    deleteMovesCommand,
+    mergeMoveCommand,
+    renameMoveCommand,
+    retimeMoveCommand,
+    splitMarchersOutCommand,
+    splitMoveCommand,
+} from "./moveEdits";
 import { setTempoCommand } from "./setTempo";
 import { setTimeSignatureCommand } from "./setTimeSignature";
+import { deleteCountsCommand, insertCountsCommand } from "./countEdits";
+import {
+    editMeasureCommand,
+    setAudioOffsetCommand,
+    setHeldCountsCommand,
+} from "./musicEdits";
 import { editPropsCommand } from "./editProps";
 import {
     addPitEquipmentCommand,
@@ -26,7 +44,9 @@ import { clearPositionsCommand, copyPositionsCommand } from "./neighborPages";
 import {
     defineAsShownCommand,
     setHoldCommand,
+    setHoldEndCommand,
     setHoldStyleCommand,
+    splitHoldCommand,
     unsetKeyframesCommand,
 } from "./holds";
 import { agentIdOverride } from "@/agents/agentIds";
@@ -57,6 +77,11 @@ export const COMMANDS: readonly AnyCommand[] = [
     mergeMoveCommand,
     setTempoCommand,
     setTimeSignatureCommand,
+    insertCountsCommand,
+    deleteCountsCommand,
+    editMeasureCommand,
+    setHeldCountsCommand,
+    setAudioOffsetCommand,
     arrangePerformersCommand,
     movePerformersCommand,
     placePerformersCommand,
@@ -65,6 +90,8 @@ export const COMMANDS: readonly AnyCommand[] = [
     ...CUE_COMMANDS,
     setHoldCommand,
     setHoldStyleCommand,
+    setHoldEndCommand,
+    splitHoldCommand,
     defineAsShownCommand,
     unsetKeyframesCommand,
     editPropsCommand,
@@ -84,6 +111,12 @@ export const COMMANDS: readonly AnyCommand[] = [
     removePathCommand,
     setFollowCommand,
     setMarcherOrderCommand,
+    editPagesCommand,
+    movePageFlagCommand,
+    splitMarchersOutCommand,
+    retimeMoveCommand,
+    renameMoveCommand,
+    deleteMovesCommand,
 ];
 
 /** The commands agents may call: only those flagged `forAgents` */

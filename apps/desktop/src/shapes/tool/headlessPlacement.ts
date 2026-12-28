@@ -1,9 +1,9 @@
-import type { AssignMarcher } from "../assign";
+import type { AssignMarcher, OrderChoice } from "../assign";
 import type { ShapeContext, ShapeIssueCode, XY } from "../types";
 import { validateSlots, validateStepSizes } from "../validate";
 import { placementOf, type ShapePlacement } from "./shapePlacement";
 import type { AnyToolKind } from "./toolKind";
-import { openDrawn, slotsOf, targetsOf } from "./toolMachine";
+import { openDrawn, setOrder, slotsOf, targetsOf } from "./toolMachine";
 
 /**
  * A shape placed without the person's open tool (an agent's `place_shape`, fork #1600): the same
@@ -33,16 +33,19 @@ export interface PlannedShape {
 
 /**
  * `params` of `kind` placed on `marchers` (as who goes where reads them, `assignMarchersOf`),
- * with the tool's own checks; null when there's nothing to place (no marchers)
+ * with the tool's own checks; null when there's nothing to place (no marchers). `order` is picked
+ * from the Who goes where menu once it's open; left out, the tool's own first choice.
  */
 export function planShape(
     kind: AnyToolKind,
     params: unknown,
     marchers: readonly AssignMarcher[],
     ctx: ShapeContext,
+    order?: OrderChoice,
 ): PlannedShape | null {
     if (marchers.length === 0) return null;
-    const tool = openDrawn(kind, marchers, params, ctx);
+    const opened = openDrawn(kind, marchers, params, ctx);
+    const tool = order === undefined ? opened : setOrder(opened, order, ctx);
     const placement = placementOf(tool, ctx);
     if (!placement) return null;
     const walks = targetsOf(tool, ctx);

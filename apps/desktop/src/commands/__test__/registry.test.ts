@@ -91,6 +91,26 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
                     ends: "square",
                 },
             },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: { kind: "group" },
+                order: "by_hand",
+            },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: { kind: "group", center: { x_steps: 0, y_steps: 30 } },
+            },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: {
+                    kind: "line",
+                    points: [{ x_steps: 0, y_steps: 30 }],
+                },
+                keep_shape: "no",
+            },
         ],
     },
     edit_shape: {
@@ -108,6 +128,14 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
                 points: [{ x_steps: 0, y_steps: 10 }],
             },
             { shape: 1, when: { page: 2 }, extra: true },
+            { shape: 1, when: { page: 2 }, order: "random" },
+            { shape: 1, when: { page: 2 }, recalculate: false },
+            { shape: 1, when: { page: 2 }, seed: 0 },
+            {
+                shape: 1,
+                when: { page: 2 },
+                assignment: [{ performer: 1, spot: -1 }],
+            },
         ],
     },
     ungroup_shape: {
@@ -267,6 +295,12 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { performers: [], op: "round_to_grid" },
             { performers: [1, 1], op: "line_side_to_side" },
             { performers: [1, 2], op: "line_side_to_side", pivot: { x: 1 } },
+            { performers: [1, 2], op: "rotate" },
+            { performers: [1, 2], op: "rotate", degrees: 720 },
+            { performers: [1, 2], op: "line_side_to_side", degrees: 90 },
+            { performers: [1, 2], op: "rotate", degrees: 9, pivot: "middle" },
+            { performers: [1, 2], op: "round_to_grid", spacing_steps: 2 },
+            { performers: [1, 2], op: "space_side_to_side", spacing_steps: 0 },
         ],
     },
     move_performers: {
@@ -306,6 +340,8 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
         invalid: [
             { performers: [1], page: 2 },
             { performers: [1], page: 2, from: "previous_page" },
+            { performers: [1], page: 2, from: { page: "2" } },
+            { performers: [1], page: 2, from: { page: 3, count: 1 } },
         ],
     },
     // Holds need a show with a running timeline: their valid calls are in holds.test.ts
@@ -328,6 +364,22 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { performers: [1], when: { page: 2 } },
             { performers: [1], when: { pages: [2] }, style: "stand" },
             { performers: [1], when: { page: 2, count: 0 }, style: "stand" },
+        ],
+    },
+    set_hold_end: {
+        valid: [],
+        invalid: [
+            { performers: [1], from: { beat: 9 } },
+            { performers: [1, 1], from: { beat: 9 }, to: { beat: 5 } },
+            { performers: [1], from: { beat: -1 }, to: { beat: 5 } },
+        ],
+    },
+    split_hold: {
+        valid: [],
+        invalid: [
+            { performers: [1] },
+            { performers: [1, 1], at: { beat: 5 } },
+            { performers: [1], at: { beat: -1 } },
         ],
     },
     define_as_shown: {
@@ -354,17 +406,6 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
         ],
     },
     // Structure edits need a show with pages: their valid calls are in structure.test.ts
-    delete_pages: {
-        valid: [],
-        invalid: [
-            {},
-            { pages: [2] },
-            { pages: [], moves: "keep" },
-            { pages: [2], moves: "merge" },
-            { pages: ["2"], moves: "keep" },
-            { pages: [2], moves: "keep", extra: true },
-        ],
-    },
     split_move: {
         valid: [],
         invalid: [
@@ -383,6 +424,8 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { performer: 1, at: { page: 2, count: 0 } },
             { performer: "1", at: { page: 2, count: 2 } },
             { performer: 1, at: { beat: 4 } },
+            { move: 1 },
+            { move: 1, into: 2, performer: 1 },
         ],
     },
     set_tempo: {
@@ -410,6 +453,48 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { measure: 1, time_signature: "7/8", grouping: "2+2" },
             { measure: 1, time_signature: "3/4", only_this_measure: "yes" },
         ],
+    },
+    // Music edits need a show with counts: their valid calls are in musicEdits.test.ts
+    insert_counts: {
+        valid: [],
+        invalid: [
+            {},
+            { at: { measure: 1, count: 1 }, drill: "adjust" },
+            { at: { measure: 1 }, counts: 2, drill: "shift" },
+            { at: { measure: 1, count: 0 }, drill: "shift" },
+        ],
+    },
+    delete_counts: {
+        valid: [],
+        invalid: [
+            { drill: "shift" },
+            {
+                range: { start: { measure: 1, count: 1 } },
+                measure: 1,
+                drill: "shift",
+            },
+            { measure: 1, drill: "hold" },
+        ],
+    },
+    edit_measure: {
+        valid: [],
+        invalid: [
+            { measure: 1 },
+            { measure: 1, rehearsal_mark: "   " },
+            { measure: 1, rehearsal_mark: "A", move_mark_to: 2 },
+        ],
+    },
+    set_held_counts: {
+        valid: [],
+        invalid: [
+            { counts: [], held: true },
+            { counts: [{ measure: 1, count: 1 }], held: false, seconds: 2 },
+            { counts: [{ measure: 1, count: 1 }], held: true, seconds: 601 },
+        ],
+    },
+    set_audio_offset: {
+        valid: [{ seconds: 1.25 }, { seconds: -0.5 }],
+        invalid: [{}, { seconds: "1.25" }, { seconds: 4000 }],
     },
     // Prop edits need props: their valid calls are in editProps.test.ts
     edit_props: {
@@ -705,6 +790,60 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
         valid: [],
         invalid: [{}, { cues: [] }, { cues: [1, 1] }, { cues: ["1"] }],
     },
+    edit_pages: {
+        valid: [],
+        invalid: [
+            {},
+            { pages: [] },
+            { pages: [2] },
+            { pages: [2, 2], subset: true },
+            { pages: [2], subset: "yes" },
+            { pages: [2], notes: 123 },
+            { pages: [2], subset: true, extra: true },
+        ],
+    },
+    move_page_flag: {
+        valid: [],
+        invalid: [
+            {},
+            { page: 2 },
+            { page: 2, by_counts: 2, counts: 10 },
+            { page: 2, counts: 0 },
+            { page: 2, by_counts: 1.5 },
+            { page: "2", by_counts: 2 },
+        ],
+    },
+    split_marchers_out: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 1, performers: [] },
+            { move: 1, performers: [1, 1] },
+            { move: 0, performers: [1] },
+        ],
+    },
+    retime_move: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 1, by_counts: 2, start: { beat: 5 } },
+            { move: 1, by_counts: 1.5 },
+            { move: 1, end: { beat: -1 } },
+            { move: 0, by_counts: 2 },
+        ],
+    },
+    rename_move: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 0, name: "Opener" },
+            { move: 1, name: 42 },
+            { move: 1, name: "Opener", extra: true },
+        ],
+    },
 };
 
 describe("the command registry", () => {
@@ -729,11 +868,15 @@ describe("the command registry", () => {
             "configure_field",
             "add_pages",
             "split_page",
-            "delete_pages",
             "split_move",
             "merge_move_into_page",
             "set_tempo",
             "set_time_signature",
+            "insert_counts",
+            "delete_counts",
+            "edit_measure",
+            "set_held_counts",
+            "set_audio_offset",
             "arrange_performers",
             "move_performers",
             "place_performers",
@@ -746,6 +889,8 @@ describe("the command registry", () => {
             "delete_cues",
             "set_hold",
             "set_hold_style",
+            "set_hold_end",
+            "split_hold",
             "define_as_shown",
             "unset_keyframes",
             "edit_props",
@@ -762,6 +907,11 @@ describe("the command registry", () => {
             "remove_path",
             "set_follow",
             "set_marcher_order",
+            "edit_pages",
+            "move_page_flag",
+            "split_marchers_out",
+            "retime_move",
+            "rename_move",
         ]);
         // Swap says where with `when`, a page or the person's time selection as read (#1600)
         // Ids as agents give them, and `when` required for agents (council plan 2026-12-11)

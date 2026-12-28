@@ -40,6 +40,13 @@ import {
     radiusOf,
     type CircleParams,
 } from "@/shapes/circle/circleGeometry";
+import tolgee from "@/global/singletons/Tolgee";
+import {
+    choicesOn,
+    type OrderChoice,
+    type OrderRefusal,
+} from "@/shapes/assign";
+import { distributionOf } from "@/shapes/distribute/modes";
 import { rotationDegrees } from "@/shapes/frame/frame";
 import { groupTool } from "@/shapes/group/groupTool";
 import {
@@ -56,10 +63,12 @@ import {
 import { drawnSpots, layRows, rowFrame } from "@/shapes/line/lineRows";
 import { rowsOf } from "@/shapes/line/rowsParams";
 import { boxesAt, type PlacedBox } from "@/shapes/placed/placedBox";
+import { placedOrderChoice } from "@/shapes/placed/placedOrder";
 import { partlyHeldAt } from "@/shapes/tool/shapePlacement";
 import type { ToolEnv } from "@/shapes/tool/toolKind";
 import type { XY } from "@/shapes/types";
 import type { CommandRefusal } from "./result";
+import { refuse } from "./runCommand";
 import { timelineRefusal } from "./timelineRefusals";
 
 /**
@@ -91,6 +100,32 @@ export const stepPointSchema = z
     .strict();
 
 export type StepPoint = z.infer<typeof stepPointSchema>;
+
+/** A line's control point in steps: a corner, or smooth */
+export const linePointSchema = z
+    .object({
+        x_steps: z
+            .number()
+            .min(-500)
+            .max(500)
+            .describe(
+                "Steps from the center (the 50 yard line) toward side 2.",
+            ),
+        y_steps: z
+            .number()
+            .min(-500)
+            .max(500)
+            .describe(
+                "Steps from the front sideline toward the back (the front sideline is 0).",
+            ),
+        smooth: z
+            .boolean()
+            .optional()
+            .describe(
+                "True: the line curves smoothly through this point. False or left out: a corner.",
+            ),
+    })
+    .strict();
 
 /** Reads the open show's `FieldProperties`, or null if the field isn't set up yet. */
 export async function readFieldProperties(
@@ -348,8 +383,89 @@ function describeArcParams(
     };
 }
 
-/** A placed shape's parameters in steps and degrees, matching the names `place_shape` / `edit_shape` take */
+/**
+ * Who goes where as agents name it (09-who-goes-where.md), in the menu's order: the person's Best
+ * fit, Least travel, Keep order, Reverse order, Inside out, Zipper and Within sections. By hand is
+ * set by picking (`edit_shape`'s assignment) and listed for a shape set that way.
+ */
+const AGENT_ORDERS = {
+    best_fit: "fit",
+    least_travel: "nearest",
+    keep_order: "keep",
+    reverse_order: "reverse",
+    inside_out: "inside",
+    zipper: "zipper",
+    within_sections: "sections",
+    by_hand: "hand",
+} as const satisfies Record<string, OrderChoice>;
+
+export type AgentOrder = keyof typeof AGENT_ORDERS;
+
+export const agentOrderSchema = z.enum(
+    Object.keys(AGENT_ORDERS) as [AgentOrder, ...AgentOrder[]],
+);
+
+/** An agent's order name as the shape tool's choice */
+export const orderChoiceOfAgent = (order: AgentOrder): OrderChoice =>
+    AGENT_ORDERS[order];
+
+/** The shape tool's choice as agents name it */
+export const agentOrderOf = (choice: OrderChoice): AgentOrder =>
+    (Object.keys(AGENT_ORDERS) as AgentOrder[]).find(
+        (k) => AGENT_ORDERS[k] === choice,
+    )!;
+
+/** The shape tools' refusal of a parameter, saying what it expects */
+export const invalidParam = (param: string, expected: string): CommandRefusal =>
+    refuse(
+        "invalid_params",
+        tolgee.t("commands.refusals.invalidParams", { param }),
+        { param, expected },
+    );
+
+/** What an order needs of the performers, by why it doesn't fit them */
+const ORDER_NEEDS: Record<OrderRefusal, string> = {
+    noOrder: "performers who all stand in one placed line or arc",
+    twoLines:
+        "performers from one placed line or arc (these come from two: zipper fits them)",
+    notTwoLines: "performers who all stand in exactly two placed lines or arcs",
+    oneSection: "performers from at least two sections",
+};
+
+/**
+ * `order` refused on a shape of `kind`: one its kind doesn't list (no `why`), or one that doesn't
+ * fit the performers (`why`)
+ */
+export const orderRefusalFor = (
+    param: string,
+    kind: { readonly ordered?: boolean },
+    why: OrderRefusal | "notOnKind" | null,
+): CommandRefusal =>
+    invalidParam(
+        param,
+        why && why !== "notOnKind"
+            ? `an order that fits ${ORDER_NEEDS[why]}`
+            : `one of ${choicesOn(kind).map(agentOrderOf).join(", ")} on this kind of shape`,
+    );
+
+/**
+ * A placed shape's parameters in steps and degrees, matching the names `place_shape` /
+ * `edit_shape` take, with who goes where (`order`) and a spread's seed
+ */
 export function describeShapeParams(
+    box: PlacedBox,
+    field: FieldProperties,
+): Record<string, unknown> {
+    const d = distributionOf(box.kind, box.params, box.spots);
+    return {
+        ...describeKindParams(box, field),
+        ...(d?.mode === "spread" ? { seed: d.seed } : {}),
+        order: agentOrderOf(placedOrderChoice(box)),
+    };
+}
+
+/** A placed shape's own parameters, by its kind */
+function describeKindParams(
     box: PlacedBox,
     field: FieldProperties,
 ): Record<string, unknown> {
@@ -423,6 +539,10 @@ export function describePlacedShape(box: PlacedBox, field: FieldProperties) {
             box.recipe.members.map((m) => m.marcherId),
         ),
         spots: box.spots,
+        // Members are listed in spot order; with empty spots, which spot each stands on
+        ...(box.recipe.members.length < box.spots
+            ? { member_spots: box.recipe.members.map((m) => m.slot) }
+            : {}),
         placed_at_beat: box.endBeat,
         params: describeShapeParams(box, field),
     };

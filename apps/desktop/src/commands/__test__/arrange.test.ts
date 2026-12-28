@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     getCurrentUndoGroup,
+    performRedo,
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
@@ -30,6 +31,8 @@ import { runCommand } from "../runCommand";
 import { isValidResult } from "../result";
 import type { CommandContext } from "../types";
 import { agentResult } from "@/agents/agentResults";
+import { arrangeSelection } from "@/shortcuts/handlers/useAlignmentActionHandlers";
+import { distributeAtInterval } from "@/utilities/CoordinateActions";
 
 /**
  * Arrange, Move and Place as an agent calls them (fork #1600 phase 2), and Arrange as the person's
@@ -339,6 +342,204 @@ describeDbTests("position commands", (it) => {
         const [rx, ry] = stepsOf(8);
         expect(Math.abs(rx - Math.round(rx))).toBeLessThan(1e-3);
         expect(Math.abs(ry - Math.round(ry))).toBeLessThan(1e-3);
+    });
+
+    it("rotate turns them about a pivot as one step that undoes and redoes; the space ops take spacing_steps", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page = await page2Of(db);
+        const field = await queryClient.fetchQuery(
+            fieldPropertiesQueryOptions(),
+        );
+        const stepsOf = (id: number) => {
+            const [x, y] = positionAt(id, 17);
+            return [
+                (x - field.centerFrontPoint.xPixels) / field.pixelsPerStep,
+                (field.centerFrontPoint.yPixels - y) / field.pixelsPerStep,
+            ];
+        };
+        const expectSteps = (id: number, x: number, y: number) => {
+            const [sx, sy] = stepsOf(id);
+            expect(sx).toBeCloseTo(x, 2);
+            expect(sy).toBeCloseTo(y, 2);
+        };
+        const run = async (params: object) => {
+            const { result } = await agent(db, arrangePerformersCommand, {
+                ...params,
+                when: { page },
+            });
+            expect(result.ok, JSON.stringify(result)).toBe(true);
+            await timelineResolverSettled();
+        };
+        await agent(db, placePerformersCommand, {
+            positions: [
+                { performer: 8, x_steps: 0, y_steps: 4 },
+                { performer: 9, x_steps: 4, y_steps: 4 },
+            ],
+            when: { page },
+        });
+        await timelineResolverSettled();
+        // A quarter turn clockwise as drawn (front at the bottom) about 8: 9 goes toward the front
+        const group = await getCurrentUndoGroup(db);
+        await run({
+            performers: [8, 9],
+            op: "rotate",
+            degrees: 90,
+            pivot: { x_steps: 0, y_steps: 4 },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        expectSteps(8, 0, 4);
+        expectSteps(9, 0, 0);
+        await performUndo(db);
+        await timelineResolverSettled();
+        expectSteps(9, 4, 4);
+        await performRedo(db);
+        await timelineResolverSettled();
+        expectSteps(9, 0, 0);
+        await performUndo(db);
+        await timelineResolverSettled();
+        expectSteps(9, 4, 4);
+        // A half turn about the side 1 edge of their box: 9 ends up on the other side of 8
+        await run({
+            performers: [8, 9],
+            op: "rotate",
+            degrees: 180,
+            pivot: "side_1",
+        });
+        expectSteps(8, 0, 4);
+        expectSteps(9, -4, 4);
+
+        // N steps apart: the one nearest side 1 stays, the others follow toward side 2
+        await agent(db, placePerformersCommand, {
+            positions: [
+                { performer: 8, x_steps: 3, y_steps: 4 },
+                { performer: 9, x_steps: 0, y_steps: 6 },
+                { performer: 10, x_steps: 10, y_steps: 2 },
+            ],
+            when: { page },
+        });
+        await timelineResolverSettled();
+        const performers = [8, 9, 10];
+        const spaced = {
+            performers,
+            op: "space_side_to_side",
+            spacing_steps: 2,
+        };
+        const placed = await getCurrentUndoGroup(db);
+        // A dry run writes nothing
+        for (const params of [
+            spaced,
+            { performers, op: "rotate", degrees: 90 },
+        ]) {
+            const { result } = await runCommand(
+                arrangePerformersCommand,
+                { ...params, when: { page } },
+                { surface: "agent", db, dryRun: true },
+            );
+            expect(result.ok).toBe(true);
+        }
+        expect(await getCurrentUndoGroup(db)).toBe(placed);
+        expectSteps(8, 3, 4);
+        await run(spaced);
+        expect(await getCurrentUndoGroup(db)).toBe(placed + 1);
+        expectSteps(9, 0, 6);
+        expectSteps(8, 2, 4);
+        expectSteps(10, 4, 2);
+        for (const [step, x8] of [
+            [performUndo, 3],
+            [performRedo, 2],
+            [performUndo, 3],
+        ] as const) {
+            await step(db);
+            await timelineResolverSettled();
+            expectSteps(8, x8, 4);
+        }
+
+        // Flips about a point of their box: its front edge, then its side 2 edge
+        await run({ performers, op: "mirror_front_to_back", pivot: "front" });
+        expectSteps(8, 3, 0);
+        expectSteps(9, 0, -2);
+        expectSteps(10, 10, 2);
+        await run({ performers, op: "mirror_side_to_side", pivot: "side_2" });
+        expectSteps(8, 17, 0);
+        expectSteps(9, 20, -2);
+        expectSteps(10, 10, 2);
+    });
+
+    it("the person's Distribute with the Steps box runs the same command on their selection", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page = await page2Of(db);
+        await agent(db, placePerformersCommand, {
+            positions: [
+                { performer: 8, x_steps: 3, y_steps: 4 },
+                { performer: 9, x_steps: 0, y_steps: 6 },
+                { performer: 10, x_steps: 10, y_steps: 2 },
+            ],
+            when: { page },
+        });
+        await timelineResolverSettled();
+        const field = await queryClient.fetchQuery(
+            fieldPropertiesQueryOptions(),
+        );
+        const records = [8, 9, 10].map((id) => {
+            const [x, y] = positionAt(id, 17);
+            return { marcher_id: id, page_id: 0, x, y, notes: null };
+        });
+        // What the Steps box gives: 3 steps apart front to back, from the one nearest the back
+        const expected = distributeAtInterval({
+            marcherPages: records,
+            axis: "y",
+            steps: 3,
+            fieldProperties: field,
+        });
+        useTimelineSelectionStore.getState().selectRange(9, 17);
+        setSelectedMarchers([{ id: 8 }, { id: 9 }, { id: 10 }] as never);
+        const group = await getCurrentUndoGroup(db);
+        await arrangeSelection({
+            op: "space_front_to_back",
+            spacing_steps: 3,
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        await timelineResolverSettled();
+        for (const { marcher_id, x, y } of expected)
+            expect(positionAt(marcher_id, 17)).toEqual([x, y]);
+        // The Steps box has no upper limit, as before it ran through Arrange
+        await arrangeSelection({
+            op: "space_side_to_side",
+            spacing_steps: 120,
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 2);
+    });
+
+    it("refuses degrees and spacing_steps where they don't belong, naming them", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page = await page2Of(db);
+        const group = await getCurrentUndoGroup(db);
+        for (const [params, param] of [
+            [{ op: "rotate" }, "degrees"],
+            [{ op: "line_side_to_side", degrees: 90 }, "degrees"],
+            [{ op: "mirror_side_to_side", spacing_steps: 2 }, "spacing_steps"],
+            [{ op: "rotate", degrees: 90, pivot: "middle" }, "pivot"],
+        ] as const) {
+            expect(
+                (
+                    await agent(db, arrangePerformersCommand, {
+                        performers: [8, 9],
+                        when: { page },
+                        ...params,
+                    })
+                ).result,
+            ).toMatchObject({ ok: false, code: "invalid_params", param });
+        }
+        expect(await getCurrentUndoGroup(db)).toBe(group);
     });
 
     it("an agent's edit isn't written when the show changed between its read and its write", async ({

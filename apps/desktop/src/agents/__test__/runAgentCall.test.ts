@@ -342,6 +342,7 @@ describe("the tool list", () => {
                 "get_motion",
                 "list_cues",
                 "list_shapes",
+                "list_moves",
                 "run_checks",
                 "get_context",
                 "get_recent_changes",

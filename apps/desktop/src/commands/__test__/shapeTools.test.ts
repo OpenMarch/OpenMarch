@@ -3,7 +3,11 @@ import { afterEach, expect } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
-import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
+import {
+    getCurrentUndoGroup,
+    performRedo,
+    performUndo,
+} from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
 import { createItems } from "@/db-functions/items";
 import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
@@ -47,7 +51,7 @@ import { DEGREE } from "@/shapes/frame/frame";
 import { dragShape, flipShape, turnShape } from "@/shapes/frame/gestures";
 import { carryPivot, pivotOf } from "@/shapes/frame/pivot";
 import { groupTool } from "@/shapes/group/groupTool";
-import { setShapeField } from "@/shapes/field/shapeField";
+import { currentShapeField, setShapeField } from "@/shapes/field/shapeField";
 import {
     lineInterval,
     SMOOTH,
@@ -55,7 +59,12 @@ import {
 } from "@/shapes/line/lineGeometry";
 import { LINE_ROWS } from "@/shapes/line/lineRows";
 import { keptInterval } from "@/shapes/line/lineTool";
+import { reshuffle, withSeed } from "@/shapes/distribute/modes";
+import { originsAtStart } from "@/shapes/field/previewContext";
 import { commitBox } from "@/shapes/placed/commitBox";
+import type { PlacedBox } from "@/shapes/placed/placedBox";
+import { placedPickSubject } from "@/shapes/placed/placedPick";
+import { toolEnvFor } from "@/shapes/tool/toolEnv";
 import { groupMarchers } from "@/shapes/placed/groupMarchers";
 import {
     invalidatePlacedBoxes,
@@ -2596,5 +2605,353 @@ describeDbTests("list_shapes, edit_shape and ungroup_shape", (it) => {
             param: "shape",
             ids: [`m_${item!.marcher_id}`],
         });
+    });
+});
+
+describeDbTests("edit_shape who goes where", (it) => {
+    /** The placed shape `id` as the person's field reads it at the end of page 2 */
+    async function placedAt17(db: DbConnection, id: string) {
+        await timelineResolverSettled();
+        invalidatePlacedBoxes();
+        await placedBoxesRead();
+        const boxes = await readPlacedShapesAt(
+            db,
+            17,
+            useTimelineResolverStore.getState().resolver!,
+        );
+        return boxes.find((b) => `sh_${b.recipe.id}` === id)!;
+    }
+
+    /**
+     * The person's change on the shape (the start flag on page 2's start), undone, then the
+     * agent's edit_shape: one step, the same spots and recipes, and undo, redo, undo after it
+     */
+    async function sameAsPerson(
+        db: DbConnection,
+        id: string,
+        person: (box: PlacedBox) => Promise<void>,
+        edit: Record<string, unknown>,
+    ) {
+        const everyone = useTimelineResolverStore
+            .getState()
+            .resolver!.marcherIds();
+        const box = await placedAt17(db, id);
+        const before = spotsAt(everyone, 17);
+        useTimelineSelectionStore.getState().selectRange(9, 17);
+        await person(box);
+        await timelineResolverSettled();
+        const byPerson = spotsAt(everyone, 17);
+        const personRecipes = comparable(await readAllShapeRecipes(db));
+        expect(byPerson).not.toEqual(before);
+        await performUndo(db);
+        await timelineResolverSettled();
+        useTimelineSelectionStore.getState().reset();
+
+        const group = await getCurrentUndoGroup(db);
+        const result = await callAgent("edit_shape", {
+            shape: id,
+            when: { page: `pg_${await page2Of(db)}` },
+            ...edit,
+        });
+        expect(result).toMatchObject({ ok: true });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        await timelineResolverSettled();
+        const byAgent = spotsAt(everyone, 17);
+        byAgent.forEach(([x, y], i) => {
+            expect(x).toBeCloseTo(byPerson[i]![0], 6);
+            expect(y).toBeCloseTo(byPerson[i]![1], 6);
+        });
+        expect(comparable(await readAllShapeRecipes(db))).toEqual(
+            personRecipes,
+        );
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt(everyone, 17)).toEqual(before);
+        await performRedo(db);
+        await timelineResolverSettled();
+        expect(spotsAt(everyone, 17)).toEqual(byAgent);
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt(everyone, 17)).toEqual(before);
+        return result;
+    }
+
+    const ids = (box: PlacedBox) => box.recipe.members.map((m) => m.marcherId);
+
+    it("an order picked, Recalculate and picks by hand match the person's on a placed line", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        await registerField(db, 17);
+        const placed = await callAgent("place_shape", {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "line",
+                start: { x_steps: -10, y_steps: 20 },
+                end: { x_steps: 10, y_steps: 20 },
+            },
+        });
+        const id = (placed.changed as { shapes: string[] }).shapes[0]!;
+
+        // Reverse order from the menu
+        const reversed = await sameAsPerson(
+            db,
+            id,
+            (box) =>
+                commitBox(
+                    box,
+                    box.params,
+                    new QueryClient(),
+                    true,
+                    originsAtStart(ids(box)),
+                    "reverse",
+                ),
+            { order: "reverse_order" },
+        );
+        expect(reversed.shape_params).toMatchObject({
+            order: "reverse_order",
+        });
+
+        // Picking by hand: the first member takes spot 3, whoever stood there takes its old one
+        const picked = await sameAsPerson(
+            db,
+            id,
+            async (box) => {
+                let saving: Promise<void> = Promise.resolve();
+                const subject = placedPickSubject({
+                    box: () => box,
+                    saveSlots: (slots) => {
+                        saving = commitBox(
+                            box,
+                            box.params,
+                            new QueryClient(),
+                            false,
+                            undefined,
+                            "hand",
+                            slots,
+                        );
+                    },
+                });
+                expect(subject!.pair([[0, 3]])).toBe(true);
+                await saving;
+            },
+            {
+                assignment: [
+                    {
+                        performer: `m_${ids(await placedAt17(db, id))[0]}`,
+                        spot: 3,
+                    },
+                ],
+            },
+        );
+        expect(picked.shape_params).toMatchObject({ order: "by_hand" });
+
+        // Turned end for end, who goes where is kept until Recalculate works it out again
+        const turned = await callAgent("edit_shape", {
+            shape: id,
+            when: { page: `pg_${page2}` },
+            rotation_degrees: 180,
+        });
+        expect(turned).toMatchObject({ ok: true });
+        await sameAsPerson(
+            db,
+            id,
+            (box) =>
+                commitBox(
+                    box,
+                    box.params,
+                    new QueryClient(),
+                    true,
+                    originsAtStart(ids(box)),
+                ),
+            { recalculate: true },
+        );
+
+        // A listing passed back with only the order changed changes only that
+        const listed = await callAgent(
+            "list_shapes",
+            { page: `pg_${page2}` },
+            false,
+        );
+        const shape = (
+            listed.shapes as { id: string; params: Record<string, unknown> }[]
+        ).find((s) => s.id === id)!;
+        expect(shape.params.order).toBe("best_fit");
+        const steps = await getCurrentUndoGroup(db);
+        const dry = await runCommand(
+            editShapeCommand,
+            {
+                ...shape.params,
+                shape: Number(id.replace("sh_", "")),
+                when: { page: page2 },
+                order: "keep_order",
+            },
+            { surface: "agent", db, dryRun: true },
+        );
+        expect(dry.result).toMatchObject({
+            ok: true,
+            dryRun: true,
+            shape_params: { order: "keep_order" },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(steps);
+    });
+
+    it("refuses who goes where that doesn't fit, with a shape change, at Home, or by strangers", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        await registerField(db, 17);
+        const box = await callAgent("place_shape", {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "box",
+                center: { x_steps: 0, y_steps: 30 },
+                columns: 3,
+            },
+        });
+        const id = (box.changed as { shapes: string[] }).shapes[0]!;
+        const group = await callAgent("place_shape", {
+            performers: ["m_7", "m_8"],
+            when: { page: `pg_${page2}` },
+            shape: { kind: "group" },
+        });
+        const groupId = (group.changed as { shapes: string[] }).shapes[0]!;
+        const home = pageFlags((await readShowTiming(db)).pages).find(
+            (f) => !f.range,
+        )!.page.id;
+        const atHome = await callAgent("place_shape", {
+            performers: ["m_10", "m_11", "m_12"],
+            when: { page: `pg_${home}` },
+            shape: {
+                kind: "line",
+                start: { x_steps: -4, y_steps: 10 },
+                end: { x_steps: 4, y_steps: 10 },
+            },
+        });
+        const homeId = (atHome.changed as { shapes: string[] }).shapes[0]!;
+        const steps = await getCurrentUndoGroup(db);
+        const edit = (args: Record<string, unknown>) =>
+            callAgent("edit_shape", {
+                shape: id,
+                when: { page: `pg_${page2}` },
+                ...args,
+            });
+
+        expect(await edit({ order: "keep_order" })).toMatchObject({
+            ok: false,
+            code: "invalid_params",
+            param: "order",
+        });
+        expect(
+            await edit({ order: "least_travel", spacing_steps: 3 }),
+        ).toMatchObject({ ok: false, param: "spacing_steps" });
+        expect(
+            await edit({ order: "least_travel", recalculate: true }),
+        ).toMatchObject({ ok: false, param: "recalculate" });
+        expect(
+            await callAgent("edit_shape", {
+                shape: homeId,
+                when: { page: `pg_${home}` },
+                recalculate: true,
+            }),
+        ).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "recalculate",
+        });
+        expect(
+            await edit({ assignment: [{ performer: "m_9", spot: 0 }] }),
+        ).toMatchObject({
+            ok: false,
+            code: "not_found",
+            param: "assignment.performer",
+            ids: ["m_9"],
+        });
+        expect(
+            await edit({ assignment: [{ performer: "m_1", spot: 6 }] }),
+        ).toMatchObject({ ok: false, param: "assignment.spot" });
+        expect(
+            await callAgent("edit_shape", {
+                shape: groupId,
+                when: { page: `pg_${page2}` },
+                recalculate: true,
+            }),
+        ).toMatchObject({ ok: false, param: "recalculate" });
+        expect(await edit({ reshuffle: true })).toMatchObject({
+            ok: false,
+            param: "reshuffle",
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(steps);
+    });
+
+    it("Reshuffle and a seed typed match the person's on a spread, and a listed seed passed back is unchanged", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        await registerField(db, 17);
+        const placed = await callAgent("place_shape", {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "box",
+                center: { x_steps: 0, y_steps: 30 },
+                columns: 3,
+                spacing_steps: 4,
+            },
+        });
+        const id = (placed.changed as { shapes: string[] }).shapes[0]!;
+        const spread = await callAgent("edit_shape", {
+            shape: id,
+            when: { page: `pg_${page2}` },
+            mode: "spread",
+        });
+        expect(spread).toMatchObject({ shape_params: { seed: 1 } });
+
+        const env = toolEnvFor(currentShapeField()!);
+        await sameAsPerson(
+            db,
+            id,
+            (box) =>
+                commitBox(
+                    box,
+                    carryPivot(
+                        box.params,
+                        reshuffle(box.kind, box.params, box.spots, env),
+                    ),
+                    new QueryClient(),
+                ),
+            { reshuffle: true },
+        );
+        await sameAsPerson(
+            db,
+            id,
+            (box) =>
+                commitBox(
+                    box,
+                    carryPivot(
+                        box.params,
+                        withSeed(box.kind, box.params, box.spots, 7, env),
+                    ),
+                    new QueryClient(),
+                ),
+            { seed: 7 },
+        );
+        const steps = await getCurrentUndoGroup(db);
+        expect(
+            await callAgent("edit_shape", {
+                shape: id,
+                when: { page: `pg_${page2}` },
+                seed: 1,
+            }),
+        ).toMatchObject({ ok: true, changed: { marchers: [] } });
+        expect(await getCurrentUndoGroup(db)).toBe(steps);
     });
 });

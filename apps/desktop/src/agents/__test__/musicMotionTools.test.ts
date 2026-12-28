@@ -249,7 +249,12 @@ describeDbTests("get_motion", (it) => {
                         100,
                 ) / 100,
             state: "moving",
-            move: { start_beat: 9, end_beat: 17, path: "straight" },
+            move: {
+                id: expect.stringMatching(/^mv_\d+$/),
+                start_beat: 9,
+                end_beat: 17,
+                path: "straight",
+            },
         });
         // The Inspector's step size for the page's move
         const { pages } = await readShowTiming(db);

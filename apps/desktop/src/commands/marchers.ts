@@ -476,6 +476,22 @@ export type VerifyListedResult =
 
 export type VerifyListedMarchersResult = VerifyListedResult;
 
+/** Inside a write: refuses when what a request card listed changed after the person saw it */
+export function refuseIfListChanged(
+    check: VerifyListedResult,
+    key: string,
+    param: string,
+): void {
+    if (!check.ok)
+        throw new RefusedInWrite(
+            refuse(
+                check.reason === "missing" ? "not_found" : "stale_revision",
+                tolgee.t(key),
+                { param, ids: check.ids },
+            ),
+        );
+}
+
 /**
  * Checks that every snapshot in `expected` exists in `rows` and satisfies `matches`.
  * When `exact` is true, also fails if `rows` contains any id not listed in `expected`.
@@ -523,6 +539,43 @@ export const sameMarcherSnapshot = (
     row.drill_order === snapshot.drill_order &&
     (row.name ?? null) === snapshot.name &&
     row.section === snapshot.section;
+
+/** `marcherIds` (props too) as a card lists them, in drill order */
+export async function readListedPerformers(
+    conn: DbConnection | DbTransaction,
+    marcherIds: readonly number[],
+): Promise<ListedMarcherSnapshot[]> {
+    if (marcherIds.length === 0) return [];
+    const M = schema.marchers;
+    const rows = await conn
+        .select({
+            id: M.id,
+            drill_prefix: M.drill_prefix,
+            drill_order: M.drill_order,
+            name: M.name,
+            section: M.section,
+        })
+        .from(M)
+        .where(inArray(M.id, [...new Set(marcherIds)]))
+        .all();
+    return rows
+        .map((r) => ({ ...r, name: r.name ?? null }))
+        .sort(
+            (a, b) =>
+                a.drill_prefix.localeCompare(b.drill_prefix) ||
+                a.drill_order - b.drill_order,
+        );
+}
+
+/** Whether two card lists of performers name the same people the same way */
+export const sameListedPerformers = (
+    now: readonly ListedMarcherSnapshot[],
+    listed: readonly ListedMarcherSnapshot[],
+): boolean =>
+    now.length === listed.length &&
+    now.every(
+        (p, i) => p.id === listed[i]!.id && sameMarcherSnapshot(p, listed[i]!),
+    );
 
 /**
  * Verifies that every marcher shown to the person on the confirmation card still exists as a

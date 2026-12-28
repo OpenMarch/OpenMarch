@@ -41,6 +41,8 @@ const CHANGED_KINDS: Record<string, IdKind> = {
     ended_shapes: "sh",
     tags: "tg",
     removed_tags: "tg",
+    moves: "mv",
+    removed_moves: "mv",
 };
 
 /** A kind that can't be told: loud in tests, logged in the app (and encoded as a marcher's) */

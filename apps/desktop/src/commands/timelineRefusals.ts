@@ -4,6 +4,8 @@ import {
     timelineErrorMessage,
 } from "@/timeline/timelineErrorMessages";
 import { TimelineEditRefusedError } from "@/timeline/timelineEditRefusals";
+import { TimelineWriteError } from "@/db-functions/timelineErrors";
+import { isTimelineText, type TimelineText } from "@/timeline/timelineText";
 import { refuse } from "./runCommand";
 import type { CommandRefusal } from "./result";
 
@@ -11,6 +13,14 @@ import type { CommandRefusal } from "./result";
 const namesText = (error: TimelineEditRefusedError): boolean =>
     Object.values(error.params ?? {}).some(
         (arg) => typeof arg !== "number" && typeof arg !== "string",
+    );
+
+/** Whether a refusal's own text holds only numbers, in it and in its parts: no show content */
+const onlyNumbers = (t: TimelineText): boolean =>
+    Object.values(t.params ?? {}).every(
+        (arg) =>
+            typeof arg === "number" ||
+            (isTimelineText(arg) && onlyNumbers(arg)),
     );
 
 /**
@@ -40,9 +50,16 @@ export function timelineRefusal(error: unknown): CommandRefusal {
     if (code !== null && code !== "E-DB")
         return refuse(
             "edit_refused",
-            // A held conflict and a refused argument can name marchers
-            code === "E-H1" || code === "E-ARGS"
-                ? tolgee.t("commands.refusals.editRefused")
+            // A held conflict and a refused argument can name marchers and moves; a refusal whose
+            // own text names neither keeps it ("a move keeps at least one count")
+            code === "E-H1" ||
+                (code === "E-ARGS" &&
+                    !(
+                        error instanceof TimelineWriteError &&
+                        error.text &&
+                        onlyNumbers(error.text)
+                    ))
+                ? tolgee.t("commands.refusals.timelineRefused")
                 : timelineErrorMessage(error),
             {},
             error,

@@ -19,6 +19,7 @@ import type { XY } from "../types";
 import { liveTargets } from "./liveBox";
 import type { PlacedBox } from "./placedBox";
 import { placedOrderChoice } from "./placedOrder";
+import { pairedSlots } from "./placedWhoGoesWhere";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 
 /**
@@ -148,17 +149,14 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
             return ids.map((id) => slots.get(id) ?? -1);
         },
         pair(pairs) {
-            const slots = slotsNow();
-            const before = new Map(slots);
-            for (const [index, slot] of pairs) {
-                const id = ids[index];
-                if (id === undefined) continue;
-                const was = slots.get(id);
-                const there = [...slots].find(([, s]) => s === slot)?.[0];
-                if (there !== undefined && there !== id && was !== undefined)
-                    slots.set(there, was);
-                slots.set(id, slot);
-            }
+            const before = slotsNow();
+            const slots = pairedSlots(
+                before,
+                pairs.flatMap(([index, slot]) => {
+                    const id = ids[index];
+                    return id === undefined ? [] : [[id, slot] as const];
+                }),
+            );
             // A pair already standing that way saves nothing, so leaves no empty undo step
             if (![...slots].some(([id, slot]) => before.get(id) !== slot))
                 return false;

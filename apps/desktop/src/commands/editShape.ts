@@ -1,8 +1,10 @@
 import { z } from "zod";
-import type { FieldProperties } from "@openmarch/core";
+import type { FieldProperties, Resolver } from "@openmarch/core";
 import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
+import { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { idSchema } from "@/agents/agentIds";
+import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import { showRevision } from "@/agents/showRevision";
 import { lockedItemMarcherIdsInTransaction } from "@/db-functions/lockedItems";
 import { saveShapeRecipeInTransaction } from "@/db-functions/shapeRecipes";
@@ -40,7 +42,8 @@ import {
     type BoxParams,
 } from "@/shapes/box/boxGeometry";
 import { radiusOf, type CircleParams } from "@/shapes/circle/circleGeometry";
-import { closedOf } from "@/shapes/distribute/modes";
+import { SEED_MAX } from "@/shapes/distribute/distribution";
+import { closedOf, reshuffle, withSeed } from "@/shapes/distribute/modes";
 import {
     withFiles,
     withRanks,
@@ -70,28 +73,48 @@ import {
 } from "@/shapes/line/lineRows";
 import { keptInterval } from "@/shapes/line/lineTool";
 import { MAX_ROWS, rowsOf } from "@/shapes/line/rowsParams";
-import { shapeContextAt } from "@/shapes/field/shapeFieldContext";
-import { carriedOnto, recipeOrderFields } from "@/shapes/placed/commitBox";
+import type { OrderChoice } from "@/shapes/assign";
+import {
+    assignMarchersOf,
+    shapeContextAt,
+} from "@/shapes/field/shapeFieldContext";
+import {
+    carriedOnto,
+    recipeOrderFields,
+    withSlots,
+} from "@/shapes/placed/commitBox";
 import { liveTargets } from "@/shapes/placed/liveBox";
 import type { PlacedBox } from "@/shapes/placed/placedBox";
 import { invalidatePlacedBoxes } from "@/shapes/placed/placedBoxStore";
 import { placedOrderChoice } from "@/shapes/placed/placedOrder";
+import {
+    pairedSlots,
+    placedOrderRefusal,
+    recalculatePlaced,
+    reorderPlaced,
+    type PlacedComing,
+} from "@/shapes/placed/placedWhoGoesWhere";
 import {
     nobodyMovesIn,
     writePlacementIn,
     type PlacementWritten,
     type ShapePlacement,
 } from "@/shapes/tool/shapePlacement";
-import type { XY } from "@/shapes/types";
+import type { ShapeContext, XY } from "@/shapes/types";
 import { validateSlots, validateStepSizes } from "@/shapes/validate";
 import { warningFor } from "./positionEdit";
 import { refuse, succeed } from "./runCommand";
 import {
     agentKindOf,
+    agentOrderSchema,
     ChangedSinceRead,
     changedMarchers,
     describeShapeParams,
     exactToolEnv,
+    invalidParam,
+    linePointSchema,
+    orderChoiceOfAgent,
+    orderRefusalFor,
     partlyHeldRefusal,
     readPlacedShapesAt,
     roundSteps,
@@ -119,31 +142,6 @@ import type { CommandContext, CommandDefinition } from "./types";
  * again; an edit on a later page the shape was carried onto gives that page its own copy and
  * leaves the earlier page's shape untouched.
  */
-
-const lineEditPointSchema = z
-    .object({
-        x_steps: z
-            .number()
-            .min(-500)
-            .max(500)
-            .describe(
-                "Steps from the center (the 50 yard line) toward side 2.",
-            ),
-        y_steps: z
-            .number()
-            .min(-500)
-            .max(500)
-            .describe(
-                "Steps from the front sideline toward the back (the front sideline is 0).",
-            ),
-        smooth: z
-            .boolean()
-            .optional()
-            .describe(
-                "True: the line curves smoothly through this point. False or left out: a corner.",
-            ),
-    })
-    .strict();
 
 const rowCountsSchema = z.array(z.number().int().min(1)).min(1).max(MAX_ROWS);
 const rowSpacingSchema = z.number().min(0.5).max(100);
@@ -273,7 +271,7 @@ const params = z
                 "For a line or arc: move the last end point here using the shape's end handle drag (with locked spacing, the other end and spacing stay put; on an arc past 180°, slides round its circle/ellipse). Dropped on the other end of an open line, it merges into it as the person's drag does: 4 or more points close the line, and a 3-point line loses that end (closed: true closes one instead). An end that isn't where you asked after the edit gets an end_moved warning. Refused with points or center.",
             ),
         points: z
-            .array(lineEditPointSchema)
+            .array(linePointSchema)
             .min(2)
             .max(200)
             .optional()
@@ -314,12 +312,63 @@ const params = z
             .describe(
                 "For an arc: ellipse depth-to-width ratio (1 for circular, >1 taller, <1 wider).",
             ),
+        reshuffle: z
+            .literal(true)
+            .optional()
+            .describe(
+                "For a shape filled as a spread (mode spread): lay it out with the spread's next seed, as the person's Reshuffle does.",
+            ),
+        seed: z
+            .number()
+            .int()
+            .min(1)
+            .max(SEED_MAX)
+            .optional()
+            .describe(
+                "For a spread: lay it out with this seed (list_shapes shows the current one); the same seed gives the same spread. Refused with reshuffle.",
+            ),
+        order: agentOrderSchema
+            .optional()
+            .describe(
+                "Who goes where, as the shape's Who goes where menu picks it: everyone laid out again on the shape's own spots from where they start the move. best_fit, least_travel, keep_order, reverse_order, inside_out, zipper or within_sections (a box, circle or group takes best_fit or least_travel; refused, saying why, when the performers don't fit it). by_hand keeps everyone where they stand and marks the shape By hand, so recalculate keeps them. Give order, recalculate or assignment on its own, without shape changes.",
+            ),
+        recalculate: z
+            .literal(true)
+            .optional()
+            .describe(
+                "Work out who goes where again, in the shape's order, from where everyone starts the move, as the person's Recalculate does: moving and turning a shape keep who goes where until then, and a By hand shape keeps its picks. Needs a page that moves into the shape; not on a group, or a shape with empty spots. Changes nothing when everyone already stands where it puts them. On its own, like order.",
+            ),
+        assignment: z
+            .array(
+                z
+                    .object({
+                        performer: idSchema("m", "A member of the shape."),
+                        spot: z
+                            .number()
+                            .int()
+                            .min(0)
+                            .max(999)
+                            .describe(
+                                "The spot to take, numbered from 0 in the order list_shapes lists the shape's members (a shape with empty spots also lists member_spots).",
+                            ),
+                    })
+                    .strict(),
+            )
+            .min(1)
+            .max(1000)
+            .optional()
+            .describe(
+                "Pick who goes where by hand, as the person's Pick by hand does, in order: each performer takes its spot, and whoever stood there takes the performer's old one. The shape is By hand afterwards, so recalculate keeps the picks. Needs a page that moves into the shape. On its own, like order.",
+            ),
     })
     .strict();
 
 export type EditShapeParams = z.infer<typeof params>;
 /** The parameters with list_shapes' `rows` object taken apart (`flatRows`) */
 type FlatEdit = Omit<EditShapeParams, "rows"> & { rows?: number };
+
+/** Who goes where: each goes on its own, as the person's menu, Recalculate and picking do */
+const WHO_KEYS = ["order", "recalculate", "assignment"] as const;
 
 const EDIT_KEYS = [
     "center",
@@ -344,14 +393,12 @@ const EDIT_KEYS = [
     "sweep_degrees",
     "ends",
     "stretch",
+    "reshuffle",
+    "seed",
+    ...WHO_KEYS,
 ] as const;
 
-const invalid = (param: string, expected: string): CommandRefusal =>
-    refuse(
-        "invalid_params",
-        tolgee.t("commands.refusals.invalidParams", { param }),
-        { param, expected },
-    );
+const invalid = invalidParam;
 
 /** Whether a parameter value is exactly what `list_shapes` shows (in a point, `smooth: false` is left out) */
 function sameAsListed(given: unknown, listed: unknown): boolean {
@@ -449,6 +496,8 @@ function validateFieldsForKind(
         onlyFor("sweep_degrees", ["arc"]),
         onlyFor("ends", ["arc"]),
         onlyFor("stretch", ["arc"]),
+        onlyFor("reshuffle", ["box", "circle", "line", "arc"]),
+        onlyFor("seed", ["box", "circle", "line", "arc"]),
     ];
     for (const err of checks) if (err) return err;
 
@@ -934,6 +983,41 @@ function applyLineRows(
 /** The edited params, plus which ends the agent moved and whether dropping one merged it */
 interface Edited extends EndsMoved {
     params: unknown;
+    /** Who goes where asked for instead of a shape change (`WHO_KEYS`) */
+    who?: Pick<FlatEdit, (typeof WHO_KEYS)[number]>;
+}
+
+/**
+ * Who goes where asked for, which goes on its own as the person's controls for it do, or null
+ * when none is
+ */
+function whoGoesWhereOf(
+    input: FlatEdit,
+    box: PlacedBox,
+): Edited | { refusal: CommandRefusal } | null {
+    const asked = WHO_KEYS.filter((key) => input[key] !== undefined);
+    if (asked.length === 0) return null;
+    const other = EDIT_KEYS.find(
+        (key) =>
+            !(WHO_KEYS as readonly string[]).includes(key) &&
+            input[key] !== undefined,
+    );
+    if (asked.length > 1 || other)
+        return {
+            refusal: invalid(
+                asked[1] ?? other!,
+                `${asked[0]} on its own: make other changes in another call`,
+            ),
+        };
+    return {
+        params: box.params,
+        asked: {},
+        who: {
+            order: input.order,
+            recalculate: input.recalculate,
+            assignment: input.assignment,
+        },
+    };
 }
 
 /**
@@ -967,6 +1051,8 @@ function applyEdits(
     );
     const fieldError = validateFieldsForKind(input, kind);
     if (fieldError) return { refusal: fieldError };
+    const who = whoGoesWhereOf(input, box);
+    if (who) return who;
     let moved: EndsMoved = { asked: {} };
 
     const step = field.pixelsPerStep;
@@ -1162,6 +1248,24 @@ function applyEdits(
                 closed.withDistribution(next, spots, dist, env),
             );
         }
+    }
+
+    // A spread laid out again: Reshuffle, or a seed typed
+    if (input.reshuffle !== undefined || input.seed !== undefined) {
+        if (input.reshuffle !== undefined && input.seed !== undefined)
+            return { refusal: invalid("seed", "seed or reshuffle, not both") };
+        const spread =
+            input.seed !== undefined
+                ? withSeed(box.kind, next, spots, input.seed, env)
+                : reshuffle(box.kind, next, spots, env);
+        if (spread === null)
+            return {
+                refusal: invalid(
+                    input.seed !== undefined ? "seed" : "reshuffle",
+                    "a shape filled as a spread (mode: spread)",
+                ),
+            };
+        next = carryPivot(next, spread);
     }
 
     // 3. Box columns & rows
@@ -1439,6 +1543,175 @@ function endWarnings(
     return moved;
 }
 
+/** Where the edit is read: the members' moves into the shape come from `start` (none at Home) */
+interface LayOutAt {
+    readonly ctx: CommandContext;
+    readonly resolver: Pick<Resolver, "positionAt">;
+    readonly beat: number;
+    readonly start: number | null;
+    readonly shapeCtx: ShapeContext;
+}
+
+const noMoveHere = (param: string): CommandRefusal =>
+    refuse("edit_refused", tolgee.t("commands.editShape.noMoveHere"), {
+        param,
+    });
+
+/**
+ * Where the members come from in the move into `box` (`placedSources`), read from the show: their
+ * positions at `start`, and their places along the placed Lines standing there
+ */
+async function comingInto(
+    box: PlacedBox,
+    { ctx, resolver, beat, start }: LayOutAt,
+): Promise<PlacedComing> {
+    const ids = box.recipe.members.map((m) => m.marcherId);
+    const positionsAt = (at: number) =>
+        new Map(
+            ids.map((id) => {
+                const [x, y] = editingPositionAt(resolver, id, at);
+                return [id, { x, y }] as const;
+            }),
+        );
+    const origins = start === null ? new Map<number, XY>() : positionsAt(start);
+    const rows = await getMarcherRowsIncludingItems({ db: ctx.db });
+    return {
+        origins,
+        sources: assignMarchersOf({
+            ids,
+            marchers: rows.map(dbMarcherToMarcher),
+            at: positionsAt(beat),
+            from: origins,
+            lines:
+                start === null
+                    ? []
+                    : await readPlacedShapesAt(ctx.db, start, resolver),
+        }),
+    };
+}
+
+/**
+ * Picks by hand on `box`, in order, as picking on the shape saves them: each performer takes its
+ * spot and whoever stood there takes the old one; the shape is By hand afterwards
+ */
+function pickedByHand(
+    box: PlacedBox,
+    picks: NonNullable<FlatEdit["assignment"]>,
+    shapeCtx: ShapeContext,
+):
+    | ({ order: OrderChoice } & ReturnType<typeof liveTargets>)
+    | { refusal: CommandRefusal } {
+    const members = new Set(box.recipe.members.map((m) => m.marcherId));
+    const strangers = picks
+        .map((a) => a.performer)
+        .filter((id) => !members.has(id));
+    if (strangers.length > 0)
+        return {
+            refusal: refuse(
+                "not_found",
+                tolgee.t("commands.refusals.notFound", {
+                    param: "assignment.performer",
+                }),
+                { param: "assignment.performer", ids: strangers },
+            ),
+        };
+    if (picks.some((a) => a.spot >= box.spots))
+        return {
+            refusal: invalid(
+                "assignment.spot",
+                `a spot from 0 to ${box.spots - 1}`,
+            ),
+        };
+    const slots = pairedSlots(
+        new Map(box.recipe.members.map((m) => [m.marcherId, m.slot])),
+        picks.map((a) => [a.performer, a.spot] as const),
+    );
+    return {
+        order: "hand",
+        ...liveTargets(
+            withSlots(box, slots),
+            box.params,
+            shapeCtx,
+            false,
+            undefined,
+            "hand",
+        ),
+    };
+}
+
+/**
+ * Each member's spot after the edit and who goes where it's saved with: kept on its spot for a
+ * shape change, or laid out again as the person's Who goes where menu, Recalculate or picking by
+ * hand lays it out (`placedWhoGoesWhere.ts`)
+ */
+// eslint-disable-next-line complexity
+async function laidOut(
+    { params, who }: Edited,
+    box: PlacedBox,
+    at: LayOutAt,
+): Promise<
+    | ({ order: OrderChoice } & ReturnType<typeof liveTargets>)
+    | { refusal: CommandRefusal }
+> {
+    const { shapeCtx } = at;
+    if (!who) {
+        const order = placedOrderChoice(box);
+        return {
+            order,
+            ...liveTargets(box, params, shapeCtx, false, undefined, order),
+        };
+    }
+    const choice =
+        who.order === undefined ? undefined : orderChoiceOfAgent(who.order);
+    // By hand: picks made, or everyone kept where they stand, as picking on the shape saves them
+    if (who.assignment || choice === "hand")
+        return at.start === null
+            ? { refusal: noMoveHere(who.assignment ? "assignment" : "order") }
+            : pickedByHand(box, who.assignment ?? [], shapeCtx);
+    if (who.recalculate) {
+        if (at.start === null) return { refusal: noMoveHere("recalculate") };
+        if (box.kind.asIs)
+            return {
+                refusal: invalid(
+                    "recalculate",
+                    "a shape that isn't a group: a group's performers stay where they were grouped",
+                ),
+            };
+        if (placedOrderChoice(box) === "hand")
+            return {
+                refusal: invalid(
+                    "recalculate",
+                    "a shape whose order isn't by_hand: by_hand keeps its picks, so set another order",
+                ),
+            };
+        if (box.recipe.members.length < box.spots)
+            return {
+                refusal: invalid(
+                    "recalculate",
+                    "a shape with no empty spots: set columns or rows to lay it out again",
+                ),
+            };
+    }
+    const coming = await comingInto(box, at);
+    if (choice !== undefined) {
+        const why = placedOrderRefusal(box, choice, coming.sources);
+        if (why) return { refusal: orderRefusalFor("order", box.kind, why) };
+        return {
+            order: choice,
+            ...reorderPlaced(box, choice, shapeCtx, coming),
+        };
+    }
+    // Recalculate: unchanged when it puts everyone where they stand
+    const order = placedOrderChoice(box);
+    return {
+        order,
+        members:
+            recalculatePlaced(box, shapeCtx, coming) ??
+            liveTargets(box, params, shapeCtx).members,
+        spots: box.spots,
+    };
+}
+
 /** Builds the edited shape, checks it, and writes it as one undo step */
 // eslint-disable-next-line max-lines-per-function, complexity
 async function runEditShape(
@@ -1473,21 +1746,28 @@ async function runEditShape(
     const counts =
         selection.kind === "range" ? selection.end - selection.start : null;
     const shapeCtx = shapeContextAt(field, counts);
-    const order = placedOrderChoice(box);
-    const { members: targets, spots } = liveTargets(
-        box,
-        edited.params,
+    const start = selection.kind === "range" ? selection.start : null;
+    const laid = await laidOut(edited, box, {
+        ctx,
+        resolver,
+        beat: plan.beat,
+        start,
         shapeCtx,
-        undefined,
-        undefined,
-        order,
-    );
+    });
+    if ("refusal" in laid) return laid.refusal;
+    const { order, members: targets, spots } = laid;
+    const orderFields = recipeOrderFields(box, order);
 
     const memberIds = targets.map((m) => m.marcherId);
     const nextStoredParams = { ...(edited.params as object), spots };
     // The shape as it stands after the edit, as list_shapes would show it
     const shapeParams = describeShapeParams(
-        { ...box, params: nextStoredParams, spots },
+        {
+            ...box,
+            params: nextStoredParams,
+            spots,
+            recipe: { ...box.recipe, ...orderFields },
+        },
         field,
     );
     const landedWarnings = endWarnings(edited, shapeParams);
@@ -1496,11 +1776,12 @@ async function runEditShape(
         nextStoredParams,
         box.recipe.params,
     );
+    const orderChanged = order !== placedOrderChoice(box);
     const placement: ShapePlacement = {
         recipe: {
             ...box.recipe,
             params: nextStoredParams,
-            ...recipeOrderFields(box, order),
+            ...orderFields,
         },
         members: targets,
         replaces: box.recipe,
@@ -1517,7 +1798,11 @@ async function runEditShape(
     };
 
     // Unchanged edit writes nothing, even if a member is locked or partly Held
-    if (!paramsChanged && nobodyMovesIn(placement, atNow, memberIds))
+    if (
+        !paramsChanged &&
+        !orderChanged &&
+        nobodyMovesIn(placement, atNow, memberIds)
+    )
         return succeed(tolgee.t("commands.editShape.unchanged"), {
             target,
             changed: { marchers: [], shapes: [] },
@@ -1557,7 +1842,6 @@ async function runEditShape(
     if (heldRefusal) return heldRefusal;
 
     // Validate resulting spots & step sizes, matching `place_shape`
-    const start = selection.kind === "range" ? selection.start : null;
     const slots = box.kind.shape.generate(edited.params, spots, shapeCtx);
     const bySlot = new Map(targets.map((t) => [t.slot, t.marcherId]));
     const walks = targets.map((t) => {
@@ -1638,7 +1922,7 @@ async function runEditShape(
                 changed: {
                     marchers: nobodyMoves ? [] : editing,
                     // A carried edit writes a new copy whose shape id isn't assigned yet
-                    ...(carried && paramsChanged
+                    ...(carried && (paramsChanged || !nobodyMoves)
                         ? {}
                         : { shapes: [box.recipe.id] }),
                 },

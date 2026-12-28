@@ -435,6 +435,42 @@ export function evenlyDistributeVertically({
 
     return changes;
 }
+
+/**
+ * Distribute with the Steps box (the Arrange section): `steps` apart along one axis, from the
+ * marcher nearest side 1 (`"x"`) or the back (`"y"`), who stays; the others keep their place on
+ * the other axis.
+ */
+export function distributeAtInterval({
+    marcherPages,
+    axis,
+    steps,
+    fieldProperties,
+    sortingThreshold = 0.1,
+}: {
+    marcherPages: readonly CoordinateRecord[];
+    axis: "x" | "y";
+    steps: number;
+    fieldProperties: FieldProperties;
+    sortingThreshold?: number;
+}): ModifiedMarcherPageArgs[] {
+    if (marcherPages.length === 0) return [];
+    const interval = steps * fieldProperties.pixelsPerStep;
+    const sorted = inLineOrder(
+        marcherPages,
+        axis,
+        fieldProperties.pixelsPerStep * sortingThreshold,
+    );
+    const first = Math.min(...sorted.map((m) => m[axis]));
+    return sorted.map((marcherPage, index) => ({
+        marcher_id: marcherPage.marcher_id,
+        page_id: marcherPage.page_id,
+        x: marcherPage.x,
+        y: marcherPage.y,
+        [axis]: first + index * interval,
+        notes: marcherPage.notes || undefined,
+    }));
+}
 // type Point = {
 //     x: number;
 //     y: number;

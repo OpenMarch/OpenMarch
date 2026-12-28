@@ -115,6 +115,60 @@ async function writeMarks(
     );
 }
 
+/** The marchers whose `dragged` hold can't end at `to` (`holdEdgeLimits`), ascending. */
+export async function holdEdgeBlockedIds(
+    tx: DbTransaction,
+    dragged: readonly HoldMark[],
+    to: number,
+): Promise<number[]> {
+    const moves = await readMoves(
+        tx,
+        dragged.map((m) => m.marcherId),
+    );
+    const showEnd = await readShowEnd(tx);
+    const blocked = dragged.filter((mark) => {
+        const limits = holdEdgeLimits({
+            mark,
+            moves: moves.get(mark.marcherId) ?? [],
+            showEnd,
+        });
+        return !limits || !holdEdgeAllows(limits, to);
+    });
+    return [...new Set(blocked.map((m) => m.marcherId))].sort((a, b) => a - b);
+}
+
+/** `setHoldEdge` inside an open `transactionWithHistory`. */
+export async function setHoldEdgeInTransaction({
+    tx,
+    marcherIds,
+    from,
+    to,
+}: {
+    tx: DbTransaction;
+    marcherIds: readonly number[];
+    from: number;
+    to: number;
+}): Promise<SetHoldEdgeResult> {
+    if (marcherIds.length === 0 || from === to) return { changed: [] };
+    if (!Number.isInteger(to))
+        refuse(text.t("timeline.refusals.holdEdge.outside"));
+    const ids = [...new Set(marcherIds)];
+    const marks = await readHeldMarks(tx, ids);
+    const dragged = marks.filter((m) => m.end === from);
+    if (dragged.length === 0) return { changed: [] };
+    if ((await holdEdgeBlockedIds(tx, dragged, to)).length > 0)
+        refuse(text.t("timeline.refusals.holdEdge.outside"));
+    const draggedIds = [...new Set(dragged.map((m) => m.marcherId))];
+    const own = marks.filter((m) => draggedIds.includes(m.marcherId));
+    const after = applyHoldEdgeDrag(own, {
+        from,
+        to,
+        marcherIds: draggedIds,
+    });
+    const changed = await writeMarks(tx, own, after);
+    return { changed };
+}
+
 /**
  * Drags the end of the Held holds of `marcherIds` that end at `from` to `to` (see the module
  * comment). Refused (`E-ARGS`), writing nothing, when `to` is past where any of them may go.
@@ -136,39 +190,39 @@ export async function setHoldEdge({
         refuse(text.t("timeline.refusals.holdEdge.outside"));
     try {
         return await transactionWithHistory(db, "setHoldEdge", async (tx) => {
-            const ids = [...new Set(marcherIds)];
-            const marks = await readHeldMarks(tx, ids);
-            const dragged = marks.filter((m) => m.end === from);
-            if (dragged.length === 0) throw new NothingToDo({ changed: [] });
-            const moves = await readMoves(
+            const out = await setHoldEdgeInTransaction({
                 tx,
-                dragged.map((m) => m.marcherId),
-            );
-            const showEnd = await readShowEnd(tx);
-            for (const mark of dragged) {
-                const limits = holdEdgeLimits({
-                    mark,
-                    moves: moves.get(mark.marcherId) ?? [],
-                    showEnd,
-                });
-                if (!limits || !holdEdgeAllows(limits, to))
-                    refuse(text.t("timeline.refusals.holdEdge.outside"));
-            }
-            const draggedIds = [...new Set(dragged.map((m) => m.marcherId))];
-            const own = marks.filter((m) => draggedIds.includes(m.marcherId));
-            const after = applyHoldEdgeDrag(own, {
+                marcherIds,
                 from,
                 to,
-                marcherIds: draggedIds,
             });
-            const changed = await writeMarks(tx, own, after);
-            if (changed.length === 0) throw new NothingToDo({ changed: [] });
-            return { changed };
+            if (out.changed.length === 0) throw new NothingToDo(out);
+            return out;
         });
     } catch (e) {
         if (e instanceof NothingToDo) return e.result as SetHoldEdgeResult;
         throw e;
     }
+}
+
+/** `splitHoldAt` inside an open `transactionWithHistory`. */
+export async function splitHoldAtInTransaction({
+    tx,
+    marcherIds,
+    beat,
+}: {
+    tx: DbTransaction;
+    marcherIds: readonly number[];
+    beat: number;
+}): Promise<SplitHoldResult> {
+    if (marcherIds.length === 0 || !Number.isInteger(beat))
+        return { split: [] };
+    const marks = (await readHeldMarks(tx, [...new Set(marcherIds)])).filter(
+        (m) => m.start < beat && beat < m.end,
+    );
+    if (marks.length === 0) return { split: [] };
+    const after = marks.map((m) => ({ ...m, end: beat }));
+    return { split: await writeMarks(tx, marks, after) };
 }
 
 /**
@@ -188,12 +242,13 @@ export async function splitHoldAt({
         return { split: [] };
     try {
         return await transactionWithHistory(db, "splitHold", async (tx) => {
-            const marks = (
-                await readHeldMarks(tx, [...new Set(marcherIds)])
-            ).filter((m) => m.start < beat && beat < m.end);
-            if (marks.length === 0) throw new NothingToDo({ split: [] });
-            const after = marks.map((m) => ({ ...m, end: beat }));
-            return { split: await writeMarks(tx, marks, after) };
+            const out = await splitHoldAtInTransaction({
+                tx,
+                marcherIds,
+                beat,
+            });
+            if (out.split.length === 0) throw new NothingToDo(out);
+            return out;
         });
     } catch (e) {
         if (e instanceof NothingToDo) return e.result as SplitHoldResult;

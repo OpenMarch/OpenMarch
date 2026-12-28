@@ -79,7 +79,8 @@ function changedMarchers(written: TimelineMoveResult): number[] {
 interface NeighborPageRun {
     readonly pageId: number;
     readonly who: "all" | number[];
-    readonly direction: "previous" | "next";
+    /** The page the spots come from: a neighbor, or any other page (copy_positions) */
+    readonly direction: "previous" | "next" | { readonly page: number };
     readonly followBack?: boolean;
     readonly summaryKey: string;
 }
@@ -132,8 +133,26 @@ async function runNeighborPage(
     const neighborId =
         direction === "previous"
             ? selectedPage.previousPageId
-            : selectedPage.nextPageId;
+            : direction === "next"
+              ? selectedPage.nextPageId
+              : direction.page;
     const neighbor = pages.find((p) => p.id === neighborId);
+    if (
+        typeof direction === "object" &&
+        (!neighbor || neighbor === selectedPage)
+    )
+        return refuse(
+            neighbor ? "invalid_params" : "not_found",
+            tolgee.t(
+                neighbor
+                    ? "commands.copyPositions.samePage"
+                    : "commands.refusals.notFound",
+                { param: "from.page" },
+            ),
+            neighbor
+                ? { param: "from.page", expected: "a page other than `page`" }
+                : { param: "from.page", ids: [direction.page] },
+        );
     if (!neighbor)
         return refuse(
             "edit_refused",
@@ -329,9 +348,19 @@ const copyParams = z
         performers,
         page,
         from: z
-            .literal("next_page")
+            .union([
+                z.literal("next_page"),
+                z
+                    .object({
+                        page: idSchema(
+                            "pg",
+                            "Any other page, by id like pg_12: each marcher takes the spot it has at the end of that page (where it was on page 3, say).",
+                        ),
+                    })
+                    .strict(),
+            ])
             .describe(
-                '"next_page": each marcher takes the spot it has on the page after (the app\'s Next page spots).',
+                '"next_page": each marcher takes the spot it has on the page after (the app\'s Next page spots). Or `{ page }`: the spots it has on that page.',
             ),
     })
     .strict();
@@ -350,11 +379,14 @@ export const copyPositionsCommand: CommandDefinition<CopyPositionsParams> = {
         idempotent: true,
     },
     stepPage: ({ page: pageId }) => pageId,
-    run: async ({ performers: who, page: pageId }, ctx) =>
+    run: async ({ performers: who, page: pageId, from }, ctx) =>
         runNeighborPage(ctx, {
             pageId,
             who,
-            direction: "next",
-            summaryKey: "commands.copyPositions.summary",
+            direction: from === "next_page" ? "next" : from,
+            summaryKey:
+                from === "next_page"
+                    ? "commands.copyPositions.summary"
+                    : "commands.copyPositions.summaryFromPage",
         }),
 };
