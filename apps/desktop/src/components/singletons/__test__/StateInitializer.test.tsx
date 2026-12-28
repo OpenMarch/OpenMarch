@@ -30,7 +30,7 @@ describeDbTests("StateInitializer", (it) => {
         // The audio file comes over IPC, which the test bridge doesn't have; this test is about
         // pages, so it never answers
         const electron = window.electron as unknown as Record<string, unknown>;
-        electron.getSelectedAudioFile = () => new Promise(() => {});
+        electron.getAudioFilesDetails = () => new Promise(() => {});
         // As in the app, the database reports ready over IPC, after the first render
         electron.databaseIsReady = async () => true;
         selectedId = undefined;

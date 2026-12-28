@@ -5,6 +5,7 @@ import { getSectionObjectByName } from "@/global/classes/Sections";
 import {
     drillNumberClashes,
     lowestUnusedDrillNumber,
+    MAX_DRILL_NUMBER,
     type DrillNumbered,
 } from "@/global/drillNumbers";
 import { idSchema } from "@/agents/agentIds";
@@ -54,7 +55,7 @@ const entrySchema = z
             .number()
             .int()
             .min(1)
-            .max(9999)
+            .max(MAX_DRILL_NUMBER)
             .optional()
             .describe(
                 "The new drill number (the 12 in T12). Refused if someone else has it after every edit in the call; two marchers can swap numbers in one call.",

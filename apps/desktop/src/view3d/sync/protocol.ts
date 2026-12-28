@@ -146,6 +146,8 @@ export interface View3dClock {
     chosenSpeed: number;
     /** Play loops (looping is on, or a move is isolated), for Play's tooltip */
     playLoops: boolean;
+    /** The playhead or the start flag is being dragged. Missing from an older editor tab. */
+    scrubbing?: boolean;
 }
 
 export interface View3dSelection {
@@ -336,7 +338,8 @@ export function isView3dClock(value: unknown): value is View3dClock {
         isFiniteNumber(value.rate) &&
         isFiniteNumber(value.speed) &&
         isFiniteNumber(value.chosenSpeed) &&
-        typeof value.playLoops === "boolean"
+        typeof value.playLoops === "boolean" &&
+        (value.scrubbing === undefined || typeof value.scrubbing === "boolean")
     );
 }
 
