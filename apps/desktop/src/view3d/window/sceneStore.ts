@@ -27,7 +27,7 @@
  * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`
  *   or `high`), saved per computer. Set it with `setQualityMode`. In `auto`
  *   the scene lowers `quality` once with `_autoLower()` when frames are slow
- *   (P5.1), and `autoLowered` says so.
+ *   (P5.1), never while the show plays, and `autoLowered` says so.
  * - `resolution`: the most device pixels drawn per screen pixel
  *   (`renderPrefs.ts`), saved per computer. Set it with `setResolution`.
  * - `softwareGl`: WebGL draws in software here (SwiftShader, llvmpipe,
@@ -193,6 +193,13 @@ export interface View3dSceneState {
     setQualityMode: (mode: QualityMode) => void;
     /** True after `auto` dropped to `low` because frames were slow. */
     autoLowered: boolean;
+    /**
+     * Slow playback has asked for the fallback's next step, which waits for the show to stand
+     * still. Kept here so it outlives the scene, which another show builds again.
+     */
+    fallbackDue: boolean;
+    /** Scene only. */
+    _setFallbackDue: (due: boolean) => void;
     /** Scene only: the automatic fallback fired. */
     _autoLower: () => void;
     /**
@@ -286,13 +293,18 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
             qualityMode: mode,
             quality: startQuality(mode, get().softwareGl),
             autoLowered: false,
+            fallbackDue: false,
             heavyModelsLightened: false,
         });
     },
     autoLowered: false,
-    _autoLower: () => set({ quality: "low", autoLowered: true }),
+    fallbackDue: false,
+    _setFallbackDue: (fallbackDue) => set({ fallbackDue }),
+    _autoLower: () =>
+        set({ quality: "low", autoLowered: true, fallbackDue: false }),
     heavyModelsLightened: false,
-    _lightenHeavyModels: () => set({ heavyModelsLightened: true }),
+    _lightenHeavyModels: () =>
+        set({ heavyModelsLightened: true, fallbackDue: false }),
     exporting: false,
     _setExporting: (exporting) => set({ exporting }),
     hasHeavyModels: false,
@@ -320,6 +332,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
             softwareGl,
             quality: startQuality(get().qualityMode, softwareGl),
             autoLowered: false,
+            fallbackDue: false,
         }),
     _loadPref: (key) => {
         if (key === null || key === QUALITY_STORAGE_KEY) {
@@ -329,6 +342,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
                     qualityMode: mode,
                     quality: startQuality(mode, get().softwareGl),
                     autoLowered: false,
+                    fallbackDue: false,
                     heavyModelsLightened: false,
                 });
         }

@@ -64,8 +64,7 @@ const appearancesForPage = ({
     };
 };
 
-// eslint-disable-next-line max-lines-per-function
-export const generateDrillChartExportSVGs = async (args: {
+export interface DrillChartArgs {
     fieldProperties: FieldProperties;
     sortedPages: Page[];
     marchers: Marcher[];
@@ -111,7 +110,38 @@ export const generateDrillChartExportSVGs = async (args: {
     items?: DrillChartItems;
     /** Write the field image as a placeholder the PDF export fills in (main process) */
     useImagePlaceholder?: boolean;
-}): Promise<{ SVGs: string[][]; coords: string[][] }> => {
+}
+
+/** One PDF's charts: an SVG per page, and the coordinates printed on each. */
+export interface DrillChartPages {
+    svgPages: string[];
+    coords: string[];
+}
+
+/** A show's drill charts, ready to draw one PDF at a time. */
+export interface DrillCharts {
+    /** One per marcher (individual charts), or 1 (the main chart) */
+    count: number;
+    /**
+     * Whether chart `index` can be drawn: a marcher missing on any page gets no pages at all,
+     * never a partial chart
+     */
+    isComplete: (index: number) => boolean;
+    /**
+     * Draws chart `index`, in the order of `marchers`; empty when it isn't complete. Nothing is
+     * kept: every marcher's charts of a large show together are gigabytes.
+     */
+    draw: (index: number) => DrillChartPages;
+}
+
+/**
+ * Reads everything the charts draw, so a later edit can't change them halfway, and works out the
+ * edges they share. The charts themselves are drawn by `draw`.
+ */
+// eslint-disable-next-line max-lines-per-function
+export const prepareDrillCharts = async (
+    args: DrillChartArgs,
+): Promise<DrillCharts> => {
     const {
         fieldProperties,
         marchers,
@@ -164,17 +194,6 @@ export const generateDrillChartExportSVGs = async (args: {
         return position && seen(position);
     };
 
-    // One array per marcher (individual charts) or a single one (the main chart)
-    const outputSVGs: string[][] = individualCharts
-        ? marchers.map(() => [])
-        : [[]];
-    // Readable coordinates per marcher; the main chart has none, so its strings are empty
-    const readableCoordsStrings: string[][] = individualCharts
-        ? marchers.map(() => [])
-        : marchers.map(() => sortedPages.map(() => ""));
-    // Individual charts: indexes of marchers with no position on some page
-    const incompleteMarchers = new Set<number>();
-
     // Every page first: the charts share edges that fit all of them
     const drawnPages = sortedPages.map((page) => {
         const positions: Record<number, PagePosition> =
@@ -215,39 +234,32 @@ export const generateDrillChartExportSVGs = async (args: {
         pages: drawnPages,
     });
 
-    for (const [pageIndex, drawn] of drawnPages.entries()) {
-        const { page, positions, props, dots, dotsById } = drawn;
-        const skipped = onlyPageId !== undefined && page.id !== onlyPageId;
-        const chart = (focus?: Parameters<typeof drillChartSvg>[0]["focus"]) =>
-            drillChartSvg({
-                fieldProperties,
-                field,
-                dots,
-                props,
-                focus,
-                edges,
-            });
+    const isDrawn = (page: Page) =>
+        onlyPageId === undefined || page.id === onlyPageId;
+    const chart = (
+        { dots, props }: (typeof drawnPages)[number],
+        focus?: Parameters<typeof drillChartSvg>[0]["focus"],
+    ) => drillChartSvg({ fieldProperties, field, dots, props, focus, edges });
 
-        if (!individualCharts) {
-            if (!skipped) outputSVGs[0]!.push(chart());
-            continue;
-        }
+    const drawOverview = (): DrillChartPages => ({
+        svgPages: drawnPages
+            .filter(({ page }) => isDrawn(page))
+            .map((drawn) => chart(drawn)),
+        // The main chart prints no coordinates
+        coords: sortedPages.map(() => ""),
+    });
 
-        marchers.forEach((marcher, index) => {
-            if (onlyMarcherIds && !onlyMarcherIds.has(marcher.id)) return;
-            const dot = dotsById.get(marcher.id);
-            if (!dot) {
-                console.error(
-                    `No marcherPage found for marcher id: ${marcher.id} on page: ${page.id}`,
-                );
-                incompleteMarchers.add(index);
-                return;
-            }
-            if (skipped) return;
+    const drawMarcher = (marcher: Marcher): DrillChartPages => {
+        const svgPages: string[] = [];
+        const coords: string[] = [];
+        for (const [pageIndex, drawn] of drawnPages.entries()) {
+            const { page, positions, dotsById } = drawn;
+            if (!isDrawn(page)) continue;
+            const dot = dotsById.get(marcher.id)!;
             const previous = positionOn(pageIndex - 1, marcher.id);
             const next = positionOn(pageIndex + 1, marcher.id);
-            outputSVGs[index]!.push(
-                chart({
+            svgPages.push(
+                chart(drawn, {
                     dot,
                     path: {
                         previous,
@@ -274,22 +286,57 @@ export const generateDrillChartExportSVGs = async (args: {
                     },
                 }),
             );
-            readableCoordsStrings[index]!.push(
+            coords.push(
                 ReadableCoords.fromMarcherPage(
                     positions[marcher.id]!,
                 ).toString(),
             );
-        });
-    }
+        }
+        return { svgPages, coords };
+    };
 
-    // A marcher missing on any page gets no pages at all, never a partial chart, and the arrays
-    // stay aligned with `marchers` (the caller skips that marcher's PDF)
-    for (const index of incompleteMarchers) {
-        outputSVGs[index] = [];
-        readableCoordsStrings[index] = [];
-    }
+    const pagesWithout = (marcher: Marcher) =>
+        drawnPages.filter(({ dotsById }) => !dotsById.has(marcher.id));
 
-    return { SVGs: outputSVGs, coords: readableCoordsStrings };
+    return {
+        count: individualCharts ? marchers.length : 1,
+        isComplete: (index) =>
+            !individualCharts || pagesWithout(marchers[index]!).length === 0,
+        draw: (index) => {
+            if (!individualCharts) return drawOverview();
+            const marcher = marchers[index]!;
+            const nothing = { svgPages: [], coords: [] };
+            if (onlyMarcherIds && !onlyMarcherIds.has(marcher.id))
+                return nothing;
+            const missing = pagesWithout(marcher);
+            for (const { page } of missing)
+                console.error(
+                    `No marcherPage found for marcher id: ${marcher.id} on page: ${page.id}`,
+                );
+            return missing.length > 0 ? nothing : drawMarcher(marcher);
+        },
+    };
+};
+
+/**
+ * Every chart at once, for previews and small shows: one array of SVGs per marcher (individual
+ * charts) or a single one (the main chart), aligned with `marchers`. An export draws them one
+ * marcher at a time (`prepareDrillCharts`).
+ */
+export const generateDrillChartExportSVGs = async (
+    args: DrillChartArgs,
+): Promise<{ SVGs: string[][]; coords: string[][] }> => {
+    const charts = await prepareDrillCharts(args);
+    const drawn = Array.from({ length: charts.count }, (_, index) =>
+        charts.draw(index),
+    );
+    return {
+        SVGs: drawn.map(({ svgPages }) => svgPages),
+        // The main chart's (empty) coordinates are listed per marcher too
+        coords: args.individualCharts
+            ? drawn.map(({ coords }) => coords)
+            : args.marchers.map(() => drawn[0]!.coords),
+    };
 };
 
 export async function getFieldPropertiesImage(): Promise<Uint8Array | null> {

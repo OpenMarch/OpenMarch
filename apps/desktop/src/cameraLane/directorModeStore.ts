@@ -8,7 +8,6 @@
  */
 import { create } from "zustand";
 import { usePreviewModeStore } from "@/stores/PreviewModeStore";
-import { cameraLaneAvailable } from "./available";
 import type { TransitionPreview } from "./previewLoop";
 
 const SHOWN_KEY = "director.shown";
@@ -123,12 +122,11 @@ export const useDirectorModeStore = create<DirectorModeState>((set) => ({
         })),
 }));
 
-/** Whether Director Mode applies now: on, in Preview, where the camera lane is offered. */
+/** Whether Director Mode applies now: on, and in Preview. */
 export function directorModeActive(): boolean {
     return (
         useDirectorModeStore.getState().on &&
-        usePreviewModeStore.getState().isPreview &&
-        cameraLaneAvailable()
+        usePreviewModeStore.getState().isPreview
     );
 }
 
@@ -136,7 +134,7 @@ export function directorModeActive(): boolean {
 export function useDirectorMode(): boolean {
     const on = useDirectorModeStore((s) => s.on);
     const preview = usePreviewModeStore((s) => s.isPreview);
-    return on && preview && cameraLaneAvailable();
+    return on && preview;
 }
 
 /**

@@ -5,6 +5,9 @@ import { createResolver } from "@openmarch/core";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
 import { convertPagesToTimeline } from "@/test/convertPages";
+import { applyDrillAudio } from "@/drillImport/drillShowAssets";
+import type { DrillShow } from "@openmarch/drill-interop";
+import AudioFile from "@/global/classes/AudioFile";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { followKeepAt, openFollowTool } from "@/pathways/followTool";
 import { usePathPenStore } from "@/pathways/pathPenStore";
@@ -122,7 +125,38 @@ const tagTriggers = async (db: DbConnection) =>
         .flat()
         .sort();
 
+/** Main's answers to the calls that make it write audio, which it does on its own connection */
+const mainWritesAudio = async () => {
+    window.electron = {
+        ...window.electron,
+        setSelectedAudioFile: vi.fn().mockResolvedValue({ id: 2, path: "b" }),
+        deleteAudioFile: vi.fn().mockResolvedValue({ id: 2, path: "b" }),
+        insertAudioBytes: vi.fn().mockResolvedValue({ success: true }),
+    };
+};
+
 const PATHS: Path[] = [
+    path({
+        name: "AudioFile.setSelectedAudioFile",
+        prepare: mainWritesAudio,
+        run: () => AudioFile.setSelectedAudioFile(2),
+        check: (_, file) => expect(file.id).toBe(2),
+    }),
+    path({
+        name: "AudioFile.deleteAudioFile",
+        prepare: mainWritesAudio,
+        run: () => AudioFile.deleteAudioFile(1),
+        check: (_, file) => expect(file?.id).toBe(2),
+    }),
+    path({
+        name: "applyDrillAudio",
+        prepare: mainWritesAudio,
+        run: () =>
+            applyDrillAudio({
+                audio: { name: "a.mp3", data: new Uint8Array([1]) },
+            } as DrillShow),
+        check: (_, notices) => expect(notices).toEqual([]),
+    }),
     path({
         name: "setUpUndoTriggers on a show missing some",
         prepare: (db) => dropUndoTriggers(db, "tags"),
