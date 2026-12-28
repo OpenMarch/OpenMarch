@@ -12,6 +12,12 @@ export type ExportTab =
 interface AppDialogStore {
     exportOpen: boolean;
     exportTab: ExportTab;
+    /**
+     * Web only: the Drill Charts tab is making charts or has some to save, so leaving it keeps it
+     * and its options
+     */
+    keepDrillCharts: boolean;
+    setKeepDrillCharts: (keep: boolean) => void;
     setExportOpen: (open: boolean) => void;
     setExportTab: (tab: ExportTab) => void;
     openExport: (tab?: ExportTab) => void;
@@ -23,9 +29,11 @@ interface AppDialogStore {
  * export fills its tab's options just before opening it.
  */
 function resetLeftTab(from: ExportTab, to: ExportTab, open: boolean): void {
-    // The web build shows Mobile and Video only: any other tab shows as Video there
+    // The web build has no coordinate sheets: that tab shows as Video there
     const shown = (tab: ExportTab) =>
-        isWebBuild && tab !== "mobile" ? "video" : tab;
+        isWebBuild && tab === "coordinate-sheets" ? "video" : tab;
+    if (from === "drill-charts" && useAppDialogStore.getState().keepDrillCharts)
+        return;
     if (open && shown(from) !== shown(to))
         useExportOptionsStore.getState().resetTab(shown(from));
 }
@@ -33,6 +41,8 @@ function resetLeftTab(from: ExportTab, to: ExportTab, open: boolean): void {
 export const useAppDialogStore = create<AppDialogStore>((set, get) => ({
     exportOpen: false,
     exportTab: "mobile",
+    keepDrillCharts: false,
+    setKeepDrillCharts: (keepDrillCharts) => set({ keepDrillCharts }),
     setExportOpen: (exportOpen) => {
         set({ exportOpen });
         if (!exportOpen) useExportOptionsStore.getState().reset();

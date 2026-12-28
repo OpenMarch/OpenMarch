@@ -40,6 +40,7 @@ import {
     removeStoredApp,
     type AppUpdates,
 } from "./appUpdates";
+import { dropped3dChannel, store3dFiles } from "../offline/threeD";
 import { runningBuild } from "../offline/runningBuild";
 import { UPDATE_IPC_CHANNELS } from "../../src/global/updates";
 import {
@@ -285,14 +286,29 @@ const isOfflineBuild = import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
 function createUpdates(): AppUpdates | null {
     const running = runningBuild();
     if (!isOfflineBuild || !running || !navigator.serviceWorker) return null;
+    const scope = new URL(import.meta.env.BASE_URL, window.location.href).href;
     return createAppUpdates({
         serviceWorkers: navigator.serviceWorker,
-        scope: new URL(import.meta.env.BASE_URL, window.location.href).href,
+        scope,
         running,
         channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
         onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
         prepareReload,
         reload: reloadPage,
+        store3d: (files, onProgress) =>
+            store3dFiles(
+                {
+                    caches,
+                    // The person may be working: their own requests go first
+                    fetch: (url, init) =>
+                        fetch(url, { ...init, priority: "low" }),
+                    scope,
+                    storage: navigator.storage,
+                    locks: navigator.locks,
+                },
+                files,
+                onProgress,
+            ),
     });
 }
 
@@ -305,6 +321,12 @@ async function keepAppOnDevice(updates: AppUpdates | null) {
                     updates.checkIfDue();
             });
             window.addEventListener("online", () => updates.checkIfDue());
+            const scope = new URL(
+                import.meta.env.BASE_URL,
+                window.location.href,
+            );
+            new BroadcastChannel(dropped3dChannel(scope.href)).onmessage = () =>
+                updates.dropped3d();
             await updates.start();
         } else if (!isOfflineBuild && !isLabBuild && navigator.serviceWorker)
             await removeStoredApp(

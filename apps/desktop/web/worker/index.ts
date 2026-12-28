@@ -49,7 +49,8 @@ import { scrubAndCompact } from "@om-electron/database/reportCopy";
 import { claimStorage } from "./storage";
 import { STORAGE_NAMESPACE } from "../renderer/channel";
 import { hasUnsavedChanges } from "./saveState";
-import { isFullError, Library } from "./library";
+import { isFullError, Library, withSpareRoom } from "./library";
+import { drop3dFiles, dropped3dChannel } from "../offline/threeD";
 import { cleanName } from "@/utilities/webLibrary";
 import {
     WEB_CHANNELS,
@@ -157,6 +158,22 @@ function removeOtherShows(keep?: string) {
 }
 
 /* ========================= The library ========================= */
+
+/** The 3D View's files are a download away; a show isn't (ADR 0028) */
+async function dropStored3dFiles(): Promise<boolean> {
+    const scope = new URL(import.meta.env.BASE_URL, import.meta.url).href;
+    try {
+        const { locks } = navigator;
+        if (!(await drop3dFiles({ caches, scope, locks }))) return false;
+        const windows = new BroadcastChannel(dropped3dChannel(scope));
+        windows.postMessage(null);
+        windows.close();
+        return true;
+    } catch (error) {
+        console.warn("Couldn't give up the 3D View's files:", error);
+        return false;
+    }
+}
 
 /** The shows kept in browser storage; null in a memory-only tab. */
 let library: Library | null = null;
@@ -787,7 +804,9 @@ async function start() {
     const storage = await claimStorage(STORAGE_NAMESPACE);
     if (storage.storage === "opfs") {
         try {
-            library = await Library.open(storage.dir);
+            library = await Library.open(
+                withSpareRoom(storage.dir, dropStored3dFiles),
+            );
             // A newer build's library: kept as it is, and this tab works in
             // memory only.
             storageEnabled = !library.readOnly;

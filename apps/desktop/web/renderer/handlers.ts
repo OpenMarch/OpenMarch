@@ -55,6 +55,12 @@ import {
     browserVideoExportDeps,
     createVideoExportHandlers,
 } from "./videoExport";
+import { explainLoadFailure } from "./exportCode";
+import { createPdfFontStore } from "./pdfFontStore";
+import {
+    browserDrillChartExportDeps,
+    createDrillChartExportHandlers,
+} from "./drillChartExport";
 
 const SETTINGS_KEY = storageKey("settings");
 /** Tells this build's other pages (e.g. the settings window) about a change. */
@@ -704,10 +710,16 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             }
         }
         if (!file) return { success: false, cancelled: true };
-        return insertAudio(await file.arrayBuffer(), file.name);
+        const { name } = file;
+        const data = await file.arrayBuffer();
+        // Between two edits, and never while the picker is up, when edits must still save. Loaded
+        // here because the database code reads `window.electron`, which is set after this module
+        const { withTimelineWriteLock } =
+            await import("../../src/db-functions/history");
+        return withTimelineWriteLock(() => insertAudio(data, name));
     });
     // A drill's music, already in the page: no picker. Refused as on desktop
-    // (`checkAudioBytes`), in the same error shape
+    // (`checkAudioBytes`), in the same error shape. Its caller holds the write lock
     handleInPage("audio:insertBytes", (audio: unknown) => {
         const checked = checkAudioBytes(audio);
         if (!checked.ok)
@@ -742,9 +754,34 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage("export:videoEnd", (sessionId: string, success: boolean) =>
         video.end(sessionId, success),
     );
-    // "Open the exported file" in Electron; here, save the finished video
+    // Fonts for the exports' text, some kept on the device (see ./pdfFontStore.ts)
+    const pdfFonts = createPdfFontStore({
+        load: () => import("../../src/components/exporting/utils/pdfFontFiles"),
+        caches: globalThis.caches,
+        fetch: (...args) => fetch(...args),
+        scope: new URL(import.meta.env.BASE_URL, window.location.href).href,
+        explainLoadFailure,
+    });
+    handleInPage(WEB_CHANNELS.loadPdfFonts, pdfFonts.loadPdfFonts);
+    handleInPage(WEB_CHANNELS.keepPdfFonts, pdfFonts.keepPdfFonts);
+    // Drill charts: drawn in the page, kept in memory and saved from a tap
+    // (see ./drillChartExport.ts).
+    const drillCharts = createDrillChartExportHandlers(
+        browserDrillChartExportDeps({ appleTouch, share: shareFile }),
+    );
+    handleInPage("export:createExportDirectory", (defaultName: string) =>
+        drillCharts.createExportDirectory(defaultName),
+    );
+    handleInPage(
+        "export:generateDocForMarcher",
+        (args: Parameters<typeof drillCharts.generateDocForMarcher>[0]) =>
+            drillCharts.generateDocForMarcher(args),
+    );
+    // "Open the exported file" in Electron; here, save the finished file
     handleInPage("open-export-directory", (path: string) =>
-        video.deliver(path),
+        drillCharts.owns(path)
+            ? drillCharts.deliver(path)
+            : video.deliver(path),
     );
 
     handleInPage("database:repair", () => {

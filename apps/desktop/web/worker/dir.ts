@@ -42,6 +42,20 @@ async function names(
     return found;
 }
 
+/**
+ * What Chrome's `write` returns when there's no space: its error code, -8, read as an unsigned
+ * number. It doesn't throw, as the standard says it should.
+ */
+const CHROME_NO_SPACE = 2 ** 32 - 8;
+
+/** The error for a write that stored `written` of `length` bytes */
+function incompleteWrite(written: number, length: number): Error {
+    const error = new Error(`Only ${written} of ${length} bytes were stored`);
+    if (written < length || written === CHROME_NO_SPACE)
+        error.name = "QuotaExceededError";
+    return error;
+}
+
 /** An OPFS folder. Writes use sync access handles: worker only. */
 export function opfsDir(handle: FileSystemDirectoryHandle): Dir {
     return {
@@ -69,9 +83,7 @@ export function opfsDir(handle: FileSystemDirectoryHandle): Dir {
                 access.close();
             }
             if (written !== bytes.byteLength)
-                throw new Error(
-                    `Only ${written} of ${bytes.byteLength} bytes were stored`,
-                );
+                throw incompleteWrite(written, bytes.byteLength);
         },
         async remove(name) {
             await handle
