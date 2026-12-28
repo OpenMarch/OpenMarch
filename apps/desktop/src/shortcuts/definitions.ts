@@ -362,6 +362,7 @@ const STATIC_ACTIONS = {
         category: "file",
         scope: "global",
         defaultBindings: ["$mod+O"],
+        ignoreRepeat: true,
         ...MENU_FILE_KEY_CONTEXT,
     },
     launchSaveFileDialogue: {
@@ -385,6 +386,7 @@ const STATIC_ACTIONS = {
         scope: "global",
         // A browser keeps Cmd/Ctrl+N for a new window
         defaultBindings: isWebBuild ? [] : ["$mod+N"],
+        ignoreRepeat: true,
         ...MENU_FILE_KEY_CONTEXT,
     },
     // Adds a drill from another app after the open show's last page (drillImport/AddDrillDialog)

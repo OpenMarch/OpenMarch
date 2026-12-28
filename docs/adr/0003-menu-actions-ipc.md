@@ -115,8 +115,8 @@ text is maintained in that list": the list now holds only each item's default.
   no key, or whose default yielded to a key the user gave another action, shows no key.
 - On macOS, Open and New show their key in the label while the editor is focused and as a native
   accelerator otherwise, since a registered accelerator always shows natively.
-- Main can't compute keys itself, so until the editor first sends its table (startup, and the
-  moment a page reload takes) the menu shows the defaults.
+- Main can't compute keys itself, so from startup until the editor first sends its table the menu
+  shows the defaults. Main keeps the last table, so a page reload leaves the user's keys showing.
 - New menu items that show an action's key are added to `SHORTCUT_MENU_ACTIONS` with their default
   `accelerator`, and get the user's key with no other change.
 
@@ -133,6 +133,9 @@ handler when:
 - an input method is composing text.
 
 Choosing File › Open File or File › Create New works in all of them.
+
+A few editor controls also keep every key press to themselves, such as the Reshuffle seed box and
+the shape Groups list, so Open's and New's keys do nothing while one of them has focus.
 
 ## Verification
 
