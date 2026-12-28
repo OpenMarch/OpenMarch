@@ -1250,17 +1250,20 @@ describe("the playhead while playing", () => {
             act(() => {
                 vi.advanceTimersToNextFrame();
             });
-            expect(playhead).toHaveStyle({ left: "184px" });
+            // From beat 11, where it rests (176px)
+            expect(playhead.style.transform).toBe("translateX(8px)");
             live = 11.75;
             act(() => {
                 vi.advanceTimersToNextFrame();
             });
-            expect(playhead).toHaveStyle({ left: "188px" });
+            // From beat 11, where it rests (176px)
+            expect(playhead.style.transform).toBe("translateX(12px)");
 
             rerender(
                 <ExpandedTimeline {...commonProps} showTransport={false} />,
             );
             expect(playhead).toHaveStyle({ left: "176px" });
+            expect(playhead.style.transform).toBe("");
         } finally {
             vi.useRealTimers();
         }

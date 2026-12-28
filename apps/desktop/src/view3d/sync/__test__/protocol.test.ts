@@ -93,6 +93,7 @@ describe("newerClock", () => {
 describe("payload guards", () => {
     it("accepts well-formed payloads", () => {
         expect(isView3dClock(clock())).toBe(true);
+        expect(isView3dClock(clock({ scrubbing: true }))).toBe(true);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: [1] }),
         ).toBe(true);
@@ -109,6 +110,7 @@ describe("payload guards", () => {
         expect(isView3dClock(null)).toBe(false);
         expect(isView3dClock({ ...clock(), seq: "1" })).toBe(false);
         expect(isView3dClock({ ...clock(), anchorShowMs: NaN })).toBe(false);
+        expect(isView3dClock({ ...clock(), scrubbing: 1 })).toBe(false);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: ["1"] }),
         ).toBe(false);

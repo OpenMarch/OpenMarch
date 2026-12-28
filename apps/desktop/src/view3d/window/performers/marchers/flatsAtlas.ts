@@ -52,6 +52,7 @@ import { runUniformPackJob } from "@/view3d/uniformPack/runUniformPackJob";
 import type { BodyType } from "@/view3d/core/marchers/looks";
 import type { FlatsAtlasRect } from "@/view3d/render/uniform-flats.js";
 import FlatsBleedWorker from "./flatsBleed.worker.ts?worker";
+import { fetchAsset } from "@/view3d/window/assetFiles";
 import { createBleedClient } from "./flatsBleedClient";
 import { flatsAtlasTexture, flatsLutTexture } from "./flatsTextures";
 
@@ -71,11 +72,8 @@ const urlFor = (urls: Record<string, string>, file: string) => {
     return urls[key];
 };
 
-const fetchJson = async <T>(url: string): Promise<T> => {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`3D View: ${url} ${r.status}`);
-    return (await r.json()) as T;
-};
+const fetchJson = async <T>(url: string): Promise<T> =>
+    (await (await fetchAsset(url)).json()) as T;
 
 let geometryPromise: Promise<{
     layout: FlatsLayout;
@@ -102,10 +100,9 @@ export function loadFlatsLut(body: BodyType): Promise<THREE.DataTexture> {
     if (!p) {
         p = Promise.all([
             loadFlatsGeometry(),
-            fetch(urlFor(lutUrls, `${body}.bin`)).then((r) => {
-                if (!r.ok) throw new Error(`3D View: flats table ${r.status}`);
-                return r.arrayBuffer();
-            }),
+            fetchAsset(urlFor(lutUrls, `${body}.bin`)).then((r) =>
+                r.arrayBuffer(),
+            ),
         ]).then(([{ layout }, buf]) => {
             const lut = flatsLutTexture(layout, buf);
             tablesLoaded.set(body, lut);
@@ -680,7 +677,20 @@ export function releaseFlats(
 ): void {
     const key = flatsKey(id, body, dpi);
     const e = atlases.get(key);
-    if (!e) return;
+    if (e) letGo(key, e);
+}
+
+/** Holds an atlas already composed until the function it returns is called. */
+export function holdFlats(atlas: FlatsAtlas): () => void {
+    for (const [key, e] of atlases)
+        if (e.done === atlas) {
+            e.refs++;
+            return () => letGo(key, e);
+        }
+    return () => {};
+}
+
+function letGo(key: string, e: CacheEntry): void {
     e.refs--;
     if (e.refs > 0) return;
     // a rebuild lets go just before it asks again: keep the atlas a moment

@@ -8,7 +8,6 @@
  */
 // cspell:ignore gltf
 import type { AnimationClip, Group, SkinnedMesh } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import manifestUrl from "@/view3d/assets/om-pose/manifest.json?url";
 import crabManifestUrl from "@/view3d/assets/om-pose/crab/manifest.json?url";
 import turnsManifestUrl from "@/view3d/assets/om-pose/turns/manifest.json?url";
@@ -19,6 +18,7 @@ import {
     type BodyType,
     type HeightClass,
 } from "@/view3d/core/marchers/looks";
+import { fetchAsset, loadGlb } from "@/view3d/window/assetFiles";
 import { GlbClipPack } from "./glbClipPack";
 import { restoreStillPose } from "./stillPose";
 import { fillMirrorTravel } from "./fillMirrorTravel";
@@ -70,11 +70,8 @@ let resolvedTurnsManifest: Manifest | null = null;
 
 /** The clip manifest (what each clip is, how far it travels). */
 export function loadManifest(): Promise<Manifest> {
-    manifestPromise ??= fetch(manifestUrl)
-        .then((r) => {
-            if (!r.ok) throw new Error(`3D View: manifest ${r.status}`);
-            return r.json() as Promise<Manifest>;
-        })
+    manifestPromise ??= fetchAsset(manifestUrl)
+        .then((r) => r.json() as Promise<Manifest>)
         .catch((error: unknown) => {
             manifestPromise = null;
             throw error;
@@ -84,11 +81,8 @@ export function loadManifest(): Promise<Manifest> {
 
 /** The crab clips' manifest: shows without percussion never fetch it. */
 export function loadCrabManifest(): Promise<Manifest> {
-    crabManifestPromise ??= fetch(crabManifestUrl)
-        .then((r) => {
-            if (!r.ok) throw new Error(`3D View: crab manifest ${r.status}`);
-            return r.json() as Promise<Manifest>;
-        })
+    crabManifestPromise ??= fetchAsset(crabManifestUrl)
+        .then((r) => r.json() as Promise<Manifest>)
         .then((m) => {
             resolvedCrabManifest = m;
             return m;
@@ -105,11 +99,8 @@ export function loadCrabManifest(): Promise<Manifest> {
  * main clips): loaded only when a show needs one.
  */
 export function loadTurnsManifest(): Promise<Manifest> {
-    turnsManifestPromise ??= fetch(turnsManifestUrl)
-        .then((r) => {
-            if (!r.ok) throw new Error(`3D View: turns manifest ${r.status}`);
-            return r.json() as Promise<Manifest>;
-        })
+    turnsManifestPromise ??= fetchAsset(turnsManifestUrl)
+        .then((r) => r.json() as Promise<Manifest>)
         .then(fillMirrorTravel)
         .then((m) => {
             resolvedTurnsManifest = m;
@@ -138,9 +129,8 @@ export function joinManifests(
 
 /** Fetches a GLB clip pack and indexes its JSON header lazily (~3–8 ms). */
 async function fetchClipPack(url: string): Promise<GlbClipPack> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`3D View: clip pack ${res.status}`);
-    return new GlbClipPack(await res.arrayBuffer());
+    const file = await fetchAsset(url);
+    return new GlbClipPack(await file.arrayBuffer());
 }
 
 /** Lazy clip pack for one height class (only decodes clips the show plays). */
@@ -226,18 +216,16 @@ export function areClipPacksReady(
 export function loadCrabClips(h: HeightClass): Promise<AnimationClip[]> {
     let p = crabPromises.get(h);
     if (!p) {
-        p = new GLTFLoader()
-            .loadAsync(urlFor(crabClipUrls, `clips-${classTag(h)}.glb`))
-            .then((gltf) => restoreStillPose(gltf.animations));
+        p = loadGlb(urlFor(crabClipUrls, `clips-${classTag(h)}.glb`)).then(
+            (gltf) => restoreStillPose(gltf.animations),
+        );
         crabPromises.set(h, p);
     }
     return p;
 }
 
 async function loadBody(type: BodyType): Promise<LoadedBody> {
-    const gltf = await new GLTFLoader().loadAsync(
-        urlFor(bodyUrls, `${type}.glb`),
-    );
+    const gltf = await loadGlb(urlFor(bodyUrls, `${type}.glb`));
     let mesh: SkinnedMesh | null = null;
     gltf.scene.traverse((o) => {
         if (!mesh && (o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
@@ -281,9 +269,9 @@ export function loadBodies(): Promise<Map<BodyType, LoadedBody>> {
 export function loadClassClips(h: HeightClass): Promise<AnimationClip[]> {
     let p = classPromises.get(h);
     if (!p) {
-        p = new GLTFLoader()
-            .loadAsync(urlFor(clipUrls, `clips-${classTag(h)}.glb`))
-            .then((gltf) => restoreStillPose(gltf.animations));
+        p = loadGlb(urlFor(clipUrls, `clips-${classTag(h)}.glb`)).then((gltf) =>
+            restoreStillPose(gltf.animations),
+        );
         classPromises.set(h, p);
     }
     return p;

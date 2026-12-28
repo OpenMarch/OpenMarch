@@ -17,7 +17,13 @@ export default function OfflineSettingsRow() {
                         params={{ percent: Math.floor(offline.percent) }}
                     />
                 ) : offline.kind === "ready" ? (
-                    <T keyName="settings.general.offlineUse.ready" />
+                    <T
+                        keyName={
+                            offline.threeD
+                                ? "settings.general.offlineUse.ready"
+                                : "settings.general.offlineUse.readyExcept3d"
+                        }
+                    />
                 ) : (
                     <T keyName="offline.failedBody" />
                 )

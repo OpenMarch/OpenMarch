@@ -122,6 +122,21 @@ export class TimelineCommitViolationError extends Error {
 const rowValue = (row: unknown, index: number, key: string): unknown =>
     Array.isArray(row) ? row[index] : (row as Record<string, unknown>)[key];
 
+/** The commit-time checks (spec §6), one view each. They always all run. */
+export const commitViolationQueries = (tx: DbTransaction) => ({
+    commit: tx.all(
+        sql`SELECT code, transition_id, detail FROM timeline_commit_violations`,
+    ),
+    /** Only in a file with Held marks */
+    held: tx.all(
+        sql`SELECT code, transition_id, detail FROM timeline_held_violations`,
+    ),
+    /** Only in a file with lanes (v0.10) */
+    routes: tx.all(
+        sql`SELECT code, transition_id, detail FROM timeline_route_violations`,
+    ),
+});
+
 /**
  * Throws `TimelineCommitViolationError` if `timeline_commit_violations`, or
  * `timeline_held_violations` once the file has Held marks (a page-era file being converted
@@ -130,21 +145,20 @@ const rowValue = (row: unknown, index: number, key: string): unknown =>
 export async function assertNoTimelineCommitViolationsInTransaction(
     tx: DbTransaction,
 ): Promise<void> {
-    const rows = (await tx.all(
-        sql`SELECT code, transition_id, detail FROM timeline_commit_violations`,
-    )) as unknown[];
+    const queries = commitViolationQueries(tx);
+    const rows = (await queries.commit) as unknown[];
     if (await hasHeldMarksTable(tx))
-        rows.push(
-            ...((await tx.all(
-                sql`SELECT code, transition_id, detail FROM timeline_held_violations`,
-            )) as unknown[]),
-        );
+        rows.push(...((await queries.held) as unknown[]));
     if (await hasLanesTable(tx))
-        rows.push(
-            ...((await tx.all(
-                sql`SELECT code, transition_id, detail FROM timeline_route_violations`,
-            )) as unknown[]),
-        );
+        rows.push(...((await queries.routes) as unknown[]));
+    await throwCommitViolations(tx, rows);
+}
+
+/** Throws `TimelineCommitViolationError` if the commit-time checks returned any `rows`. */
+export async function throwCommitViolations(
+    tx: DbTransaction,
+    rows: readonly unknown[],
+): Promise<void> {
     if (rows.length === 0) return;
     const violations = rows.map((row): TimelineCommitViolation => {
         const transitionId = rowValue(row, 1, "transition_id");
@@ -182,29 +196,31 @@ const parseImage = (image: string | null): RowImage | null =>
 /** Debug builds (dev and tests) check that a drain leaves the log empty (ADR 0012 §5). */
 const isDebugBuild = () => process.env.NODE_ENV !== "production";
 
-/**
- * Reads `timeline_change_log` in `seq` order and deletes its rows, inside the caller's
- * transaction. The log's triggers already write the spec's logical table names and JSON row
- * images, so the rows only need parsing.
- *
- * @returns the drained batch, in raw log order (the resolver coalesces it)
- */
-export async function drainTimelineChangeLogInTransaction(
-    tx: DbTransaction,
-): Promise<ChangeBatch> {
+/** Reading `timeline_change_log` in `seq` order, and emptying it. */
+export const changeLogQueries = (tx: DbTransaction) => {
     const log = schema.timeline_change_log;
-    const rows = await tx.select().from(log).orderBy(asc(log.seq)).all();
+    return {
+        read: tx.select().from(log).orderBy(asc(log.seq)),
+        clear: tx.delete(log),
+    };
+};
+
+/**
+ * The drained `rows` as a batch. The log's triggers already write the spec's logical table names
+ * and JSON row images, so the rows only need parsing.
+ *
+ * @param remaining how many rows the log held after the drain
+ */
+export function batchFromChangeLog(
+    rows: readonly (typeof schema.timeline_change_log.$inferSelect)[],
+    remaining: number,
+): ChangeBatch {
     if (rows.length === 0) return { changes: [] };
-
-    await tx.delete(log).run();
-    if (isDebugBuild()) {
-        const remaining = await tx.select({ count: count() }).from(log).get();
+    if (isDebugBuild())
         assert(
-            (remaining?.count ?? 0) === 0,
-            `timeline_change_log still holds ${remaining?.count} rows after a drain`,
+            remaining === 0,
+            `timeline_change_log still holds ${remaining} rows after a drain`,
         );
-    }
-
     return {
         changes: rows.map((row) => {
             assert(
@@ -219,6 +235,29 @@ export async function drainTimelineChangeLogInTransaction(
             };
         }),
     };
+}
+
+/**
+ * Reads `timeline_change_log` in `seq` order and deletes its rows, inside the caller's
+ * transaction.
+ *
+ * @returns the drained batch, in raw log order (the resolver coalesces it)
+ */
+export async function drainTimelineChangeLogInTransaction(
+    tx: DbTransaction,
+): Promise<ChangeBatch> {
+    const log = changeLogQueries(tx);
+    const rows = await log.read.all();
+    if (rows.length === 0) return { changes: [] };
+
+    await log.clear.run();
+    const remaining = isDebugBuild()
+        ? await tx
+              .select({ count: count() })
+              .from(schema.timeline_change_log)
+              .get()
+        : undefined;
+    return batchFromChangeLog(rows, remaining?.count ?? 0);
 }
 
 /**
