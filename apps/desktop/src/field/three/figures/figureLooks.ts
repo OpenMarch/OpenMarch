@@ -39,8 +39,10 @@ import {
 /**
  * Raise when the models, the bake's light or how a figure is cut out change what a figure looks
  * like: every show bakes its figures again on open.
+ * 4 is the silk cloth change (#1303): two changes that take the same number would merge silently,
+ * and one would keep its old figures.
  */
-export const FIGURE_VERSION = 3;
+export const FIGURE_VERSION = 5;
 
 /** A figure's scale: pixels per meter on the ground. */
 export const FIGURE_PX_PER_METER = 250;
