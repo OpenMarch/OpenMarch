@@ -84,6 +84,11 @@ export interface DrillImportField {
     /** The show's first page's letter, when it has one */
     firstPageLetter?: string;
     /**
+     * When adding: whether the drill's first set lands on a lettered page, because it is the
+     * lettered page that follows the show's last one (45A after 45)
+     */
+    firstPageIsSubset?: boolean;
+    /**
      * When adding the drill after an existing show: that show's pages (page 0 first), as
      * "is a lettered page" flags. The drill's first set becomes the page after them, so notices
      * name pages as the whole show will.
@@ -702,7 +707,11 @@ export function planDrillImport(
 
     const before = field.pagesBefore ?? [];
     const names = generatePageNames(
-        [...before, false, ...pages.map((p) => p.isSubset)],
+        [
+            ...before,
+            field.firstPageIsSubset ?? false,
+            ...pages.map((p) => p.isSubset),
+        ],
         field.pageNumberOffset ?? 0,
         field.firstPageLetter,
     );

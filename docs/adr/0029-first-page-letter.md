@@ -25,6 +25,8 @@ after the first was one letter off from the printed sheets.
 - Everything that names pages passes both: page objects, the timeline page grid,
   delete and **+** previews, the mobile export and the drill importer. Inside a
   transaction they come from `pageNumberingInTransaction`.
+- A drill added after a show keeps its opening letter when that letter follows
+  the show's last page (45A after 45): the first added page is then a subset.
 - The drill importer sets it from the file. It can also be changed in Show
   settings and by the `configure_show_settings` agent tool.
 
