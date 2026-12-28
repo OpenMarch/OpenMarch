@@ -6,42 +6,38 @@ import corpsClashDark from "@/assets/partners/CorpsClash-dark.svg";
 import corpsClashLight from "@/assets/partners/CorpsClash-light.svg";
 ---
 
-<div class="flex flex-col w-full items-center gap-12">
-    <h2 class="text-h4 text-accent">Our Partners</h2>
-    <div
-        class="w-full h-fit flex flex-wrap justify-center items-center border rounded-6 border-stroke p-16 gap-64"
-    >
-        <a href="https://silentcommand.org" target="_blank">
-            <Image
-                src={silentCommandDark}
-                alt="Silent Command"
-                width={175}
-                height={128}
-                class="block dark:hidden"
-            />
-            <Image
-                src={silentCommandLight}
-                alt="Silent Command"
-                width={175}
-                height={128}
-                class="hidden dark:block"
-            />
-        </a>
-        <a href="https://corpsclash.com" target="_blank">
-            <Image
-                src={corpsClashDark}
-                alt="Corps Clash"
-                width={96}
-                height={96}
-                class="block dark:hidden"
-            />
-            <Image
-                src={corpsClashLight}
-                alt="Corps Clash"
-                width={96}
-                height={96}
-                class="hidden dark:block"
-            />
-        </a>
-    </div>
+<div class="w-full h-fit flex flex-wrap justify-center items-center gap-36">
+    <h2 class="text-h4">Our Partners</h2>
+    <a href="https://silentcommand.org" target="_blank">
+        <Image
+            src={silentCommandDark}
+            alt="Silent Command"
+            width={175}
+            height={128}
+            class="block dark:hidden aspect-175/128 h-72 w-auto"
+        />
+        <Image
+            src={silentCommandLight}
+            alt="Silent Command"
+            width={175}
+            height={128}
+            class="hidden dark:block aspect-175/128 h-72 w-auto"
+        />
+    </a>
+    <a href="https://corpsclash.com" target="_blank">
+        <Image
+            src={corpsClashDark}
+            alt="Corps Clash"
+            width={96}
+            height={96}
+            class="block dark:hidden size-72"
+        />
+        <Image
+            src={corpsClashLight}
+            alt="Corps Clash"
+            width={96}
+            height={96}
+            class="hidden dark:block size-72"
+        />
+    </a>
 </div>
