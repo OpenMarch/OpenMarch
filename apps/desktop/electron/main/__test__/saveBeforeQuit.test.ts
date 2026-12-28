@@ -9,7 +9,7 @@ import {
     type UnpublishedChoice,
     createWorkingCopyHost,
 } from "../workingCopyHost";
-import { saveBeforeQuit } from "../saveBeforeQuit";
+import { saveBeforeQuit, updatePreview } from "../saveBeforeQuit";
 import { settlePendingDeletes } from "../../database/atomicFile";
 import type { WorkingCopySession } from "../../database/workingCopy/WorkingCopySession";
 
@@ -234,6 +234,95 @@ describe("saveBeforeQuit", () => {
 
         expect(thumbnails[copyPath]).toBe("<svg>edited</svg>");
         expect(thumbnails[showPath]).toBe("<svg>old</svg>");
+    });
+
+    describe("as another show opens", () => {
+        /** What setActiveDb does with the show being left (index.ts). */
+        const openOther = (
+            requestPreview: () => Promise<string> = drawFromDatabase,
+            recordPreview = (path: string, svg: string) => {
+                thumbnails[path] = svg;
+            },
+        ) =>
+            host.prepareOpen(otherPath, {
+                closeConnections: () => DatabaseServices.closeDatabase(),
+                beforeRelease: (session) =>
+                    updatePreview(session, { requestPreview, recordPreview }),
+            });
+        let otherPath: string;
+
+        beforeEach(() => {
+            otherPath = join(root, "Other.dots");
+            fs.copyFileSync(showPath, otherPath);
+            thumbnails[otherPath] = "<svg>other</svg>";
+        });
+        afterEach(() => DatabaseServices.forceResumeSqlProxy());
+
+        it("updates the thumbnail of the show being left, not of the one opening", async () => {
+            edit();
+
+            expect(await openOther()).toBeNull();
+
+            expect(host.current).toBeNull();
+            expect(thumbnails).toEqual({
+                [showPath]: "<svg>edited</svg>",
+                [otherPath]: "<svg>other</svg>",
+            });
+        });
+
+        it.each<[string, () => Promise<string>]>([
+            ["fails", () => Promise.reject(new Error("Timeout"))],
+            ["is empty", async () => ""],
+            ["is an error", async () => "ERROR: Failed to generate SVG"],
+            ["never comes", () => new Promise(() => undefined)],
+        ])(
+            "opens it, saves the typing and keeps the old thumbnail when the drawing %s",
+            async (_, answer) => {
+                edit();
+
+                const started = performance.now();
+                expect(
+                    await openOther(() => {
+                        edit("typed last");
+                        return answer();
+                    }),
+                ).toBeNull();
+
+                expect(performance.now() - started).toBeLessThan(3000);
+                expect(host.current).toBeNull();
+                expect(savedValue()).toBe("typed last");
+                expect(thumbnails[showPath]).toBe("<svg>old</svg>");
+            },
+            10_000,
+        );
+
+        it("opens it and saves the typing when the thumbnail can't be stored", async () => {
+            expect(
+                await openOther(
+                    async () => {
+                        edit("typed last");
+                        return "<svg>new</svg>";
+                    },
+                    () => {
+                        throw new Error("ENOSPC");
+                    },
+                ),
+            ).toBeNull();
+
+            expect(host.current).toBeNull();
+            expect(savedValue()).toBe("typed last");
+        });
+
+        it("doesn't take the drawing of a page that still shows an earlier show", async () => {
+            // This show just opened, and the window hasn't reloaded with it yet
+            DatabaseServices.suspendSqlProxy("a file is being opened");
+            const requestPreview = vi.fn(async () => "<svg>earlier</svg>");
+
+            expect(await openOther(requestPreview)).toBeNull();
+
+            expect(requestPreview).not.toHaveBeenCalled();
+            expect(thumbnails[showPath]).toBe("<svg>old</svg>");
+        });
     });
 
     it("leaves the show open when the person cancels", async () => {
