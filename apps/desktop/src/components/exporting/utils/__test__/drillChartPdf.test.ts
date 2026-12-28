@@ -235,6 +235,20 @@ describe("renderDrillChartPdf", () => {
             expect(overview.pages).toBe(1);
         });
 
+        it.each([15, 17, 40])(
+            "prints notes that start with %i blank lines above the footer",
+            async (blank) => {
+                const html = `<p>${"<br>".repeat(blank)}Hello</p>`;
+                for (const individualCharts of [true, false]) {
+                    const { pages, notes } = await notesOf(html, {
+                        individualCharts,
+                    });
+                    expect(pages).toBe(1);
+                    expect(notes).toEqual(["Hello"]);
+                }
+            },
+        );
+
         it("keeps notes that fit whole", async () => {
             const { pages, notes } = await notesOf(
                 "<p>One</p><p>Two</p><p>Three</p><p>Four</p>",

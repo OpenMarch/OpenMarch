@@ -538,6 +538,9 @@ export async function renderDrillChartPdf(
                 continue;
             }
             if (maxY !== Infinity) {
+                // Blank lines before it don't push it into the footer
+                const line = partsHeight(cutParts(parts, 1), fontSize, width);
+                currentY = Math.max(y, Math.min(currentY, maxY - line));
                 const top = currentY;
                 const fits = (shown: readonly NotePart[]) =>
                     top + partsHeight(shown, fontSize, width) <= maxY;
