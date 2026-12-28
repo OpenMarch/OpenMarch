@@ -1387,10 +1387,16 @@ function VideoExport() {
     const { cameras, failed: camerasFailed } = useVenueCameraNames(true);
     const chosenPicture = useExportOptionsStore((s) => s.videoPicture);
     const setPicture = useExportOptionsStore((s) => s.setVideoPicture);
+    const { data: cameraCuts } = useQuery(cameraCutsQueryOptions());
     const picture = useMemo(
         // Cameras that can't load can't be filmed either: the 2D field
-        () => availablePicture(chosenPicture, camerasFailed ? [] : cameras),
-        [chosenPicture, cameras, camerasFailed],
+        () =>
+            availablePicture(
+                chosenPicture,
+                camerasFailed ? [] : cameras,
+                cameraCuts ?? null,
+            ),
+        [chosenPicture, cameras, camerasFailed, cameraCuts],
     );
     const camerasLoading = picture.kind === "camera" && cameras === null;
     const is3d = picture.kind !== "field";
@@ -1641,10 +1647,6 @@ function VideoExport() {
         };
     }, [pages, measures]);
 
-    const { data: cameraCuts } = useQuery({
-        ...cameraCutsQueryOptions(),
-        enabled: is3d,
-    });
     const canExport3d =
         pages.length > 1 &&
         (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
