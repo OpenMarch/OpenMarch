@@ -11,6 +11,11 @@ covers:
   - apps/desktop/src/db-functions/pageDelete.ts
   - action:timelineCreatePageAtPlayhead
   - action:timelineCreateSubsetAtPlayhead
+  - apps/desktop/src/components/timeline/usePageDeleteCommands.ts
+  - action:pageSplit
+  - action:pageToggleSubset
+  - action:pageDelete
+  - action:pageDeleteWithMoves
   - i18n:timeline.appendAtPlayhead
   - i18n:timeline.pageFlag
   - i18n:timeline.rangeMenu
@@ -94,6 +99,8 @@ Both can be undone with <Kbd action="performUndo" />.
   id="timeline-page-menu"
   alt="The right-click menu of Page 18's box with four trumpet marchers selected who are Not defined there: Split selected into new move (greyed out), Define as shown, Hold from last keyframe, Clear Page 18 (greyed out, as there's nothing to clear), Subset, Delete page, and Delete page and its moves."
 />
+
+The command palette (<Kbd action="openCommandPalette" />) also has <Ui k="actions.timeline.splitPage" />, <Ui k="actions.timeline.markPageAsSubset" /> (<Ui k="actions.timeline.unmarkPageAsSubset" /> on a subset), <Ui k="actions.timeline.deletePage" /> and <Ui k="actions.timeline.deletePageWithMoves" />. They act on the selected page, the one the field shows, and have no shortcut until you give them one. None of them can run on the first page or while the show plays.
 
 ## Page numbers
 
