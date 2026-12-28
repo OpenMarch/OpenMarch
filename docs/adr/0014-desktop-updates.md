@@ -68,7 +68,12 @@ rollback system, and most of its benefit comes from making updates visible, not 
   is something to do or watch (available, downloading with a progress ring, ready, failed), and
   its popover holds the step: Download, Update now, Move to Applications, or Try again and
   Download installer.
-- Release notes come from the release page ("What's new"), not from the app.
+- The popover lists what the update changes, one short line each, from the GitHub release notes
+  electron-updater already reads with the feed (`fullChangelog`, so skipped versions count too).
+  The main process passes the notes' HTML in `UpdateState.releaseNotes`; the renderer only reads
+  text out of it (`releaseNoteSections`). "What's new" still opens the full release page. How to
+  write notes that read well there: `docs/releases/beta.md`. The nightly feed has no notes, so
+  its popover has no list.
 - A nightly build's files carry its version in their names (except the Linux AppImage, which
   keeps one name so an update replaces it in place instead of renaming the file launchers point
   at), so a download that starts while the

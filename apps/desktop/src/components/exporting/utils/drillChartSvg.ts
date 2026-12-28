@@ -6,7 +6,6 @@ import {
 import {
     BASELINE_BELOW_CENTER,
     fieldImagePlacement,
-    audienceMarkReach,
     planField2d,
     textCenterY,
     type FieldPlanText,
@@ -19,6 +18,7 @@ import {
     ITEM_FILL_ALPHA,
     ITEM_STROKE_WIDTH,
 } from "@/field/three/itemsPlan";
+import type { DrillChartEdges } from "./drillChartEdges";
 import type { DrillChartProp } from "./drillChartProps";
 
 /**
@@ -86,7 +86,7 @@ export interface DrillChartWalk {
 export const DOT_RADIUS = 5;
 const PATHWAY_STROKE = 2;
 const PATH_POINT_RADIUS = 3;
-const MARCHER_LABEL_FONT_SIZE = 14;
+export const MARCHER_LABEL_FONT_SIZE = 14;
 
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
 
@@ -371,8 +371,7 @@ export function pathSvg(path: DrillChartPath, theme: FieldTheme): string {
 
 /**
  * A whole chart: the field, the props, every label, every dot, then the focused marcher's path and its dot
- * on top. The viewBox has `margin` around the field for the checkpoint labels, and more at the top
- * from the performers' side for the audience mark there (`audienceMarkReach`).
+ * on top. The viewBox has `edges` around the field for whatever stands past it (`drillChartEdges`).
  */
 export function drillChartSvg({
     fieldProperties,
@@ -380,8 +379,7 @@ export function drillChartSvg({
     dots,
     props = [],
     focus,
-    margin = 40,
-    viewFrom = "audience",
+    edges,
 }: {
     fieldProperties: FieldProperties;
     /** `fieldSvg` output, shared by every chart of an export */
@@ -390,20 +388,15 @@ export function drillChartSvg({
     /** The props on the page, drawn on the field under everything else (#1589) */
     props?: readonly DrillChartProp[];
     focus?: { dot: DrillChartDot; path: DrillChartPath };
-    margin?: number;
-    /** As `fieldSvg` drew `field` */
-    viewFrom?: FieldViewFrom;
+    edges: DrillChartEdges;
 }): string {
     const { theme } = fieldProperties;
-    const top =
-        viewFrom === "performer"
-            ? Math.max(margin, audienceMarkReach(fieldProperties) + 8)
-            : margin;
-    const width = fieldProperties.width + margin * 2;
-    const height = fieldProperties.height + margin + top;
+    const { left, right, top, bottom } = edges;
+    const width = fieldProperties.width + left + right;
+    const height = fieldProperties.height + top + bottom;
     const parts = [
         `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>`,
-        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${num(width)}" height="${num(height)}" viewBox="${num(-margin)} ${num(-top)} ${num(width)} ${num(height)}">`,
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${num(width)}" height="${num(height)}" viewBox="${num(-left)} ${num(-top)} ${num(width)} ${num(height)}">`,
         field,
         ...props.map((prop) => propSvg(prop, theme)),
         ...dots.map((dot) => dotLabelSvg(dot, theme)),

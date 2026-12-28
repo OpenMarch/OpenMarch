@@ -1,20 +1,14 @@
-import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@openmarch/ui";
 import {
     CheckIcon,
     TrashSimpleIcon,
     ArrowUUpLeftIcon,
 } from "@phosphor-icons/react";
-import {
-    ColorResult,
-    RgbaColor,
-    rgbaToHex,
-    rgbaToHsva,
-    Sketch,
-} from "@uiw/react-color";
+import { RgbaColor, rgbaToHex, rgbaToHsva, Sketch } from "@uiw/react-color";
 import * as Popover from "@radix-ui/react-popover";
 import FormField, { StaticFormField } from "./FormField";
 import { T, useTranslate } from "@tolgee/react";
+import { useColorEdit } from "./useColorEdit";
 
 interface ColorPickerProps {
     initialColor: RgbaColor;
@@ -55,68 +49,12 @@ export default function ColorPicker({
     className,
     doNotUseForm = false,
 }: ColorPickerProps) {
-    const { t } = useTranslate();
-    const [currentColor, setCurrentColor] = useState<RgbaColor>(initialColor);
-    const pickerRef = useRef<HTMLDivElement>(null);
-
-    // Reset the current color to the initial color when the initial color changes
-    useEffect(() => {
-        setCurrentColor(initialColor);
-    }, [initialColor]);
-
-    const handleClose = useCallback(
-        (colorToUse?: RgbaColor) => {
-            const color = colorToUse ?? currentColor;
-            onChange && onChange(color);
-            onBlur && onBlur(color);
-        },
-        [currentColor, onBlur, onChange],
-    );
-
-    const handleChange = (color: ColorResult) => {
-        setCurrentColor(color.rgba);
-    };
-
-    const handleBlur = useCallback(
-        (event: React.FocusEvent) => {
-            if (
-                pickerRef.current &&
-                !pickerRef.current.contains(event.relatedTarget)
-            ) {
-                handleClose();
-            }
-        },
-        [handleClose],
-    );
-
-    const handleKeyDown = useCallback(
-        (event: React.KeyboardEvent) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                handleClose();
-            }
-        },
-        [handleClose],
-    );
-
-    const resetToDefault = useCallback(() => {
-        if (defaultColor) {
-            setCurrentColor(defaultColor);
-            handleClose(defaultColor);
-        }
-    }, [defaultColor, handleClose]);
-
+    const edit = useColorEdit(initialColor, (color) => {
+        onChange?.(color);
+        onBlur?.(color);
+    });
     const internalComponent = (
-        <DefaultColorPicker
-            currentColor={currentColor}
-            initialColor={initialColor}
-            handleBlur={handleBlur}
-            handleKeyDown={handleKeyDown}
-            handleClose={handleClose}
-            setCurrentColor={setCurrentColor}
-            resetToDefault={resetToDefault}
-            handleChange={handleChange}
-        />
+        <DefaultColorPicker edit={edit} defaultColor={defaultColor} />
     );
 
     if (doNotUseForm)
@@ -125,134 +63,45 @@ export default function ColorPicker({
                 label={label}
                 tooltip={tooltip}
                 className={className}
-                ref={pickerRef}
             >
                 {internalComponent}
             </StaticFormField>
         );
     else
         return (
-            <FormField
-                label={label}
-                tooltip={tooltip}
-                ref={pickerRef}
-                className={className}
-            >
-                <div className="flex items-center gap-8">
-                    <Popover.Root>
-                        <Popover.Trigger
-                            className="flex-between font border-stroke text-body rounded-6 col-span-5 flex h-fit w-fit cursor-pointer items-center justify-center border px-12 py-6 font-mono leading-none"
-                            style={{
-                                backgroundColor: rgbaToHex(currentColor),
-                                color: getContrastingColor(currentColor),
-                            }}
-                            tabIndex={0}
-                        >
-                            {rgbaToHex(currentColor).toUpperCase()}
-                            {/* i18n-ignore: color code notation (hex, then -a and the alpha value), not prose */}
-                            {"-a"}
-                            {currentColor.a === 1
-                                ? 1
-                                : currentColor.a === 0
-                                  ? 0
-                                  : currentColor.a.toPrecision(2)}
-                        </Popover.Trigger>
-                        <Popover.Portal>
-                            <Popover.Content
-                                align="start"
-                                side="bottom"
-                                sideOffset={8}
-                                collisionPadding={20}
-                                avoidCollisions={true}
-                                className="rounded-6 shadow-modal animate-fade-in z-50 bg-white p-2"
-                            >
-                                <div className="z-50 my-8 flex items-center justify-between px-12">
-                                    <Popover.Close
-                                        className="text-sub flex w-fit items-center gap-4 text-black duration-150 ease-out hover:text-red-800"
-                                        onClick={() => {
-                                            setCurrentColor(initialColor);
-                                        }}
-                                    >
-                                        <T keyName="colorPicker.discard" />
-                                        <TrashSimpleIcon size={22} />
-                                    </Popover.Close>
-                                    <Popover.Close
-                                        className="text-sub flex w-fit items-center gap-4 text-black duration-150 ease-out hover:text-green-800"
-                                        onClick={() => handleClose()}
-                                    >
-                                        <T keyName="colorPicker.save" />
-                                        <CheckIcon size={22} />
-                                    </Popover.Close>
-                                </div>
-                                <Sketch
-                                    color={rgbaToHsva(currentColor)}
-                                    onChange={handleChange}
-                                    onBlur={handleBlur}
-                                    onKeyDown={handleKeyDown}
-                                    className="bg-fg-2"
-                                />
-                            </Popover.Content>
-                        </Popover.Portal>
-                    </Popover.Root>
-
-                    <Button
-                        aria-label={t("colorPicker.resetToDefault")}
-                        tooltipSide="right"
-                        size="compact"
-                        tooltipText={t("colorPicker.resetToDefault")}
-                        variant="secondary"
-                        onClick={resetToDefault}
-                        className="rounded-6 h-full"
-                        content="icon"
-                    >
-                        <ArrowUUpLeftIcon size={20} />
-                    </Button>
-                </div>
+            <FormField label={label} tooltip={tooltip} className={className}>
+                <div>{internalComponent}</div>
             </FormField>
         );
 }
 
-type InternalPickerProps = {
-    currentColor: RgbaColor;
-    initialColor: RgbaColor;
-    handleBlur: (event: React.FocusEvent) => void;
-    handleKeyDown: (event: React.KeyboardEvent) => void;
-    handleClose: () => void;
-    setCurrentColor: (color: RgbaColor) => void;
-    resetToDefault: () => void;
-    handleChange: (color: ColorResult) => void;
-};
-
 function DefaultColorPicker({
-    currentColor,
-    initialColor,
-    handleBlur,
-    handleKeyDown,
-    handleClose,
-    setCurrentColor,
-    resetToDefault,
-    handleChange,
-}: InternalPickerProps) {
+    edit,
+    defaultColor,
+}: {
+    edit: ReturnType<typeof useColorEdit<RgbaColor>>;
+    defaultColor?: RgbaColor;
+}) {
     const { t } = useTranslate();
     return (
         <div className="flex items-center gap-8">
-            <Popover.Root>
+            <Popover.Root {...edit.popover}>
                 <Popover.Trigger
                     className="flex-between font border-stroke text-body rounded-6 col-span-5 flex h-fit w-fit cursor-pointer items-center justify-center border px-12 py-6 font-mono leading-none"
                     style={{
-                        backgroundColor: rgbaToHex(currentColor),
-                        color: getContrastingColor(currentColor),
+                        backgroundColor: rgbaToHex(edit.color),
+                        color: getContrastingColor(edit.color),
                     }}
                     tabIndex={0}
                 >
-                    {rgbaToHex(currentColor).toUpperCase()}
+                    {rgbaToHex(edit.color).toUpperCase()}
                     {/* i18n-ignore: color code notation (hex, then -a and the alpha value), not prose */}
                     {"-a"}
-                    {currentColor.a === 1
+                    {edit.color.a === 1
                         ? 1
-                        : currentColor.a === 0
+                        : edit.color.a === 0
                           ? 0
-                          : currentColor.a.toPrecision(2)}
+                          : edit.color.a.toPrecision(2)}
                 </Popover.Trigger>
                 <Popover.Portal>
                     <Popover.Content
@@ -261,49 +110,47 @@ function DefaultColorPicker({
                         sideOffset={8}
                         collisionPadding={20}
                         avoidCollisions={true}
+                        {...edit.content}
                         className="rounded-6 shadow-modal animate-fade-in z-50 bg-white p-2"
                     >
                         <div className="z-50 my-8 flex items-center justify-between px-12">
                             <Popover.Close
                                 className="text-sub flex w-fit items-center gap-4 text-black duration-150 ease-out hover:text-red-800"
-                                onClick={() => {
-                                    setCurrentColor(initialColor);
-                                }}
+                                onClick={edit.discard}
                             >
                                 <T keyName="colorPicker.discard" />
                                 <TrashSimpleIcon size={22} />
                             </Popover.Close>
-                            <Popover.Close
-                                className="text-sub flex w-fit items-center gap-4 text-black duration-150 ease-out hover:text-green-800"
-                                onClick={handleClose}
-                            >
+                            <Popover.Close className="text-sub flex w-fit items-center gap-4 text-black duration-150 ease-out hover:text-green-800">
                                 <T keyName="colorPicker.save" />
                                 <CheckIcon size={22} />
                             </Popover.Close>
                         </div>
                         <Sketch
-                            color={rgbaToHsva(currentColor)}
-                            onChange={handleChange}
-                            onBlur={handleBlur}
-                            onKeyDown={handleKeyDown}
+                            color={rgbaToHsva(edit.color)}
+                            onChange={edit.change}
+                            onKeyDown={edit.onKeyDown}
                             className="bg-fg-2"
                         />
                     </Popover.Content>
                 </Popover.Portal>
             </Popover.Root>
 
-            <Button
-                aria-label={t("colorPicker.resetToDefault")}
-                tooltipSide="right"
-                size="compact"
-                tooltipText={t("colorPicker.resetToDefault")}
-                variant="secondary"
-                onClick={resetToDefault}
-                className="rounded-6 h-full"
-                content="icon"
-            >
-                <ArrowUUpLeftIcon size={20} />
-            </Button>
+            {defaultColor && (
+                <Button
+                    aria-label={t("colorPicker.resetToDefault")}
+                    tooltipSide="right"
+                    size="compact"
+                    tooltipText={t("colorPicker.resetToDefault")}
+                    variant="secondary"
+                    ref={edit.resetButton}
+                    onClick={() => edit.reset(defaultColor)}
+                    className="rounded-6 h-full"
+                    content="icon"
+                >
+                    <ArrowUUpLeftIcon size={20} />
+                </Button>
+            )}
         </div>
     );
 }

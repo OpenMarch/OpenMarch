@@ -24,7 +24,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>In the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, select <Ui k="exportCoordinates.exportButton" />, choose the <Ui k="exportCoordinates.coordinateSheets" plain /> or <Ui k="exportCoordinates.drillCharts" plain /> tab, then select <Ui k="exportCoordinates.export" />.</InShort>
 
-Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff. They need the desktop app; the web editor can't make PDFs.
+Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff. The web editor makes drill charts; coordinate sheets need the desktop app.
 
 Both show each marcher's <Term id="set">set</Term>: where they stand at the end of each page. A spot partway through a page isn't on them, so if you want one on paper, add a page there ([Add and change pages](/guides/timeline/pages/)).
 
@@ -70,7 +70,7 @@ When the export is done, select the message that appears to open the file or fol
 
 3. Choose the options (below).
 
-4. Select <Ui k="exportCoordinates.export" /> and choose a folder to export to.
+4. Select <Ui k="exportCoordinates.export" />. In the desktop app, choose a folder to export to. In the web editor, select <Ui k="exportCoordinates.drillChartsWebSave" /> when the charts are done.
 
 </Steps>
 
@@ -91,6 +91,12 @@ The charts draw your show's field, with its markings and field image, and the <U
 
 Marchers who are off the field at the end of a page aren't drawn on that page's charts ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)). Their own individual chart still has every page, with their coordinates.
 
+The show's name, drill numbers, page names, notes and labels print in any of these scripts: Latin (with the accents of Central European languages and Vietnamese), Greek, Cyrillic, Japanese, Chinese, Korean and Thai. The words the charts print themselves, such as Set, Counts and Notes, are in English. To export Japanese, Chinese or Korean text offline in the nightly web editor, open the show once with an internet connection first.
+
+### Drill charts in the web editor
+
+In the web editor, drill charts are made in your browser, and nothing is uploaded. <Ui k="web.fileMenu" plain /> › <Ui k="actions.file.exportDrillCharts" /> in the title bar opens the same tab. When they're done, the dialog shows <Ui k="exportCoordinates.drillChartsWebSave" />: select it to save them. Keep the dialog open until then: closing it stops the export, and charts you haven't saved are lost. You can use its other tabs meanwhile. The overview is one PDF. Individual charts come as one zip file with a PDF for each marcher. On an iPad, Save opens the share sheet: choose Save to Files to keep them, or send them with AirDrop or Mail.
+
 ## Moves past the end of the show
 
 The exports end at the last page's flag. In Expert a move can run past it, and then the dialog says how many moves won't be in the export. Select <Ui k="exportCoordinates.addPagesToEnd" /> to add pages after the last one up to the end of the last move, each as long as the show's <Ui k="workspaceSettings.defaultNewPageCounts" plain /> ([Show settings](/guides/field/show-settings/)), then export. Your pages keep their numbers, and adding is one step you can undo. Or export as it is, without those moves.
@@ -98,6 +104,8 @@ The exports end at the last page's flag. In Expert a move can run past it, and t
 ## If you can't export
 
 For drill charts, the <Ui k="exportCoordinates.export" plain /> button stays off until the show has at least one marcher, at least one page after the first, and its field settings, and the preview area says which one is missing. Coordinate sheets can be exported as soon as the marchers have loaded.
+
+If the web editor says OpenMarch was updated since you opened it, select <Ui k="titlebar.reload" plain /> in the message, then export again.
 
 ## Related
 

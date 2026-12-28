@@ -90,6 +90,31 @@ describeDbTests("configureField command", (it) => {
         expect(await fieldJson(db)).toBe(before);
     });
 
+    it("a reset keeps the field's own name, and one undo brings the renamed, edited field back (#1714)", async ({
+        db,
+    }) => {
+        await configure(db, { template: COLLEGE, keep: "none" });
+        const renamed = await configure(db, {
+            settings: { name: "Lincoln High field", half_line_x_interval: 3 },
+        });
+        expect(renamed.committed).toBe(true);
+        const before = await fieldJson(db);
+        const group = await getCurrentUndoGroup(db);
+
+        const reset = await configure(db, { template: COLLEGE, keep: "none" });
+        expect(reset.committed).toBe(true);
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        const field = await getFieldPropertiesInTransaction({ tx: db });
+        expect(field.name).toBe("Lincoln High field");
+        expect(field.templateId).toBe(COLLEGE);
+        expect(field.halfLineXInterval).toBe(
+            FieldPropertiesTemplates[COLLEGE].halfLineXInterval,
+        );
+
+        await performUndo(db);
+        expect(await fieldJson(db)).toBe(before);
+    });
+
     it("a dry run says what it would do and writes nothing", async ({ db }) => {
         const before = await fieldJson(db);
         const group = await getCurrentUndoGroup(db);
