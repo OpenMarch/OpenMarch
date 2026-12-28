@@ -4,6 +4,8 @@
  * before anything decodes it (fork #998). PNG, JPEG, WebP and KTX2.
  */
 
+import { MAX_IMAGE_PIXELS } from "./rules";
+
 export interface ImageHeader {
     mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/ktx2";
     width: number;
@@ -20,6 +22,12 @@ const WEBP = [0x57, 0x45, 0x42, 0x50];
 const KTX2 = [
     0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a,
 ];
+
+/** Whether an image's header gives more pixels than the app decodes ({@link MAX_IMAGE_PIXELS}) */
+export function hasTooManyPixels(bytes: Uint8Array): boolean {
+    const header = readImageHeader(bytes);
+    return !!header && header.width * header.height > MAX_IMAGE_PIXELS;
+}
 
 /** The image's type and size, or null when the header isn't one of the four or is cut short. */
 export function readImageHeader(bytes: Uint8Array): ImageHeader | null {

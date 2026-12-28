@@ -17,6 +17,16 @@ const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png"];
 const MANIFEST_NAME = "package.ini";
 
 /**
+ * The most a package may unzip to, in bytes. A 15-minute show's audio uncompressed (16-bit
+ * stereo, 44.1 kHz) is about 160 MB, and its document and pictures take some tens more, so only
+ * a damaged or crafted package is larger.
+ */
+export const MAX_UNZIPPED_PACKAGE_BYTES = 384 * 1024 * 1024;
+
+/** Reads one entry's bytes, within what the package may still unzip to */
+type ReadEntry = (entry: string) => Promise<Uint8Array>;
+
+/**
  * Reads a drill interchange package (a `.3dz` archive) into a normalized
  * {@link DrillShow}. The archive bundles a binary drill document, optional show
  * audio, asset pictures and a `package.ini` manifest that names each picture's
@@ -25,8 +35,12 @@ const MANIFEST_NAME = "package.ini";
  */
 export async function parseDrillPackage(
     buffer: ArrayBuffer | Uint8Array,
+    {
+        maxUnzippedBytes = MAX_UNZIPPED_PACKAGE_BYTES,
+    }: { maxUnzippedBytes?: number } = {},
 ): Promise<DrillShow> {
     const zip = await JSZip.loadAsync(buffer);
+    const read = entryReader(zip, maxUnzippedBytes);
 
     const documentEntry = Object.keys(zip.files).find((name) =>
         name.toLowerCase().endsWith(DOCUMENT_EXTENSION),
@@ -35,10 +49,10 @@ export async function parseDrillPackage(
         throw new Error("Package does not contain a drill document");
     }
 
-    const documentBytes = await zip.files[documentEntry]!.async("uint8array");
+    const documentBytes = await read(documentEntry);
     const document = await parseDrillDocument(documentBytes);
-    const audio = await extractAudio(zip);
-    const layers = await readManifest(zip);
+    const audio = await extractAudio(zip, read);
+    const layers = await readManifest(zip, read);
     const pictures = Object.keys(zip.files).filter(
         (name) => !zip.files[name]!.dir && isImage(name),
     );
@@ -48,7 +62,7 @@ export async function parseDrillPackage(
         document.grid.surfaceImageName,
     );
     const surface = surfaceEntry
-        ? { name: baseName(surfaceEntry), data: await read(zip, surfaceEntry) }
+        ? { name: baseName(surfaceEntry), data: await read(surfaceEntry) }
         : undefined;
     const images: DrillShowImage[] = [];
     for (const entry of pictures) {
@@ -56,7 +70,7 @@ export async function parseDrillPackage(
         const name = baseName(entry);
         images.push({
             name,
-            data: await read(zip, entry),
+            data: await read(entry),
             role: layers?.roleOf(name) ?? "unknown",
         });
     }
@@ -138,8 +152,60 @@ function performerChanges(document: DrillDocument) {
     });
 }
 
-const read = (zip: JSZip, entry: string) =>
-    zip.files[entry]!.async("uint8array");
+/** The parts of JSZip its types leave out: an entry's listed size, and reading it in chunks */
+type ZipEntry = JSZip.JSZipObject & {
+    _data?: { uncompressedSize?: number };
+    internalStream(type: "uint8array"): JSZip.JSZipStreamHelper<Uint8Array>;
+};
+
+/**
+ * Reads entries of `zip`, refusing a package that unzips to more than `max` bytes: by the sizes
+ * the zip lists, before anything is unzipped, and by what is read, since a listed size can lie.
+ */
+function entryReader(zip: JSZip, max: number): ReadEntry {
+    const tooLarge = () =>
+        new Error(
+            `The package unzips to more than ${Math.floor(max / (1024 * 1024))} MB, too large to import`,
+        );
+    const listed = (Object.values(zip.files) as ZipEntry[]).reduce(
+        (sum, file) => sum + (file._data?.uncompressedSize ?? 0),
+        0,
+    );
+    if (listed > max) throw tooLarge();
+
+    let left = max;
+    return (entry) =>
+        new Promise((resolve, reject) => {
+            const stream = (zip.files[entry] as ZipEntry).internalStream(
+                "uint8array",
+            );
+            const chunks: Uint8Array[] = [];
+            let size = 0;
+            stream
+                .on("data", (chunk) => {
+                    if (left < 0) return;
+                    left -= chunk.length;
+                    if (left < 0) {
+                        stream.pause();
+                        reject(tooLarge());
+                        return;
+                    }
+                    chunks.push(chunk);
+                    size += chunk.length;
+                })
+                .on("error", reject)
+                .on("end", () => {
+                    const bytes = new Uint8Array(size);
+                    let at = 0;
+                    for (const chunk of chunks) {
+                        bytes.set(chunk, at);
+                        at += chunk.length;
+                    }
+                    resolve(bytes);
+                })
+                .resume();
+        });
+}
 
 function isImage(name: string): boolean {
     const lower = name.toLowerCase();
@@ -147,22 +213,28 @@ function isImage(name: string): boolean {
 }
 
 /** The package's `package.ini` picture layers, when it has one. */
-async function readManifest(zip: JSZip): Promise<PictureLayers | undefined> {
+async function readManifest(
+    zip: JSZip,
+    read: ReadEntry,
+): Promise<PictureLayers | undefined> {
     const entry = Object.keys(zip.files).find(
         (name) => baseName(name).toLowerCase() === MANIFEST_NAME,
     );
     if (!entry) return undefined;
-    return readPictureLayers(await zip.files[entry]!.async("string"));
+    return readPictureLayers(new TextDecoder().decode(await read(entry)));
 }
 
-async function extractAudio(zip: JSZip): Promise<DrillAudio | undefined> {
+async function extractAudio(
+    zip: JSZip,
+    read: ReadEntry,
+): Promise<DrillAudio | undefined> {
     const audioEntry = Object.keys(zip.files).find((name) => {
         const lower = name.toLowerCase();
         return AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext));
     });
     if (!audioEntry) return undefined;
 
-    const data = await zip.files[audioEntry]!.async("uint8array");
+    const data = await read(audioEntry);
     const name = audioEntry.split("/").pop() ?? audioEntry;
     return { name, data };
 }

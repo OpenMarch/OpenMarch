@@ -165,6 +165,14 @@ describe("propPictureGroups", () => {
 });
 
 describe("preparePicture", () => {
+    it("refuses a picture of too many pixels by its header, without decoding it", async () => {
+        const codec = fakeCodec();
+        expect(
+            await preparePicture(pngHeaderOnly(20000, 20000), codec),
+        ).toBeNull();
+        expect(codec.decodes).toBe(0);
+    });
+
     it("keeps a PNG or JPEG within the size as it is, once it decodes", async () => {
         const codec = fakeCodec();
         const png = await solidPng(8, 4, [0, 0, 0, 255]);
