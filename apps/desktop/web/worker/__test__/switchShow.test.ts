@@ -24,6 +24,10 @@ vi.mock("../fs", async (actual) => ({
         "../../../electron/database/migrations",
     ),
 }));
+vi.mock("../sqlite", async (actual) => {
+    const real = await actual<typeof import("../sqlite")>();
+    return { ...real, renameDatabase: vi.fn(real.renameDatabase) };
+});
 vi.mock("fs", async (actual) => {
     const real = await actual<typeof import("fs")>();
     const web = await vi.importActual<typeof import("../fs")>("../fs");
@@ -130,10 +134,18 @@ describe("a page whose show was replaced", () => {
     it.each<[string, () => Promise<unknown>]>([
         ["a statement", () => sql(addMarcher("Late", 2))],
         [
-            "a batch",
+            "an edit sent as a batch",
             () =>
-                invoke("sql:exec-batch", [
-                    { sql: addMarcher("Late", 2), params: [], method: "run" },
+                Promise.all([
+                    sql("BEGIN"),
+                    invoke("sql:exec-batch", [
+                        {
+                            sql: addMarcher("Late", 2),
+                            method: "run",
+                            paramSets: [[]],
+                        },
+                    ]),
+                    sql("COMMIT"),
                 ]),
         ],
         ["raw SQL", () => invoke("unsafeSql:proxy", addMarcher("Late", 2))],
@@ -175,6 +187,32 @@ describe("a page whose show was replaced", () => {
         await sql(addMarcher("Added", 2));
         expect(await marchersInOpenShow()).toEqual(["Added", "First"]);
     });
+
+    it.each([
+        ["goes on editing its show", "Second", ["Added", "First"]],
+        // Its place was already taken: with no show open, nothing can replace its stored copy
+        ["can't edit a half-replaced show", "First", null],
+    ])(
+        "%s when the new one can't be put in place",
+        async (_, name, marchers) => {
+            const { deleteDatabase, renameDatabase, writeDatabase } =
+                await import("../sqlite");
+            vi.mocked(renameDatabase).mockImplementationOnce((_from, to) => {
+                deleteDatabase(to);
+                writeDatabase(to, new Uint8Array());
+                throw new Error("out of memory");
+            });
+            expect(await invoke(WEB_CHANNELS.openShow, second, name)).toBe(500);
+            const edit = sql(addMarcher("Added", 2));
+            if (marchers) {
+                await edit;
+                expect(await marchersInOpenShow()).toEqual(marchers);
+            } else {
+                await expect(edit).rejects.toThrow();
+                expect(await invoke(WEB_CHANNELS.exportShow)).toBeNull();
+            }
+        },
+    );
 
     it("can make a new show when it couldn't reload into the one it opened", async () => {
         await invoke(WEB_CHANNELS.openShow, second, "Second");

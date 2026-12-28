@@ -643,7 +643,15 @@ function registerWebHandlers() {
 
             const path = showPath(name);
             DatabaseServices.closePersistentConnection();
-            renameDatabase(incoming, path);
+            try {
+                renameDatabase(incoming, path);
+            } catch (error) {
+                console.error("Couldn't put the opened show in place:", error);
+                // Only half there, and no longer the open show if that had the same name, whose
+                // stored copy mustn't be replaced with it
+                deleteDatabase(path);
+                return restore(500);
+            }
             removeOtherShows(path);
             draftPath = null;
             status = DatabaseServices.setDbPath(path);

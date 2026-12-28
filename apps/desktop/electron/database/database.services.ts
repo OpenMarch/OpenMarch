@@ -389,7 +389,10 @@ export function resumeSqlProxy(token: number): boolean {
     return true;
 }
 
-/** Lifts any suspension. For tests and for recovering from an unexpected error. */
+/**
+ * Lifts any suspension. For the web worker, when its page goes on with the show now open, for tests
+ * and for recovering from an unexpected error.
+ */
 export function forceResumeSqlProxy() {
     sqlProxySuspension = null;
 }
