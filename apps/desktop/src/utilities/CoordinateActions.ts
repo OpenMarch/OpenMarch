@@ -83,70 +83,6 @@ function roundingOriginOf({
 }
 
 /**
- * Creates an array of rounded coordinates of the marcherPages with the given marcher_id and page_id
- * to the nearest multiple of the denominator.
- *
- * After you call this, you will need to write the changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
- *
- * Example: if the denominator is 10, the coordinates will be rounded to the nearest .1.
- * If the denominator is 4, the coordinates will be rounded to the nearest .25.
- *
- * @param marcherPages
- * @param denominatorX Nearest 1/n step on the X axis. 4 -> 1/4 = nearest quarter step. 10 -> 1/10 = nearest tenth step.
- * @param denominatorY Nearest 1/n step on the Y axis. 4 -> 1/4 = nearest quarter step. 10 -> 1/10 = nearest tenth step.
- * @returns
- */
-export function getRoundCoordinates({
-    marcherPages,
-    denominatorX,
-    denominatorY,
-    fieldProperties,
-    xAxis = true,
-    yAxis = true,
-}: {
-    marcherPages: CoordinateRecord[];
-    denominatorX: number;
-    denominatorY: number;
-    fieldProperties: FieldProperties;
-    xAxis: boolean;
-    yAxis: boolean;
-}): ModifiedMarcherPageArgs[] {
-    const changes: ModifiedMarcherPageArgs[] = [];
-    const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;
-    const origin = roundingOriginOf(fieldProperties);
-    for (const marcherPage of marcherPages) {
-        let newX = marcherPage.x as number;
-        let newY = marcherPage.y as number;
-
-        // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
-        if (xAxis && denominatorX > 0) {
-            const xStepsFromOrigin =
-                stepsPerPixel * ((marcherPage.x as number) - origin.xPixels);
-            const roundedXSteps =
-                Math.round(xStepsFromOrigin * denominatorX) / denominatorX;
-            newX = origin.xPixels + roundedXSteps / stepsPerPixel;
-            newX = Math.round(newX * EPSILON) / EPSILON;
-        }
-        if (yAxis && denominatorY > 0) {
-            const yStepsFromOrigin =
-                stepsPerPixel * ((marcherPage.y as number) - origin.yPixels);
-            const roundedYSteps =
-                Math.round(yStepsFromOrigin * denominatorY) / denominatorY;
-            newY = origin.yPixels + roundedYSteps / stepsPerPixel;
-            newY = Math.round(newY * EPSILON) / EPSILON;
-        }
-        changes.push({
-            marcher_id: marcherPage.marcher_id,
-            page_id: marcherPage.page_id,
-            // 860 pixels, 86 steps, .1 steps per pixel
-            x: newX,
-            y: newY,
-        });
-    }
-    return changes;
-}
-
-/**
  * The lines Coordinate Rounding's Lines option rounds onto, when `fieldProperties` is a whole
  * field (it has checkpoints); null for a bare grid (just a center and a step size), which has no
  * lines to round onto.
@@ -162,7 +98,8 @@ export function roundingLinesOf(
         : null;
 }
 
-/** More general implementation of getRoundCoordinates.
+/**
+ * A coordinate rounded as Coordinate Rounding sets it, one axis at a time, offset included.
  * This is a really bad name for this function, feel free to change it if you think of something better :)
  *
  * An axis set to the field's lines (`toLinesX` / `toLinesY`) lands on the nearest of them:

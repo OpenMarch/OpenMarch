@@ -75,7 +75,7 @@ const arrangeParams = z
         op: z
             .enum(ARRANGE_OPS)
             .describe(
-                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically). mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings (whole steps on an axis set to None).",
+                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically). mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings (an axis set to None uses a one-step grid, its offset included).",
             ),
         pivot: z
             .object({ x_steps: z.number(), y_steps: z.number() })
@@ -91,9 +91,10 @@ const arrangeParams = z
 export type ArrangeParams = z.infer<typeof arrangeParams>;
 
 /**
- * Coordinate Rounding as Snap to grid reads it: an axis set to None rounds to whole steps, since
+ * Coordinate Rounding as Snap to grid reads it: an axis set to None rounds to a one-step grid, since
  * the arrow keys move exactly one step there and Snap to grid is how marchers get onto the grid
- * (fork #1661). Lines and the offset stay as they are.
+ * (fork #1661). Lines and the offset stay as they are, so with a half-step offset that grid is on
+ * the half steps.
  */
 export function snapRounding(
     rounding: UiSettings["coordinateRounding"],

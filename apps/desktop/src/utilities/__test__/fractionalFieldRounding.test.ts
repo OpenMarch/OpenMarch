@@ -9,10 +9,8 @@ import { defaultSettings, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import type { ShapeField } from "@/shapes/field/shapeField";
 import { NO_ROLES, toolEnvFor } from "@/shapes/tool/toolEnv";
 import { nudgedPositions } from "@/shortcuts/nudge";
-import {
-    getRoundCoordinates,
-    getRoundCoordinates2,
-} from "../CoordinateActions";
+import { roundedToGrid } from "@/commands/arrange";
+import { getRoundCoordinates2 } from "../CoordinateActions";
 
 /**
  * Rounding on fields whose front line is a fraction of a step from the front edge (#318). The field
@@ -71,6 +69,11 @@ const offDrawnLine = (fp: FieldProperties, y: number) =>
     Math.min(...drawnY(fp).map((drawn) => Math.abs(drawn - y)));
 
 const ONE_STEP = { nearestXSteps: 1, nearestYSteps: 1 };
+const SNAP_SETTINGS = {
+    coordinateRounding: ONE_STEP,
+    lockX: false,
+    lockY: false,
+};
 const marcher = (fp: FieldProperties, y: number) => ({
     marcher_id: 1,
     page_id: 1,
@@ -88,14 +91,7 @@ const WAYS: Record<string, (fp: FieldProperties, y: number) => number> = {
             fieldProperties: fp,
         }).yPixels,
     "Snap to grid": (fp, y) =>
-        getRoundCoordinates({
-            marcherPages: [marcher(fp, y)],
-            denominatorX: 1,
-            denominatorY: 1,
-            fieldProperties: fp,
-            xAxis: true,
-            yAxis: true,
-        })[0]!.y,
+        roundedToGrid([marcher(fp, y)], fp, SNAP_SETTINGS)[0]!.y,
     "a drag": (fp, y) =>
         ruledMove(() => ({
             rounding: ONE_STEP,
@@ -221,14 +217,11 @@ describe("a marcher exactly between two grid lines", () => {
         }
         for (const between of [-2.5, -0.5, 0.5, 1.5]) {
             const x = fp.centerFrontPoint.xPixels + between * fp.pixelsPerStep;
-            const [snapped] = getRoundCoordinates({
-                marcherPages: [{ ...marcher(fp, 0), x }],
-                denominatorX: 1,
-                denominatorY: 1,
-                fieldProperties: fp,
-                xAxis: true,
-                yAxis: false,
-            });
+            const [snapped] = roundedToGrid(
+                [{ ...marcher(fp, 0), x }],
+                fp,
+                SNAP_SETTINGS,
+            );
             const dragged = getRoundCoordinates2({
                 coordinate: { xPixels: x, yPixels: 0 },
                 uiSettings: { coordinateRounding: ONE_STEP },

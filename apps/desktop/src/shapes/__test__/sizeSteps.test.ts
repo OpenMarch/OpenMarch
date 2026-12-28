@@ -15,7 +15,7 @@ import type { ToolEnv } from "../tool/toolKind";
 
 const STEP = 10;
 const half = STEP / 2;
-// The field rounds a tie up, as getRoundCoordinates does: the creep came from this
+// The field rounds a tie up, as getRoundCoordinates2 does: the creep came from this
 const env: ToolEnv = {
     stepPx: STEP,
     snap: true,
