@@ -47,7 +47,8 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   helped with room. Every file unpacks to the same bytes.
 - **Shows come first.** The 3D files are kept apart from the editor's. They are stored only if the browser reports room for
   them and 200 MB more. When a show can't be saved for lack of space, they are removed before any of
-  its versions, and the device is left alone for a week. The second part matters most: Chrome
+  its versions, a download of them that is under way stops, and the device is left alone for a
+  week. The second part matters most: Chrome
   reports 10 GB free whatever is there.
 - **What's left out:** the welcome videos. They load from the site.
 - **By channel.** `OFFLINE_CHANNELS` in `web/offline/channels.ts` lists the channels that do this:

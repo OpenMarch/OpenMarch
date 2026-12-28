@@ -20,6 +20,7 @@ export const ROOM_FOR_SHOWS = 200e6;
 export const WAIT_AFTER_FULL_MS = 7 * 24 * 60 * 60 * 1000;
 
 type Stored = Pick<AppCacheDeps, "caches" | "scope">;
+type Shared = Stored & { locks: LockManager };
 
 export interface ThreeDDeps extends AppCacheDeps {
     storage: Pick<StorageManager, "estimate">;
@@ -45,6 +46,13 @@ async function wasJustFull(deps: Stored, now: number) {
     const note = await (await deps.caches.open(cache)).match(url);
     return !!note && now - Number(await note.text()) < WAIT_AFTER_FULL_MS;
 }
+
+/** Held while a file is written, and alone while they are all removed: never for a download */
+const writing = ({ scope }: Stored) => `openmarch-app:${scope}:3d-write`;
+
+/** Where every window hears that the files went, so it stops saying they're here */
+export const dropped3dChannel = (scope: string) =>
+    `openmarch-app:${scope}:3d-dropped`;
 
 /**
  * Whether the browser says there's room for `bytes` more and some shows. Chrome says 10 GB
@@ -78,7 +86,26 @@ export const store3dFiles = (
         )
             return false;
         try {
-            await storeFiles(deps, "threeD", wanted, onProgress);
+            await storeFiles(deps, "threeD", wanted, onProgress, {
+                save: async (files, url, response) => {
+                    // Read first: a show that needs the room waits for the write only
+                    const body = await response.arrayBuffer();
+                    const { status, headers } = response;
+                    await deps.locks.request(
+                        writing(deps),
+                        { mode: "shared" },
+                        async () => {
+                            // Or this download would take back the room a show was just given
+                            if (await wasJustFull(deps, now))
+                                throw new Error("A show needed the room");
+                            await files.put(
+                                url,
+                                new Response(body, { status, headers }),
+                            );
+                        },
+                    );
+                },
+            });
             return true;
         } catch (error) {
             console.warn("Couldn't keep the 3D View on this device:", error);
@@ -87,16 +114,16 @@ export const store3dFiles = (
         }
     });
 
-/** Gives the 3D files' room to a show that needs it. Whether there were any. */
-export async function drop3dFiles(
-    deps: Stored,
-    now = Date.now(),
-): Promise<boolean> {
-    const files = await deps.caches.open(cacheNames(deps.scope).threeD);
-    const stored = await files.keys();
-    if (!stored.length) return false;
-    // One by one: deleting the whole cache frees nothing while a window has it open
-    await Promise.all(stored.map((request) => files.delete(request)));
-    await noteFull(deps, now);
-    return true;
-}
+/**
+ * Gives the 3D files' room to a show that needs it, and stops a download of them that is under
+ * way. Whether there were any.
+ */
+export const drop3dFiles = (deps: Shared, now = Date.now()): Promise<boolean> =>
+    deps.locks.request(writing(deps), async () => {
+        const files = await deps.caches.open(cacheNames(deps.scope).threeD);
+        const stored = await files.keys();
+        // One by one: deleting the whole cache frees nothing while a window has it open
+        await Promise.all(stored.map((request) => files.delete(request)));
+        await noteFull(deps, now);
+        return stored.length > 0;
+    });

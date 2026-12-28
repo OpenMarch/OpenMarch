@@ -63,6 +63,8 @@ export interface AppUpdates {
     /** Checks at most once an hour, for when the page comes back into view */
     checkIfDue: () => void;
     install: () => Promise<void>;
+    /** A show took the room of the 3D View's files */
+    dropped3d: () => void;
 }
 
 function send(worker: ServiceWorker, message: ToServiceWorker) {
@@ -358,6 +360,10 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             if (Date.now() - lastCheck >= CHECK_EVERY_MS) void check(false);
             // Cut off by a lost connection, it can go on now
             else if (isStored()) void keep3d();
+        },
+        dropped3d() {
+            // A download under way ends by itself, and says so
+            if (state.offline?.kind === "ready") offlineReady(false);
         },
         async install() {
             if (installing || state.phase.kind !== "downloaded") return;

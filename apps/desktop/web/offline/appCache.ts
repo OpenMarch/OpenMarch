@@ -38,6 +38,13 @@ export async function missingFiles(
     return fileUrls(scope, wanted).filter(({ url }) => !have.has(url));
 }
 
+interface StoreOptions {
+    /** Done once every file is there, as part of the whole */
+    finish?: () => Promise<void>;
+    /** How a file is written, for one that has to mind something else */
+    save?: (files: Cache, url: string, response: Response) => Promise<void>;
+}
+
 /**
  * Downloads the files of `wanted` this device doesn't have, then does `finish`. If it fails, the
  * files already downloaded are kept, so the next try goes on from there. If the device is full,
@@ -48,7 +55,10 @@ export async function storeFiles(
     store: Store,
     wanted: readonly AppFile[],
     onProgress: (transferred: number, total: number) => void,
-    finish: () => Promise<void> = async () => {},
+    {
+        finish = async () => {},
+        save = (files, url, response) => files.put(url, response),
+    }: StoreOptions = {},
 ): Promise<void> {
     const { caches, fetch, scope } = deps;
     const files = await caches.open(cacheNames(scope)[store]);
@@ -73,7 +83,7 @@ export async function storeFiles(
                 if (!response.ok || response.redirected)
                     throw new Error(`${next.url} answered ${response.status}`);
                 attempted.push(next.url);
-                await files.put(next.url, response);
+                await save(files, next.url, response);
             } catch (error) {
                 failed = true;
                 throw error;
@@ -110,15 +120,17 @@ export const installBuild = (
     build: AppBuild,
     onProgress: (transferred: number, total: number) => void = () => {},
 ): Promise<void> =>
-    storeFiles(deps, "files", build.files, onProgress, async () => {
-        const { caches, fetch, scope } = deps;
-        const page = await fetch(scope, { cache: "no-store" });
-        // A deploy can land between the service worker and the page: a page of another version
-        // names files this one doesn't have
-        if (!page.ok || !(await page.clone().text()).includes(build.id))
-            throw new Error(`The site isn't serving version ${build.id}`);
-        const pages = await caches.open(cacheNames(scope).pages);
-        await pages.put(pageKey(scope, build.id), page);
+    storeFiles(deps, "files", build.files, onProgress, {
+        finish: async () => {
+            const { caches, fetch, scope } = deps;
+            const page = await fetch(scope, { cache: "no-store" });
+            // A deploy can land between the service worker and the page: a page of another
+            // version names files this one doesn't have
+            if (!page.ok || !(await page.clone().text()).includes(build.id))
+                throw new Error(`The site isn't serving version ${build.id}`);
+            const pages = await caches.open(cacheNames(scope).pages);
+            await pages.put(pageKey(scope, build.id), page);
+        },
     });
 
 /**

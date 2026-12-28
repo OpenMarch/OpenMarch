@@ -215,10 +215,17 @@ describe("the stored app", () => {
         let now: number;
         let estimate: StorageEstimate;
         /** One at a time, as the browser's */
-        let last: Promise<unknown>;
+        let last: Map<string, Promise<unknown>>;
         const locks = {
-            request: (_name: string, use: () => Promise<unknown>) =>
-                (last = last.then(use)),
+            request: (name: string, ...rest: unknown[]) => {
+                const use = rest.at(-1) as () => Promise<unknown>;
+                const turn = (last.get(name) ?? Promise.resolve()).then(use);
+                last.set(
+                    name,
+                    turn.catch(() => {}),
+                );
+                return turn;
+            },
         } as unknown as LockManager;
         const store = () =>
             store3dFiles(
@@ -232,7 +239,7 @@ describe("the stored app", () => {
                 () => {},
             );
         beforeEach(() => {
-            last = Promise.resolve();
+            last = new Map();
             now = 0;
             estimate = {};
             vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -304,12 +311,35 @@ describe("the stored app", () => {
         it("go when a show needs the room, and the editor's stay", async () => {
             await installBuild(deps(), build("one", "a.js"));
             await store();
-            expect(await drop3dFiles(deps(), now)).toBe(true);
+            expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(true);
             expect(files("threeD")).toEqual([]);
             expect(files()).toEqual([`${scope}assets/a.js`]);
             expect(await store()).toBe(false);
             // Nothing left to give
-            expect(await drop3dFiles(deps(), now)).toBe(false);
+            expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(false);
+        });
+
+        it("don't take back the room a show was given while they download", async () => {
+            const site = fetch.getMockImplementation()!;
+            let answer!: () => void;
+            const slow = new Promise<void>((resolve) => (answer = resolve));
+            fetch.mockImplementation(async (input, init) => {
+                if (String(input) === urls[1]) await slow;
+                return site(input, init);
+            });
+            try {
+                const storing = store();
+                await vi.waitFor(() =>
+                    expect(files("threeD")).toEqual([urls[0]]),
+                );
+                // Doesn't wait for the download
+                expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(true);
+                answer();
+                expect(await storing).toBe(false);
+                expect(files("threeD")).toEqual([]);
+            } finally {
+                fetch.mockImplementation(site);
+            }
         });
     });
 

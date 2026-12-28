@@ -314,6 +314,20 @@ describe("the web editor's updater", () => {
         );
     });
 
+    it("stops saying the 3D files are here once a show took their room", async () => {
+        const { updates, store3d } = setup();
+        await updates.start();
+        await vi.waitFor(() =>
+            expect(updates.getState().offline).toMatchObject({ threeD: true }),
+        );
+        updates.dropped3d();
+        expect(updates.getState().offline).toMatchObject({
+            kind: "ready",
+            threeD: false,
+        });
+        expect(store3d).toHaveBeenCalledOnce();
+    });
+
     it("doesn't start a download's ring when it opens offline without the 3D files", async () => {
         const { updates, store3d } = setup();
         store3d.mockImplementation(async (_files, onProgress) => {

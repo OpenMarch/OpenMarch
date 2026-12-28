@@ -40,7 +40,7 @@ import {
     removeStoredApp,
     type AppUpdates,
 } from "./appUpdates";
-import { store3dFiles } from "../offline/threeD";
+import { dropped3dChannel, store3dFiles } from "../offline/threeD";
 import { runningBuild } from "../offline/runningBuild";
 import { UPDATE_IPC_CHANNELS } from "../../src/global/updates";
 import {
@@ -321,6 +321,12 @@ async function keepAppOnDevice(updates: AppUpdates | null) {
                     updates.checkIfDue();
             });
             window.addEventListener("online", () => updates.checkIfDue());
+            const scope = new URL(
+                import.meta.env.BASE_URL,
+                window.location.href,
+            );
+            new BroadcastChannel(dropped3dChannel(scope.href)).onmessage = () =>
+                updates.dropped3d();
             await updates.start();
         } else if (!isOfflineBuild && !isLabBuild && navigator.serviceWorker)
             await removeStoredApp(
