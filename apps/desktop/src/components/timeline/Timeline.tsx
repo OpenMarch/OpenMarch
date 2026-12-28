@@ -243,6 +243,8 @@ export interface TimelineProps {
     readonly appendAtPlayhead?: TimelineAppendAtPlayhead;
     /** The beats Fit fits (rule 7, where playback stops), in spec beats; without it, every beat */
     readonly fitBeat?: number;
+    /** `fitBeat` may still grow: the music is being read */
+    readonly fitPending?: boolean;
     /** The scroller's width in counts, so the owner leaves room past where playback stops */
     readonly onViewportExtent?: (extent: TimelineViewportExtent) => void;
     /** The page box menu's **Delete page** (UI-9 Deleting a flag), by page id */
@@ -333,6 +335,7 @@ const useTimelineWaveform = (beatCount: number): TimelineWaveform => {
                 { length: beatCount },
                 (_, i) => peaks[i] ?? NO_PEAKS,
             ),
+            loading: injected?.loading,
         };
     }, [beatCount, injected]);
 };
@@ -1081,6 +1084,7 @@ export function Timeline(props: TimelineProps) {
             props.fitBeat === undefined
                 ? undefined
                 : Math.min(axis.toView(props.fitBeat), axis.beatCount),
+        fitPending: props.fitPending,
         onViewportExtent: useLatestCallback(props.onViewportExtent),
         onOpenRange: openRange,
         onTimelineRangeCommit: commitRange,

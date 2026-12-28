@@ -12,7 +12,7 @@ import {
     deleteMeasuresInTransaction,
     updateMeasuresInTransaction,
 } from "@/db-functions/measures";
-import { beatIdsInTransaction } from "./tempoWrites";
+import { beatIdsInTransaction, carriedFacts } from "./tempoWrites";
 import type { MeterPlan, NewMeasure } from "./meterPlan";
 import type { Meter } from "./meters";
 
@@ -23,6 +23,16 @@ export const storedMeter = (m: Meter | null) => ({
     meter: m ? `${m.top}/${m.bottom}` : null,
     grouping: m ? m.grouping.join("+") : null,
 });
+
+/** A measure that is only now added has nothing of its own */
+const NOTHING_WRITTEN = {
+    id: -1,
+    meter: null,
+    grouping: null,
+    number_override: null,
+    rehearsal_mark: null,
+    notes: null,
+};
 
 /** Write a time signature plan as one edit */
 export async function writeMeter({
@@ -58,7 +68,7 @@ export async function writeMeterInTransaction(
 ): Promise<void> {
     if (storeThrough !== undefined)
         await ensureCountsInTransaction({ tx, through: storeThrough });
-    await writeMeasuresInTransaction(tx, plan.measures);
+    await writeMeasuresInTransaction(tx, plan);
     const ids = await beatIdsInTransaction(tx);
     const after = plan.result.durations;
     const changed: { id: number; duration: number }[] = [];
@@ -69,16 +79,50 @@ export async function writeMeterInTransaction(
         await updateBeatsInTransaction({ tx, modifiedBeats: changed });
 }
 
+type MeasureRow = typeof schema.measures.$inferSelect;
+
 /**
- * Make the stored measures `measures`. A measure with `from` is the stored one that started
+ * The deleted measures (`gone`), in order, by the new measure holding their first count. A bar
+ * "just this measure" pushes past the stored counts is left out of the plan, so the measure at its
+ * old count is an earlier bar of music: its mark and notes go there, but not its number.
+ */
+function groupByHolder(
+    gone: readonly MeasureRow[],
+    { measures, shift, from }: MeterPlan,
+    ordinalOf: ReadonlyMap<number, number>,
+): Map<NewMeasure, MeasureRow[]> {
+    const holderOf = (o: number) =>
+        [...measures].reverse().find((m) => m.start <= o) ?? measures[0]!;
+    const planned = new Set(measures.map((m) => m.from));
+    const goneInto = new Map<NewMeasure, MeasureRow[]>();
+    const inOrder = gone
+        .flatMap((r) => {
+            const o = ordinalOf.get(r.start_beat);
+            return o === undefined ? [] : [{ r, o }];
+        })
+        .sort((a, b) => a.o - b.o);
+    for (const { r, o } of inOrder) {
+        const pushed = shift > 0 && o > from && !planned.has(o);
+        const h = holderOf(o);
+        goneInto.set(h, [
+            ...(goneInto.get(h) ?? []),
+            pushed ? { ...r, number_override: null } : r,
+        ]);
+    }
+    return goneInto;
+}
+
+/**
+ * Make the stored measures the plan's. A measure with `from` is the stored one that started
  * there, moved and given its time signature (it keeps its rehearsal mark and number); stored
- * measures no longer there are deleted, their rehearsal marks and notes going to the measure that
- * holds their first count now.
+ * measures no longer there are deleted, their numbers, rehearsal marks and notes going to the
+ * measure that holds their first count now (by `carriedFacts`' rules).
  */
 async function writeMeasuresInTransaction(
     tx: DbTransaction,
-    measures: readonly NewMeasure[],
+    plan: MeterPlan,
 ): Promise<void> {
+    const { measures } = plan;
     const last = Math.max(...measures.map((m) => m.start));
     await ensureCountsInTransaction({ tx, through: last + 1 });
     const ids = await beatIdsInTransaction(tx);
@@ -102,23 +146,15 @@ async function writeMeasuresInTransaction(
         const o = ordinalOf.get(r.start_beat);
         return o === undefined || !kept.has(o) || byStart.get(o) !== r;
     });
-    // rehearsal marks and notes of deleted measures: to the new measure holding their count
-    const holderOf = (o: number) =>
-        [...measures].reverse().find((m) => m.start <= o) ?? measures[0]!;
-    const moved = new Map<
-        NewMeasure,
-        { mark: string | null; notes: string | null }
-    >();
-    for (const r of gone) {
-        const o = ordinalOf.get(r.start_beat);
-        if (o === undefined || !(r.rehearsal_mark || r.notes)) continue;
-        const h = holderOf(o);
-        const was = moved.get(h);
-        moved.set(h, {
-            mark: was?.mark ?? r.rehearsal_mark,
-            notes: was?.notes ?? r.notes,
-        });
-    }
+    const goneInto = groupByHolder(gone, plan, ordinalOf);
+    /** What `m` takes from them; its time signature is the plan's, not theirs */
+    const carriedInto = (m: NewMeasure) => {
+        const { meter, grouping, ...facts } = carriedFacts(
+            storedOf(m) ?? NOTHING_WRITTEN,
+            goneInto.get(m) ?? [],
+        );
+        return facts;
+    };
     if (gone.length)
         await deleteMeasuresInTransaction({
             tx,
@@ -128,7 +164,6 @@ async function writeMeasuresInTransaction(
         const r = storedOf(m);
         if (!r) return [];
         const stored = storedMeter(m.meter);
-        const got = moved.get(m);
         const change = {
             ...(r.start_beat !== ids[m.start]
                 ? { start_beat: ids[m.start]! }
@@ -136,10 +171,7 @@ async function writeMeasuresInTransaction(
             ...(r.meter !== stored.meter || r.grouping !== stored.grouping
                 ? stored
                 : {}),
-            ...(got && !r.rehearsal_mark && got.mark
-                ? { rehearsal_mark: got.mark }
-                : {}),
-            ...(got && !r.notes && got.notes ? { notes: got.notes } : {}),
+            ...carriedInto(m),
         };
         return Object.keys(change).length ? [{ id: r.id, ...change }] : [];
     });
@@ -151,8 +183,9 @@ async function writeMeasuresInTransaction(
             tx,
             newItems: added.map((m) => ({
                 start_beat: ids[m.start]!,
-                rehearsal_mark: moved.get(m)?.mark ?? null,
-                notes: moved.get(m)?.notes ?? null,
+                rehearsal_mark: null,
+                notes: null,
+                ...carriedInto(m),
                 ...storedMeter(m.meter),
             })),
         });

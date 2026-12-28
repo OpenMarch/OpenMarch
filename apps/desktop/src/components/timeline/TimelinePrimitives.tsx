@@ -29,6 +29,12 @@ import {
     TransportPlayButton,
 } from "./TransportButtons";
 import { TransportTooltipProvider } from "./ShortcutTooltip";
+import {
+    PARKED_CLASS,
+    parkedSpan,
+    useIsOffScreen,
+    useKeepAllDrawn,
+} from "./timelineNearBeats";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
@@ -508,6 +514,8 @@ export const TimelineShell = ({
     pinnedHeight = 0,
     overlay,
     corner,
+    waiting,
+    hidden,
 }: {
     /** A row over the transport (a band's header: tempo mode's) */
     header?: ReactNode;
@@ -521,6 +529,10 @@ export const TimelineShell = ({
     overlay?: ReactNode;
     /** Drawn in the bottom-left corner over the viewport, where it doesn't scroll (`TimelineBand.corner`) */
     corner?: ReactNode;
+    /** The timeline isn't ready: the viewport can't be pressed or focused, and isn't read out */
+    waiting?: boolean;
+    /** The viewport takes its room, but isn't drawn */
+    hidden?: boolean;
 }) => {
     const { t } = useTranslate();
     return (
@@ -538,6 +550,8 @@ export const TimelineShell = ({
                     "relative isolate flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4",
                     // Lane labels stick this far in, clear of `corner` (`LANE_LABEL_INSET`)
                     corner && "[--lane-label-inset:40px]",
+                    // As the timeline it holds
+                    waiting && "touch-none",
                 )}
             >
                 <div
@@ -546,8 +560,12 @@ export const TimelineShell = ({
                     // Where focus goes when the clip it was on is deleted (UI-14 review)
                     tabIndex={-1}
                     aria-label={t("timeline.label")}
+                    inert={waiting}
                     // The scrollbar's track is always there, so zooming never changes the height
-                    className="focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2"
+                    className={clsx(
+                        "focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2",
+                        hidden && "opacity-0",
+                    )}
                     style={
                         pinnedHeight > 0
                             ? { scrollPaddingTop: pinnedHeight }
@@ -944,6 +962,7 @@ export const TimelineRuler = memo(function TimelineRuler({
     useEffect(() => {
         if (!pageFlagMove) setFlagPreview(null);
     }, [pageFlagMove]);
+    useKeepAllDrawn(flagPreview !== null);
     // Rehearsal tabs are never thinned; a number gives way to a tab near it (UI-12). A tab's own
     // measure number goes just right of the tab when there's room before the next number or tab,
     // so a renumbered measure (C at m. 101) stays readable (tempo mode)
@@ -1172,6 +1191,7 @@ const TimelineRulerBoxes = memo(function TimelineRulerBoxes({
     const { t } = useTranslate();
     const selectedIds = new Set(selectedBoxIds.split("\n"));
     const openPageMenu = onOpenPageMenu ?? null;
+    const isOffScreen = useIsOffScreen();
     return (
         <>
             <div
@@ -1222,7 +1242,15 @@ const TimelineRulerBoxes = memo(function TimelineRulerBoxes({
                                 openPageMenu !== null &&
                                 selectedIds.has(String(page.id))
                             }
-                            pixelsPerBeat={pixelsPerBeat}
+                            pixelsPerBeat={
+                                isOffScreen(
+                                    range.startBeatIndex,
+                                    range.endBeatIndex,
+                                )
+                                    ? null
+                                    : pixelsPerBeat
+                            }
+                            beatCount={beatCount}
                             initialPageWidth={initialPageWidth}
                             scrub={scrub}
                             onSelectPage={onSelectPage}
@@ -1254,7 +1282,8 @@ const TimelinePageBox = memo(function TimelinePageBox({
     range,
     selected,
     hasMenuChip,
-    pixelsPerBeat,
+    pixelsPerBeat: drawnPixelsPerBeat,
+    beatCount,
     initialPageWidth,
     scrub,
     onSelectPage,
@@ -1264,12 +1293,15 @@ const TimelinePageBox = memo(function TimelinePageBox({
     selected: boolean;
     /** The box has the "…" chip in the touch layout (tablet 3.4): its label keeps clear of it */
     hasMenuChip: boolean;
-    pixelsPerBeat: number;
+    /** Null while it is off screen (`useIsOffScreen`): the box is parked */
+    pixelsPerBeat: number | null;
+    beatCount: number;
     initialPageWidth: number;
     scrub: RulerScrub;
     onSelectPage: (page: TimelinePageMarker, extend?: boolean) => void;
 }) {
     const { t } = useTranslate();
+    const pixelsPerBeat = drawnPixelsPerBeat ?? 0;
     const boxWidth =
         (range.endBeatIndex - range.startBeatIndex) * pixelsPerBeat;
     const boxLeft =
@@ -1296,11 +1328,13 @@ const TimelinePageBox = memo(function TimelinePageBox({
             className={clsx(
                 "border-stroke text-text focus-visible:ring-accent text-sub absolute top-0 flex h-full items-center justify-end border-r px-8 outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset aria-pressed:z-10 aria-pressed:ring-1 aria-pressed:ring-[var(--color-accent)] aria-pressed:ring-inset",
                 hasMenuChip && "touch:pr-48",
+                drawnPixelsPerBeat === null && PARKED_CLASS,
             )}
-            style={{
-                left: boxLeft,
-                width: boxWidth,
-            }}
+            style={
+                drawnPixelsPerBeat === null
+                    ? parkedSpan(range, beatCount, initialPageWidth, 1)
+                    : { left: boxLeft, width: boxWidth }
+            }
         >
             <PageBoxLabel label={page.label} shown={labelShown} />
         </button>
@@ -1413,6 +1447,7 @@ const TimelineRulerNumbers = memo(function TimelineRulerNumbers({
     countsStart: number | null;
     pixelsPerBeat: number;
 }) {
+    const isOffScreen = useIsOffScreen();
     const pageCounts =
         countsTotal != null && countsStart != null
             ? getVisiblePageCounts(countsTotal, pixelsPerBeat).map((count) => ({
@@ -1429,20 +1464,30 @@ const TimelineRulerNumbers = memo(function TimelineRulerNumbers({
             className="pointer-events-none absolute inset-x-0 h-16 font-mono"
             style={{ top: TIMELINE_PAGE_ROW_BOTTOM + 3 }}
         >
-            {visibleMeasures.map((measure) => (
-                <span
-                    key={measure.id}
-                    className="text-text text-micro absolute top-4 leading-none whitespace-nowrap opacity-75"
-                    style={{
-                        left:
-                            beatToX(measure.atBeat, pixelsPerBeat) +
-                            3 +
-                            (measure.offsetPx ?? 0),
-                    }}
-                >
-                    {measure.label.replace(/^m/i, "")}
-                </span>
-            ))}
+            {visibleMeasures
+                .filter(
+                    ({ atBeat, label, offsetPx = 0 }) =>
+                        // Its letters are in 10 px mono
+                        !isOffScreen(
+                            atBeat,
+                            atBeat,
+                            offsetPx + label.length * 10,
+                        ),
+                )
+                .map((measure) => (
+                    <span
+                        key={measure.id}
+                        className="text-text text-micro absolute top-4 leading-none whitespace-nowrap opacity-75"
+                        style={{
+                            left:
+                                beatToX(measure.atBeat, pixelsPerBeat) +
+                                3 +
+                                (measure.offsetPx ?? 0),
+                        }}
+                    >
+                        {measure.label.replace(/^m/i, "")}
+                    </span>
+                ))}
             {pageCounts.map(({ count, atBeat }) => (
                 <span
                     key={count}
@@ -1468,13 +1513,18 @@ export const TimelinePageLines = memo(function TimelinePageLines({
     pixelsPerBeat: number;
     height: number;
 }) {
+    const isOffScreen = useIsOffScreen();
     return (
         <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
         >
             {pages
-                .filter((page) => !page.isInitial)
+                .filter(
+                    (page) =>
+                        !page.isInitial &&
+                        !isOffScreen(page.atBeat, page.atBeat),
+                )
                 .map((page) => (
                     <span
                         key={page.id}
@@ -1685,6 +1735,7 @@ function useClipDropSpring(top: number, dropFrom: number | undefined) {
 export const TimelineTrackClip = memo(function TimelineTrackClip({
     track,
     pixelsPerBeat,
+    offScreen = false,
     top,
     height,
     selected,
@@ -1708,6 +1759,11 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
 }: {
     track: TimelineTrack;
     pixelsPerBeat: number;
+    /**
+     * Away from the view while the timeline zooms (`useIsOffScreen`): it is parked. Never while
+     * selected: its ⋯ button can take the focus too
+     */
+    offScreen?: boolean;
     top: number;
     height: number;
     selected: boolean;
@@ -1931,6 +1987,16 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
             setMovePreview(null);
         },
     });
+
+    // Until its range arrives the clip draws away from the range the timeline knows it by
+    useKeepAllDrawn(
+        moving ||
+            movePreview !== null ||
+            edgeResize.preview !== null ||
+            drop.dropping ||
+            menuOpen ||
+            renaming,
+    );
 
     if (!range) return null;
     // While it's dragged, or dropped and waiting for its range, the clip draws where it was left;
@@ -2214,11 +2280,13 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                     canMove &&
                         "cursor-grab! touch-none active:cursor-grabbing!",
                     micro ? "rounded-full" : "rounded-4",
+                    offScreen && PARKED_CLASS,
                 )}
                 style={{
-                    left,
+                    ...(offScreen && beatCount
+                        ? parkedSpan(range, beatCount)
+                        : { left, width }),
                     top: drop.y,
-                    width,
                     height,
                     boxShadow: selected
                         ? "0 0 0 2px var(--color-accent)"
@@ -3138,6 +3206,43 @@ const useScrubStretch = (
     useLayoutEffect(() => scrubLine?.subscribe(apply), [apply, scrubLine]);
 };
 
+/** How far a live playhead can be from where it rests: wider than any timeline, and a power of 2 */
+const LIVE_REACH_PX = 2 ** 20;
+
+/**
+ * Moves an element sideways every frame without laying the page out. The offset is held by a
+ * paused animation, stepped by hand: the browser then moves the element's layer alone, where an
+ * offset written as a style makes it work out every layer of the page again.
+ */
+const createLiveOffset = (element: HTMLElement) => {
+    const translate = (px: number) => `translateX(${px}px)`;
+    // Without animations (jsdom) the style does
+    const animation =
+        typeof element.animate === "function"
+            ? element.animate(
+                  {
+                      transform: [
+                          translate(-LIVE_REACH_PX),
+                          translate(LIVE_REACH_PX),
+                      ],
+                  },
+                  { duration: 2 * LIVE_REACH_PX, fill: "both" },
+              )
+            : null;
+    animation?.pause();
+    return {
+        set: (px: number) => {
+            // One millisecond of the animation is one pixel
+            if (animation) animation.currentTime = LIVE_REACH_PX + px;
+            else element.style.transform = translate(px);
+        },
+        clear: () => {
+            if (animation) animation.cancel();
+            else element.style.transform = "";
+        },
+    };
+};
+
 export const TimelinePlayhead = memo(function TimelinePlayhead({
     model,
     positionBeat,
@@ -3159,7 +3264,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     positionBeat: BeatPosition;
     /**
      * While playing, the live position (view beats, fractional). The line follows it every
-     * animation frame by setting its own `left`, without re-rendering the timeline.
+     * animation frame (`createLiveOffset`), without re-rendering the timeline.
      */
     livePositionBeat?: () => number | null;
     pixelsPerBeat: number;
@@ -3196,9 +3301,6 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     const keySteps = useArrowKeySteps(onSeek);
     // Whole pixels at rest, like the start flag, so the head and the line land on the same pixels
     const left = Math.round(beatToX(positionBeat, pixelsPerBeat));
-    // Where React last put the line; read when following stops (see below)
-    const restingLeft = useRef(left);
-    restingLeft.current = left;
     // While playing, the live position moves the line (below); a scrub over playback suspends it
     useScrubFollow(
         anchorRef,
@@ -3207,22 +3309,48 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         pixelsPerBeat,
         !livePositionBeat,
     );
+    // Where React last put the line, which the live offset is measured from
+    const restingLeft = useRef(left);
+    restingLeft.current = left;
+    const liveOffset = useRef<ReturnType<typeof createLiveOffset> | null>(null);
+    // The resting place that offset was set for; null before it is set
+    const offsetFrom = useRef<number | null>(null);
+    const following = livePositionBeat !== undefined;
+    useLayoutEffect(() => {
+        const element = anchorRef.current;
+        if (!following || !element) return;
+        const offset = createLiveOffset(element);
+        liveOffset.current = offset;
+        offsetFrom.current = null;
+        return () => {
+            liveOffset.current = null;
+            offset.clear();
+        };
+    }, [anchorRef, following]);
     // While playing, puts the line at the live position; while the pointer is down on the
     // timeline (a press that may still be a click, a scrub not yet suspended), under it
     const placeLive = useCallback(() => {
-        const element = anchorRef.current;
         const beat = scrubLine?.get() ?? livePositionBeat?.() ?? null;
-        if (!element || beat === null) return;
+        if (beat === null) {
+            // No live position, as while the audio loads: the line stays where it is, until it
+            // rests somewhere else
+            if (offsetFrom.current !== restingLeft.current) {
+                offsetFrom.current = restingLeft.current;
+                liveOffset.current?.set(0);
+            }
+            return;
+        }
         // Device pixels while playing: crisp, and still smooth on a high-density screen
         const ratio = window.devicePixelRatio || 1;
-        element.style.left = `${Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio}px`;
-    }, [anchorRef, livePositionBeat, pixelsPerBeat, scrubLine]);
-    // Layout effects, as the played waveform's: a commit inside an animation frame (a zoom's
-    // flushSync) writes the resting `left` and paints in that same frame, so the live position is
-    // put back before paint rather than in the next frame
+        const x = Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio;
+        offsetFrom.current = restingLeft.current;
+        liveOffset.current?.set(x - restingLeft.current);
+    }, [livePositionBeat, pixelsPerBeat, scrubLine]);
+    // Layout effects, as the played waveform's: a commit (a new `positionBeat`, or a zoom's
+    // flushSync inside an animation frame) writes the resting `left`, so the line is put back at
+    // the live position before that commit paints rather than in the next frame
     useLayoutEffect(() => {
-        const element = anchorRef.current;
-        if (!livePositionBeat || !element) return;
+        if (!livePositionBeat) return;
         let frame = 0;
         const follow = () => {
             placeLive();
@@ -3231,14 +3359,14 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         follow();
         const unsubscribe = scrubLine?.subscribe(placeLive);
         return () => {
+            // A zoom, or another way to read the live position: with none, the line rests again
+            offsetFrom.current = null;
             cancelAnimationFrame(frame);
             unsubscribe?.();
-            // React only writes `left` when its value changes, so put the line back itself
-            element.style.left = `${restingLeft.current}px`;
         };
-    }, [anchorRef, livePositionBeat, placeLive, scrubLine]);
+    }, [livePositionBeat, placeLive, scrubLine]);
     // After any other commit while playing, such as a new `positionBeat`, React may have written
-    // the resting `left`
+    // a new resting `left`
     useLayoutEffect(() => {
         if (livePositionBeat) placeLive();
     });

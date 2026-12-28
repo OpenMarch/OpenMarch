@@ -2,11 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerspectiveCamera } from "three";
 import type { CinemaContext } from "@openmarch/core";
 import type { TimedCut } from "@/cameraLane/cameraLaneModel";
-import { CAMERA_LANE_STORAGE_KEY } from "@/cameraLane/available";
 import { useCameraStore } from "../../camera/cameraStore";
 import { RigController } from "../../camera/rigController";
 import {
-    directorAvailable,
     isLaneCutting,
     laneCutAt,
     backToCameras,
@@ -46,38 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
-    localStorage.clear();
-});
-
-describe("directorAvailable", () => {
-    it("is on in a dev build", () => {
-        vi.stubEnv("DEV", true);
-        expect(directorAvailable()).toBe(true);
-    });
-
-    it("is off in a release build without the flag", () => {
-        vi.stubEnv("DEV", false);
-        expect(directorAvailable()).toBe(false);
-    });
-
-    it("is on in a release build with the flag set", () => {
-        vi.stubEnv("DEV", false);
-        localStorage.setItem(CAMERA_LANE_STORAGE_KEY, "1");
-        expect(CAMERA_LANE_STORAGE_KEY).toBe("view3d.director");
-        expect(directorAvailable()).toBe(true);
-        localStorage.setItem(CAMERA_LANE_STORAGE_KEY, "0");
-        expect(directorAvailable()).toBe(false);
-    });
-
-    it("is off when storage can't be read", () => {
-        vi.stubEnv("DEV", false);
-        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-            throw new Error("blocked");
-        });
-        expect(directorAvailable()).toBe(false);
-    });
 });
 
 describe("the director store", () => {
@@ -190,15 +157,10 @@ describe("the director store", () => {
         expect(useDirectorStore.getState().directing).toBe(true);
     });
 
-    it("goes back to the cameras from Free view only where it is available", () => {
-        vi.stubEnv("DEV", true);
+    it("goes back to the cameras from Free view", () => {
         useDirectorStore.getState().setCuts(cuts());
         useDirectorStore.getState().setMode(true);
         useDirectorStore.getState().setDirecting(false);
-        vi.stubEnv("DEV", false);
-        backToCameras();
-        expect(useDirectorStore.getState().directing).toBe(false);
-        vi.stubEnv("DEV", true);
         backToCameras();
         expect(useDirectorStore.getState().directing).toBe(true);
         expect(useDirectorStore.getState().free).toBe(false);
