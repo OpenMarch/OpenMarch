@@ -148,12 +148,12 @@ const HTML_TEXT_ENTITIES: Record<string, string> = {
 };
 
 /**
- * The text inside some HTML, tags dropped. sanitize-html escapes what's left
- * for HTML, but this text goes in a PDF, so it's decoded again. Decode nowhere
- * earlier: "&lt;fast&gt;" is text, and as "<fast>" it would be dropped as a tag.
+ * The text between two tags. sanitize-html escapes it for HTML, but it goes in
+ * a PDF, so it's decoded again. Decode nowhere earlier: "&lt;fast&gt;" is text,
+ * and as "<fast>" it would be dropped as a tag.
  */
-const plainText = (html: string): string =>
-    sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} }).replace(
+const decodeText = (html: string): string =>
+    html.replace(
         /&(?:amp|lt|gt|quot|#39);/g,
         (entity) => HTML_TEXT_ENTITIES[entity]!,
     );
@@ -176,39 +176,6 @@ const NOTE_TAGS = "h1 h2 h3 h4 h5 h6 p div br strong b em i ul ol li".split(
     " ",
 );
 
-/** The bold, italic and plain pieces of one line of notes. */
-function noteParts(html: string): NotePart[] {
-    const parts: NotePart[] = [];
-    let bold = false;
-    let italic = false;
-    const add = (piece: string) => {
-        // Spaces count: they sit between bold and plain words
-        const text = plainText(piece).replace(/\s+/g, " ");
-        if (text) parts.push({ text, bold, italic });
-    };
-
-    let lastIndex = 0;
-    for (const match of html.matchAll(
-        /<(strong|b|em|i)(?:\s[^>]*)?>|<\/(strong|b|em|i)>/gi,
-    )) {
-        add(html.slice(lastIndex, match.index));
-        const tag = match[1] || match[2];
-        if (tag === "strong" || tag === "b") bold = !bold;
-        else italic = !italic;
-        lastIndex = match.index + match[0].length;
-    }
-    add(html.slice(lastIndex));
-
-    // The line itself starts and ends without spaces
-    while (parts.length > 0 && !parts[0]!.text.trim()) parts.shift();
-    while (parts.length > 0 && !parts.at(-1)!.text.trim()) parts.pop();
-    if (parts.length > 0) {
-        parts[0]!.text = parts[0]!.text.trimStart();
-        parts.at(-1)!.text = parts.at(-1)!.text.trimEnd();
-    }
-    return parts;
-}
-
 /** The lines of a page's notes, in order. */
 function noteBlocks(html: string, baseFontSize: number): NoteBlock[] {
     let text = "";
@@ -222,39 +189,82 @@ function noteBlocks(html: string, baseFontSize: number): NoteBlock[] {
         console.error("Error sanitizing HTML:", error);
     }
 
-    text = text.replace(/<li>/gi, "• ");
-    text = text.replace(/<\/li>/gi, "\n");
-    text = text.replace(/<\/?(ul|ol)>/gi, "\n");
-    text = text.replace(/<(p|div)>/gi, "\n");
-
     const blocks: NoteBlock[] = [];
-    // Headings are lines of their own; the text around them splits at breaks
-    for (const section of text.split(/(<h[1-3]>[\s\S]*?<\/h[1-3]>)/i)) {
-        const heading = section.match(/^<(h[1-3])>([\s\S]*)<\/h[1-3]>$/i);
-        if (heading) {
-            const content = plainText(heading[2]!).trim();
-            if (content)
-                blocks.push({
-                    parts: [{ text: content, bold: true, italic: false }],
-                    fontSize:
-                        baseFontSize *
-                        HEADING_SCALES[heading[1]!.toLowerCase()]!,
-                    gap: baseFontSize * 0.3,
-                });
-            continue;
-        }
-        const lines = section.split(/<br\s*\/?>|<\/(?:p|div)\s*>/i);
-        // What follows the last break isn't a line if it's blank
-        if (!lines.at(-1)!.trim()) lines.pop();
-        for (const line of lines) {
-            const parts = noteParts(line);
+    // The line being read. Bold and italic carry on over its end
+    let parts: NotePart[] = [];
+    let bold = 0;
+    let italic = 0;
+    let heading: string | null = null;
+    // An item's bullet waits for the item's first text, to be on its line
+    let bullet = false;
+
+    const add = (piece: string, style: PdfTextStyle) => {
+        const last = parts.at(-1);
+        if (last && last.bold === style.bold && last.italic === style.italic)
+            last.text = (last.text + piece).replace(/\s+/g, " ");
+        else parts.push({ text: piece, ...style });
+    };
+    const addBullet = () => {
+        parts = [];
+        add("• ", { bold: heading !== null, italic: false });
+        bullet = false;
+    };
+    /** Ends the line. If it's blank, it's a gap where `blankLine` is set. */
+    const endLine = (blankLine: boolean) => {
+        // The line itself starts and ends without spaces
+        while (parts.length > 0 && !parts[0]!.text.trim()) parts.shift();
+        while (parts.length > 0 && !parts.at(-1)!.text.trim()) parts.pop();
+        if (parts.length > 0) {
+            parts[0]!.text = parts[0]!.text.trimStart();
+            parts.at(-1)!.text = parts.at(-1)!.text.trimEnd();
             blocks.push({
                 parts,
-                fontSize: baseFontSize,
-                gap: baseFontSize * (parts.length > 0 ? 0.2 : 0.5),
+                fontSize:
+                    baseFontSize * (heading ? HEADING_SCALES[heading]! : 1),
+                gap: baseFontSize * (heading ? 0.3 : 0.2),
             });
+        } else if (blankLine && !bullet)
+            blocks.push({
+                parts: [],
+                fontSize: baseFontSize,
+                gap: baseFontSize * 0.5,
+            });
+        parts = [];
+    };
+
+    for (const token of text.split(/(<[^>]*>)/)) {
+        const tag = token.match(/^<(\/?)([a-z0-9]+)/i);
+        if (!tag) {
+            // Spaces count: they sit between bold and plain words
+            const piece = decodeText(token).replace(/\s+/g, " ");
+            if (!piece) continue;
+            if (bullet && piece.trim()) addBullet();
+            add(piece, {
+                bold: heading !== null || bold > 0,
+                italic: heading === null && italic > 0,
+            });
+            continue;
+        }
+        const closes = tag[1] === "/";
+        const name = tag[2]!.toLowerCase();
+        if (name === "strong" || name === "b") bold += closes ? -1 : 1;
+        else if (name === "em" || name === "i") italic += closes ? -1 : 1;
+        else {
+            endLine(
+                name === "br" || (closes && (name === "p" || name === "div")),
+            );
+            if (name in HEADING_SCALES) heading = closes ? null : name;
+            else if (name === "li") {
+                // An empty item is its bullet alone
+                if (closes && bullet) {
+                    addBullet();
+                    endLine(false);
+                }
+                bullet = !closes;
+            }
         }
     }
+    endLine(false);
     return blocks;
 }
 

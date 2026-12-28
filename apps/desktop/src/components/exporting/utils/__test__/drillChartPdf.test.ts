@@ -175,6 +175,138 @@ describe("renderDrillChartPdf", () => {
         expect(text).toContain("Horns up");
     });
 
+    describe("lines of notes", () => {
+        /** Each line drawn in the notes column, with its bold text in *asterisks* */
+        const noteLines = async (notes: string): Promise<string[]> => {
+            const pdf = await renderDrillChartPdf(
+                args({ svgPages: [svg(false)], pages: [page("0", notes)] }),
+            );
+            const raw = latin1(pdf);
+            const boldFonts = new Set(
+                [...raw.matchAll(/\/(F\d+) (\d+) 0 R/g)]
+                    .filter(([, , id]) =>
+                        raw.match(
+                            new RegExp(
+                                `\\n${id} 0 obj\\s*<<[^>]*Helvetica-Bold`,
+                            ),
+                        ),
+                    )
+                    .map(([, name]) => name),
+            );
+            expect(boldFonts.size).toBeGreaterThan(0);
+
+            const content = [
+                ...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g),
+            ]
+                .map(([, data]) => {
+                    try {
+                        return inflateSync(
+                            Buffer.from(data!, "latin1"),
+                        ).toString("latin1");
+                    } catch {
+                        return "";
+                    }
+                })
+                .join("\n");
+            const lines = new Map<string, { text: string; bold: boolean }[]>();
+            for (const [, x, y, font, array] of content.matchAll(
+                /1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+\/(F\d+) [\d.]+ Tf[^[]*\[([^\]]*)\] TJ/g,
+            )) {
+                // The notes column, above the footer
+                if (Number(x) < 500 || Number(y) < 22) continue;
+                const text = [...array!.matchAll(/<([0-9a-f]*)>/gi)]
+                    .map(([, hex]) =>
+                        Buffer.from(hex!, "hex").toString("latin1"),
+                    )
+                    .join("")
+                    // PDFKit writes "•" as WinAnsi's 0x95
+                    .replace("", "•");
+                const line = lines.get(y!) ?? [];
+                const bold = boldFonts.has(font!);
+                if (line.at(-1)?.bold === bold) line.at(-1)!.text += text;
+                else line.push({ text, bold });
+                lines.set(y!, line);
+            }
+            const all = [...lines.values()].map((line) =>
+                line
+                    .map(({ text, bold }) => (bold ? `*${text}*` : text))
+                    .join(""),
+            );
+            return all.slice(all.indexOf("*Notes:*") + 1);
+        };
+
+        it.each([
+            [
+                "a line break",
+                "<p><strong>One<br>Two</strong> three</p>",
+                ["*One*", "*Two* three"],
+            ],
+            [
+                "several line breaks",
+                "<p>Go <b>one<br><br>two<br>three</b></p><p>four</p>",
+                ["Go *one*", "*two*", "*three*", "four"],
+            ],
+            [
+                "a line break in a list item",
+                "<ul><li><p><strong>One<br>Two</strong></p></li></ul>",
+                ["• *One*", "*Two*"],
+            ],
+            [
+                "paragraphs",
+                "<strong><p>One</p><p>Two</p></strong><p>three</p>",
+                ["*One*", "*Two*", "three"],
+            ],
+            [
+                "bold inside it",
+                "<p><strong>One <b>two</b> three</strong> four</p>",
+                ["*One two three* four"],
+            ],
+        ])("keeps bold across %s", async (_, html, expected) => {
+            expect(await noteLines(html)).toEqual(expected);
+        });
+
+        it.each([
+            [
+                "items without paragraphs",
+                "<ul><li>One</li><li>Two</li></ul><p>After</p>",
+                ["• One", "• Two", "After"],
+            ],
+            [
+                "nested items without paragraphs",
+                "<ul><li>Parent<ul><li>Child</li></ul></li><li>Next</li></ul>",
+                ["• Parent", "• Child", "• Next"],
+            ],
+            [
+                "text around a list",
+                "Before<ul><li>One</li></ul>After",
+                ["Before", "• One", "After"],
+            ],
+            [
+                "a heading that starts an item",
+                "<ul><li><h2>Head</h2><p>Text</p></li></ul>",
+                ["*• Head*", "Text"],
+            ],
+            [
+                "a line break that starts an item",
+                "<ul><li><p><br>One</p></li></ul>",
+                ["• One"],
+            ],
+            [
+                "an empty item",
+                "<ul><li><p></p></li><li><p>Two</p></li></ul>",
+                ["•", "• Two"],
+            ],
+            [
+                "a line break in a heading",
+                "<h1>One<br>Two</h1><p>Three</p>",
+                ["*One*", "*Two*", "Three"],
+            ],
+            ["a small heading", "<h4>One</h4><p>Two</p>", ["One", "Two"]],
+        ])("prints %s on the right lines", async (_, html, expected) => {
+            expect(await noteLines(html)).toEqual(expected);
+        });
+    });
+
     describe("long notes", () => {
         /** What's drawn in the notes column of a one-page chart, piece by piece */
         const notesOf = async (
