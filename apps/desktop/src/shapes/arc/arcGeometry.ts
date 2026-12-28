@@ -406,17 +406,44 @@ function rescaled(
 /** The step size, and Coordinate Rounding's, that a size lands on */
 type SizeGrid = Pick<ToolEnv, "stepPx" | "rounding">;
 
-/** `size` on the grid (half steps, or the rounding's), no smaller than a half step */
-const onGrid = (size: number, env: SizeGrid) =>
-    toUnit(size, gridUnit(env), env.stepPx / 2);
+/**
+ * What the width (or depth) of an arc on `g` goes by: the grid of the field's axis it runs along,
+ * the one that suits both when the arc is slanted
+ */
+const guideUnit = (g: ArcGuide, width: boolean, env: SizeGrid): number =>
+    gridUnit(env, fieldAxisOf(width ? g.axis : g.axis + Math.PI / 2));
+
+/** {@link guideUnit} of the arc `p`, for its width or depth dragged in the editor */
+export function footprintUnit(
+    p: LineParams,
+    width: boolean,
+    env: SizeGrid,
+): number {
+    const g = arcGuide(p);
+    return g ? guideUnit(g, width, env) : gridUnit(env);
+}
 
 /**
- * The scale the other way follows a change of `scale` with: the same, its size then landed on
- * the grid (`grid`) when snapping, so a kept ratio still reads in half steps (owner on #634)
+ * The arc's width (or depth) `size` on the grid (half steps, or the rounding's), no smaller than
+ * a half step
  */
-function follower(was: number, scale: number, grid: SizeGrid | null): number {
+const onGrid = (g: ArcGuide, width: boolean, size: number, env: SizeGrid) =>
+    toUnit(size, guideUnit(g, width, env), env.stepPx / 2);
+
+/**
+ * The scale the other way (`width`, or depth) follows a change of `scale` with: the same, its
+ * size then landed on the grid (`grid`) when snapping, so a kept ratio still reads in half steps
+ * (owner on #634)
+ */
+function follower(
+    g: ArcGuide,
+    width: boolean,
+    was: number,
+    scale: number,
+    grid: SizeGrid | null,
+): number {
     if (grid === null || !(was > 0)) return scale;
-    return onGrid(was * scale, grid) / was;
+    return onGrid(g, width, was * scale, grid) / was;
 }
 
 /**
@@ -438,7 +465,7 @@ export function withFootprint(
     const other = width ? box.high - box.low : box.right - box.left;
     if (!(was > 0)) return base;
     const scale = size / was;
-    const then = keep ? follower(other, scale, grid) : 1;
+    const then = keep ? follower(g, !width, other, scale, grid) : 1;
     const middle = (box.left + box.right) / 2;
     const back = backOf(g, box);
     return width
@@ -470,11 +497,13 @@ function stretchedDepth(base: LineParams, to: XY, env: ToolEnv): LineParams {
     const across = box.right - box.left;
     if (!(was > 0)) return base;
     let size = Math.max(env.stepPx / 2, was * k);
-    if (env.snap && pulled === null) size = onGrid(size, env);
+    if (env.snap && pulled === null) size = onGrid(g, false, size, env);
     let scale = size / was;
     // The ratio lock, flipped by constrain for the drag (as a box's side is)
     const keep = env.sizesLocked ?? env.constrain;
-    const then = keep ? follower(across, scale, env.snap ? env : null) : 1;
+    const then = keep
+        ? follower(g, true, across, scale, env.snap ? env : null)
+        : 1;
     // Near a circle, it sticks to one
     const rx = g.rx * then;
     const ry = g.ry * scale;

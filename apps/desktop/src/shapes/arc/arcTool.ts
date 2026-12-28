@@ -42,6 +42,7 @@ import {
     heldBy,
     isWide,
     arcFootprint,
+    footprintUnit,
     arcStretch,
     isRound,
     withStretch,
@@ -205,7 +206,7 @@ function guideParam(way: "width" | "depth"): ToolParam<LineParams> {
                 was,
                 scrubDistance("x", m.dx, m.dy),
                 0,
-                spacingRate(env, "x"),
+                spacingRate(env, "x", footprintUnit(base, width, env)),
             );
             if (steps === was || steps < 0.5) return base;
             return keptInterval(

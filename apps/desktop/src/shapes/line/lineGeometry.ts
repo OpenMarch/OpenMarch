@@ -1884,16 +1884,23 @@ function onSpacingGrid(
 }
 
 /**
+ * How many equal parts a straight line for `n` marchers goes in, each a whole number of grid spots
+ * for them all to stand on the grid: a gap between neighbors, or for one marcher, who stands in
+ * its middle, each half
+ */
+const partsFor = (n: number): number => (n === 1 ? 2 : n - 1);
+
+/**
  * Where a straight line drawn from `a` for `n` marchers ends, let go at `end`: with Coordinate
  * Rounding on, the nearest spot that puts every marcher on its grid, so the spacing is on it too;
  * `end` itself with rounding or snapping off, or for a line too short to space them that way.
  */
 function spacedEnd(a: XY, end: XY, n: number, env: ToolEnv): XY {
-    if (n <= 1 || !followsRounding(env)) return end;
+    if (n <= 0 || !followsRounding(env)) return end;
     const d = sub(end, a);
     const diagonal =
         env.constrain && Math.abs(Math.abs(d.x) - Math.abs(d.y)) < 1e-6;
-    const v = onSpacingGrid(d, n - 1, env, diagonal);
+    const v = onSpacingGrid(d, partsFor(n), env, diagonal);
     return v ? { x: a.x + v.x, y: a.y + v.y } : end;
 }
 
@@ -2492,6 +2499,8 @@ function dragEnd(
     const center = env.fromCenter === true;
     const mid = lerp(a, b, 0.5);
     const scale = center ? 2 : 1;
+    // One marcher has no interval, but Coordinate Rounding still puts them on its grid
+    const alone = n === 1 && followsRounding(env);
     // From the fixed end (or, from the center, the whole line as twice that)
     const fromFixed = (q: XY) => {
         const d = sub(q, center ? mid : a);
@@ -2501,10 +2510,12 @@ function dragEnd(
         was: sub(b, a),
         raw: fromFixed(landPoint(to, env)),
         pointer: fromFixed(to),
-        gaps: Math.max(1, n - 1),
+        gaps: alone ? partsFor(n) : Math.max(1, n - 1),
         axis: measuredAxis(base),
         offset: offset !== null,
-        fit: base.spacing.mode === "fit" && n > 1,
+        fit: alone
+            ? base.spacing.mode !== "path"
+            : base.spacing.mode === "fit" && n > 1,
     };
     const v = env.constrain
         ? keptDirection(drag, env)
@@ -2547,7 +2558,7 @@ interface EndDrag {
     readonly gaps: number;
     readonly axis: LineMeasured | null;
     readonly offset: boolean;
-    /** The interval unlocked: it snaps to whole steps */
+    /** The interval unlocked (or one marcher, with none): it snaps to whole steps */
     readonly fit: boolean;
 }
 
@@ -3364,10 +3375,11 @@ export function landLine(
     n: number,
     env: ToolEnv,
 ): LineParams {
-    if (!followsRounding(env) || n <= 1 || !isStraightPair(after)) return after;
+    if (!followsRounding(env) || n <= 0 || !isStraightPair(after)) return after;
     const [a, b] = after.points as [LinePoint, LinePoint];
     const d = sub(b, a);
-    if (!onTheGrid({ x: d.x / (n - 1), y: d.y / (n - 1) }, env)) return after;
+    const parts = partsFor(n);
+    if (!onTheGrid({ x: d.x / parts, y: d.y / parts }, env)) return after;
     const tie = backToGrid(lineFrame(before).center, env);
     const spot = breakTies(a, env.gridSnap(a), tie, env);
     const by = sub(spot, a);
@@ -3505,12 +3517,10 @@ export function spacedInFrame(
     env: ToolEnv,
 ): LineParams {
     const line = lineInFrame(frame, n, env);
-    const gap = gridGap(line, n, env);
-    if (!gap) return line;
-    const run = { x: gap.x * (n - 1), y: gap.y * (n - 1) };
-    const v = onSpacingGrid(run, n - 1, env);
-    if (!v) return line;
-    const sized = withGap(line, n, { x: v.x / (n - 1), y: v.y / (n - 1) });
+    const [a, b] = line.points as [LinePoint, LinePoint];
+    const end = spacedEnd(a, b, n, { ...env, constrain: false });
+    if (end.x === b.x && end.y === b.y) return line;
+    const sized = withPointAt(line, 1, end);
     return landLine(line, pinned(line, sized, { pivot: "c" }), n, env);
 }
 

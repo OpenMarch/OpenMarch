@@ -18,6 +18,7 @@ import {
     type LineParams,
 } from "../line/lineGeometry";
 import { arcTool } from "../arc/arcTool";
+import { arcFootprint, MIDDLE_KEY } from "../arc/arcGeometry";
 import { resplit } from "../placed/placedBox";
 import { withMode } from "../distribute/modes";
 import { gridUnit, breakTies } from "../tool/stepGrid";
@@ -135,6 +136,41 @@ describe.each(GRIDS)("rounding to %s", (_name, rounding) => {
                 expect(q).not.toBe(p);
                 expectOnGrid(spotsOf(lineTool, q, 6), rounding);
             }
+        }
+    });
+
+    it("puts a line's only marcher on it, drawn, dragged by an end and turned from a shape", () => {
+        for (const [dx, dy] of [
+            [1.25, 0],
+            [0, 3.75],
+            [4.3, 2.6],
+            [-3.1, 5.3],
+        ] as const) {
+            const p = drawLine(env, 1, at(3, 10), at(3 + dx, 10 + dy));
+            expectOnGrid(spotsOf(lineTool, p, 1), rounding);
+            for (const roles of [{}, { fromCenter: true }]) {
+                const e = envWith(rounding, roles);
+                for (const to of [at(9.3, 10.1), at(8.2, 16.4), at(-7, 11)]) {
+                    const q = lineTool.dragHandle(p, 1, "p1", to, e);
+                    expect(q).not.toBe(p);
+                    expectOnGrid(spotsOf(lineTool, q, 1), rounding);
+                }
+            }
+        }
+        for (const halfWidth of [3, 3.13, 4.4]) {
+            const line = lineTool.fromFrame!(
+                {
+                    center: at(6.3, 10.2),
+                    halfWidth: halfWidth * STEP,
+                    halfDepth: STEP,
+                    rotation: 0,
+                    flipX: false,
+                    flipY: false,
+                },
+                1,
+                env,
+            ) as LineParams;
+            expectOnGrid(spotsOf(lineTool, line, 1), rounding);
         }
     });
 
@@ -571,6 +607,83 @@ describe("other shapes and step sizes", () => {
         expect(units(params.across, 0.25)).toBeLessThan(1e-6);
         expect(units(params.deep, 1)).toBeLessThan(1e-6);
     });
+
+    it.each([
+        ["level", at(12, 10), "y"],
+        ["straight up the field", at(0, 22), "x"],
+    ] as const)(
+        "sizes a %s arc's width and depth each on its own axis",
+        (_way, to, deepAxis) => {
+            // Its depth goes by quarters and its width by whole steps
+            const rounding =
+                deepAxis === "y"
+                    ? MIXED
+                    : { nearestXSteps: 0.25, nearestYSteps: 1 };
+            const env = { ...envWith(rounding), sizesLocked: false };
+            const half = arcTool.params.find((q) => q.key === "bend")!;
+            const drawn = arcTool.draw(at(0, 10), to, 8, env) as LineParams;
+            const arc = half.set!(drawn, 8, 180, env) as LineParams;
+            const steps = (p: LineParams) => {
+                const { width, depth } = arcFootprint(p)!;
+                return [width / STEP, depth / STEP];
+            };
+            expect(steps(arc)[0]).toBeCloseTo(12, 6);
+            expect(steps(arc)[1]).toBeCloseTo(6, 6);
+
+            // The middle handle dragged 1¼ steps further out
+            const mid = arcTool
+                .handles(arc, 8)
+                .find((h) => h.key === MIDDLE_KEY)!.at;
+            const [a, b] = arc.points as [XY, XY];
+            const out = {
+                x: (mid.x - (a.x + b.x) / 2) / 6,
+                y: (mid.y - (a.y + b.y) / 2) / 6,
+            };
+            const pulled = {
+                x: mid.x + out.x * 1.25,
+                y: mid.y + out.y * 1.25,
+            };
+            const free = { ...env, pull: false };
+            const drag = (e: ToolEnv) =>
+                steps(
+                    arcTool.dragHandle(
+                        arc,
+                        8,
+                        MIDDLE_KEY,
+                        pulled,
+                        e,
+                    ) as LineParams,
+                );
+            expect(drag(free)[1]).toBeCloseTo(7.25, 6);
+            // With the sizes locked, its width (14½ in proportion) lands on whole steps
+            const locked = drag({ ...free, sizesLocked: true });
+            expect(locked[1]).toBeCloseTo(7.25, 6);
+            expect(locked[0]).toBeCloseTo(Math.round(locked[0]!), 6);
+
+            // Dragged in the editor, each takes its own axis's step
+            const scrub = (key: string) =>
+                steps(
+                    arcTool.params.find((q) => q.key === key)!.scrub!(
+                        arc,
+                        8,
+                        { dx: 8, dy: 0, roles: NO_ROLES } as never,
+                        env,
+                    ) as LineParams,
+                );
+            expect(scrub("depth")[1]).toBeCloseTo(6.25, 6);
+            expect(scrub("width")[0]).toBeCloseTo(13, 6);
+
+            // A typed width's depth follows on its own axis's grid
+            const width = arcTool.params.find((q) => q.key === "width")!;
+            const typed = steps(
+                width.set!(arc, 8, 12.5, {
+                    ...env,
+                    sizesLocked: true,
+                }) as LineParams,
+            );
+            expect(typed[1]).toBeCloseTo(6.25, 6);
+        },
+    );
 
     it("draws paths on half steps whatever the rounding", () => {
         const env = toolEnvFor(field, NO_ROLES, { rounding: null });
