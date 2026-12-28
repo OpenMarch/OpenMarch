@@ -1785,7 +1785,7 @@ async function runEditShape(
         },
         members: targets,
         replaces: box.recipe,
-        setAll: carried && paramsChanged,
+        setAll: carried && (paramsChanged || orderChanged),
     };
 
     const atNow = (id: number): XY | undefined => {
@@ -1922,7 +1922,7 @@ async function runEditShape(
                 changed: {
                     marchers: nobodyMoves ? [] : editing,
                     // A carried edit writes a new copy whose shape id isn't assigned yet
-                    ...(carried && (paramsChanged || !nobodyMoves)
+                    ...(placement.setAll || (carried && !nobodyMoves)
                         ? {}
                         : { shapes: [box.recipe.id] }),
                 },

@@ -482,15 +482,23 @@ export function refuseIfListChanged(
     key: string,
     param: string,
 ): void {
-    if (!check.ok)
-        throw new RefusedInWrite(
-            refuse(
-                check.reason === "missing" ? "not_found" : "stale_revision",
-                tolgee.t(key),
-                { param, ids: check.ids },
-            ),
-        );
+    const refusal = listChangedRefusal(check, key, param);
+    if (refusal) throw new RefusedInWrite(refusal);
 }
+
+/** The refusal for a changed list, or null when it still matches */
+export const listChangedRefusal = (
+    check: VerifyListedResult,
+    key: string,
+    param: string,
+): CommandRefusal | null =>
+    check.ok
+        ? null
+        : refuse(
+              check.reason === "missing" ? "not_found" : "stale_revision",
+              tolgee.t(key),
+              { param, ids: check.ids },
+          );
 
 /**
  * Checks that every snapshot in `expected` exists in `rows` and satisfies `matches`.

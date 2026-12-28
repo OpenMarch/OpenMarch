@@ -48,7 +48,9 @@ interface RefusalParams {
 }
 
 /**
- * Runs `write` as the command's one undo step. Throw `RefusedInWrite` inside it to refuse, and
+ * Runs `write` as the command's one undo step, or on a dry run rehearses it: the same write and
+ * the same commit-time checks, always rolled back, so it refuses what the write would and ids it
+ * returns for new rows don't exist. Throw `RefusedInWrite` inside it to refuse, and
  * `NothingChanged` to roll back without a step. A timeline refusal gets its parameter from
  * `params` (`RefusalParams`).
  */
@@ -64,16 +66,18 @@ export async function writeStep<R>(
 > {
     // From when the call arrived (`runCommand`), before the command read anything
     const revision = ctx.revisionAtStart ?? showRevision();
+    const checkedWrite = async (tx: DbTransaction) => {
+        if (ctx.surface === "agent" && showRevision() !== revision)
+            throw new ChangedSinceCall();
+        return await write(tx);
+    };
     try {
-        const result = await transactionWithHistory(
-            ctx.db,
-            name,
-            async (tx) => {
-                if (ctx.surface === "agent" && showRevision() !== revision)
-                    throw new ChangedSinceCall();
-                return await write(tx);
-            },
-        );
+        if (ctx.dryRun) {
+            if (!ctx.rehearse) throw new Error("A dry run can't write");
+            const result = await ctx.rehearse(name, checkedWrite);
+            return { result, committed: false };
+        }
+        const result = await transactionWithHistory(ctx.db, name, checkedWrite);
         // The next read sees the edit (ADR 0022 §4.6)
         await timelineResolverSettled();
         return { result, committed: true };
@@ -126,11 +130,12 @@ export const summaryOf = (
     );
 
 /**
- * A command's plan, then its write as one undo step: `plan` runs outside any write first (alone,
- * for a dry run) and again inside the write, so a dry run refuses what the write would and the
- * write refuses what changed while it waited for the lock. A db check `plan` calls throws as it
- * would in the write, and becomes the same refusal. Returns the plan the write ran on (the dry
- * run's, for a dry run) and, unless it was a dry run, what `write` returned.
+ * A command's plan, then its write as one undo step: `plan` runs outside any write first and again
+ * inside the write, so the write refuses what changed while it waited for the lock. A dry run
+ * rehearses the write (`writeStep`), so it refuses what only the write or its commit finds. A db
+ * check `plan` calls throws as it would in the write, and becomes the same refusal. Returns the
+ * plan the write ran on (the dry run's, for a dry run) and, unless it was a dry run, what `write`
+ * returned.
  */
 export async function planAndWrite<P extends object, R>(
     ctx: CommandContext,
@@ -147,7 +152,6 @@ export async function planAndWrite<P extends object, R>(
         return { refusal: writeRefusal(error, params) };
     }
     if ("refusal" in planned) return planned as Refused;
-    if (ctx.dryRun) return { planned };
     const step = await writeStep(
         ctx,
         name,
@@ -170,5 +174,6 @@ export async function planAndWrite<P extends object, R>(
     );
     if ("refusal" in step) return step;
     const { now, written } = step.result;
+    if (ctx.dryRun) return { planned: now };
     return { planned: now, written, committed: step.committed };
 }

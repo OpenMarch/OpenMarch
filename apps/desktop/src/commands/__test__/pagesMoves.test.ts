@@ -1,7 +1,8 @@
 /* eslint-disable max-lines-per-function */
 import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
-import { describeDbTests, type DbConnection } from "@/test/base";
+import { eq, sql } from "drizzle-orm";
+import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     approveCard as approve,
     callAgentTool,
@@ -13,8 +14,14 @@ import {
     openShowForTools as openShow,
     pageStarting,
     readFirstBeatId,
+    type ToolResult,
 } from "@/test/agentHarness";
-import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
+import * as history from "@/db-functions/history";
+import {
+    getCurrentUndoGroup,
+    performUndo,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
 import { appendPageOfCounts } from "@/db-functions/appendPages";
 import { createItems } from "@/db-functions/items";
@@ -30,6 +37,7 @@ import {
     renameTimeline,
     shiftTimeline,
 } from "@/db-functions/timelineCommands";
+import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import { resizeTimeline } from "@/db-functions/timelineResize";
 import {
     mergeMoves,
@@ -52,6 +60,8 @@ import {
 import * as moveEdits from "../moveEdits";
 import { agentCommands } from "../registry";
 import { setHoldCommand } from "../holds";
+import { deletePagesCommand, pageDeleteSnapshots } from "../pageDeletes";
+import { setPathCommand } from "../paths";
 import { editPagesCommand, movePageFlagCommand } from "../pages";
 import { runCommand } from "../runCommand";
 
@@ -331,6 +341,239 @@ describeDbTests("list_moves and the move tools", (it) => {
     });
 });
 
+/** Every row of every table, the undo and redo stacks and the change log with them */
+async function everyRow(db: DbConnection) {
+    const tables = (await db.all(
+        sql`SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name`,
+    )) as unknown[];
+    const rows: Record<string, unknown> = {};
+    for (const table of tables) {
+        const name = String(
+            Array.isArray(table) ? table[0] : (table as { name: string }).name,
+        );
+        rows[name] = await db.all(sql.raw(`SELECT * FROM "${name}"`));
+    }
+    return rows;
+}
+
+/**
+ * Performer 1 is held on page 3, `[17, 25)`, arriving by a move of its own that ends at 17. A
+ * short move layered over that one ends at 15, so if the arrival is retimed to end there too the
+ * hold has nothing arriving at its start, which only the commit finds (`E-H1`).
+ */
+async function heldOnPage3(db: DbConnection) {
+    const show = await openShow(db);
+    const { call } = show;
+    const split = (await call("split_marchers_out", {
+        move: `mv_${await moveOver(db, 9, 17)}`,
+        performers: ["m_1"],
+    })) as { changed: { moves: string[] } };
+    const own = Number(split.changed.moves[0]!.slice(3));
+    expect(
+        await call("set_hold", {
+            performers: ["m_1"],
+            when: { page: await show.pg(17) },
+        }),
+    ).toMatchObject({ ok: true });
+    /** Moves performer `marcherId` over `[start, end)` */
+    const moveOf = async (marcherId: number, start: number, end: number) => {
+        await moveMarchersInTarget({
+            db,
+            target: { kind: "range", start, end },
+            moves: [{ marcherId, x: 300, y: 300 }],
+        });
+        await timelineResolverSettled();
+    };
+    return { call, own, moveOf };
+}
+
+/** Runs `command` dry, checking it left every table, the revision and the selection alone */
+async function dryRunOf(
+    db: DbConnection,
+    command: Parameters<typeof runCommand>[0],
+    params: unknown,
+) {
+    const rows = await everyRow(db);
+    const revision = showRevision();
+    const selection = useTimelineSelectionStore.getState();
+    const outcome = await runCommand(command, params, {
+        surface: "agent",
+        db,
+        dryRun: true,
+    });
+    expect(await everyRow(db)).toEqual(rows);
+    expect(showRevision()).toBe(revision);
+    expect(useTimelineSelectionStore.getState()).toBe(selection);
+    expect(outcome.committed).toBe(false);
+    expect(outcome.step).toBeUndefined();
+    return outcome.result;
+}
+
+describeDbTests("a dry run that would break a hold", (it) => {
+    /** The dry run and the call refuse with the same words; `param` names what to change */
+    async function expectHoldRefused(
+        db: DbConnection,
+        command: Parameters<typeof runCommand>[0],
+        params: unknown,
+        write: () => Promise<ToolResult>,
+        param: string,
+    ) {
+        const dry = await dryRunOf(db, command, params);
+        const rows = await everyRow(db);
+        const wrote = await write();
+        expect(wrote).toMatchObject({ ok: false, code: "edit_refused", param });
+        expect(wrote.reason).toBe(
+            tolgee.t("commands.refusals.timelineRefused"),
+        );
+        expect(dry).toEqual({
+            ok: false,
+            code: wrote.code,
+            reason: wrote.reason,
+            param,
+        });
+        expect(await everyRow(db)).toEqual(rows);
+    }
+
+    it("retime_move refuses a shift as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        const move = `mv_${own}`;
+        expect(
+            await call("retime_move", { move, start: { beat: 11 } }),
+        ).toMatchObject({ ok: true });
+        await moveOf(1, 13, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.retimeMoveCommand,
+            { move: own, by_counts: -2 },
+            () => call("retime_move", { move, by_counts: -2 }),
+            "by_counts",
+        );
+    });
+
+    it("retime_move refuses a resize as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.retimeMoveCommand,
+            { move: own, end: { beat: 15 } },
+            () => call("retime_move", { move: `mv_${own}`, end: { beat: 15 } }),
+            "end",
+        );
+    });
+
+    it("merge_move_into_page refuses a fit as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        await moveOf(5, 9, 15);
+        const into = await moveOver(db, 9, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.mergeMoveCommand,
+            { move: own, into },
+            () =>
+                call("merge_move_into_page", {
+                    move: `mv_${own}`,
+                    into: `mv_${into}`,
+                }),
+            "into",
+        );
+    });
+
+    it("allows what the write allows, a hold that follows its arrival, and changes nothing", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        // Something to redo: a write would clear it, a dry run must not
+        await call("rename_move", { move: `mv_${own}`, name: "Feature" });
+        await performUndo(db);
+        await timelineResolverSettled();
+        const page3Move = await moveOver(db, 17, 25);
+        for (const [tool, command, params, args] of [
+            [
+                "retime_move",
+                moveEdits.retimeMoveCommand,
+                { move: own, end: { beat: 16 } },
+                { move: `mv_${own}`, end: { beat: 16 } },
+            ],
+            [
+                "retime_move",
+                moveEdits.retimeMoveCommand,
+                { move: own, by_counts: 4 },
+                { move: `mv_${own}`, by_counts: 4 },
+            ],
+            [
+                "merge_move_into_page",
+                moveEdits.mergeMoveCommand,
+                { move: own, into: page3Move },
+                { move: `mv_${own}`, into: `mv_${page3Move}` },
+            ],
+        ] as const) {
+            expect(await dryRunOf(db, command, params)).toMatchObject({
+                ok: true,
+                dryRun: true,
+            });
+            expect(await call(tool, args), tool).toMatchObject({ ok: true });
+            await performUndo(db);
+            await timelineResolverSettled();
+        }
+    });
+});
+
+describeDbTests("split_marchers_out", (it) => {
+    it("refuses a performer on a drawn path, in the dry run too", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call } = await openShow(db);
+        const page2 = await pageStarting(db, 9);
+        expect(
+            (
+                await runCommand(
+                    setPathCommand,
+                    {
+                        performers: [2],
+                        when: { page: page2 },
+                        points: [{ x_steps: 0, y_steps: 30 }],
+                    },
+                    { surface: "agent", db },
+                )
+            ).result,
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        const move = await moveOver(db, 9, 17);
+        await expectSameRefusal(
+            db,
+            moveEdits.splitMarchersOutCommand,
+            { move, performers: [2] },
+            () =>
+                call("split_marchers_out", {
+                    move: `mv_${move}`,
+                    performers: ["m_2"],
+                }),
+            { code: "edit_refused" },
+        );
+        // Someone off the path may still leave
+        expect(
+            await call("split_marchers_out", {
+                move: `mv_${move}`,
+                performers: ["m_5"],
+            }),
+        ).toMatchObject({ ok: true });
+    });
+});
+
 describeDbTests("delete_moves", (it) => {
     /** Splits marchers 1 and 2 out of page 2's move into a move of their own */
     async function ownMove(db: DbConnection) {
@@ -410,20 +653,26 @@ describeDbTests("delete_moves", (it) => {
         const card = await openCard(call, "delete_moves", {
             moves: [`mv_${own}`],
         });
-        // The card's check passes, then the move changes before the write starts
-        vi.spyOn(moveEdits, "verifyListedMoves").mockImplementationOnce(
-            async () => {
-                await renameTimeline({ db, timelineId: own, name: "Solo" });
-                return { ok: true };
-            },
-        );
+        // The card's check, its dry run and the command's own plan pass, then the move changes
+        // before the write starts
+        const step = vi
+            .spyOn(history, "transactionWithHistory")
+            .mockImplementationOnce(async (...args) => {
+                // Straight to the table: an edit of the person's would be caught earlier, by the
+                // show's revision
+                await db
+                    .update(schema.timelines)
+                    .set({ name: "Solo" })
+                    .where(eq(schema.timelines.id, own));
+                return await transactionWithHistory(...args);
+            });
         const group = await getCurrentUndoGroup(db);
         expect(await approve(card.id)).toMatchObject({
             status: "failed",
             result: { ok: false, code: "stale_revision", ids: [`mv_${own}`] },
         });
-        // The rename is the only new step
-        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        expect(step.mock.calls[0]![1]).toBe("deleteMoves");
+        expect(await getCurrentUndoGroup(db)).toBe(group);
         expect(
             (await moveEdits.readMoves(db)).moves.some((m) => m.id === own),
         ).toBe(true);
@@ -538,6 +787,30 @@ describeDbTests("delete_pages", (it) => {
             result: { ok: false, code: "stale_revision" },
         });
         expect(await getCurrentUndoGroup(db)).toBe(group);
+    });
+
+    it("a dry run refuses a list that has changed, as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await openShow(db);
+        const page2 = await pageStarting(db, 9);
+        const expected = await pageDeleteSnapshots(db, [page2], "keep");
+        const dry = async () =>
+            (
+                await runCommand(
+                    deletePagesCommand,
+                    { pages: [page2], moves: "keep", expected },
+                    { surface: "agent", db, dryRun: true },
+                )
+            ).result;
+        expect(await dry()).toMatchObject({ ok: true, dryRun: true });
+        await movePageFlag({ db, pageId: page2, beat: 19 });
+        expect(await dry()).toMatchObject({
+            ok: false,
+            code: "stale_revision",
+            param: "pages",
+        });
     });
 
     it("lists the holds that go with a page's moves, and refuses when one is added while the card is open", async ({

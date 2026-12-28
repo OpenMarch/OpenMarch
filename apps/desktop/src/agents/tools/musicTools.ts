@@ -36,7 +36,12 @@ const params = z
 
 /** A count in the music: the measure and the count in it, both 1-based */
 const countSchema = z
-    .object({ measure: z.number().int(), count: z.number().int() })
+    .object({
+        measure: z.number().int(),
+        /** Which measure with that number, where several share it */
+        occurrence: z.number().int().optional(),
+        count: z.number().int(),
+    })
     .strict();
 
 const output = readResultSchema({
@@ -44,6 +49,7 @@ const output = readResultSchema({
         z
             .object({
                 number: z.number().int(),
+                occurrence: z.number().int().optional(),
                 counts: z.number().int(),
                 page_id: z.string().nullable(),
                 page_count: z.number().int().nullable(),
@@ -99,11 +105,20 @@ async function runGetMusic(args: Record<string, unknown>) {
     );
     const meters = readMeters(data.measures);
     const indexOf = new Map(data.measures.map((m, i) => [m, i]));
+    /** Which of the measures with `m`'s number it is, only where several share it (whole show) */
+    const occurrenceOf = (m: (typeof all)[number]) => {
+        const sharing = all.filter((o) => o.number === m.number);
+        return sharing.length > 1 ? { occurrence: sharing.indexOf(m) + 1 } : {};
+    };
     /** Spec beat `b` as a measure and count */
     const inMusic = (b: number) => {
         const m =
             all.findLast((measure) => measure.start <= b) ?? data.measures[0]!;
-        return { measure: m.number, count: b - m.start + 1 };
+        return {
+            measure: m.number,
+            ...occurrenceOf(m),
+            count: b - m.start + 1,
+        };
     };
     const units = unitsOf(data.measures, meters);
     const segments = laneSegments(
@@ -125,6 +140,7 @@ async function runGetMusic(args: Record<string, unknown>) {
             );
             return {
                 number: m.number,
+                ...occurrenceOf(m),
                 counts: m.counts,
                 page_id: flag ? encodeId("pg", flag.page.id) : null,
                 page_count: flag ? m.start - flag.range!.start + 1 : null,

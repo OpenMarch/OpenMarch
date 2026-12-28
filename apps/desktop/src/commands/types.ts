@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { ActionId } from "@/shortcuts/definitions";
-import type { DbConnection } from "@/db-functions/types";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import type { CommandResult, CommandSuccess, CommandWarning } from "./result";
 
 /**
@@ -25,6 +25,14 @@ export interface CommandContext {
      * result says `dryRun: true`.
      */
     readonly dryRun: boolean;
+    /**
+     * Only on a dry run, where `db` refuses to open a transaction: runs `write` with the commit's
+     * own checks and always rolls it back (`rehearseWithHistory`). `writeStep` uses it.
+     */
+    readonly rehearse?: <R>(
+        name: string,
+        write: (tx: DbTransaction) => Promise<R>,
+    ) => Promise<R>;
     /** Set when the caller gives up (an agent's client hangs up); checked between steps */
     readonly signal?: AbortSignal;
     /** The agent's name as the app shows it, on the agent surface */

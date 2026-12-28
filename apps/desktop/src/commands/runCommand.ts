@@ -3,6 +3,7 @@ import { db as appDb } from "@/global/database/db";
 import tolgee from "@/global/singletons/Tolgee";
 import {
     afterHistoryCommit,
+    rehearseWithHistory,
     setStepDefaults,
     withTimelineWriteLock,
 } from "@/db-functions/history";
@@ -217,7 +218,8 @@ class DryRunWriteError extends Error {
  * it commits, `onCommit` runs (`afterHistoryCommit`, joined from inside the transaction, so a
  * rolled-back one never calls it). A command writes only through this, in one
  * `transactionWithHistory`, so the runner knows whether anything was written without asking the
- * command. On a dry run it refuses to open a transaction at all. Once `close` is called (the
+ * command. On a dry run it refuses to open a transaction at all (`CommandContext.rehearse` is the
+ * only way to try a write, and always rolls back). Once `close` is called (the
  * command has returned) it is the plain connection again: a toast the write left behind (Only
  * Page N) that writes later through it is the person's own edit, not the command's. The runner
  * names the step and says who made it on this connection (`setStepDefaults`).
@@ -566,6 +568,13 @@ export async function runCommand<P extends Record<string, unknown>>(
         db: watched.db,
         surface,
         dryRun,
+        // On the plain connection: the watched one refuses a dry run's transactions
+        ...(dryRun
+            ? {
+                  rehearse: (name, write) =>
+                      rehearseWithHistory(db, name, write, { signal }),
+              }
+            : {}),
         signal,
         agent,
         committed: () => committed,
