@@ -45,11 +45,13 @@ export function createLabelAnchors(): LabelAnchors {
             return version;
         },
         publish(anchors, spots) {
+            let changed = false;
             if (buffer.length !== anchors.length) {
+                // The offsets dropped here were read: forgetting one is a change
+                changed = moved.some((off) => off !== 0);
                 buffer = new Float64Array(anchors.length);
                 moved = new Float64Array(anchors.length);
             }
-            let changed = false;
             for (let i = 0; i < anchors.length; i++) {
                 buffer[i] = anchors[i]!;
                 const off = anchors[i]! - spots[i]!;

@@ -21,6 +21,14 @@ describe("labelAnchors", () => {
         expect(listener).toHaveBeenCalledTimes(2);
     });
 
+    it("goes up when the marcher count changes under a moved label", () => {
+        const store = createLabelAnchors();
+        store.publish([1, 12, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6]);
+        store.publish([3, 4, 5, 6], [3, 4, 5, 6]);
+        expect(store.version).toBe(2);
+        expect(store.movedAt(0)).toEqual({ x: 0, y: 0 });
+    });
+
     it("stays put while marchers walk with their labels in the same place", () => {
         const store = createLabelAnchors();
         store.publish([1, 2, 3, 14], [1, 2, 3, 4]);

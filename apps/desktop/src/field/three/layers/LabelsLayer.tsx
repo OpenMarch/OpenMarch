@@ -341,8 +341,9 @@ export default function LabelsLayer({
         directions: new Float32Array(0),
     });
 
-    // Nothing is anchored once the layer is gone or the show's marchers are replaced. A layout
-    // effect: a passive one could run after the new marchers' first frame and clear its anchors
+    // Nothing is anchored once the layer is gone (`FieldMarchers` lives as long as the field, so
+    // that's on unmount). A layout effect: a passive one could run after a new layer's first frame
+    // and clear its anchors
     useLayoutEffect(() => () => placed?.clear(), [placed, marchers]);
     useEffect(() => {
         invalidate();
