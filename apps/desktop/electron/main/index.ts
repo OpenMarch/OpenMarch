@@ -1451,6 +1451,10 @@ function showApplicationMenu() {
         recentFiles: (menuRecentFiles ??= getRecentFiles()),
         closeEnabled: () =>
             closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
+        // Reloading the editor deletes the draft of a new show being set up
+        reloadEnabled: () =>
+            !currentNewShowDraftPath ||
+            BrowserWindow.getFocusedWindow() !== win,
     });
     Menu.setApplicationMenu(applicationMenu);
 }
