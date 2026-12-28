@@ -48,11 +48,13 @@ export type WorkerStatus = {
  */
 export const WEB_CHANNELS = {
     /**
-     * (bytes: Uint8Array, name: string, force?: boolean, backedUp?: boolean)
+     * (bytes: Uint8Array, name: string, force?: boolean, backedUp?: boolean, pageStays?: boolean)
      * => number (200, or an error code): adds a show to the library and opens
      * it. `backedUp`: it came from a file the person picked (a show handed
      * across a reload passes its own state). Throws if the open show's latest
-     * changes can't be stored first, unless forced.
+     * changes can't be stored first, unless forced. Refuses the page's later
+     * reads and changes, which are meant for the show it replaced, unless `pageStays`
+     * (the page is starting, so it won't reload).
      */
     openShow: "web:openShow",
     /**
@@ -167,6 +169,8 @@ export const WORKER_ERRORS = {
     noShow: { messageKey: "web.workerError.noShow" },
     readOnly: { messageKey: "web.workerError.readOnly" },
     noFileOpen: { messageKey: "web.workerError.noFileOpen" },
+    /** As on desktop (electron/main/audioInsert.ts) */
+    musicForOtherShow: { messageKey: "audio.insert.otherShow" },
 } as const;
 
 export type WorkerErrorKey =
