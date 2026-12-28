@@ -394,6 +394,10 @@ async function expectSyncWithEditorTimesOff(
     expect(errors.length).toBeGreaterThanOrEqual(4);
     for (const error of errors)
         expect(Math.abs(error)).toBeLessThanOrEqual(TIMES_OFF_TOLERANCE_MS);
+    // A readout that stopped would keep matching the moment it stopped at
+    expect(samples[samples.length - 1].showMs).toBeGreaterThan(
+        samples[0].showMs + 500,
+    );
 }
 
 /** Paused: the window's show time equals the editor's clock. */

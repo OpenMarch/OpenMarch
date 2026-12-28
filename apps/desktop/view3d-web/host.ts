@@ -69,6 +69,8 @@ class WebHost {
         ...NORMAL_SPEED,
     };
     private tick: number | null = null;
+    /** When playback starts, on this page's own timer (`performance.now()`). */
+    private playStartsAtMs = 0;
     private stateListeners = new Set<() => void>();
 
     // Music
@@ -300,9 +302,10 @@ class WebHost {
     private play() {
         const page = this.pages[this.pageIndex()];
         const startShowMs = page.endMs;
-        const startWallMs = wallNowMs() + PLAYBACK_DELAY_S * 1000;
+        const delayMs = PLAYBACK_DELAY_S * 1000;
+        this.playStartsAtMs = performance.now() + delayMs;
         this.startAudio(startShowMs / 1000);
-        this.setClock(true, startShowMs, startWallMs);
+        this.setClock(true, startShowMs, wallNowMs() + delayMs);
         this.publish();
         this.tick = window.setInterval(() => this.followPage(), 30);
     }
@@ -319,7 +322,7 @@ class WebHost {
     private followPage() {
         const now = showTimeAt(
             this.clock,
-            wallNowMs() - this.clock.anchorWallMs,
+            performance.now() - this.playStartsAtMs,
         );
         const index = this.pages.findIndex(
             (page, i) =>
