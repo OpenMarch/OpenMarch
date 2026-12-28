@@ -64,6 +64,30 @@ export function isFullError(error: unknown): boolean {
     );
 }
 
+/**
+ * `dir`, with a second try for a write that ran out of space: `freeSpace` gives up something that
+ * can be downloaded again, and says whether there was any. It comes before the library's own way,
+ * dropping a show's oldest versions.
+ */
+export function withSpareRoom(
+    dir: Dir,
+    freeSpace: () => Promise<boolean>,
+): Dir {
+    return {
+        files: () => dir.files(),
+        folders: () => dir.folders(),
+        read: (name) => dir.read(name),
+        write: (name, bytes) =>
+            dir.write(name, bytes).catch(async (error) => {
+                if (!isFullError(error) || !(await freeSpace())) throw error;
+                await dir.write(name, bytes);
+            }),
+        remove: (name) => dir.remove(name),
+        folder: async (name) =>
+            withSpareRoom(await dir.folder(name), freeSpace),
+    };
+}
+
 /** Names a recovered show when its name can't be read. */
 const RECOVERED_NAME = "Recovered show";
 
@@ -564,6 +588,10 @@ export class Library {
     keepVersion(id: string, reason: VersionReason): Promise<void> {
         return this.enqueue(async () => {
             if (this.readOnly) return;
+            // Checked before the show is read: an unchanged one, which can be many megabytes,
+            // is read once as it opens rather than twice
+            const show = findShow(this.index, id);
+            if (!show || !shouldKeepVersion(show, reason, this.now())) return;
             const bytes = await readGeneration(
                 await this.showDir(id),
                 "show",

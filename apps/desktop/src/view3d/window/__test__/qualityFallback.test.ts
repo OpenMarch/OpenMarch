@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+    CAUGHT_UP_AFTER_S,
     FALLBACK_AFTER_S,
     MAX_COUNTED_FRAME_S,
     createQualityFallbackState,
@@ -89,6 +90,29 @@ describe("stepQualityFallback", () => {
             expect(stepQualityFallback(state, dt)).toBe(false);
         }
         expect(state.sampleFrames).toBe(0);
+    });
+
+    it("only measures while the show plays", () => {
+        const state = createQualityFallbackState();
+        const play = (fps: number, seconds: number) => {
+            for (let i = 0; i < seconds * fps; i++)
+                expect(stepQualityFallback(state, 1 / fps, true)).toBe(false);
+        };
+        play(20, 2);
+        expect(state.due).toBe(false);
+        play(20, 10);
+        expect(state.due).toBe(true);
+        // a hidden window or a stall doesn't take the decision back
+        stepQualityFallback(state, MAX_COUNTED_FRAME_S + 1, true);
+        expect(state.due).toBe(true);
+        // nor does a moment of fast frames, but playback that caught up does
+        play(60, CAUGHT_UP_AFTER_S - 0.5);
+        play(20, 0.5);
+        play(60, CAUGHT_UP_AFTER_S - 0.5);
+        expect(state.due).toBe(true);
+        play(60, 1);
+        expect(state.due).toBe(false);
+        expect(state.fired).toBe(false);
     });
 
     it("never fires again, even if the frame rate stays low", () => {

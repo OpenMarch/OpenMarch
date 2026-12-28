@@ -1434,6 +1434,7 @@ export default function CameraRig({
                         useCameraStore.getState().eyeLensDrawable
                             ? sitOptions(incoming).widthDeg
                             : null,
+                    focuses: !!incoming?.focus,
                 },
             );
             // A camera in the stands fades in from a clear seat, as it does once on

@@ -3,7 +3,7 @@ import { TEMPO_BAND, useTempoModeStore } from "@/tempo/TempoBand";
 import { TempoModeButton } from "@/tempo/TempoModeButton";
 import { useTempoModeKeys } from "@/tempo/useTempoModeKeys";
 import { toast } from "sonner";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTolgee, useTranslate } from "@tolgee/react";
 import {
@@ -60,6 +60,7 @@ import {
 import {
     peaksByBeat,
     useAudioEnvelopeStore,
+    waveformBeforeEnvelope,
 } from "@/timeline/timelineWaveform";
 import {
     createTimelineBeatAxis,
@@ -81,6 +82,7 @@ import {
     splitAtPlayheadBlocker,
 } from "./useTimelineCommands";
 import { useTimelineClipResize } from "./useTimelineClipResize";
+import { useSavedTimelineZoom } from "./useSavedTimelineZoom";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useSplitMergeActions, useSplitMergeMoves } from "./useSplitMergeMoves";
 import { useTimelinePlayback } from "./useTimelinePlayback";
@@ -88,7 +90,7 @@ import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import { useSelectionKeyframes } from "@/timeline/useSelectionKeyframes";
 import { useSelectionHolds } from "@/timeline/useHeldMarks";
 import { useHoldExtentCommands } from "@/timeline/useHoldExtent";
-import { marcherNamesText } from "@/timeline/timelineKeepLater";
+import { marcherNamesTexts } from "@/timeline/timelineKeepLater";
 import tolgee from "@/global/singletons/Tolgee";
 import type { TimelineKeyframe } from "./TimelineKeyframes";
 import { useKeyframeUnsetMenu } from "@/timeline/timelineUnset";
@@ -242,13 +244,16 @@ export default function TimelineModePanel() {
     // full: past the stored counts on the counts that go on (endless counts), to the music's end.
     // Hidden in settings, the lane goes away as it does with no audio.
     const envelope = useAudioEnvelopeStore((s) => s.envelope);
+    const envelopeLoading = useAudioEnvelopeStore((s) => s.loading);
+    const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
     const waveformHidden = useUiSettingsStore(
         (s) => s.uiSettings.timelineWaveformStyle === "hidden",
     );
     const musicEnd = useMusicEndSeconds();
     const waveform = useMemo(() => {
         // Tempo mode draws the music in its own lane: one waveform, not two
-        if (!envelope || waveformHidden || tempoMode) return null;
+        if (waveformHidden || tempoMode) return null;
+        if (!envelope) return waveformBeforeEnvelope(envelopeLoading, basic);
         const through =
             musicEnd === null ? 0 : musicEndBeat(countGrid, musicEnd);
         const peaks = peaksByBeat(
@@ -263,6 +268,7 @@ export default function TimelineModePanel() {
         return { peaksByBeat: peaks };
     }, [
         envelope,
+        envelopeLoading,
         beats,
         countGrid,
         musicEnd,
@@ -270,10 +276,6 @@ export default function TimelineModePanel() {
         basic,
         tempoMode,
     ]);
-    const zoomFitted = useUiSettingsStore(
-        (s) => s.uiSettings.timelineZoomFitted,
-    );
-    const setZoomFitted = useUiSettingsStore((s) => s.setTimelineZoomFitted);
     const { isPlaying } = useIsPlaying()!;
     const selectedMarchers = useSelectedMarchers()?.selectedMarchers;
     const selectedIdsKey = (selectedMarchers ?? []).map((m) => m.id).join(",");
@@ -296,16 +298,13 @@ export default function TimelineModePanel() {
     // Words built here with tolgee.t are built again when the language changes
     const language = useTolgee(["language"]).getLanguage();
     const keyframes = useMemo<readonly TimelineKeyframe[]>(
-        () =>
-            selectionKeyframes.map((keyframe) => ({
+        () => {
+            const namesText = marcherNamesTexts(keepNameOf);
+            return selectionKeyframes.map((keyframe) => ({
                 ...keyframe,
-                names: marcherNamesText(
-                    keyframe.marcherIds,
-                    keepNameOf,
-                    (key, defaultValue, params) =>
-                        tolgee.t(key, defaultValue, params),
-                ),
-            })),
+                names: namesText(keyframe.marcherIds),
+            }));
+        },
         // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words are tolgee.t's
         [selectionKeyframes, keepNameOf, language],
     );
@@ -596,8 +595,6 @@ export default function TimelineModePanel() {
                     showTransport
                     basic={basic}
                     {...(basic ? basicExtras : {})}
-                    zoomFitted={zoomFitted}
-                    onZoomFittedChange={setZoomFitted}
                     zoomButtons={tempoMode}
                     // Tempo mode is a focused mode: the timeline is framed in the accent
                     className={clsx(
@@ -681,6 +678,7 @@ export default function TimelineModePanel() {
                     pageFlagMove={pageFlagMove}
                     countGrid={countGrid}
                     fitBeat={stopBeat}
+                    fitPending={lengthPending}
                     onSetPageSubset={(pageId, subset) =>
                         updatePages({
                             modifiedPagesArgs: [
@@ -729,6 +727,8 @@ export function PlayingTimeline({
     | "playback"
     | "pixelsPerBeat"
     | "onPixelsPerBeatChange"
+    | "zoomFitted"
+    | "onZoomFittedChange"
     | "selection"
     | "transportClock"
     | "onAddPageFlag"
@@ -803,20 +803,9 @@ export function PlayingTimeline({
     const playheadBeat = useTimelineSelectionStore((s) => s.playheadBeat);
     // Endless counts (rules 1 and 7): the timeline draws the counts on past the stored ones, with
     // some room past where playback stops; the scroll ends there
-    // The zoom changes every frame of a pinch: keep it here, and save it once the gesture settles
-    const [pixelsPerBeat, setPixelsPerBeat] = useState(
-        () => useUiSettingsStore.getState().uiSettings.timelinePixelsPerBeat,
-    );
-    useEffect(() => {
-        const timeout = setTimeout(
-            () =>
-                useUiSettingsStore
-                    .getState()
-                    .setTimelinePixelsPerBeat(pixelsPerBeat),
-            400,
-        );
-        return () => clearTimeout(timeout);
-    }, [pixelsPerBeat]);
+    // The zoom changes every frame of a pinch: kept here, and saved once the gesture settles
+    const zoom = useSavedTimelineZoom();
+    const { pixelsPerBeat } = zoom;
     const endless = useEndlessCounts({
         countGrid,
         beats,
@@ -874,8 +863,7 @@ export function PlayingTimeline({
                 addPageFlag.insertion ? addPageFlag.addSubset : undefined
             }
             playback={playback}
-            pixelsPerBeat={pixelsPerBeat}
-            onPixelsPerBeatChange={setPixelsPerBeat}
+            {...zoom}
             loop={loop}
             onLoopChange={isolation || basic ? undefined : changeLoop}
         />

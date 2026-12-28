@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDir } from "../dir";
 import {
     Library,
     readGeneration,
     writeGeneration,
     isDatabase,
+    withSpareRoom,
 } from "../library";
 import { VERSION_INTERVAL_MS } from "@/utilities/webLibrary";
 import { WORKER_ERRORS } from "../../protocol";
@@ -348,6 +349,29 @@ describe("a full disk", () => {
         expect(tagOf(await again.readShow(id))).toBe("v7");
     });
 
+    it("gives up what can be downloaded again before any version", async () => {
+        const base = new MemoryDir();
+        let spare = 1;
+        const library = await Library.open(
+            withSpareRoom(base, async () => {
+                base.disk.limit = Infinity;
+                return spare-- > 0;
+            }),
+            options(),
+        );
+        const id = await library.addShow("Opener", bigShow("v0", 2000), {
+            backedUp: false,
+        });
+        clock += VERSION_INTERVAL_MS;
+        await library.saveShow(id, bigShow("v1", 2000));
+        base.disk.limit = base.used() + 10;
+        clock += 1000;
+        await library.saveShow(id, bigShow("v2", 2000));
+        expect(tagOf(await library.readShow(id))).toBe("v2");
+        expect(spare).toBe(0);
+        expect(library.current.shows[0].versions).toHaveLength(1);
+    });
+
     it("drops versions whose files are gone from the index", async () => {
         const base = new MemoryDir();
         const library = await Library.open(base, options());
@@ -473,6 +497,36 @@ describe("restoring", () => {
         const count = library.current.shows[0].versions.length;
         clock += 1000;
         await library.keepVersion(id, "opened");
+        expect(library.current.shows[0].versions).toHaveLength(count);
+    });
+});
+
+describe("keeping a version on opening", () => {
+    it("reads the show only when it changed since its newest version", async () => {
+        const base = new MemoryDir();
+        const library = await Library.open(base, options());
+        const id = await library.addShow("Opener", show("v0"), {
+            backedUp: false,
+        });
+        const dir = await (
+            await (await libraryFolder(base)).folder("shows")
+        ).folder(id);
+        const read = vi.spyOn(dir, "read");
+        await library.saveShow(id, show("v1"));
+        clock += VERSION_INTERVAL_MS;
+        await library.saveShow(id, show("v2"));
+        clock += 1000;
+        await library.saveShow(id, show("v3"));
+        clock += 1000;
+
+        read.mockClear();
+        await library.keepVersion(id, "opened");
+        expect(read).toHaveBeenCalled();
+        const count = library.current.shows[0].versions.length;
+
+        read.mockClear();
+        await library.keepVersion(id, "opened");
+        expect(read).not.toHaveBeenCalled();
         expect(library.current.shows[0].versions).toHaveLength(count);
     });
 });

@@ -511,6 +511,8 @@
         "insert": {
             "noFileOpen": "No file is open. Create or open a show first.",
             "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready.",
+            "editOpen": "OpenMarch was still saving another change, so the music was not added. Try again in a moment.",
+            "otherShow": "The show you were adding music to is no longer open, so the music was not added.",
             "invalidAudio": "The music could not be read, so it was not added.",
             "tooLarge": "The music is larger than {limit} MB, so it was not added."
         }
@@ -1105,6 +1107,12 @@
         "coordinateSheets": "Coordinate Sheets",
         "drillCharts": "Drill Charts",
         "drillChartPreviewAlt": "Drill Chart Preview",
+        "drillChartsWebMissing": "These drill charts are no longer available. Export them again.",
+        "drillChartsWebReady": "Your drill chart PDF is ready.",
+        "drillChartsWebReadyZip": "Your {count} drill chart PDFs are ready, in one zip file.",
+        "drillChartsWebSave": "Save drill charts",
+        "drillChartsWebSaveHintApple": "Choose “Save to Files” to keep them, or send them with AirDrop or Mail.",
+        "drillChartsWebSaved": "Drill charts saved",
         "errorRendering": "Error rendering {drillNumber}",
         "errorTitle": "Error exporting coordinate sheet",
         "exampleMarcherName": "Example Marcher",
@@ -1219,7 +1227,7 @@
         "videoPicture": "Picture",
         "videoPictureField": "2D field",
         "videoPictureNoCuts": "Director cameras (no cuts yet)",
-        "videoPictureCamera": "One camera",
+        "videoPictureCamera": "3D View",
         "video3dLoading": "Loading the 3D View…",
         "video3dBuildingChanges": "Building direction changes: {built, number} of {total, number}",
         "video3dNoRoom": "{count, number} of {total, number} direction changes didn't fit in this device's graphics memory. Those performers snap to the new direction.",
@@ -1256,6 +1264,8 @@
         "viewFromAudience": "Audience",
         "viewFromPerformers": "Performers",
         "viewFromTooltip": "Performers turns the field around, as marchers see it facing the front: the front sideline is at the top and side 1 is on the right. Yard numbers turn with the field; the labels around it stay upright.",
+        "webOffline": "You're offline. Connect to the internet to export.",
+        "webUpdated": "OpenMarch was updated since you opened it. Reload to export.",
         "drillChartPreviewLoading": "Drawing the preview…",
         "drillChartPreviewUnavailable": "The preview couldn't be drawn."
     },
@@ -2170,6 +2180,7 @@
         "deleteAllMeasures": "Delete all measures and their associated pages",
         "deleteAudioFile": "Delete audio file",
         "deleteAudioFileDescription": "Are you sure you want to delete this audio file? This action cannot be undone.",
+        "deleteFailed": "Couldn't delete the audio file",
         "deleteTempoGroupAlert": "Are you sure?",
         "deleteTempoGroupDescription": "Deleting the tempo group will also delete all pages associated with it.",
         "endTempo": "End Tempo",
@@ -2206,6 +2217,7 @@
         "saveChanges": "Save Changes",
         "seeDocs": "See docs",
         "select": "Select",
+        "selectFailed": "Couldn't switch to that audio file",
         "selectPattern": "Select a pattern",
         "sharp": "Sharp",
         "smooth": "Smooth",
@@ -2692,7 +2704,8 @@
         "general.updates.readyWeb": "OpenMarch {version} is ready. It installs once every OpenMarch window is closed, or now from the update button in the title bar.",
         "general.offlineUse": "Offline use",
         "general.offlineUse.downloading": "Downloading: {percent}%",
-        "general.offlineUse.ready": "Ready, except 3D models.",
+        "general.offlineUse.ready": "Ready.",
+        "general.offlineUse.readyExcept3d": "Ready, except 3D models.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
@@ -4395,7 +4408,8 @@
     "offline": {
         "pill": {
             "downloading": "Downloading for offline use: {percent}%",
-            "ready": "Ready offline, except 3D models",
+            "ready": "Ready offline",
+            "readyExcept3d": "Ready offline, except 3D models",
             "failed": "Not available offline"
         },
         "failedBody": "OpenMarch couldn't download for offline use. It still works online."
@@ -5072,7 +5086,7 @@
         "versionsWhen": "{date} ({ago})",
         "welcome.backUpBody": "File → Back up (or <keys></keys>) saves a copy of the show to Files, Google Drive or email. If this device's data is cleared or the device is lost, only your backups remain.",
         "welcome.backUpTitle": "Back up regularly",
-        "welcome.desktopBody": "PDF export and some file tools need the desktop app. Video export works here.",
+        "welcome.desktopBody": "Coordinate sheets and some file tools need the desktop app. Drill charts and video export work here.",
         "welcome.desktopTitle": "A few desktop features aren't here yet",
         "welcome.intro": "OpenMarch runs right here on this device. There's no account, and nothing is uploaded.",
         "welcome.labIntro": "This is a test build of a feature that is still in development, so expect rough edges. It opens with an example show.",
