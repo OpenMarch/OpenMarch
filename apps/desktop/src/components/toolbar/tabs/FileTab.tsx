@@ -54,7 +54,7 @@ export function FileTab() {
                     <T keyName="fileTab.exitFile" />
                 </ActionButton>
             </ToolbarSection>
-            {/* On the web the export dialog offers video and mobile upload. */}
+            {/* On the web the export dialog offers mobile upload, drill charts and video. */}
             <ToolbarSection>
                 <ActionButton
                     action="openExportDialog"

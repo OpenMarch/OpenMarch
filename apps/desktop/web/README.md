@@ -53,7 +53,7 @@ main-process code and at `renderer/electron.ts` for the preload.
 In the app's own code, `isWebBuild` (`src/utilities/webBuild.ts`) turns off
 what has no meaning in a browser: the window buttons and native menu in the
 title bar (replaced by `WebFileMenu`), the update check (on channels without offline use), and the new-show
-wizard's file location, every export but video and mobile upload, and the
+wizard's file location, coordinate sheet export, and the
 settings for privacy, developer tools and file repair. "Save a copy" backs up the file;
 ⌘/Ctrl+S and ⌘/Ctrl+O are bound, since there is no native menu to bind
 them, so swapping marchers moves to ⌘/Ctrl+Shift+S.
@@ -68,7 +68,11 @@ keeps a whole version of the app on the device, so the editor opens without a co
 [ADR 0028](../../../docs/adr/0028-web-editor-offline-versions.md).
 
 - `vite.webOffline.mts` gives each build an id and writes its service worker, `sw.js`, with the
-  list of files it needs. The 3D View's models and the welcome videos aren't among them.
+  list of files it needs. The welcome videos aren't among them.
+- The 3D View's models and animations are stored after the editor, by the page
+  (`web/offline/threeD.ts`), and go first when a show needs their room. The build packs them with
+  gzip on every channel (`vite.web3dAssets.mts`), so read them with `fetchAsset` or `loadGlb`
+  (`src/view3d/window/assetFiles.ts`), not `fetch` or `GLTFLoader`.
 - A new version downloads beside the running one and shows in the title bar's update pill, as on
   the desktop. It takes over with **Update now**, or once every window has closed. A deploy
   therefore doesn't change an open editor, nor its next reload.
@@ -171,7 +175,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   the show (and the index) is written to a new file, and the previous one is
   removed only once the new one is whole; reading takes the newest whole
   file (for a show, its length must match the page size and count in its
-  SQLite header, so a file cut short isn't taken for whole). A full disk drops the show's oldest versions and tries again.
+  SQLite header, so a file cut short isn't taken for whole). A full disk drops the 3D View's stored files, then the show's oldest versions, and tries again.
   Nothing the index doesn't describe is deleted: a show folder it doesn't
   list is added back, an unreadable index is rebuilt from the folders, and
   an index from a newer version leaves the library untouched (read only).
@@ -225,10 +229,32 @@ the show, so they take space (20 per show). Private Browsing detection is a
 best effort: a browser that hands out storage and drops it at the end of the
 session looks like a normal one.
 
+### Drill chart export
+
+The export dialog offers drill charts and video on the web (File menu ›
+Export drill charts… or Export video…, or the toolbar's Export). The
+renderer makes each page's SVG as in Electron, and the page answers
+`export:createExportDirectory` and `export:generateDocForMarcher` instead
+of the main process (`renderer/drillChartExport.ts`):
+
+- The PDFs are drawn by the code Electron uses
+  (`src/components/exporting/utils/drillChartPdf.ts`, PDFKit and
+  svg-to-pdfkit). `vite.web.config.mts` points `pdfkit` at its browser
+  build, which bundles the standard fonts, and PostCSS (which
+  sanitize-html imports but the notes never need) at a stub. That code is
+  a separate chunk (`renderer/drillChartRender.ts`, about 540 KB gzipped),
+  loaded on the first export.
+- The field image is read from the show in the page. The PDFs are kept in
+  memory until saved (tens of MB for a large show with a chart per
+  marcher).
+- As with video, saving needs a fresh tap: the dialog shows **Save drill
+  charts** when they're done. On iPads it opens the share sheet (Save to
+  Files, AirDrop, Mail); elsewhere it downloads. One PDF is saved as it
+  is; a chart per marcher comes as one zip (stored, not compressed again).
+
 ### Video export
 
-The export dialog offers only video on the web (File menu › Export
-video…, or the toolbar's Export video). The renderer draws and encodes the
+On the web the renderer draws and encodes the
 frames as in Electron (`src/components/exporting/video/`, mediabunny over
 WebCodecs); the page answers `export:videoStart`, `export:videoChunk` and
 `export:videoEnd` instead of the main process (`renderer/videoExport.ts`):
@@ -261,7 +287,7 @@ WebCodecs); the page answers `export:videoStart`, `export:videoChunk` and
 These are hidden, or answer the way the app expects when they're
 unavailable:
 
-- PDF export (it uses Electron's `printToPDF`)
+- Coordinate sheet export (it uses Electron's `printToPDF`)
 - Mobile upload where sign-in can't run: off openmarch.com (the examples
   build, a branch's `workers.dev` URL) and in dev without a development key
   (see "Sign-in")

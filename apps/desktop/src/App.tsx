@@ -87,6 +87,7 @@ import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
 import { canSendReports } from "./feedback/openReport";
 import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
 import WebVersionsDialog from "./components/web/WebVersionsDialog";
+import ExportFontsKeeper from "./components/web/ExportFontsKeeper";
 import { hasUpdater, isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
 import { toast } from "sonner";
@@ -408,6 +409,9 @@ function App() {
                                             <EditorActionHandlers />
                                             <ModelFileDrop />
                                             <ExportCoordinatesModal />
+                                            {isWebBuild && hasUpdater && (
+                                                <ExportFontsKeeper />
+                                            )}
                                             {/* Below SelectedMarchersProvider: its page bridge moves the
                                                 playhead to a page in the same commit before the provider
                                                 drops hidden marchers (fork #1552) */}

@@ -1,3 +1,5 @@
+import { memo } from "react";
+import { useTranslate } from "@tolgee/react";
 import { useAlignmentActionHandlers } from "./handlers/useAlignmentActionHandlers";
 import { useRecordPathActions } from "@/pathways/RecordPath";
 import { useAppActionHandlers } from "./handlers/useAppActionHandlers";
@@ -57,28 +59,62 @@ export function FileActionHandlers() {
     return null;
 }
 
+/**
+ * Runs one set of handlers in a component of its own. A set works out its labels and reasons as it
+ * renders, some without subscribing to the language, so a new language renders every set.
+ */
+function handlersOf(useHandlers: () => void) {
+    return memo(function Handlers(): null {
+        useTranslate();
+        useHandlers();
+        return null;
+    });
+}
+
+/**
+ * The editor's handlers, in the order they register. Each set is a component of its own, so a step
+ * of the playhead renders only the sets that read it, not every action the editor has.
+ */
+const EDITOR_HANDLERS = [
+    handlersOf(useAppActionHandlers),
+    handlersOf(useHistoryActionHandlers),
+    handlersOf(useNavigationActionHandlers),
+    handlersOf(useRecordPathActions),
+    handlersOf(useBatchEditActionHandlers),
+    handlersOf(useNudgeActionHandlers),
+    handlersOf(useAlignmentActionHandlers),
+    handlersOf(useUiActionHandlers),
+    handlersOf(useCursorActionHandlers),
+    handlersOf(useShapeToolActions),
+    handlersOf(useClipboardActions),
+    handlersOf(useUnsetActionHandlers),
+    handlersOf(useHoldActionHandlers),
+    handlersOf(useCueActionHandlers),
+    handlersOf(useFieldEditActionHandlers),
+    handlersOf(useItemActionHandlers),
+    handlersOf(useFieldEditModeEntry),
+    handlersOf(useTimelineActionEffects),
+    handlersOf(usePathPenActions),
+    handlersOf(useMarcherOrderActions),
+];
+
 /** Handlers that need an open show and editor contexts. */
 export function EditorActionHandlers() {
-    useAppActionHandlers();
-    useHistoryActionHandlers();
-    useNavigationActionHandlers();
-    useRecordPathActions();
-    useBatchEditActionHandlers();
-    useNudgeActionHandlers();
-    useAlignmentActionHandlers();
-    useUiActionHandlers();
-    useCursorActionHandlers();
-    useShapeToolActions();
-    useClipboardActions();
-    useUnsetActionHandlers();
-    useHoldActionHandlers();
-    useCueActionHandlers();
-    useFieldEditActionHandlers();
-    useItemActionHandlers();
-    useFieldEditModeEntry();
-    useTimelineActionEffects();
-    usePathPenActions();
-    useMarcherOrderActions();
+    return (
+        <>
+            {EDITOR_HANDLERS.map((Handlers, i) => (
+                <Handlers key={i} />
+            ))}
+            {/* After the handlers above, so the keys of whatever is open are on top */}
+            <OpenToolKeys />
+        </>
+    );
+}
+
+/** The keys that what is open or selected takes over the editor's own */
+function OpenToolKeys() {
+    // A new language renders whichever keys are below, as in `handlersOf`
+    useTranslate();
     // Mounted after the handlers above, so the open shape tool's keys are on top, and a selected
     // placed box's below them
     // An open shape waiting out of sight (#416) takes no keys: Escape, undo and the arrows act on

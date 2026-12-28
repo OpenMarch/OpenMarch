@@ -268,6 +268,16 @@
                     "separator": true
                 },
                 {
+                    "label": "Reload",
+                    "keys": [
+                        "⌘",
+                        "R"
+                    ]
+                },
+                {
+                    "separator": true
+                },
+                {
                     "label": "Actual Size",
                     "keys": [
                         "⌘",
@@ -604,6 +614,16 @@
                 {
                     "label": "Show or Hide Equipment Lane",
                     "action": "toggleEquipmentLane"
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Reload",
+                    "keys": [
+                        "Ctrl",
+                        "R"
+                    ]
                 },
                 {
                     "separator": true
