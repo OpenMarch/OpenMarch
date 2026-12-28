@@ -1051,7 +1051,7 @@ const TENORS: Record<HoldState, Hold> = {
     up: {
         family: "tenors",
         state: "up",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],
@@ -1071,7 +1071,7 @@ const TENORS: Record<HoldState, Hold> = {
     carry: {
         family: "tenors",
         state: "carry",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],
@@ -1091,7 +1091,7 @@ const TENORS: Record<HoldState, Hold> = {
     trail: {
         family: "tenors",
         state: "trail",
-        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the left, 2 on the right), reaching over the shots to that drum's head
+        // matched grip, wider than the snare: each hand behind one of the two front drums (1 on the right, 2 on the left), reaching over the shots to that drum's head
         right: {
             elbow: [-0.273, 1.212, -0.003],
             wrist: [-0.286, 1.088, 0.23],
@@ -2128,7 +2128,12 @@ export const PIT_PLAYING: ArmsPose = (() => {
 export function hold(family: HoldFamily, state: HoldState): Hold {
     let r = built.get(family);
     if (!r) {
-        r = TABLE[family]();
+        // the motion worker's messages name the family: only the table's own makers run
+        const make = Object.hasOwn(TABLE, family) ? TABLE[family] : undefined;
+        if (typeof make !== "function") {
+            throw new Error(`No hold for the instrument family ${family}`);
+        }
+        r = make();
         if (STRAIGHT_BRASS.has(family)) {
             const up = straightWrists(r.up, STRAIGHT_OUT[family]);
             // the worn horns play the same hold in every state

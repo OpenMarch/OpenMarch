@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { ReactNode } from "react";
 import { T } from "@tolgee/react";
 import { useMobileUploadDraftStore } from "@/components/mobile/mobileUploadDraftStore";
+import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
 
 type SidebarModalStore = {
     isOpen: boolean;
@@ -50,3 +51,10 @@ export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
             highlightSelection: highlight,
         })),
 }));
+
+// Performer deletions still waiting for Save go when the Marchers panel does, however that
+// happens: the Field panel takes its place through `setState`. The panel's own views share its id
+useSidebarModalStore.subscribe(({ isOpen, contentId }) => {
+    if (!isOpen || contentId !== "marchers")
+        usePendingMarcherDeletionsStore.getState().reset();
+});

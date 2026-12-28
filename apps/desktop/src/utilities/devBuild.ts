@@ -6,7 +6,7 @@ const DEV_WEB_CHANNELS = new Set(["dev", "examples", "nightly"]);
 /**
  * Whether this is a developer build: a Vite dev server (Electron or web), a
  * local web build (channel "dev"), the fork's examples Worker, or the nightly
- * Worker and its per-branch preview URLs. Stable, preview (preview.openmarch.com), lab (tester) and packaged
+ * Worker and its per-branch preview URLs. Stable, lab (tester) and packaged
  * Electron builds are not. Dev-only controls show only here.
  */
 export function isDevBuildFor(env: {

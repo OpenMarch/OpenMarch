@@ -35,7 +35,7 @@ function setup(enabled = true) {
 }
 
 describe("working-copy telemetry", () => {
-    it("adds a breadcrumb per publish and sends one summary per session, with no paths", () => {
+    it("adds a breadcrumb per publish and sends one summary for a session with a failed save, with no paths", () => {
         const { telemetry, breadcrumbs, summaries } = setup();
         telemetry.recoveryOffered();
         telemetry.recoveryTaken();
@@ -96,6 +96,31 @@ describe("working-copy telemetry", () => {
         expect(breadcrumbs).toEqual([]);
         expect(summaries).toEqual([]);
     });
+
+    it("sends nothing for a session whose saves all worked", () => {
+        const { telemetry, breadcrumbs, summaries } = setup();
+        telemetry.sessionStarted("OneDrive");
+        telemetry.publish({ ok: true, metrics: metrics() });
+        // Waiting out a short lock is normal, not a problem
+        telemetry.publish({
+            ok: true,
+            metrics: metrics({ renameAttempts: 3 }),
+        });
+        telemetry.sessionEnded();
+        expect(breadcrumbs).toHaveLength(2);
+        expect(summaries).toEqual([]);
+    });
+
+    it.each(["deferred", "conflict", "readOnly"])(
+        "sends a summary when a save ended as %s",
+        (state) => {
+            const { telemetry, summaries } = setup();
+            telemetry.sessionStarted(null);
+            telemetry.publish({ ok: false, state, reason: "idle" });
+            telemetry.sessionEnded();
+            expect(summaries).toHaveLength(1);
+        },
+    );
 
     it("skips a session that never published", () => {
         const { telemetry, summaries } = setup();

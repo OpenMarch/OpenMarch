@@ -5,6 +5,7 @@ import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
 import { createItems } from "@/db-functions/items";
+import { setLocked } from "@/db-functions/lockedItems";
 import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import {
     readAllShapeRecipes,
@@ -465,6 +466,39 @@ describeDbTests("place_shape", (it) => {
             changed: { marchers: [] },
         });
         expect(await getCurrentUndoGroup(db)).toBe(after);
+    });
+
+    it("sizes a section's shape for its unlocked marchers, and refuses a section that is all locked", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const mellophones = Array.from({ length: 16 }, (_, i) => 25 + i);
+        const box = {
+            performers: { section: "Mellophone" },
+            when: { page: `pg_${page2}` },
+            shape: { kind: "box", center: { x_steps: -20, y_steps: 30 } },
+        };
+        await setLocked({ db, marcherIds: [25, 26, 27, 28], locked: true });
+        const lockedAt = spotsAt17([25, 26, 27, 28]);
+        expect(await agentPlaces(box)).toMatchObject({
+            ok: true,
+            summary: "Placed 12 marchers in a box.",
+            changed: { marchers: mellophones.slice(4).map((id) => `m_${id}`) },
+        });
+        const [recipe] = await readAllShapeRecipes(db);
+        expect(recipe).toMatchObject({ params: { spots: 12 } });
+        expect(recipe!.members).toHaveLength(12);
+        await timelineResolverSettled();
+        expect(spotsAt17([25, 26, 27, 28])).toEqual(lockedAt);
+
+        await setLocked({ db, marcherIds: mellophones, locked: true });
+        expect(await agentPlaces(box)).toMatchObject({
+            ok: false,
+            code: "locked",
+            param: "performers.section",
+        });
     });
 
     it("the same call twice in a row changes nothing the second time: no step, no second recipe", async ({
