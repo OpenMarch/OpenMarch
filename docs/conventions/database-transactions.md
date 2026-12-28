@@ -162,6 +162,11 @@ await withTimelineWriteLock(() =>
   function instead.
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
 - Never hold it while a person has a dialog open: no edit could save until they close it.
+- Text that is saved only once the typing pauses, as page notes are, registers its save with
+  `onSavePendingTyping()`. Undo and redo then save it first (`savePendingTyping()`), and so does the
+  desktop app before it closes the show, quits or opens another show. A show edited in place, without
+  a working copy, isn't asked when another one opens. An undo holds the lock while the save settles,
+  so the save has to ask for the lock before it returns and can't need it again after its write.
 
 #### When the page goes
 

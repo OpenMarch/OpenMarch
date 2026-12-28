@@ -22,13 +22,15 @@ import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { timelinePreviewPositions } from "./svgPreviewPositions";
 import { useShowFieldItems } from "@/hooks/useShowFieldItems";
 import type { DrillChartItems } from "@/components/exporting/utils/drillChartProps";
+import { savePendingTyping } from "@/db-functions";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
 import type { OffFieldAt } from "@/cues/offField";
 
 const SVG_GENERATION_ERROR = "ERROR: Failed to generate SVG";
 
 /**
- * Handler for generating canvas preview SVGs on app close for launch page
+ * Handler for generating canvas preview SVGs on app close for launch page. It also saves what is
+ * still being typed, as main waits for its answer before closing the show.
  */
 const SvgPreviewHandler: React.FC = () => {
     const handlerRegisteredRef = useRef(false);
@@ -175,6 +177,10 @@ const SvgPreviewHandler: React.FC = () => {
         if (!window.electron || handlerRegisteredRef.current) return;
 
         window.electron.onGetSvgForClose(async () => {
+            // The show closes after this answer, and a quit doesn't take the focus from the page
+            // notes first. What is saved here is published with the show
+            await savePendingTyping();
+
             const currentFieldProps = fieldPropertiesRef.current;
             const currentPages = pagesRef.current;
             const currentMarchers = marchersRef.current;
