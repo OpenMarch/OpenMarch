@@ -1,6 +1,11 @@
 // @vitest-environment node
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { inflateSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadPdfFonts } from "../pdfFontFiles";
+
+// cspell:words การแสดง Zażółć gęślą Ελληνικά
 import {
     drillChartPdfFileName,
     fieldImageDataUri,
@@ -114,6 +119,24 @@ describe("renderDrillChartPdf", () => {
             expect(text).toContain(expected);
     });
 
+    it("keeps the spaces around bold and italic words in notes", async () => {
+        const text = drawnText(
+            await renderDrillChartPdf(
+                args({
+                    pages: [
+                        page("0"),
+                        page(
+                            "1",
+                            "<p><strong>Big</strong> hit, <em>then</em> <b>hold</b> &amp; turn</p>",
+                        ),
+                    ],
+                }),
+            ),
+        ).replace(/\n/g, "");
+
+        expect(text).toContain("Big hit, then hold & turn");
+    });
+
     it("leaves out coordinates on the overview chart", async () => {
         const text = drawnText(
             await renderDrillChartPdf(
@@ -200,5 +223,89 @@ describe("drillChartPdfFileName", () => {
         expect(drillChartPdfFileName("A/B: <Show>?", "T1")).toBe(
             "AB Show-T1.pdf",
         );
+    });
+});
+
+describe("text Helvetica can't draw", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    /** The Noto pieces for these strings, read from the packages on disk */
+    async function fontsFor(texts: string[]) {
+        const root = join(__dirname, "../../../../..");
+        vi.stubGlobal(
+            "fetch",
+            async (url: string) =>
+                new Response(
+                    readFileSync(
+                        url.startsWith("/@fs/")
+                            ? url.slice("/@fs".length)
+                            : join(root, url),
+                    ),
+                ),
+        );
+        return loadPdfFonts(texts, "en");
+    }
+
+    const embeddedFonts = (pdf: Uint8Array) =>
+        [...latin1(pdf).matchAll(/\/BaseFont \/([^\s/]+)/g)].map(([, name]) =>
+            name!.replace(/^[A-Z]{6}\+/, ""),
+        );
+
+    it("draws Latin charts exactly as before when fonts are given", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 0, 15));
+        const fonts = await fontsFor(["Zażółć", "夏"]);
+        expect(fonts.length).toBeGreaterThan(0);
+
+        const without = await renderDrillChartPdf(args());
+        const withFonts = await renderDrillChartPdf(args({ fonts }));
+
+        expect(Buffer.from(withFonts).equals(Buffer.from(without))).toBe(true);
+        expect(embeddedFonts(withFonts).some((f) => f.includes("Noto"))).toBe(
+            false,
+        );
+    });
+
+    it("draws Japanese, Thai, Greek and Central European text in Noto Sans", async () => {
+        const japaneseLabelSvg =
+            `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+            `<text x="40" y="50" font-size="12" font-weight="bold">夏1</text></svg>`;
+        const custom = args({
+            svgPages: [japaneseLabelSvg, svg(false)],
+            drillNumber: "Ж1",
+            showName: "夏のショー Été",
+            pages: [
+                page("Ελληνικά"),
+                page(
+                    "1",
+                    "<p><strong>การแสดง</strong> Zażółć <em>gęślą</em></p>",
+                ),
+            ],
+        });
+        const fonts = await fontsFor([
+            custom.showName,
+            custom.drillNumber,
+            ...custom.pages.flatMap((p) => [p.name, p.notes ?? ""]),
+            ...custom.svgPages,
+        ]);
+        const pdf = await renderDrillChartPdf({ ...custom, fonts });
+        if (process.env.OM_PDF_FONTS_OUT)
+            writeFileSync(process.env.OM_PDF_FONTS_OUT, pdf);
+
+        const names = embeddedFonts(pdf);
+        expect(names).toEqual(
+            expect.arrayContaining([
+                expect.stringMatching(/^NotoSansJP/),
+                expect.stringMatching(/^NotoSansThai/),
+                expect.stringMatching(/^NotoSans-/),
+                "Helvetica-Bold",
+            ]),
+        );
+        // Latin text around them is still Helvetica
+        expect(drawnText(pdf)).toContain("Set: ");
+        expect(pageCount(pdf)).toBe(2);
     });
 });

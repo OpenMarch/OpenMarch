@@ -17,6 +17,9 @@ const READY_SHOWS_MS = 5_000;
 /** Said once per page: the start page and the editor each have a title bar */
 let saidReady = false;
 
+const readyKey = ({ threeD }: { threeD: boolean }) =>
+    threeD ? "offline.pill.ready" : "offline.pill.readyExcept3d";
+
 /**
  * The web editor's first download, beside the version in the title bar: a ring with its
  * percentage in the tooltip, a few seconds of "ready" once it's done, or what went wrong until a
@@ -24,6 +27,7 @@ let saidReady = false;
  */
 export default function OfflinePill() {
     const offline = useUpdateState()?.offline;
+    const ready = offline?.kind === "ready" && offline.justFinished;
     return (
         <>
             {/* Always there, so a screen reader announces what appears in it */}
@@ -31,9 +35,7 @@ export default function OfflinePill() {
                 {offline?.kind === "failed" && (
                     <T keyName="offline.pill.failed" />
                 )}
-                {offline?.kind === "ready" && offline.justFinished && (
-                    <T keyName="offline.pill.ready" />
-                )}
+                {ready && <T keyName={readyKey(offline)} />}
             </span>
             <VisiblePill offline={offline} />
         </>
@@ -88,7 +90,7 @@ function VisiblePill({ offline }: { offline: OfflineUse | undefined }) {
                 className="text-sub text-accent flex items-center gap-6 px-8 py-2 leading-none"
             >
                 <CheckIcon size={14} />
-                <T keyName="offline.pill.ready" />
+                <T keyName={readyKey(offline)} />
             </span>
         );
     if (offline?.kind !== "failed") return null;

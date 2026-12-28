@@ -74,8 +74,16 @@ export interface UpdateReleaseNotes {
 /** Whether the web editor opens without a connection: its first download, then the version it kept */
 export type OfflineUse =
     | { readonly kind: "downloading"; /** 0–100 */ readonly percent: number }
-    /** `justFinished`: downloaded since the page opened, so the title bar says so once */
-    | { readonly kind: "ready"; readonly justFinished?: boolean }
+    /**
+     * `threeD`: with the 3D View's models. Without them, the device has no room or the download
+     * was cut off, and the next check tries again.
+     * `justFinished`: downloaded since the page opened, so the title bar says so once
+     */
+    | {
+          readonly kind: "ready";
+          readonly threeD: boolean;
+          readonly justFinished?: boolean;
+      }
     /** It still works online, and the next check tries again */
     | { readonly kind: "failed" };
 
