@@ -12,7 +12,7 @@
  * Load it with `import()`: the file lists hundreds of font pieces.
  */
 import {
-    drawnWithoutFonts,
+    helveticaHas,
     needsPdfFonts,
     type PdfFontFace,
     type PdfFontFile,
@@ -148,7 +148,7 @@ export function pdfFontFilesFor(
     for (const text of list) {
         for (const char of text.normalize("NFC")) {
             const cp = char.codePointAt(0)!;
-            if (!drawnWithoutFonts(cp)) codePoints.add(cp);
+            if (!helveticaHas(cp)) codePoints.add(cp);
         }
     }
 

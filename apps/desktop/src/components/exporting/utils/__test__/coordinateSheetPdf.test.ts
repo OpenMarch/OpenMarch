@@ -287,6 +287,49 @@ describe("renderCoordinateSheetPdf", () => {
     });
 });
 
+describe("quarter sheets whose rows don't fit", () => {
+    // As custom checkpoints with long names print
+    const long = "3.25 steps behind the front edge of the drum major's podium";
+    const longRows = (count: number) =>
+        sheet("T1", count).rows.map((row, i) => ({
+            ...row,
+            page: `P${i + 1}`,
+            x: long,
+            y: `${long}, ${long}`,
+        }));
+
+    it("go on in another quarter, with every row", async () => {
+        const pdf = await renderCoordinateSheetPdf(
+            args({
+                sheets: [sheet("T1", 28, { rows: longRows(28) })],
+                quarterPages: true,
+            }),
+        );
+        write(pdf, "quarter-long.pdf");
+        const text = drawnText(pdf);
+        for (let i = 1; i <= 28; i++) expect(text).toContain(`P${i}`);
+        // The bar and headings are on each quarter
+        const quarters = text.filter((word) => word === "Name T1").length;
+        expect(quarters).toBeGreaterThan(1);
+        expect(text.filter((word) => word === "Pg")).toHaveLength(quarters);
+        // No cell runs past its box: the boxes end halfway down the page and
+        // at its margin
+        for (const [, y, , height] of outlinedBoxes(pdf)) {
+            const boxBottom = y < 396 ? 396 : 792 - 36;
+            expect(y + height).toBeLessThanOrEqual(boxBottom + 0.01);
+        }
+    });
+
+    it("stay on one quarter when smaller text is enough", async () => {
+        const pdf = await renderCoordinateSheetPdf(
+            args({ sheets: [sheet("T1", 28)], quarterPages: true }),
+        );
+        expect(
+            drawnText(pdf).filter((word) => word === "Name T1"),
+        ).toHaveLength(1);
+    });
+});
+
 describe("coordinateSheetFiles", () => {
     const sheets = [
         sheet("T1", 1),
@@ -335,4 +378,61 @@ describe("coordinateSheetFiles", () => {
             "SnareDrum/Fall Show-2026-01-15-D1 - Name D1.pdf",
         ]);
     });
+
+    it("keeps PDFs apart whose names would be the same", () => {
+        const organized = { ...common, organizeBySection: true };
+        expect(
+            coordinateSheetFiles({
+                ...organized,
+                quarterPages: true,
+                sheets: ["A/B", "AB", "ab"].map((section) =>
+                    sheet("T1", 1, { section }),
+                ),
+            }).map((file) => file.path),
+        ).toEqual([
+            "Fall Show-2026-01-15-AB.pdf",
+            "Fall Show-2026-01-15-AB (2).pdf",
+            "Fall Show-2026-01-15-ab (3).pdf",
+        ]);
+        expect(
+            coordinateSheetFiles({
+                ...organized,
+                quarterPages: false,
+                sheets: [
+                    sheet("T1", 1, { name: "Ann?" }),
+                    sheet("T1", 1, { name: "Ann" }),
+                    sheet("T1", 1, { name: "Ann", section: "??" }),
+                ],
+            }).map((file) => file.path),
+        ).toEqual([
+            "Brass/Fall Show-2026-01-15-T1 - Ann.pdf",
+            "Brass/Fall Show-2026-01-15-T1 - Ann (2).pdf",
+            "Other/Fall Show-2026-01-15-T1 - Ann.pdf",
+        ]);
+    });
+
+    it.each([true, false])(
+        "shortens a long show name, not what tells files apart (quarter: %s)",
+        (quarterPages) => {
+            const files = coordinateSheetFiles({
+                ...common,
+                showName: "夏".repeat(200),
+                organizeBySection: true,
+                quarterPages,
+                sheets: [sheet("T1", 1), sheet("D1", 1, { section: "Snare" })],
+            });
+            const names = files.map((file) => file.path.split("/").at(-1)!);
+            const ends = quarterPages
+                ? ["-2026-01-15-Brass.pdf", "-2026-01-15-Snare.pdf"]
+                : [
+                      "-2026-01-15-T1 - Name T1.pdf",
+                      "-2026-01-15-D1 - Name D1.pdf",
+                  ];
+            names.forEach((name, i) => {
+                expect(name.endsWith(ends[i])).toBe(true);
+                expect(name.startsWith("夏夏夏")).toBe(true);
+                expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+            });
+        },
+    );
 });

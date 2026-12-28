@@ -319,6 +319,8 @@ describe("coordinateSheetMarchers", () => {
             marcher("Trumpet", "T2"),
             marcher("Alto Sax", "A1"),
             marcher("Flute", "F1"),
+            marcher("Marimba", "M1"),
+            marcher("Drum Major", "DM1"),
             marcher("Kazoo", "K1"),
             marcher("Banjo", "J1"),
         ]).map((m) => m.drill_number);
@@ -328,7 +330,7 @@ describe("coordinateSheetMarchers", () => {
         expect(order.indexOf("T10")).toBeLessThan(order.indexOf("U1"));
         expect(order.indexOf("U1")).toBeLessThan(order.indexOf("S1"));
         expect(order.indexOf("S1")).toBeLessThan(order.indexOf("G1"));
-        // Sections the app doesn't know stay together, by name
+        // Sections the app doesn't know come last, by name
         expect(order.slice(-2)).toEqual(["J1", "K1"]);
     });
 });

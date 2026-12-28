@@ -12,6 +12,7 @@ import type { CoordinateSheetExportRequest } from "../../../src/components/expor
 function setup(overrides: Partial<CoordinateSheetExportDeps> = {}) {
     let id = 0;
     const lib = {
+        workers: 2,
         prepareWorkers: vi.fn(async () => {}),
         renderCoordinateSheetPdf: vi.fn(
             async (args: { sheets: CoordinateSheet[] }) =>
@@ -134,6 +135,80 @@ describe("coordinate sheet export on the web", () => {
             error: "boom",
         });
         await expect(handlers.deliver(first.path)).resolves.toBe("missing");
+    });
+
+    describe("stopping", () => {
+        const perPerformer = () =>
+            request({
+                organizeBySection: true,
+                sheets: Array.from({ length: 20 }, (_, i) =>
+                    sheet(`T${i}`, "Brass"),
+                ),
+            });
+        /** Drawing that waits until it's let through */
+        const held = (lib: ReturnType<typeof setup>["lib"]) => {
+            const waiting: (() => void)[] = [];
+            lib.renderCoordinateSheetPdf.mockImplementation(
+                () =>
+                    new Promise((resolve) =>
+                        waiting.push(() => resolve(new Uint8Array([1]))),
+                    ),
+            );
+            return waiting;
+        };
+
+        it("draws nothing more once cancelled", async () => {
+            const { lib, handlers } = setup();
+            const waiting = held(lib);
+            const result = handlers.exportSheets(perPerformer());
+            await vi.waitFor(() => expect(waiting).toHaveLength(2));
+
+            handlers.cancel();
+            for (const finish of waiting) finish();
+            await expect(result).resolves.toEqual({
+                success: false,
+                path: "",
+                cancelled: true,
+            });
+            expect(lib.renderCoordinateSheetPdf).toHaveBeenCalledTimes(2);
+        });
+
+        it("draws nothing more when another export starts", async () => {
+            const { lib, handlers } = setup();
+            const waiting = held(lib);
+            const first = handlers.exportSheets(perPerformer());
+            await vi.waitFor(() => expect(waiting).toHaveLength(2));
+
+            const second = handlers.exportSheets(request());
+            await vi.waitFor(() => expect(waiting).toHaveLength(3));
+            for (const finish of waiting) finish();
+            await expect(first).resolves.toMatchObject({ cancelled: true });
+            const { success, path } = await second;
+            expect(success).toBe(true);
+            await expect(handlers.deliver(path)).resolves.toBe("saved");
+            expect(lib.renderCoordinateSheetPdf).toHaveBeenCalledTimes(3);
+        });
+
+        it("draws nothing more after one fails", async () => {
+            const { lib, handlers } = setup();
+            lib.renderCoordinateSheetPdf.mockRejectedValueOnce(
+                new Error("boom"),
+            );
+            await expect(
+                handlers.exportSheets(perPerformer()),
+            ).resolves.toMatchObject({ error: "boom" });
+            const drawn = lib.renderCoordinateSheetPdf.mock.calls.length;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(drawn).toBeLessThan(20);
+            expect(lib.renderCoordinateSheetPdf).toHaveBeenCalledTimes(drawn);
+        });
+
+        it("still saves sheets that were already made", async () => {
+            const { handlers } = setup();
+            const { path } = await handlers.exportSheets(request());
+            handlers.cancel();
+            await expect(handlers.deliver(path)).resolves.toBe("saved");
+        });
     });
 
     describe("when its code can't be loaded", () => {

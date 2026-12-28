@@ -77,6 +77,8 @@ export const WEB_CHANNELS = {
     insertAudio: "web:insertAudio",
     /** () => void: loads the code that makes coordinate sheets. Throws if it can't. */
     prepareCoordinateSheets: "web:prepareCoordinateSheets",
+    /** () => void: stops the coordinate sheets being made */
+    cancelCoordinateSheets: "web:cancelCoordinateSheets",
 
     /** () => LibraryState */
     library: "web:library",

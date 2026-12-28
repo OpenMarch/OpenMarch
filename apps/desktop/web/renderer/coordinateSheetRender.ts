@@ -9,13 +9,16 @@ import type { CoordinateSheetPdfArgs } from "../../src/components/exporting/util
 import { drillChartWorkerCount } from "../../src/components/exporting/utils/drillChartFiles";
 import { createDrillChartPool } from "./drillChartPool";
 
+/** How many PDFs are drawn at once. */
+export const workers = drillChartWorkerCount();
+
 const pool = createDrillChartPool<CoordinateSheetPdfArgs>({
     makeWorker: () =>
         new Worker(new URL("./coordinateSheetPdf.worker.ts", import.meta.url), {
             type: "module",
             name: "openmarch-coordinate-sheet",
         }),
-    maxWorkers: drillChartWorkerCount(),
+    maxWorkers: workers,
 });
 
 /**

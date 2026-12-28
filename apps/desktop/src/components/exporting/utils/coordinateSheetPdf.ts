@@ -10,7 +10,8 @@
  * with the performer, then a table of pages, on Letter paper with the show's
  * name at the top and the OpenMarch footer at the bottom. A full-page sheet
  * starts a page and runs on to more, repeating the table's header row. Quarter
- * sheets go four to a page; their text shrinks if a sheet's rows don't fit.
+ * sheets go four to a page; if a sheet's rows don't fit, its text shrinks, and
+ * then it goes on in another quarter.
  */
 import PDFDocument from "pdfkit";
 // @ts-ignore - svg-to-pdfkit doesn't have types
@@ -190,7 +191,10 @@ export async function renderCoordinateSheetPdf(
 
     if (sheets.length === 0) doc.addPage();
     if (quarterPages) {
-        sheets.forEach((sheet, i) => {
+        const quarters = sheets.flatMap((sheet) =>
+            layoutQuarterSheets(doc, text, sheet, columns, headers),
+        );
+        quarters.forEach((quarter, i) => {
             if (i % 4 === 0) doc.addPage();
             const boxX = CONTENT.left + (i % 2) * QUARTER_BOX.width;
             const boxY =
@@ -206,12 +210,13 @@ export async function renderCoordinateSheetPdf(
                     QUARTER_BOX.height - LINE_WIDTH,
                 )
                 .stroke();
-            drawQuarterSheet(doc, text, sheet, columns, headers, {
-                x: boxX + QUARTER_BOX.padding,
-                y: boxY + QUARTER_BOX.padding,
-                width: QUARTER_BOX.width - 2 * QUARTER_BOX.padding,
-                bottom: boxY + QUARTER_BOX.height - QUARTER_BOX.padding,
-            });
+            drawQuarterSheet(
+                doc,
+                text,
+                quarter,
+                boxX + QUARTER_BOX.padding,
+                boxY + QUARTER_BOX.padding,
+            );
         });
     } else {
         for (const sheet of sheets) {
@@ -273,36 +278,37 @@ function drawFullSheet(
     });
 }
 
-/** A quarter sheet in its box; the text shrinks until the rows fit. */
-function drawQuarterSheet(
+/** Where a quarter sheet's bar and table go, inside its box's padding. */
+const QUARTER_INSIDE = {
+    width: QUARTER_BOX.width - 2 * QUARTER_BOX.padding,
+    height: QUARTER_BOX.height - 2 * QUARTER_BOX.padding,
+};
+
+/** A quarter sheet and its table, at the size it's drawn. */
+interface QuarterSheet {
+    sheet: CoordinateSheet;
+    /** Undefined when the sheet has no rows. */
+    table?: Table;
+}
+
+/**
+ * Lays out a quarter sheet. Its text shrinks until the rows fit; if they don't
+ * at the smallest size (long checkpoint names, on several lines each), it's
+ * split in two, each half with the performer's bar and the table's headings.
+ */
+function layoutQuarterSheets(
     doc: Doc,
     text: PdfTextLayout,
     sheet: CoordinateSheet,
     columns: Column[],
     headers: CoordinateSheetHeaders,
-    box: { x: number; y: number; width: number; bottom: number },
-) {
-    let y = box.y;
-    y += drawBar(doc, text, sheet, QUARTER, box.x, y, box.width);
-    if (sheet.rows.length === 0) {
-        drawMessage(doc, text, sheet, QUARTER, y, box.x, box.width);
-        return;
-    }
-    const room = box.bottom - y;
+): QuarterSheet[] {
+    if (sheet.rows.length === 0) return [{ sheet }];
+    const bar = layoutBar(doc, text, sheet, QUARTER, QUARTER_INSIDE.width);
+    const room = QUARTER_INSIDE.height - bar.height;
     let size = QUARTER.table.size;
-    let table = layoutTable(
-        doc,
-        text,
-        sheet,
-        columns,
-        headers,
-        QUARTER,
-        size,
-        box.width,
-    );
-    while (table.height > room && size > QUARTER_MIN_SIZE) {
-        size = Math.max(QUARTER_MIN_SIZE, size - 0.25);
-        table = layoutTable(
+    for (;;) {
+        const table = layoutTable(
             doc,
             text,
             sheet,
@@ -310,20 +316,46 @@ function drawQuarterSheet(
             headers,
             QUARTER,
             size,
-            box.width,
+            QUARTER_INSIDE.width,
         );
+        if (table.height <= room) return [{ sheet, table }];
+        if (size === QUARTER_MIN_SIZE) {
+            if (sheet.rows.length === 1) return [{ sheet, table }];
+            break;
+        }
+        size = Math.max(QUARTER_MIN_SIZE, size - 0.25);
     }
-    // Still too long at the smallest size: cut off at the box, not over the
-    // next. The outer half of the table's edge lines is outside the table
+    const half = Math.ceil(sheet.rows.length / 2);
+    return [sheet.rows.slice(0, half), sheet.rows.slice(half)].flatMap((rows) =>
+        layoutQuarterSheets(doc, text, { ...sheet, rows }, columns, headers),
+    );
+}
+
+/** A quarter sheet in its box, from `x` and `top`. */
+function drawQuarterSheet(
+    doc: Doc,
+    text: PdfTextLayout,
+    { sheet, table }: QuarterSheet,
+    x: number,
+    top: number,
+) {
+    const { width, height } = QUARTER_INSIDE;
+    let y = top + drawBar(doc, text, sheet, QUARTER, x, top, width);
+    if (!table) {
+        drawMessage(doc, text, sheet, QUARTER, y, x, width);
+        return;
+    }
+    // A single row taller than the box is cut off there, not over the next.
+    // The outer half of the table's edge lines is outside the table
     doc.save()
         .rect(
-            box.x - LINE_WIDTH / 2,
-            box.y,
-            box.width + LINE_WIDTH,
-            box.bottom - box.y + LINE_WIDTH / 2,
+            x - LINE_WIDTH / 2,
+            top,
+            width + LINE_WIDTH,
+            height + LINE_WIDTH / 2,
         )
         .clip();
-    drawRow(doc, text, table, table.head, box.x, y, null);
+    drawRow(doc, text, table, table.head, x, y, null);
     y += table.head.height;
     table.rows.forEach((row, i) => {
         drawRow(
@@ -331,7 +363,7 @@ function drawQuarterSheet(
             text,
             table,
             row,
-            box.x,
+            x,
             y,
             QUARTER.table.zebra && i % 2 === 0 ? "#f0f0f0" : null,
         );
@@ -340,16 +372,14 @@ function drawQuarterSheet(
     doc.restore();
 }
 
-/** The grey bar: drill number, name (taking the room left) and label. */
-function drawBar(
+/** The grey bar's cells: drill number, name (taking the room left) and label. */
+function layoutBar(
     doc: Doc,
     text: PdfTextLayout,
     sheet: CoordinateSheet,
     look: Look,
-    x: number,
-    y: number,
     width: number,
-): number {
+): { widths: number[]; lines: PdfTextLine[][]; height: number } {
     const { size, padding, lineHeight } = look.bar;
     const line = size * lineHeight;
     doc.fontSize(size);
@@ -369,6 +399,22 @@ function drawBar(
     const height =
         Math.max(...lines.map((cellLines) => cellLines.length)) * line +
         2 * padding;
+    return { widths, lines, height };
+}
+
+/** The grey bar with the performer. Returns its height. */
+function drawBar(
+    doc: Doc,
+    text: PdfTextLayout,
+    sheet: CoordinateSheet,
+    look: Look,
+    x: number,
+    y: number,
+    width: number,
+): number {
+    const { size, padding, lineHeight } = look.bar;
+    const line = size * lineHeight;
+    const { widths, lines, height } = layoutBar(doc, text, sheet, look, width);
 
     doc.rect(x, y, width, height).fill(BAR);
     doc.fillColor("black");

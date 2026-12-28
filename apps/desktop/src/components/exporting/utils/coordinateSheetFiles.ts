@@ -25,6 +25,46 @@ export interface CoordinateSheetFile {
     sheets: CoordinateSheet[];
 }
 
+/** The longest file name Windows, macOS and Linux all take, in bytes. */
+const MAX_NAME_BYTES = 255;
+
+const byteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/** The start of `text` that fits in `bytes`, without cutting a character. */
+function startOf(text: string, bytes: number): string {
+    let start = "";
+    let left = bytes;
+    for (const char of text) {
+        left -= byteLength(char);
+        if (left < 0) break;
+        start += char;
+    }
+    return start;
+}
+
+/**
+ * Names PDFs so that none replaces another: names can come out the same once
+ * the characters file systems reject are gone ("A/B" and "AB"), or where
+ * capitals don't count. The later one gets a number, "Brass (2).pdf". A name
+ * that's too long loses the end of the show's name, not what tells it apart.
+ */
+function pdfNamer(showName: string) {
+    const taken = new Set<string>();
+    return (folder: string, rest: string): string => {
+        for (let copy = 1; ; copy++) {
+            const end = `${copy > 1 ? ` (${copy})` : ""}.pdf`;
+            const room = MAX_NAME_BYTES - byteLength(end);
+            const kept = startOf(sanitize(rest), room);
+            const show = startOf(showName, room - byteLength(kept));
+            const path = `${folder}${sanitize(show + kept)}${end}`;
+            const key = path.normalize("NFC").toLowerCase();
+            if (taken.has(key)) continue;
+            taken.add(key);
+            return path;
+        }
+    };
+}
+
 /**
  * The files for `sheets`. Without `organizeBySection`, one PDF with every
  * sheet, named `singleName`. With it, quarter sheets make a PDF per section;
@@ -57,19 +97,21 @@ export function coordinateSheetFiles({
         bySection.set(section, sectionSheets);
     }
 
+    const pathFor = pdfNamer(showName);
     const files: CoordinateSheetFile[] = [];
     for (const [section, sectionSheets] of bySection) {
         if (quarterPages) {
             files.push({
-                path: sanitize(`${showName}-${date}-${section}.pdf`),
+                path: pathFor("", `-${date}-${section}`),
                 sheets: sectionSheets,
             });
             continue;
         }
+        const folder = `${sanitize(section) || "Other"}/`;
         for (const sheet of sectionSheets) {
-            const name = `${showName}-${date}-${sheet.drillNumber}${sheet.name ? ` - ${sheet.name}` : ""}`;
+            const performer = `${sheet.drillNumber}${sheet.name ? ` - ${sheet.name}` : ""}`;
             files.push({
-                path: `${sanitize(section)}/${sanitize(name)}.pdf`,
+                path: pathFor(folder, `-${date}-${performer}`),
                 sheets: [sheet],
             });
         }

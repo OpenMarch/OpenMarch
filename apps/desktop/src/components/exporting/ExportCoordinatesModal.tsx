@@ -252,6 +252,13 @@ function CoordinateSheetExport() {
             isExporting: isLoading,
             isCancelled,
         });
+    // Closing the dialog also stops the PDFs still being made
+    useEffect(() => {
+        if (!isWebBuild) return;
+        return () => {
+            void window.electron.invoke(WEB_CHANNELS.cancelCoordinateSheets);
+        };
+    }, []);
     const showTexts = useShowTexts();
     const t = tolgee.t;
 
@@ -361,11 +368,15 @@ function CoordinateSheetExport() {
                 t,
             });
 
+            // Nobody stands on any page: there's nothing to print
+            if (groupedSheets.length === 0)
+                throw new Error(t("exportCoordinates.noMarcherPages"));
+
             const headers = coordinateSheetHeaders({ quarterPages, useXY }, t);
             const showName = await window.electron.getCurrentFilename();
             // Text Helvetica can't draw (other scripts) needs the Noto pieces
             const fonts = await loadExportFonts(
-                [showName, ...coordinateSheetTexts(groupedSheets, headers)],
+                coordinateSheetTexts(groupedSheets, headers, showName),
                 showTexts ?? [],
             );
 
@@ -396,6 +407,9 @@ function CoordinateSheetExport() {
                 clearInterval(progressInterval),
             );
 
+            // Closed while the PDFs were made
+            if (isWebBuild && isCancelled.current)
+                throw new Error(t("exportCoordinates.cancelledByUser"));
             if (!result.success) {
                 if (result.cancelled) {
                     // User cancelled the export dialog - don't show error
@@ -404,13 +418,9 @@ function CoordinateSheetExport() {
                 throw new Error(result.error);
             }
 
-            if (isWebBuild) {
-                // Closed while the PDFs were made
-                if (isCancelled.current)
-                    throw new Error(t("exportCoordinates.cancelledByUser"));
-                // Pages added from the dialog aren't in the sheets
-                if (hasChanged()) throw new Error(showChangedMessage());
-            }
+            // Pages added from the dialog aren't in the sheets
+            if (isWebBuild && hasChanged())
+                throw new Error(showChangedMessage());
 
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));

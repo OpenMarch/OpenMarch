@@ -12,7 +12,6 @@
  */
 import type PDFDocument from "pdfkit";
 import {
-    DRAWN_ARROWS,
     pdfFontRuns,
     type PdfFontFace,
     type PdfFontRun,
@@ -21,9 +20,23 @@ import {
 
 type Doc = InstanceType<typeof PDFDocument>;
 
+/**
+ * Arrows only the Chinese, Japanese and Korean fonts have, which measures use
+ * ("1(1) → 3(1)"): this layout draws them as lines, the same in every show,
+ * rather than have the export fetch a CJK piece for them.
+ */
+const ARROWS = /([\u2190\u2192])/;
+
+/** `text` without what this layout draws itself, to find the fonts it needs. */
+export const withoutDrawnArrows = (text: string) =>
+    text
+        .split(ARROWS)
+        .filter((piece) => !ARROWS.test(piece))
+        .join(" ");
+
 export interface PdfTextRun extends PdfFontRun {
     width: number;
-    /** An arrow drawn as lines (see `DRAWN_ARROWS`), pointing this way. */
+    /** An arrow drawn as lines (see `ARROWS`), pointing this way. */
     arrow?: "left" | "right";
 }
 
@@ -93,24 +106,19 @@ export function createPdfTextLayout(doc: Doc, fonts: readonly PdfFontFace[]) {
 
     /** `text` in runs by font, each with its width at the current size. */
     function measure(text: string, style: PdfTextStyle): PdfTextRun[] {
-        return pdfFontRuns(text, fonts, style).flatMap((run) => {
-            const pieces = run.face
-                ? [run.text]
-                : run.text.split(/([\u2190\u2192])/).filter(Boolean);
-            return pieces.map((piece): PdfTextRun => {
-                if (!run.face && DRAWN_ARROWS.has(piece.codePointAt(0)!))
-                    return {
-                        ...run,
+        return text.split(ARROWS).flatMap((piece): PdfTextRun[] => {
+            if (ARROWS.test(piece))
+                return [
+                    {
                         text: piece,
+                        fakeBold: false,
                         width: ARROW_WIDTH * state._fontSize,
                         arrow: piece === "\u2190" ? "left" : "right",
-                    };
+                    },
+                ];
+            return pdfFontRuns(piece, fonts, style).map((run) => {
                 doc.font(fontFor(run, style));
-                return {
-                    ...run,
-                    text: piece,
-                    width: doc.widthOfString(piece),
-                };
+                return { ...run, width: doc.widthOfString(run.text) };
             });
         });
     }

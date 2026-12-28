@@ -815,6 +815,9 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage(WEB_CHANNELS.prepareCoordinateSheets, () =>
         coordinateSheets.prepare(),
     );
+    handleInPage(WEB_CHANNELS.cancelCoordinateSheets, () =>
+        coordinateSheets.cancel(),
+    );
     handleInPage("export:pdf", (request: CoordinateSheetExportRequest) =>
         coordinateSheets.exportSheets(request),
     );

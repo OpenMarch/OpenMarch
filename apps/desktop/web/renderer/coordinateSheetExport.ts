@@ -27,6 +27,8 @@ interface CoordinateSheetRender {
         files: { path: string; bytes: Uint8Array }[],
         name: string,
     ) => File;
+    /** How many PDFs are drawn at once. */
+    workers: number;
 }
 
 export interface CoordinateSheetExportDeps {
@@ -70,6 +72,8 @@ export function createCoordinateSheetExportHandlers(
     deps: CoordinateSheetExportDeps,
 ) {
     const sessions = new Map<string, Session>();
+    /** The export being drawn: an older or cancelled one stops. */
+    let current: symbol | null = null;
 
     async function loadLib(): Promise<CoordinateSheetRender> {
         try {
@@ -93,16 +97,19 @@ export function createCoordinateSheetExportHandlers(
 
         /**
          * Draws every PDF and keeps them for saving. Throws if the code for
-         * that can't be loaded.
+         * that can't be loaded. Stops when cancelled, or when another export starts.
          */
         async exportSheets(request: CoordinateSheetExportRequest): Promise<{
             success: boolean;
             path: string;
             files?: number;
+            cancelled?: boolean;
             error?: string;
         }> {
             // One export at a time: drop earlier ones
             sessions.clear();
+            const drawing = Symbol("export");
+            current = drawing;
             const lib = await loadLib();
             try {
                 const { organizeBySection, ...drawArgs } = request;
@@ -122,16 +129,27 @@ export function createCoordinateSheetExportHandlers(
                     date: exportDate(exportedOn),
                     singleName: `${name}.pdf`,
                 });
-                const files = await Promise.all(
-                    planned.map(async (file) => ({
-                        path: file.path,
-                        bytes: await lib.renderCoordinateSheetPdf({
+                // Each PDF is handed to a worker as one is free, so that
+                // nothing is left waiting once the export stops
+                const files: Session["files"] = [];
+                let next = 0;
+                const drawInTurn = async () => {
+                    while (current === drawing && next < planned.length) {
+                        const i = next++;
+                        const { path, sheets } = planned[i];
+                        const bytes = await lib.renderCoordinateSheetPdf({
                             ...drawArgs,
-                            sheets: file.sheets,
+                            sheets,
                             exportedOn,
-                        }),
-                    })),
+                        });
+                        files[i] = { path, bytes };
+                    }
+                };
+                await Promise.all(
+                    Array.from({ length: lib.workers }, drawInTurn),
                 );
+                if (current !== drawing)
+                    return { success: false, path: "", cancelled: true };
                 const path = `${ID_PREFIX}${deps.newId()}`;
                 sessions.set(path, { lib, name, files, ready: null });
                 return { success: true, path, files: files.length };
@@ -144,7 +162,14 @@ export function createCoordinateSheetExportHandlers(
                     path: "",
                     error: error instanceof Error ? error.message : "",
                 };
+            } finally {
+                if (current === drawing) current = null;
             }
+        },
+
+        /** Stops the export being drawn. Files already made can still be saved. */
+        cancel(): void {
+            current = null;
         },
 
         /** Whether `exportDir` is a coordinate sheet export. */

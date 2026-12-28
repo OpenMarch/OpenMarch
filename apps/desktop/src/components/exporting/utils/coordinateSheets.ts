@@ -16,6 +16,11 @@ import type {
     CoordinateSheetHeaders,
     CoordinateSheetRow,
 } from "./coordinateSheetPdf";
+import { withoutDrawnArrows } from "./pdfTextLayout";
+
+/** Whether the app has no such section, so no place for it in score order. */
+const isUnknownSection = (name: string) =>
+    getSectionObjectByName(name).name !== name;
 
 /** How many page rows fit on one quarter sheet. */
 export const QUARTER_ROWS = 28;
@@ -72,8 +77,10 @@ export function coordinateSheetMarchers(
         }))
         .sort(
             (a, b) =>
-                // Score order: woodwinds, brass, percussion, guard. Sections the
-                // app doesn't know stay together, by name
+                // Score order: woodwinds, brass, battery, guard, front ensemble.
+                // Sections the app doesn't know come last, by name
+                Number(isUnknownSection(a.section)) -
+                    Number(isUnknownSection(b.section)) ||
                 getSectionObjectByName(a.section).compareTo(
                     getSectionObjectByName(b.section),
                 ) ||
@@ -239,12 +246,14 @@ export function buildCoordinateSheets({
     );
 }
 
-/** Every piece of text the sheets print, to find the fonts they need. */
+/** Every piece of text the sheets print that needs a font, to find which. */
 export function coordinateSheetTexts(
     sheets: CoordinateSheet[],
     headers: CoordinateSheetHeaders,
+    showName: string,
 ): string[] {
     return [
+        showName,
         ...Object.values(headers),
         ...sheets.flatMap((sheet) => [
             sheet.drillNumber,
@@ -253,5 +262,5 @@ export function coordinateSheetTexts(
             sheet.message ?? "",
             ...sheet.rows.flatMap((row) => Object.values(row)),
         ]),
-    ];
+    ].map(withoutDrawnArrows);
 }
