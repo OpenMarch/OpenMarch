@@ -58,10 +58,15 @@ let quitting = false;
 /**
  * True once `stopConversionWorkersOnQuit` stopped workers to quit: the open
  * flow then shows no "couldn't convert" dialog for the stopped conversion, and
- * keeps the file as the one to reopen. A conversion that starts afterwards
- * means the quit was cancelled, so it resets this.
+ * keeps the file as the one to reopen. `quitCancelled` resets this, and so does
+ * a conversion that starts afterwards, which means the quit was cancelled.
  */
 export const conversionWorkersStopped = () => quitting;
+
+/** The person kept the app open: an open that stops from now on wasn't stopped by the quit. */
+export function quitCancelled(): void {
+    quitting = false;
+}
 
 /** Number of conversion workers running; for tests. */
 export const runningConversionWorkers = () => running.size;

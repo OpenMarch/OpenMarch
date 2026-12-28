@@ -3,11 +3,12 @@ import { T, useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import SettingRow from "@/settings/SettingRow";
 import type { UpdateState } from "@/global/updates";
+import { isWebBuild } from "@/utilities/webBuild";
 import { useUpdateState } from "./useUpdateState";
 
 /**
  * Settings › General "Updates" (fork #404): the running version, what the updater is doing,
- * and "Check for updates". Desktop only.
+ * and "Check for updates". Not in a web build without an updater.
  */
 export default function UpdateSettingsRow() {
     const state = useUpdateState();
@@ -79,7 +80,9 @@ function UpdateStatus({ state }: { state: UpdateState }) {
                     {t(
                         state.installsOnQuit === false
                             ? "settings.general.updates.readyUpdateNowOnly"
-                            : "settings.general.updates.ready",
+                            : isWebBuild
+                              ? "settings.general.updates.readyWeb"
+                              : "settings.general.updates.ready",
                         { version: phase.version },
                     )}
                 </>

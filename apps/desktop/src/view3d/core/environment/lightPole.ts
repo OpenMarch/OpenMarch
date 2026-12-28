@@ -11,7 +11,7 @@ import {
 } from "three";
 import type { FieldLamp } from "../types";
 import type { GlareSprite } from "./lampGlare";
-import { setLightIntensity } from "./lighting";
+import { LAMP_WHITE, setLightIntensity } from "./lighting";
 import type { SharedMaterials } from "./materials";
 import { paintCanvasTexture } from "./textures";
 import { ft } from "./units";
@@ -129,7 +129,7 @@ export function lightPole(
     face.position.z = HEAD_D / 2 + 0.02;
     head.add(housing, face);
 
-    const spot = new SpotLight(0xfff3e0, 0, 0, 0.62, 0.6, 0);
+    const spot = new SpotLight(LAMP_WHITE, 0, 0, 0.62, 0.6, 0);
     spot.position.set(0, headY, 0);
     spot.target.position.set(...lookAt);
     spot.visible = false;

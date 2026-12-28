@@ -16,12 +16,17 @@ import { getItemGeometry, getItems } from "@/db-functions/items";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { getShowAssets } from "@/db-functions/showAssets";
 import { itemOutlineChanges } from "@/items/itemOutlineTimeline";
+import { followsTravel, headingsFor } from "@/cues/travelPaths";
 import { propTurns } from "@/items/propTurns";
 import { compileShowCues } from "@/cues/showCues";
 import { libraryModels } from "@/showAssets/libraryModels";
 import { loadPitPlans } from "@/view3d/core/pit/pitPlan";
 import { PIT_MODEL_PREFIX } from "@/view3d/core/pit/pitModels";
-import { TICKS_PER_BEAT, type RgbaColor } from "@openmarch/core";
+import {
+    TICKS_PER_BEAT,
+    type CompileInput,
+    type RgbaColor,
+} from "@openmarch/core";
 import type { TimelinePagePosition } from "@/timeline/timelinePagePositions";
 import {
     exportExactPaths,
@@ -148,9 +153,27 @@ export async function buildNewParts(input: NewPartInput): Promise<NewParts> {
     const propIds = new Set(
         rows.items.filter((i) => i.kind === "prop").map((i) => i.marcher_id),
     );
+    // Direction of travel needs the paths
+    const travel =
+        input.walks && followsTravel(rows.cues)
+            ? headingsFor(input.walks.resolver, beats)
+            : undefined;
     // The editor's compile, props included (`useShowCues`)
     const compile = () =>
-        compileShowCues(input.performers, beats, rows.cues, [], propIds);
+        compileShowCues(
+            input.performers,
+            beats,
+            rows.cues,
+            [],
+            propIds,
+            travel,
+        );
+    /** Who follows their path: their facing is written within `TRAVEL_TOLERANCE` */
+    const travelers = new Set(
+        rows.cues
+            .filter((c) => followsTravel([c]))
+            .flatMap((c) => c.marcherIds),
+    );
     // A value can change up to the last beat; one past it to be sure the last change lands
     const lastBeat = beats.length;
     const out: NewParts = { names, simplified };
@@ -158,6 +181,7 @@ export async function buildNewParts(input: NewPartInput): Promise<NewParts> {
     try {
         const compiledShow = compile();
         const tracks = await buildPerformerTracks({
+            travelers,
             marcherIds: input.performers.map((p) => p.id),
             compiled: compiledShow.compiled,
             beats,
@@ -191,7 +215,14 @@ export async function buildNewParts(input: NewPartInput): Promise<NewParts> {
 
     if (items.length === 0) return out;
     try {
-        out.props = await buildProps(input, items, compile(), propIds);
+        out.props = await buildProps(
+            input,
+            items,
+            compile(),
+            propIds,
+            travelers,
+            travel,
+        );
     } catch (error) {
         console.error(
             "Couldn't write the props for the phone; leaving them out",
@@ -213,6 +244,8 @@ async function buildProps(
     items: readonly PropExportItem[],
     compiledShow: ReturnType<typeof compileShowCues>,
     propIds: ReadonlySet<number>,
+    travelers: ReadonlySet<number>,
+    travelHeadings?: CompileInput["travelHeadings"],
 ): Promise<PropsData | undefined> {
     const { rows, beats, axes } = input;
     // A built-in model's silhouette comes from the plans, which load on their own
@@ -227,7 +260,8 @@ async function buildProps(
         {
             items,
             changes,
-            turns: propTurns(beats, rows.cues, [...propIds]),
+            turns: propTurns(beats, rows.cues, [...propIds], travelHeadings),
+            travelers,
             compiled: compiledShow.compiled,
             propIds,
             beats,

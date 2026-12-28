@@ -518,6 +518,35 @@ export async function complexUpdate{tableName}s({
 }
 ```
 
+#### **Writing Many Rows in One Edit**
+
+Each awaited statement is a round trip to the database, so a loop that awaits one write per performer is slow. Hand the queries to `batchInTransaction` instead (ADR 0027). They run in the same transaction and order, and each result is what awaiting that query would give:
+
+```typescript
+import { batchInTransaction } from "@/db-functions/transactionBatch";
+
+const results = await batchInTransaction(
+  tx,
+  modifiedItems.map(({ id, ...updateData }) =>
+    tx
+      .update(schema.table_name)
+      .set(updateData)
+      .where(eq(schema.table_name.id, id))
+      .returning(),
+  ),
+  { stopAtMissingRow: true },
+);
+return results.map(([row], i) => {
+  if (!row) refuse(`item ${modifiedItems[i]!.id} does not exist`);
+  return row;
+});
+```
+
+- Pass queries that haven't run: a builder without `.get()`, `.all()` or `.run()`, or `tx.all(sql...)`. A builder resolves to an array of rows, so take `[0]` for one row.
+- `stopAtMissingRow` stops after the first query that returns no row. Use it where a loop would refuse a missing row, so nothing after it is written first.
+- Reads that don't depend on each other can share a batch too. A query that needs an earlier one's result can't.
+- Don't use a batch to skip a check. `transactionWithHistory` runs every commit-time check on every edit.
+
 ## 🚫 **What NOT to Do**
 
 - ❌ Don't put database logic directly in React Query hooks

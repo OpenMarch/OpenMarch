@@ -10,6 +10,8 @@
         "forceConsistentCasingInFileNames": true,
         "module": "ESNext",
         "moduleResolution": "Bundler",
+        // Files with no import or export too, so their names aren't global (electron/main/start.ts)
+        "moduleDetection": "force",
         "resolveJsonModule": true,
         "isolatedModules": true,
         "noEmit": true,

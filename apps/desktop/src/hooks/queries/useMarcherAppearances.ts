@@ -15,6 +15,7 @@ import {
 } from "@/db-functions";
 import { AppearanceComponentOptional } from "@/entity-components/appearance";
 import { FieldProperties } from "@openmarch/core";
+import { byTagAppearancePriority } from "@/services/appearance/tagAppearancePages";
 
 import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
 
@@ -61,13 +62,7 @@ const separateTagAppearanceByMarcherId = (
 
     // Sort the tag appearances by priority
     for (const tagAppearances of tagAppearanceByMarcherId.values()) {
-        tagAppearances.sort((a, b) => {
-            if (b.priority !== a.priority) {
-                return b.priority - a.priority;
-            }
-            // This shouldn't happen, but sort by id in reverse in case the priorities are the same
-            return b.id - a.id;
-        });
+        tagAppearances.sort(byTagAppearancePriority);
     }
 
     return tagAppearanceByMarcherId;

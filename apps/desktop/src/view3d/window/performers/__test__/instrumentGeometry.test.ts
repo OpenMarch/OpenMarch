@@ -15,6 +15,7 @@ import {
     gripMatrix,
     instrumentGeometry,
     instrumentMaterial,
+    MAX_GLINT,
     surfaceOf,
     surfaceShader,
 } from "../marchers/instrumentGeometry";
@@ -28,6 +29,7 @@ import {
     PART_SILK,
     PART_WOOD,
 } from "@/view3d/core/instruments/mesh";
+import { LIGHTING_PRESET_IDS, lightingValues } from "@/view3d/core/environment";
 import { bakeForBodies } from "../marchers/marcherBodies";
 import { Composer } from "@/view3d/render/composer";
 
@@ -309,10 +311,26 @@ describe("instrument color and material", () => {
         expect(shader.fragmentShader).toContain(
             "material.clearcoat *= vSurface.z;",
         );
+        // capped once everything is lit, before it is written out
+        expect(shader.fragmentShader).toMatch(
+            /outgoingLight \*= min\(1\.0, [\s\S]*#include <opaque_fragment>/,
+        );
         // the environment's boost replaced the chunk's own intensity
         expect(shader.fragmentShader).toContain("(envMapIntensity * ");
         expect(shader.fragmentShader).not.toContain(
             "#include <envmap_physical_pars_fragment>",
         );
+    });
+
+    it("keeps glints under every venue's bloom", () => {
+        for (const venue of [undefined, "pro", "markDiesel", "nightpound"])
+            for (const preset of LIGHTING_PRESET_IDS) {
+                const { bloom, exposure } = lightingValues(preset, venue);
+                if (!bloom) continue;
+                // bloom fades in from the knee, below the threshold
+                expect(MAX_GLINT * exposure).toBeLessThan(
+                    bloom.threshold - bloom.knee,
+                );
+            }
     });
 });

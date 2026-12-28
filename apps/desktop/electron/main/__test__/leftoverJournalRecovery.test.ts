@@ -29,8 +29,11 @@ function createDb(filePath: string) {
     try {
         db.exec("CREATE TABLE marchers (id INTEGER PRIMARY KEY, name TEXT)");
         const insert = db.prepare("INSERT INTO marchers (name) VALUES (?)");
+        // One transaction: a commit per row waits on the disk each time, past the 10 s hook timeout
+        db.exec("BEGIN");
         for (let i = 0; i < ROWS; i++)
             insert.run(`Marcher ${i} `.padEnd(200, "."));
+        db.exec("COMMIT");
     } finally {
         db.close();
     }

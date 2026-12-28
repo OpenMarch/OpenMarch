@@ -15,8 +15,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     allTagsQueryOptions,
+    carryTagAppearanceMutationOptions,
     createTagAppearancesMutationOptions,
     deleteTagAppearancesMutationOptions,
+    resolvedTagAppearancesByPageIdQueryOptions,
     tagAppearancesByStartPageIdQueryOptions,
     updateTagAppearancesMutationOptions,
 } from "@/hooks/queries";
@@ -40,6 +42,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useIsTouchMode } from "@/stores/InputModeStore";
+import { byTagAppearancePriority } from "@/services/appearance/tagAppearancePages";
 import { reorderTagAppearances } from "./tagAppearanceOrder";
 
 export default function TagAppearanceList({
@@ -60,6 +63,9 @@ export default function TagAppearanceList({
 
     const { mutateAsync: createTagAppearances } = useMutation(
         createTagAppearancesMutationOptions(queryClient),
+    );
+    const { mutateAsync: carryTagAppearance } = useMutation(
+        carryTagAppearanceMutationOptions(queryClient),
     );
     const { mutateAsync: updateTagAppearances } = useMutation(
         updateTagAppearancesMutationOptions(queryClient),
@@ -87,10 +93,23 @@ export default function TagAppearanceList({
             );
 
             if (!existingAppearance) {
-                // Create the tag appearance and wait for persistence
-                await createTagAppearances([
-                    { tag_id: targetTagId, start_page_id: targetPageId },
-                ]);
+                // Create the tag appearance, looking as the tag does there, and wait for persistence
+                const inEffect = await queryClient.fetchQuery(
+                    resolvedTagAppearancesByPageIdQueryOptions({
+                        pageId: targetPageId,
+                        queryClient,
+                    }),
+                );
+                const carried = inEffect.find((a) => a.tag_id === targetTagId);
+                if (carried)
+                    await carryTagAppearance({
+                        appearanceId: carried.id,
+                        pageId: targetPageId,
+                    });
+                else
+                    await createTagAppearances([
+                        { tag_id: targetTagId, start_page_id: targetPageId },
+                    ]);
                 // Allow React Query to invalidate and re-render
                 await queryClient.invalidateQueries();
             } else {
@@ -118,6 +137,7 @@ export default function TagAppearanceList({
     }, [
         targetPageId,
         targetTagId,
+        carryTagAppearance,
         createTagAppearances,
         queryClient,
         highlightSelection,
@@ -212,11 +232,9 @@ const SinglePageTagAppearanceList = React.forwardRef<
         tagAppearancesByStartPageIdQueryOptions(page.id),
     );
 
-    // Server-sorted data (descending priority - higher priority first)
+    // The style the field draws first (`byTagAppearancePriority`)
     const serverSorted = useMemo(() => {
-        return [...(tagAppearances ?? [])].sort(
-            (a, b) => b.priority - a.priority,
-        );
+        return [...(tagAppearances ?? [])].sort(byTagAppearancePriority);
     }, [tagAppearances]);
 
     // Local state for immediate UI updates (prevents dnd-kit snap-back)

@@ -48,7 +48,7 @@ const look = (
     guard?: "swingFlag" | "doubleSwingFlag",
 ): MarcherSlotLook => ({
     body: defaultPerformerBody(id),
-    uniform: sectionUniform(section, "up", undefined, undefined, guard),
+    uniform: sectionUniform(section, "up", undefined, guard),
     silkColor: 0xcc2233,
 });
 
@@ -298,7 +298,6 @@ describe("SilkSet", () => {
                 undefined,
                 undefined,
                 undefined,
-                undefined,
                 { carry },
             );
         const guard = look(1, "Color Guard");
@@ -365,11 +364,11 @@ describe("SilkSet", () => {
         set.dispose();
     });
 
-    it("paints a silk with its preset's pattern unless a fill or a Silk cue makes it plain", async () => {
+    it("paints a silk with its preset's pattern unless a Silk cue makes it plain", async () => {
         const sk = await skeleton();
-        const guard = (fill?: number): MarcherSlotLook => ({
+        const guard = (): MarcherSlotLook => ({
             body: defaultPerformerBody(1),
-            uniform: sectionUniform("Color Guard", "up", undefined, fill),
+            uniform: sectionUniform("Color Guard"),
         });
         const read = (l: MarcherSlotLook, tiles?: FlagTiles) => {
             const set = new SilkSet(
@@ -395,10 +394,8 @@ describe("SilkSet", () => {
         };
         // Royal Sash, the guard default, paints its diagonal
         expect(read(guard()).pattern).toBe(SILK_PATTERN_IDS.indexOf("sash"));
-        // a section with its own 2D fill gets a plain silk in that fill
-        const filled = read(guard(0x22aa44));
-        expect(filled.pattern).toBe(-1);
-        expect(filled.color).toEqual(linear(0x22aa44));
+        // under the pattern, the uniform's color
+        expect(read(guard()).color).toEqual(linear(UNIFORM_PRESETS.sash.carry));
         // a Silk cue's color is plain too
         const cued = read({ ...guard(), silkColor: 0xcc2233 });
         expect(cued.pattern).toBe(-1);
@@ -416,7 +413,6 @@ describe("SilkSet", () => {
             uniform: sectionUniform(
                 "Color Guard",
                 "up",
-                undefined,
                 undefined,
                 undefined,
                 undefined,

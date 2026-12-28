@@ -43,7 +43,6 @@ test.use({
         })),
         positions: [HOME, HOME, HOME],
     }),
-    allowedPageErrors: [/Audio worklet error/],
 });
 
 test.beforeEach(async ({ show }) => {

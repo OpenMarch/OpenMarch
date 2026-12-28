@@ -3,7 +3,7 @@ import { useTimingObjects } from "@/hooks";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { jumpTimelinePlayback } from "@/timeline/timelineTransport";
+import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import {
     peaksByBeat,
     useAudioEnvelopeStore,
@@ -70,11 +70,7 @@ function useWaveformLane(
 function useGoToPage(countGrid: CountGrid) {
     const { isPlaying } = useIsPlaying()!;
     return (next: TimelineSelection) => {
-        if (isPlaying && next?.kind === "home") {
-            jumpTimelinePlayback(countGrid, 0);
-            return;
-        }
-        if (isPlaying) return;
+        if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
         if (next?.kind === "home") store.selectHome();
         else if (next?.kind === "range")
@@ -83,15 +79,6 @@ function useGoToPage(countGrid: CountGrid) {
                 next.range.endBeatIndex,
             );
     };
-}
-
-/** The timeline's zoom, fitted to the show or not, as saved (UI-12) */
-function useSavedZoomFit() {
-    const zoomFitted = useUiSettingsStore(
-        (s) => s.uiSettings.timelineZoomFitted,
-    );
-    const setZoomFitted = useUiSettingsStore((s) => s.setTimelineZoomFitted);
-    return { zoomFitted, onZoomFittedChange: setZoomFitted };
 }
 
 /**
@@ -106,8 +93,8 @@ export function PreviewTimelinePanel() {
     const goTo = useGoToPage(countGrid);
     // The counts go on past the stored ones, as on the drill timeline (endless counts)
     const stopBeat = usePlaybackStopBeat();
-    const zoomFit = useSavedZoomFit();
-    // Camera work happens here: the Cameras lane, where it's offered (dev and lab builds)
+    const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
+    // Camera work happens here: the Cameras lane, in Director Mode
     const camerasLane = useCamerasLaneBand();
     return (
         <TimelineWaveformProvider waveform={waveform ?? NO_WAVEFORM}>
@@ -117,7 +104,6 @@ export function PreviewTimelinePanel() {
                 readOnly
                 hideStartFlag
                 showTransport
-                {...zoomFit}
                 className="w-full"
                 beats={beats}
                 pages={pages}
@@ -128,6 +114,7 @@ export function PreviewTimelinePanel() {
                 onSelectionChange={goTo}
                 countGrid={countGrid}
                 fitBeat={stopBeat}
+                fitPending={lengthPending}
                 lanes={camerasLane}
             />
         </TimelineWaveformProvider>

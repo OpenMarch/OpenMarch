@@ -117,13 +117,24 @@ class StartFlagPieces {
 /**
  * The window from the start flag to the beat the canvas shows (the cursor, else the playhead),
  * whether there is a range at all (not home), and whether a scrub or line drag is under way.
+ *
+ * With `anyone` false nobody's dot is drawn, so where the window ends changes nothing but whether
+ * it is past the start flag: the end is then a count after the start flag at most, and scrubbing
+ * the playhead doesn't render the field again on every count.
  */
-function useStartFlagWindow() {
+function useStartFlagWindow(anyone: boolean) {
     const inRange = useTimelineSelectionStore(
         (s) => s.selection.kind === "range",
     );
     const fromBeat = useTimelineSelectionStore((s) => s.startBeat);
-    const toBeat = useTimelineSelectionStore(displayedBeat);
+    const toBeat = useTimelineSelectionStore((s) =>
+        anyone
+            ? displayedBeat(s)
+            : Math.max(
+                  s.startBeat,
+                  Math.min(displayedBeat(s), s.startBeat + 1),
+              ),
+    );
     const gesture = useTimelineSelectionStore(
         (s) => s.scrubbing || s.lineDrag !== null,
     );
@@ -168,11 +179,14 @@ export function useStartFlagOverlay({
 }): StartFlagOverlay | null {
     const resolver = useTimelineResolverStore((s) => s.resolver);
     const version = useTimelineResolverStore((s) => s.version);
-    const { inRange, fromBeat, toBeat, gesture } = useStartFlagWindow();
     const isolating = useTimelineSelectionStore((s) => s.isolation !== null);
     // Tempo mode hides the start flag, so nothing is drawn from it
     const startHidden = useTimelineSelectionStore((s) => s.startHidden);
     const levels = useStartFlagLevelsInEffect();
+    // Whether anyone's dot can be drawn: with the level Selected and nobody selected, no one's
+    const { inRange, fromBeat, toBeat, gesture } = useStartFlagWindow(
+        levels.dots === "all" || selectedIds.length > 0,
+    );
     const stepSizeWarnings = useUiSettingsStore(
         (s) => s.uiSettings.stepSizeWarnings,
     );
