@@ -5,8 +5,8 @@ import { writeThreeDj } from "./threeDzWriter";
 
 const MB = 1024 * 1024;
 
-/** A small package: one marcher, and `audioBytes` of silence that compresses to almost nothing */
-async function packageWith(audioBytes: number) {
+/** A small package: one marcher, and files of zeros, which compress to almost nothing, by size */
+async function packageWith(files: Record<string, number>) {
     const zip = new JSZip();
     zip.file(
         "show.3dj",
@@ -17,7 +17,8 @@ async function packageWith(audioBytes: number) {
             sets: [{ name: "1", count: 0 }],
         }),
     );
-    zip.file("music.wav", new Uint8Array(audioBytes));
+    for (const [name, size] of Object.entries(files))
+        zip.file(name, new Uint8Array(size));
     return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
@@ -44,16 +45,18 @@ const TOO_LARGE = /unzips to more than \d+ MB/;
 
 describe("a package's unzipped size", () => {
     it("reads a package within the limit", async () => {
-        const show = await parseDrillPackage(await packageWith(MB), {
-            maxUnzippedBytes: 2 * MB,
-        });
+        const show = await parseDrillPackage(
+            await packageWith({ "music.wav": MB }),
+            { maxUnzippedBytes: 2 * MB },
+        );
         expect(show.audio?.data.length).toBe(MB);
+        expect(show.audio?.tooLarge).toBeUndefined();
     });
 
-    it("refuses one whose listed sizes pass the limit", async () => {
+    it("refuses one whose listed picture sizes pass the limit", async () => {
         const bytes = withListedSize(
-            await packageWith(16),
-            "music.wav",
+            await packageWith({ "turf.png": 16 }),
+            "turf.png",
             MAX_UNZIPPED_PACKAGE_BYTES + 1,
         );
         await expect(parseDrillPackage(bytes)).rejects.toThrow(TOO_LARGE);
@@ -61,12 +64,41 @@ describe("a package's unzipped size", () => {
 
     it("refuses one that unzips past the limit while listing less", async () => {
         const bytes = withListedSize(
-            await packageWith(4 * MB),
-            "music.wav",
+            await packageWith({ "turf.png": 4 * MB }),
+            "turf.png",
             16,
         );
         await expect(
             parseDrillPackage(bytes, { maxUnzippedBytes: MB }),
         ).rejects.toThrow(TOO_LARGE);
+    });
+
+    it("doesn't count a file it never reads", async () => {
+        const bytes = withListedSize(
+            await packageWith({ "rehearsal.mp4": 16 }),
+            "rehearsal.mp4",
+            MAX_UNZIPPED_PACKAGE_BYTES + 1,
+        );
+        const show = await parseDrillPackage(bytes);
+        expect(show.performers).toHaveLength(1);
+    });
+
+    it.each([
+        ["by its listed size", 4 * MB],
+        ["by what it unzips to, listing less", 16],
+    ])("brings the drill in without music too large %s", async (_, listed) => {
+        const bytes = withListedSize(
+            await packageWith({ "music.wav": 4 * MB, "turf.png": 1000 }),
+            "music.wav",
+            listed,
+        );
+        const show = await parseDrillPackage(bytes, { maxUnzippedBytes: MB });
+        expect(show.performers).toHaveLength(1);
+        expect(show.surface?.data.length).toBe(1000);
+        expect(show.audio).toEqual({
+            name: "music.wav",
+            data: new Uint8Array(0),
+            tooLarge: true,
+        });
     });
 });
