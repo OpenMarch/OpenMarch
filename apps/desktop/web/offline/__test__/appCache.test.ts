@@ -319,6 +319,28 @@ describe("the stored app", () => {
             expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(false);
         });
 
+        it("don't start once a show has taken their room", async () => {
+            const cache = await caches.open(cacheNames(scope).threeD);
+            await cache.put(urls[0], new Response());
+            // The show needs the room just as the download is about to leave its marker
+            let dropped: Promise<boolean> | undefined;
+            const open = caches.open.bind(caches);
+            caches.open = async (name) => {
+                const opened = await open(name);
+                if (!name.endsWith("3d-under-way") || dropped) return opened;
+                const put = opened.put.bind(opened);
+                opened.put = async (...args) => {
+                    dropped = drop3dFiles({ ...deps(), locks }, now);
+                    await new Promise((resolve) => setTimeout(resolve, 20));
+                    return put(...args);
+                };
+                return opened;
+            };
+            expect(await store()).toBe(false);
+            expect(await dropped).toBe(true);
+            expect(files("threeD")).toEqual([]);
+        });
+
         it("don't take back the room a show was given while they download", async () => {
             const site = fetch.getMockImplementation()!;
             let answer!: () => void;

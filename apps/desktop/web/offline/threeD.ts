@@ -56,7 +56,7 @@ const underWay = ({ scope }: Stored) => ({
     url: `${scope}3d-under-way`,
 });
 
-/** Held while a file is written, and alone while they are all removed: never for a download */
+/** Held while a file is written, and alone to start or remove them all: never for a download */
 const writing = ({ scope }: Stored) => `openmarch-app:${scope}:3d-write`;
 
 /** Where every window hears that the files went, so it stops saying they're here */
@@ -89,15 +89,20 @@ export const store3dFiles = (
         const missing = await missingFiles(deps, "threeD", wanted);
         if (!missing.length) return true;
         const bytes = missing.reduce((sum, file) => sum + file.bytes, 0);
-        if (
-            (await wasJustFull(deps, now)) ||
-            !(await hasRoom(deps.storage, bytes))
-        )
-            return false;
+        if (!(await hasRoom(deps.storage, bytes))) return false;
         const mark = underWay(deps);
         const marks = await deps.caches.open(mark.cache);
         try {
-            await marks.put(mark.url, new Response());
+            // As one step, or a show that needs the room in between would find nothing to stop
+            const started = await deps.locks.request(
+                writing(deps),
+                async () => {
+                    if (await wasJustFull(deps, now)) return false;
+                    await marks.put(mark.url, new Response());
+                    return true;
+                },
+            );
+            if (!started) return false;
             await storeFiles(deps, "threeD", wanted, onProgress, {
                 save: async (files, url, response) => {
                     // Read first: a show that needs the room waits for the write only
