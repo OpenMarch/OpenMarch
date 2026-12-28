@@ -5,8 +5,8 @@ import { writeThreeDz } from "../../../../../packages/drill-interop/src/__test__
 import { describeDbTests, schema } from "@/test/base";
 import { importDrillShow } from "../importDrill";
 
-/** A show of one marcher and one box prop (model 12000) the file sizes `a`×`b`×`c` yards */
-function boxPropShow(size: { a: number; b: number; c: number }) {
+/** A show of one marcher and one prop of shape `model` the file sizes `a`×`b`×`c` yards */
+function propShow(size: { a: number; b: number; c: number }, model = 12000) {
     const still = (x: number, y: number) =>
         Array.from({ length: 9 }, () => ({ x, y }));
     return writeThreeDz({
@@ -23,7 +23,7 @@ function boxPropShow(size: { a: number; b: number; c: number }) {
                 count: 0,
                 records: [
                     { markerId: "1", model: 1000 },
-                    { markerId: "101", model: 12000, size },
+                    { markerId: "101", model, size },
                 ],
             },
         ],
@@ -31,13 +31,16 @@ function boxPropShow(size: { a: number; b: number; c: number }) {
 }
 
 describeDbTests("drill props the file sizes badly", (it) => {
-    for (const [name, size] of [
-        ["no width", { a: 0, b: 1, c: 1 }],
-        ["a negative width", { a: -2, b: 1, c: 1 }],
-        ["a negative height", { a: 2, b: -1, c: 1 }],
+    for (const [name, size, model] of [
+        ["a box of no width", { a: 0, b: 1, c: 1 }, 12000],
+        ["a box of a negative width", { a: -2, b: 1, c: 1 }, 12000],
+        ["a box of a negative height", { a: 2, b: -1, c: 1 }, 12000],
+        ["a podium of no size", { a: 0, b: 0, c: 0 }, 12406],
+        ["a ramp of no width", { a: 0, b: 1, c: 1 }, 12404],
+        ["a sphere of a negative height", { a: 1, b: -1, c: 1 }, 12008],
     ] as const) {
-        it(`imports a drill with a prop of ${name}`, async ({ db }) => {
-            const show = await parseDrillPackage(await boxPropShow(size));
+        it(`imports a drill with ${name}`, async ({ db }) => {
+            const show = await parseDrillPackage(await propShow(size, model));
             await importDrillShow(show);
             expect(
                 await db.select().from(schema.item_geometry).all(),

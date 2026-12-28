@@ -995,10 +995,11 @@ later model change changes nothing here.
   ids of the cast members that became props, and a phrase left with no ids is
   dropped; non-cast props were never listed in a phrase's `performerIds`.
 - **Non-cast shape markers** with a size: an `X` marker is a prop when its
-  first position is on the field (sidelines and endlines included) or where a
-  still prop can stand (`isLikelyPropPosition`); otherwise it is judged by the
-  usual rules (§7, "Marker classification"), so one on reference geometry
-  outside the field stays dropped. An `s` (supplemental) shape marker is a prop.
+  first position is on the field (sidelines and endlines included) or off
+  reference geometry, however far outside (drum major podiums stand well in
+  front of the front sideline); one on reference geometry outside the field is
+  judged by the usual rules (§7, "Marker classification") and stays dropped.
+  An `s` (supplemental) shape marker is a prop.
 - A file-sized prop never merges with others (`mergeRigidProps` skips it) and
   never gets an inferred size.
 - `propImage` is the base name of the picture its slot lists, kept only when the
@@ -1670,6 +1671,7 @@ Two position tests were measured against real props rather than assumed:
   equipment stand off the field, in practice past the front sideline, so a
   marker up to 6 steps past a line still qualifies. The old rule required
   props to sit 10 steps inside the sidelines, which dropped every staged prop.
+  A marker with a shape model and a size is not held to the 6 steps (§2.10.5).
 
 Measured together: one export went from 7 of 11 props to 11 of 11, with no
 change to the other export. Front ensemble performers listed in `CST7` import

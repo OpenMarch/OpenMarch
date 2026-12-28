@@ -192,9 +192,8 @@ export interface DiscoveredMarkers {
  * `shapeIds` are the non-cast markers whose settings give them a shape model and a size
  * (`settingsModel.ts`): the file says they are props. One the cast list leaves out but the block
  * labels (`s`) is a prop, not a supplemental performer. An `X` one is a prop when its first
- * position is on the field ({@link isOnField}) or where a static prop can stand
- * ({@link isLikelyPropPosition}); one outside the field on reference geometry is judged as any
- * other marker. Only the verdict by position and motion carries a creation group: one by the
+ * position is on the field ({@link isOnField}) or off reference geometry, however far outside;
+ * one outside the field on reference geometry is judged as any other marker. Only the verdict by position and motion carries a creation group: one by the
  * settings alone does not.
  */
 export function discoverMarkers(
@@ -230,7 +229,12 @@ export function discoverMarkers(
                 continue;
             }
             const point = record.point;
-            if (isOnField(point, grid) || isLikelyPropPosition(point, grid)) {
+            // Off the field, only a tick hugging a line is left to the usual rules, however
+            // far out it stands: drum major podiums stand well in front of the sideline
+            if (
+                isOnField(point, grid) ||
+                !isLikelyReferenceMarker(point, grid)
+            ) {
                 shapePropIds.add(id);
             }
         }

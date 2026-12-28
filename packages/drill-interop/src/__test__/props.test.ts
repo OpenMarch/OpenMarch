@@ -172,6 +172,24 @@ describe("discoverMarkers", () => {
         expect(props.map((p) => p.id)).toEqual(["500", "501"]);
     });
 
+    it("keeps a shape marker far outside a sideline, where no reference tick stands", () => {
+        const markers = [
+            { id: "510", x: 0, y: 33 }, // a podium about 11 steps in front, on the 50
+            { id: "511", x: 20, y: -33 }, // and one behind the back sideline
+        ];
+        const found = (shapeIds: Set<string>) =>
+            discoverMarkers(
+                framesFor(markers),
+                new Set<string>(),
+                SAMPLE_GRID,
+                [0, 1],
+                shapeIds,
+            ).props.map((p) => p.id);
+        expect(found(new Set(["510", "511"]))).toEqual(["510", "511"]);
+        // Position alone still drops them
+        expect(found(new Set())).toEqual([]);
+    });
+
     it("a prop by its settings alone does not carry its creation group", () => {
         const markers = [
             { id: "600", formGroupId: "g", x: 0, y: 1.25 },
