@@ -472,6 +472,8 @@ function registerNewShowHandlers() {
             draftPath = null;
             return -1;
         }
+        // The wizard writes into it from this same page
+        DatabaseServices.forceResumeSqlProxy();
         return { path: draftPath };
     });
     ipcMain.handle(
@@ -604,6 +606,7 @@ function registerWebHandlers() {
             name: string,
             force = false,
             backedUp = false,
+            pageStays = false,
         ) => {
             // The file takes the open show's place: store its changes first,
             // or refuse (unless the person chose to go on without them).
@@ -650,6 +653,12 @@ function registerWebHandlers() {
                 // says whether it was.
                 await storeNewShow(name, backedUp);
                 markDownloaded();
+                // The page still shows the previous show until it reloads, which ends this
+                // worker: a change it sends late, or the rest of one the switch cut off, would
+                // be saved in this one
+                if (pageStays) DatabaseServices.forceResumeSqlProxy();
+                else
+                    DatabaseServices.suspendSqlProxy("another show was opened");
             }
             return status;
         },
