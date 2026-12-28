@@ -1911,13 +1911,16 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
             );
             expect([w, d]).toEqual([MIN_PROP_DEPTH_M, MIN_PROP_DEPTH_M]);
         }
-        // A box keeps its floor on depth alone, as before (a sized flat panel gets more)
+        // A box's width has the same floor (a sized flat panel gets more depth)
         expect(
             propItemSize(
                 { ...sized(0), propModel: 12001, propSizeSource: "inferred" },
                 base.grid,
             ),
-        ).toMatchObject({ width: 0, depth: MIN_PROP_DEPTH_M });
+        ).toMatchObject({
+            width: MIN_PROP_DEPTH_M,
+            depth: MIN_PROP_DEPTH_M,
+        });
     });
 
     it("says once how many performers wear a picture, and no longer calls their pictures unused", () => {
