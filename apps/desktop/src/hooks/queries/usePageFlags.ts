@@ -62,10 +62,7 @@ export const addPageFlagMutationOptions = (
         onError: (e) => toastTimelineError(e),
     });
 
-/**
- * Deleting page flags: each page's row only, so motion is unchanged. In timeline mode this is
- * **Delete page**. A deleted page's tag appearances move to the next page.
- */
+/** Marks both page deletes, so `isPageDeleteRunning` finds them */
 const PAGE_DELETE_KEY = ["deletePage"] as const;
 
 /** Page reads still running after a delete, per client */
@@ -87,6 +84,10 @@ export const isPageDeleteRunning = (qc: QueryClient): boolean =>
     qc.isMutating({ mutationKey: PAGE_DELETE_KEY }) > 0 ||
     (pageDeleteReads.get(qc) ?? 0) > 0;
 
+/**
+ * Deleting page flags: each page's row only, so motion is unchanged. In timeline mode this is
+ * **Delete page**. A deleted page's tag appearances move to the next page.
+ */
 export const deletePageFlagsMutationOptions = (qc: QueryClient) =>
     mutationOptions({
         mutationKey: PAGE_DELETE_KEY,
