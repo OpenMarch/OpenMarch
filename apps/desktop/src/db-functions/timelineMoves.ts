@@ -12,6 +12,7 @@ import { updateMarcherHomesInTransaction } from "./marcherHome";
 import {
     setTimelineTransitionDestinationInTransaction,
     updateTimelineSlotDestinationInTransaction,
+    updateTimelineSlotDestinationsInTransaction,
 } from "./timelineTransitions";
 import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
 import {
@@ -390,13 +391,15 @@ const writeSlotMoves = async ({
         result.convertedTransitionIds.push(transitionId);
     }
 
-    for (const { move, row } of plans) {
-        await updateTimelineSlotDestinationInTransaction({
-            tx,
+    await updateTimelineSlotDestinationsInTransaction({
+        tx,
+        moves: plans.map(({ move, row }) => ({
             transitionId: row.transitionId,
             slotIndex: row.slotIndex,
             point: [move.x, move.y],
-        });
+        })),
+    });
+    for (const { move, row } of plans) {
         result.slots.push({
             marcherId: move.marcherId,
             transitionId: row.transitionId,

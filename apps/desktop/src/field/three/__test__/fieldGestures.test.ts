@@ -631,6 +631,7 @@ describe("attachFieldGestures", () => {
     const pointerEvent = (
         type: string,
         init: { x: number; y: number; id: number; t: number },
+        pointerType: "touch" | "pen" = "touch",
     ) => {
         const event = new MouseEvent(type, {
             clientX: init.x,
@@ -642,7 +643,7 @@ describe("attachFieldGestures", () => {
         });
         Object.assign(event, {
             pointerId: init.id,
-            pointerType: "touch",
+            pointerType,
             pressure: 0.5,
         });
         Object.defineProperty(event, "timeStamp", { value: init.t });
@@ -663,7 +664,12 @@ describe("attachFieldGestures", () => {
         const surface = document.createElement("div");
         const canvas = document.createElement("canvas");
         const button = document.createElement("button");
-        surface.append(canvas, button);
+        // The floating shape editor: a label in it is no control, but the press is the editor's
+        const editor = document.createElement("div");
+        editor.setAttribute("data-shape-editor", "");
+        const label = document.createElement("span");
+        editor.append(label);
+        surface.append(canvas, button, editor);
         document.body.append(surface);
         const detach = attachFieldGestures(surface, () => canvas, {
             editor: () => null,
@@ -690,7 +696,8 @@ describe("attachFieldGestures", () => {
             );
         };
         const panX = () => useFieldViewStore.getState().panX;
-        return { surface, canvas, button, detach, press, panX };
+        const zoom = () => useFieldViewStore.getState().zoom;
+        return { surface, canvas, button, label, detach, press, panX, zoom };
     }
 
     it("pans the view store with a finger on the field", async () => {
@@ -708,6 +715,123 @@ describe("attachFieldGestures", () => {
         m.detach();
         m.surface.remove();
     });
+
+    it("leaves a finger on the shape editor's label to the editor, not the field (#878)", async () => {
+        const m = await mount();
+        m.press(m.label, 50);
+        expect(m.panX()).toBe(0);
+        m.detach();
+        m.surface.remove();
+    });
+
+    it("still pans with two fingers that land on the shape editor", async () => {
+        const m = await mount();
+        const down = (id: number, x: number, t: number) =>
+            m.label.dispatchEvent(
+                pointerEvent("pointerdown", { x, y: 100, id, t }),
+            );
+        const move = (id: number, x: number, t: number) =>
+            m.label.dispatchEvent(
+                pointerEvent("pointermove", { x, y: 100, id, t }),
+            );
+        down(1, 100, 0);
+        down(2, 140, 8);
+        move(1, 150, 16);
+        move(2, 190, 16);
+        move(1, 200, 32);
+        move(2, 240, 32);
+        expect(m.panX()).not.toBe(0);
+        m.detach();
+        m.surface.remove();
+    });
+
+    // A pinch with one finger on the editor's bar (not a button) and one on the field zooms,
+    // whichever lands first, as it does with no editor there (owner review of #1704)
+    it.each([
+        ["the editor, then the field", "label", "canvas"],
+        ["the field, then the editor", "canvas", "label"],
+    ] as const)(
+        "zooms with a pinch whose fingers land on %s",
+        async (_order, first, second) => {
+            const m = await mount();
+            const at = (id: number, type: string, x: number, t: number) =>
+                m[id === 1 ? first : second].dispatchEvent(
+                    pointerEvent(type, { x, y: 100, id, t }),
+                );
+            at(1, "pointerdown", 300, 0);
+            at(2, "pointerdown", 400, 8);
+            at(1, "pointermove", 280, 16);
+            at(2, "pointermove", 420, 16);
+            at(1, "pointermove", 250, 32);
+            at(2, "pointermove", 450, 32);
+            expect(m.zoom()).toBeGreaterThan(1.2);
+            m.detach();
+            m.surface.remove();
+        },
+    );
+
+    // The pinch is measured from where the fingers are when the second lands, so a finger that
+    // slid along the editor meanwhile doesn't make the view jump at the next move
+    it("pinches from where the editor's finger is now, not where it went down", async () => {
+        const m = await mount();
+        const at = (
+            target: Element,
+            type: string,
+            id: number,
+            x: number,
+            t: number,
+        ) => target.dispatchEvent(pointerEvent(type, { x, y: 100, id, t }));
+        at(m.label, "pointerdown", 1, 100, 0);
+        at(m.label, "pointermove", 1, 150, 16);
+        at(m.canvas, "pointerdown", 2, 250, 400);
+        // 100 px apart, then 200: twice as large
+        at(m.canvas, "pointermove", 2, 350, 416);
+        expect(m.zoom()).toBeCloseTo(2);
+        m.detach();
+        m.surface.remove();
+    });
+
+    // The palm guard swallows the rest of a resting finger's press once a pen goes down, its
+    // release included, so the finger mustn't count as down afterwards
+    it.each([
+        ["the editor", "on the field", "label", "canvas"],
+        ["the field", "on the field", "canvas", "canvas"],
+        ["the editor", "outside the field", "label", "outside"],
+        ["the field", "outside the field", "canvas", "outside"],
+    ] as const)(
+        "forgets a finger resting on %s once a pen goes down %s",
+        async (_finger, _pen, rested, penOn) => {
+            const m = await mount();
+            const outside = document.createElement("div");
+            document.body.append(outside);
+            const pen = penOn === "outside" ? outside : m.canvas;
+            const at = (
+                target: Element,
+                type: string,
+                id: number,
+                x: number,
+                t: number,
+                kind: "touch" | "pen" = "touch",
+            ) =>
+                target.dispatchEvent(
+                    pointerEvent(type, { x, y: 100, id, t }, kind),
+                );
+            at(m[rested], "pointerdown", 1, 100, 0);
+            at(pen, "pointerdown", 2, 400, 100, "pen");
+            at(m[rested], "pointerup", 1, 100, 200);
+            at(pen, "pointerup", 2, 400, 300, "pen");
+            // Long after the pen: one finger on the editor's label is the editor's
+            at(m.label, "pointerdown", 3, 200, 5000);
+            at(m.label, "pointermove", 3, 260, 5016);
+            at(m.label, "pointermove", 3, 300, 5032);
+            at(m.label, "pointerup", 3, 300, 5048);
+            expect(m.panX()).toBe(0);
+            expect(m.zoom()).toBe(1);
+            m.detach();
+            m.surface.remove();
+            outside.remove();
+        },
+    );
 
     it("hears nothing more once detached", async () => {
         const m = await mount();

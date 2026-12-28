@@ -6,6 +6,7 @@ import {
     checkMarcherPagesAreSamePage,
     evenlyDistributeHorizontally,
     evenlyDistributeVertically,
+    inLineOrder,
     flipHorizontal,
     flipVertical,
     getRoundCoordinates,
@@ -496,6 +497,80 @@ describe("CoordinateActions", () => {
             result.forEach((marcherPage) => {
                 expect(marcherPage.x).toBe(expectedNewX);
             });
+        });
+    });
+
+    describe("inLineOrder", () => {
+        const order = (points: [number, number][], axis: "x" | "y") =>
+            inLineOrder(
+                points.map(([x, y], id) => ({ id, x, y })),
+                axis,
+                1,
+            ).map(({ id }) => id);
+
+        it("orders points by where they stand along the axis", () => {
+            const points: [number, number][] = [
+                [30, 0],
+                [10, 5],
+                [20, 9],
+            ];
+            expect(order(points, "x")).toEqual([1, 2, 0]);
+            expect(order(points, "y")).toEqual([0, 1, 2]);
+        });
+
+        it("keeps a column in order whichever way tiny differences in x lean", () => {
+            const column = (x: number[]) =>
+                x.map((dx, i): [number, number] => [100 + dx, 50 - i * 10]);
+            expect(order(column([0, 0, 0, 0]), "x")).toEqual([0, 1, 2, 3]);
+            expect(order(column([0.3, 0, 0.2, 0.1]), "x")).toEqual([
+                0, 1, 2, 3,
+            ]);
+            expect(order(column([0.1, 0.2, 0, 0.3]), "x")).toEqual([
+                0, 1, 2, 3,
+            ]);
+        });
+
+        it("keeps a steep diagonal in order when each neighbor is nearly level with the next", () => {
+            const points = [4, 1, 3, 0, 2].map((i): [number, number] => [
+                i * 0.6,
+                i * 10,
+            ]);
+            expect(order(points, "x")).toEqual([3, 1, 4, 2, 0]);
+        });
+
+        it("orders a block file by file, from the front, whatever order it came in", () => {
+            // Two files of three: x 0 then 20, the front (largest y) first in each
+            const block: [number, number][] = [
+                [0, 40],
+                [0, 20],
+                [0, 0],
+                [20, 40],
+                [20, 20],
+                [20, 0],
+            ];
+            for (const selected of [
+                [0, 1, 2, 3, 4, 5],
+                [5, 4, 3, 2, 1, 0],
+                [2, 0, 3, 1, 5, 4],
+                [1, 5, 0, 4, 2, 3],
+            ]) {
+                const spots = order(
+                    selected.map((spot) => block[spot]!),
+                    "x",
+                );
+                expect(spots.map((id) => selected[id])).toEqual([
+                    0, 1, 2, 3, 4, 5,
+                ]);
+            }
+        });
+
+        it("doesn't reorder the list it was given", () => {
+            const points = [
+                { x: 2, y: 0 },
+                { x: 1, y: 0 },
+            ];
+            inLineOrder(points, "x", 0.1);
+            expect(points.map((p) => p.x)).toEqual([2, 1]);
         });
     });
 

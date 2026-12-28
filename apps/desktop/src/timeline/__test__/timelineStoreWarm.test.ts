@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTimelineOracleForTesting } from "@openmarch/core";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import {
@@ -205,6 +205,8 @@ describeDbTests("timeline resolver store: idle warming", (it) => {
         await startTimelineResolver(db);
         const first = getTimelineWarming()!;
 
+        // A write outside the wrapper, like a migration: without one there is nothing to rebuild
+        await db.run(sql`UPDATE marchers SET home_x = 9 WHERE id = 2`);
         await resetTimelineChangeLog(db);
         await timelineResolverSettled();
         const second = getTimelineWarming()!;

@@ -56,7 +56,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./global/queryClient";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { createAllUndoTriggers, resetTimelineChangeLog } from "./db-functions";
+import { resetTimelineChangeLog, setUpUndoTriggers } from "./db-functions";
 import { resetHistorySteps } from "./db-functions/historySteps";
 import { startAgentBridge } from "./agents/agentBridge";
 import {
@@ -71,7 +71,7 @@ import {
     refreshAfterStoredCounts,
 } from "./hooks/queries/useHistory";
 import tolgee from "./global/singletons/Tolgee";
-import { InContextTools } from "@tolgee/web/tools";
+import { clearNewShowDialogSessionFlag } from "./utilities/openNewShowDialog";
 import AlertModal from "./components/AlertModal";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
@@ -85,7 +85,8 @@ import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
 import { canSendReports } from "./feedback/openReport";
 import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
 import WebVersionsDialog from "./components/web/WebVersionsDialog";
-import { isWebBuild } from "./utilities/webBuild";
+import ExportFontsKeeper from "./components/web/ExportFontsKeeper";
+import { hasUpdater, isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
 import { toast } from "sonner";
 import { version as currentVersion } from "../package.json";
@@ -98,6 +99,7 @@ import { useIsTouchMode } from "./stores/InputModeStore";
 import { useOnScreenKeyboard } from "./hooks/useOnScreenKeyboard";
 import { startAudioUnlock } from "./utilities/audioUnlock";
 import { audioContextRef } from "@/components/timeline/audio/AudioPlayer";
+import { readOpeningMusic } from "@/components/timeline/audio/openingMusic";
 import {
     inspectorLayout,
     type InspectorChoices,
@@ -118,6 +120,8 @@ function App() {
     const [databaseIsReady, setDatabaseIsReady] = useState(false);
     /** Whether the window knows if a show is open: agents' calls wait for it (`app_closed`) */
     const [showStateKnown, setShowStateKnown] = useState(false);
+    /** Whether asking for that failed: the start page shows, as with no show open */
+    const [showStateFailed, setShowStateFailed] = useState(false);
     /** Whether a show was open as this window loaded, rather than opened in it since */
     const [showOpenAtLoad, setShowOpenAtLoad] = useState(false);
     const editorModeLoaded = useEditorModeStore((s) => s.loaded);
@@ -174,14 +178,25 @@ function App() {
 
     useEffect(() => {
         // Check if database is ready
-        void window.electron.databaseIsReady().then((result: boolean) => {
-            setDatabaseIsReady(result);
-            setShowStateKnown(true);
-            setShowOpenAtLoad(result);
-            // Only here, as the window loads: opening, creating or closing a show reloads it,
-            // and the page being left must not report the show it hands over
-            reportWindowLoaded(result);
-        });
+        window.electron
+            .databaseIsReady()
+            .then((result: boolean) => {
+                // A show opened instead of the start page that would have opened the dialog
+                if (result) {
+                    clearNewShowDialogSessionFlag();
+                    readOpeningMusic();
+                }
+                setDatabaseIsReady(result);
+                setShowStateKnown(true);
+                setShowOpenAtLoad(result);
+                // Only here, as the window loads: opening, creating or closing a show reloads it,
+                // and the page being left must not report the show it hands over
+                reportWindowLoaded(result);
+            })
+            .catch((error: unknown) => {
+                console.error("Couldn't tell whether a show is open:", error);
+                setShowStateFailed(true);
+            });
     }, []);
 
     useEffect(() => {
@@ -254,7 +269,7 @@ function App() {
 
     useEffect(() => {
         if (databaseIsReady)
-            createAllUndoTriggers(db).catch((error) => {
+            setUpUndoTriggers(db).catch((error) => {
                 console.error("Error creating undo triggers:", error);
             });
     }, [databaseIsReady]);
@@ -310,6 +325,8 @@ function App() {
                 tolgee.updateOptions({
                     apiKey: tolgeeApiKey,
                 });
+                // Loaded only here: it is 880 KiB that nearly nobody turns on
+                const { InContextTools } = await import("@tolgee/web/tools");
                 tolgee.addPlugin(InContextTools());
             }
         }
@@ -361,7 +378,7 @@ function App() {
                     {isWebBuild && <WebHomeScreenPrompt />}
                     {isWebBuild && <WebVersionsDialog />}
                     <ShortcutDispatcher />
-                    {!isWebBuild && <CheckForUpdatesHandler />}
+                    {hasUpdater && <CheckForUpdatesHandler />}
                     <CommandPalette />
                     <ShortcutsDialog />
                     <HelpDialog />
@@ -372,8 +389,11 @@ function App() {
                     <MusicXmlImportFailedDialog />
                     <LongPressGuard />
                     <WindowTooSmallNotice size={windowSize} />
-                    {/* Always show LaunchPage when no file is selected, regardless of database state */}
-                    {!databaseIsReady ? (
+                    {/* The start page only once it's known that no show is open: drawing it first
+                        for every show delayed the editor, and it flashed by */}
+                    {!databaseIsReady &&
+                    !showStateKnown &&
+                    !showStateFailed ? null : !databaseIsReady ? (
                         <SelectedAudioFileProvider>
                             <FileActionHandlers />
                             <LaunchPage
@@ -396,6 +416,9 @@ function App() {
                                             <EditorActionHandlers />
                                             <ModelFileDrop />
                                             <ExportCoordinatesModal />
+                                            {isWebBuild && hasUpdater && (
+                                                <ExportFontsKeeper />
+                                            )}
                                             {/* Below SelectedMarchersProvider: its page bridge moves the
                                                 playhead to a page in the same commit before the provider
                                                 drops hidden marchers (fork #1552) */}

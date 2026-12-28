@@ -1,6 +1,7 @@
 import type {
     TimelineNavigation,
     TimelineSeekGesture,
+    TimelineSelection,
 } from "@/components/timeline/TimelineViewModel";
 import {
     displayedBeat,
@@ -141,6 +142,20 @@ export function jumpTimelinePlayback(clock: CountClock, beat: number): boolean {
 }
 
 /**
+ * Home, a page box or Go to a page while playing: playback jumps to the page's first count, where
+ * the page buttons land too, and the selection stays. Other ranges (a drawn one, a dragged start
+ * flag, a clip, a Shift+click over pages) aren't places to go.
+ */
+export function jumpPlaybackToPage(
+    clock: CountClock,
+    next: TimelineSelection,
+): void {
+    if (next?.kind === "home") jumpTimelinePlayback(clock, 0);
+    else if (next?.kind === "range" && next.via === "page")
+        jumpTimelinePlayback(clock, next.range.startBeatIndex);
+}
+
+/**
  * Where playback jumped to `beat` goes: inside an isolated range, else anywhere from the start
  * (the counts never end, docs/timeline/endless-counts.md).
  */
@@ -177,6 +192,7 @@ export function suspendTimelinePlayback(
     const run = useTimelineSelectionStore.getState().playback;
     if (!run) return null;
     suspendRequested = true;
+    useTimelineSelectionStore.getState().setPlaybackHeld(true);
     setIsPlaying(false);
     return run;
 }
@@ -334,6 +350,8 @@ export function seekTimeline(
 ): number | null {
     if (!Number.isFinite(beat)) return null;
     const state = useTimelineSelectionStore.getState();
+    // However the drag ends, also as a line drag
+    if (gesture !== "press" && gesture !== "drag") state.setPlaybackHeld(false);
     if (line !== undefined && !isPlaying) {
         const shown = dragTimelineLine(line, beat, gesture);
         if (shown !== undefined) return shown;
