@@ -90,6 +90,26 @@ describe("planPagesCsv", () => {
         ]);
     });
 
+    it("stops at text in a column with no heading, instead of dropping it", () => {
+        const plan = planPagesCsv(
+            "counts,subset,notes,\n8,no,Halfway, then hold\n16,no,Closer,\n",
+        );
+        expect(plan.rows.map((r) => r.error ?? r.page)).toEqual([
+            { code: "extraCells", value: "then hold" },
+            { counts: 16, subset: false, notes: "Closer" },
+        ]);
+        expect(errorsOf(",counts\nA,8\n,8\n")).toEqual([
+            { code: "extraCells", value: "A" },
+            null,
+        ]);
+    });
+
+    it("stops at a header with a quote out of place, which can hold rows after it", () => {
+        expect(planPagesCsv('counts,"notes\n8,"Ada"\n16,b\n').rows).toEqual([
+            { line: 1, error: { code: "badQuotes", value: "" } },
+        ]);
+    });
+
     it("refuses a header with a column twice", () => {
         expect(planPagesCsv("counts,notes,Count\n8,,16\n")).toMatchObject({
             rows: [],

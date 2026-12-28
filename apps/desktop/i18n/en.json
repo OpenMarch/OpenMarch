@@ -1914,7 +1914,8 @@
                 "ambiguousPrefix": "The prefix \"{value}\" is shared by several sections; add a section column",
                 "duplicateInFile": "{value} appears more than once in the file",
                 "duplicateInShow": "{value} already exists in this show",
-                "badQuotes": "A cell that starts with a quote (\") has to end with one"
+                "badQuotes": "A cell that starts with a quote (\") has to end with one",
+                "badQuotesRunOn": "A cell that starts with a quote (\") doesn't end with one, so the rows after it can't be read. Fix the file, then choose it again"
             },
             "ignoredColumns": "Ignoring columns: {columns}",
             "importButton": "{count, plural, =0 {Import} =1 {Import 1 marcher} other {Import {count} marchers}}",
@@ -2286,7 +2287,7 @@
                 "invalidCounts": "Line {line}: \"{value}\" is not a whole number of counts, 1 or more",
                 "tooManyCounts": "Line {line}: {value} counts is too many; a page can have up to {max}",
                 "unknownSubset": "Line {line}: \"{value}\" is not a subset value; use yes or no",
-                "extraCells": "Line {line}: \"{value}\" is past the last column. Put quotes around notes that have a comma",
+                "extraCells": "Line {line}: \"{value}\" isn't under a column heading. Put quotes around notes that have a comma",
                 "badQuotes": "Line {line}: A cell that starts with a quote (\") has to end with one"
             },
             "pageColumn": "Page",

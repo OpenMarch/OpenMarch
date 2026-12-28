@@ -43,6 +43,8 @@ export interface CsvRecord {
      * into, can't be told apart
      */
     badQuotes?: true;
+    /** With `badQuotes`: the row took in lines after its own, which may be rows of their own */
+    runsOn?: true;
 }
 
 /** Commas, or the semicolons or tabs some spreadsheets write instead, whichever the header has */
@@ -66,20 +68,26 @@ export function parseCsv(text: string): CsvRecord[] {
     let badQuotes = false;
     let line = 1;
     let recordLine = 1;
+    let recordStart = 0;
     const endCell = () => {
         cells.push(cell);
         cell = "";
         quotes = "none";
     };
-    const endRecord = () => {
+    const endRecord = (end: number) => {
         if (quotes === "open") badQuotes = true;
         endCell();
-        if (badQuotes || cells.some((c) => c.trim() !== ""))
+        if (badQuotes || cells.some((c) => c.trim() !== "")) {
+            const runsOn =
+                badQuotes &&
+                /[\r\n]/.test(src.slice(recordStart, end).trimEnd());
             records.push({
                 line: recordLine,
                 cells,
                 ...(badQuotes && { badQuotes }),
+                ...(runsOn && { runsOn }),
             });
+        }
         cells = [];
         badQuotes = false;
     };
@@ -99,9 +107,10 @@ export function parseCsv(text: string): CsvRecord[] {
         } else if (ch === delimiter) endCell();
         else if (ch === "\n" || ch === "\r") {
             if (ch === "\r" && src[i + 1] === "\n") i++;
-            endRecord();
+            endRecord(i);
             line++;
             recordLine = line;
+            recordStart = i + 1;
         } else if (quotes === "closed") {
             // Only spaces may follow a closing quote
             if (ch.trim() !== "") badQuotes = true;
@@ -110,6 +119,7 @@ export function parseCsv(text: string): CsvRecord[] {
             cell = "";
         } else cell += ch;
     }
-    if (cell !== "" || quotes !== "none" || cells.length > 0) endRecord();
+    if (cell !== "" || quotes !== "none" || cells.length > 0)
+        endRecord(src.length);
     return records;
 }

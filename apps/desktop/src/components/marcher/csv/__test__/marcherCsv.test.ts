@@ -186,13 +186,39 @@ describe("examples and reference", () => {
 });
 
 describe("planMarcherCsv with a quote out of place", () => {
-    it("names the row instead of taking the rows after it into its cell", () => {
-        const plan = planMarcherCsv(
-            'section,name\nFlute,Ada\nFlute,"Lou\nTrumpet,Jo\n',
-            "section",
-            [],
-        );
-        expect(errors(plan)).toEqual([undefined, "badQuotes"]);
-        expect(plan.rows[1]?.line).toBe(3);
+    const rowsOf = (text: string) =>
+        planMarcherCsv(text, "section", []).rows.map((r) => [
+            r.line,
+            r.error?.code ?? r.marcher?.name,
+        ]);
+
+    it.each([
+        ["to the end of the file", 'Flute,Ada\nFlute,"Lou\nTrumpet,Jo\n', 3],
+        ["to the next quote", 'Flute,"Lou\nTrumpet,"Jo"\nTuba,Al\n', 2],
+        ["to a quote that starts a row", 'Flute,"Lou\n"Tuba",Al\n', 2],
+    ])(
+        "imports nothing when a cell that isn't closed takes in the rows after it, %s",
+        (_name, rows, line) => {
+            expect(rowsOf(`section,name\n${rows}`)).toEqual([
+                [line, "badQuotesRunOn"],
+            ]);
+        },
+    );
+
+    it("imports nothing when the header takes in rows", () => {
+        expect(rowsOf('section,"name\nFlute,"Ada"\nTuba,Al\n')).toEqual([
+            [1, "badQuotesRunOn"],
+        ]);
+    });
+
+    it("leaves out only the row when its quote takes in no other", () => {
+        expect(rowsOf('section,name\nFlute,"Lou" B\nTuba,Al\n')).toEqual([
+            [2, "badQuotes"],
+            [3, "Al"],
+        ]);
+        expect(rowsOf('section,name\nTuba,Al\nFlute,"Lou\n\n')).toEqual([
+            [2, "Al"],
+            [3, "badQuotes"],
+        ]);
     });
 });
