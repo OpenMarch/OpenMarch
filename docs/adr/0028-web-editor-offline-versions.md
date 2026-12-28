@@ -36,8 +36,21 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   reloaded: their files stay until they close, and they are offered the update.
 - **Written by hand, not with Workbox.** Versions share files, a cut-off download resumes, and the
   update pill needs its progress in bytes.
-- **What's left out:** the 3D View's models and the welcome videos. They load from the site.
-  Offline without them, the 3D View draws its stand-in performers.
+- **The 3D View's files come after the editor** (`web/offline/threeD.ts`, added 2026-12-27): its
+  models, animations and tables, 35 MB. A version is whole without them. The page stores them, not
+  the service worker, which a browser stops when it's busy for minutes. One percentage covers both
+  downloads, and "Ready offline" waits for both. If the 3D files can't be stored it says "Ready
+  offline, except 3D models"; the 3D View then draws its stand-in performers offline.
+- **They are packed with gzip by the build** (`vite.web3dAssets.mts`) and unpacked when read
+  (`src/view3d/window/assetFiles.ts`): 107 MB becomes 35 MB. The site doesn't compress `.glb` files,
+  and a browser stores a file at its unpacked size however it was sent, so neither would have
+  helped with room. Every file unpacks to the same bytes.
+- **Shows come first.** The 3D files are kept apart from the editor's. They are stored only if the browser reports room for
+  them and 200 MB more. When a show can't be saved for lack of space, they are removed before any of
+  its versions, a download of them that is under way stops, and the device is left alone for a
+  week. The second part matters most: Chrome
+  reports 10 GB free whatever is there.
+- **What's left out:** the welcome videos. They load from the site.
 - **Large PDF fonts are kept per show.** The Japanese, Chinese and Korean fonts exports use are 17 MB,
   so they aren't in the version. While online, the page stores the pieces the open show's text and the
   app's language need, some 40 KB each, in a cache of their own (`web/renderer/pdfFontStore.ts`). An
@@ -57,13 +70,17 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   missing, so a release from before this decision can't switch it off, and neither can reverting it: that
   strands people on their stored version. `stable` ships the retired one for
   at least one release before it joins `OFFLINE_CHANNELS`, so there is a version to roll back to.
-- The app takes about 27 MB of the storage the shows share.
+- The app takes about 60 MB of the storage the shows share, 35 MB of it for 3D. Chrome counts
+  about 75 MB, as it keeps the scripts it has compiled too.
+- After an update that changed 3D files, those download once the new version has started. Until
+  then the 3D View needs a connection for them.
 - Service workers need HTTPS or localhost. Elsewhere the editor loads from the site as before.
 
 ## Verification
 
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
-  removing old versions. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
+  removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
 - By hand, with two builds and a server that can be stopped: open a show offline, cut an update off
   and resume it, Update now with the 3D View open, a second tab, closing every window, a full
-  device, and the off switch.
+  device, and the off switch. For 3D: open it offline, cut its download off and resume it, two tabs,
+  an edit on a device that is full.

@@ -15,6 +15,7 @@ import {
 } from "../../src/global/updates";
 import {
     cacheNames,
+    type AppFile,
     type BuildName,
     type FromServiceWorker,
     type ToServiceWorker,
@@ -48,6 +49,11 @@ export interface AppUpdatesDeps {
         agreed?: UnsavedChanges,
     ) => Promise<{ go: boolean; losing?: UnsavedChanges }>;
     reload: () => void;
+    /** Keeps the 3D View's files on this device (`store3dFiles`); says whether they all are */
+    store3d: (
+        files: readonly AppFile[],
+        onProgress: (transferred: number, total: number) => void,
+    ) => Promise<boolean>;
 }
 
 export interface AppUpdates {
@@ -57,27 +63,34 @@ export interface AppUpdates {
     /** Checks at most once an hour, for when the page comes back into view */
     checkIfDue: () => void;
     install: () => Promise<void>;
+    /** A show took the room of the 3D View's files */
+    dropped3d: () => void;
 }
 
 function send(worker: ServiceWorker, message: ToServiceWorker) {
     worker.postMessage(message);
 }
 
-/** Which version a service worker holds, or null if it doesn't say */
-function buildOf(worker: ServiceWorker): Promise<BuildName | null> {
+/** What a service worker answers, or null if it doesn't */
+function ask<Answer>(
+    worker: ServiceWorker,
+    question: ToServiceWorker,
+): Promise<Answer | null> {
     return new Promise((resolve) => {
         const { port1, port2 } = new MessageChannel();
         const timer = setTimeout(() => resolve(null), ANSWER_TIMEOUT_MS);
-        port1.onmessage = (event: MessageEvent<BuildName>) => {
+        port1.onmessage = (event: MessageEvent<Answer>) => {
             clearTimeout(timer);
             port1.close();
             resolve(event.data);
         };
-        worker.postMessage({ type: "which-build" } satisfies ToServiceWorker, [
-            port2,
-        ]);
+        worker.postMessage(question, [port2]);
     });
 }
+
+/** Which version a service worker holds, or null if it doesn't say */
+const buildOf = (worker: ServiceWorker) =>
+    ask<BuildName>(worker, { type: "which-build" });
 
 // eslint-disable-next-line max-lines-per-function -- one updater, one closure over its state
 export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
@@ -98,6 +111,9 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
     let installing = false;
     /** How many downloads have failed, so a check can tell that its own did */
     let failures = 0;
+    /** What the first visit downloaded before the 3D files, so its percentage goes on from there */
+    let editorBytes = 0;
+    let storing3d: Promise<void> | null = null;
     const followed = new WeakSet<EventTarget>();
 
     const set = (change: Partial<UpdateState>) => {
@@ -108,15 +124,48 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
 
     /** Whether a whole version is on this device. Not for the first download, until it's done. */
     const isStored = () => !!(registration?.active || registration?.waiting);
-    const offlineReady = () => {
-        if (state.offline?.kind !== "ready")
-            set({
-                offline: {
-                    kind: "ready",
-                    justFinished: state.offline !== undefined,
-                },
-            });
+    const offlineReady = (threeD: boolean) => {
+        const before = state.offline;
+        if (before?.kind === "ready" && before.threeD === threeD) return;
+        set({
+            offline: {
+                kind: "ready",
+                threeD,
+                justFinished:
+                    before?.kind === "ready"
+                        ? before.justFinished
+                        : before !== undefined,
+            },
+        });
     };
+
+    /** Once the editor is stored: the 3D View's files too, unless they already are */
+    const keep3d = () =>
+        (storing3d ??= (async () => {
+            const worker = registration?.active ?? registration?.waiting;
+            const files =
+                worker &&
+                (await ask<AppFile[]>(worker, { type: "which-3d-files" }));
+            offlineReady(
+                !!files &&
+                    (await deps.store3d(files, (transferred, total) => {
+                        // Offline, a try ends before it has anything to show
+                        if (!transferred) return;
+                        const done = editorBytes + transferred;
+                        set({
+                            offline: {
+                                kind: "downloading",
+                                percent: (done / (editorBytes + total)) * 100,
+                            },
+                        });
+                    })),
+            );
+        })()
+            .catch((error) => {
+                console.error("Couldn't keep the 3D View:", error);
+                offlineReady(false);
+            })
+            .finally(() => (storing3d = null)));
 
     /** Offers the version stored on this device if it's another one, or else says `otherwise` */
     const offerStored = async (otherwise: () => UpdatePhase) => {
@@ -162,7 +211,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         worker.addEventListener("statechange", () => {
             if (worker.state === "installed" || worker.state === "activated") {
                 stored = true;
-                offlineReady();
+                void keep3d();
                 void readStored();
             } else if (worker.state === "redundant" && !stored) {
                 failures++;
@@ -186,8 +235,11 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             });
         }
         if (found.installing) follow(found.installing);
-        if (isStored()) offlineReady();
-        else if (found.installing)
+        if (isStored()) {
+            // Until it's known: a later visit has nothing new to say
+            if (!state.offline) offlineReady(false);
+            void keep3d();
+        } else if (found.installing)
             set({ offline: { kind: "downloading", percent: 0 } });
     };
 
@@ -201,12 +253,15 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
 
     const onProgress = (message: FromServiceWorker) => {
         const { build, transferred, total } = message;
-        const percent = total ? (transferred / total) * 100 : 100;
         // The first download is about offline use, not an update
         if (registration && !isStored()) {
+            editorBytes = total;
+            const all = total + message.threeD;
+            const percent = all ? (transferred / all) * 100 : 100;
             set({ offline: { kind: "downloading", percent } });
             return;
         }
+        const percent = total ? (transferred / total) * 100 : 100;
         if (build.id === runningId) return;
         if (state.phase.kind !== "downloading") downloadStarted = Date.now();
         const seconds = Math.max((Date.now() - downloadStarted) / 1000, 0.1);
@@ -228,8 +283,10 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         if (asked && before.kind !== "downloading")
             setPhase({ kind: "checking" });
         try {
-            if (isRegistered()) await registration?.update();
-            else await register();
+            if (isRegistered()) {
+                await registration?.update();
+                if (isStored()) void keep3d();
+            } else await register();
             lastCheck = Date.now();
         } catch (error) {
             // Offline, or the site is down
@@ -266,6 +323,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                     build,
                     transferred: 0,
                     total: 0,
+                    threeD: 0,
                 });
         } else await readStored();
         return state;
@@ -300,6 +358,12 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         check: () => check(true),
         checkIfDue() {
             if (Date.now() - lastCheck >= CHECK_EVERY_MS) void check(false);
+            // Cut off by a lost connection, it can go on now
+            else if (isStored()) void keep3d();
+        },
+        dropped3d() {
+            // A download under way ends by itself, and says so
+            if (state.offline?.kind === "ready") offlineReady(false);
         },
         async install() {
             if (installing || state.phase.kind !== "downloaded") return;
@@ -365,7 +429,5 @@ export async function removeStoredApp(
     for (const registration of await serviceWorkers.getRegistrations())
         if (registration.scope === scope) await registration.unregister();
     const names = cacheNames(scope);
-    await caches.delete(names.files);
-    await caches.delete(names.pages);
-    await caches.delete(names.fonts);
+    for (const name of Object.values(names)) await caches.delete(name);
 }
