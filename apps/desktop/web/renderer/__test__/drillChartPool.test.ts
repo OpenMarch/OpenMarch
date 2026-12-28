@@ -132,6 +132,27 @@ describe("drill chart worker pool", () => {
         }
     });
 
+    it("drops running and waiting PDFs when stopped, again and again", async () => {
+        const pool = setup(1);
+        for (const name of ["first", "second"]) {
+            const running = pool.render(args(`${name} 1`));
+            const waiting = pool.render(args(`${name} 2`));
+            pool.dispose();
+            await expect(running).rejects.toThrow("Export stopped");
+            await expect(waiting).rejects.toThrow("Export stopped");
+            expect(FakeWorker.all.at(-1)!.terminated).toBe(true);
+            expect(pool.size).toBe(0);
+        }
+        // The next export starts at once, on a new worker
+        const next = pool.render(args("third 1"));
+        const worker = FakeWorker.all.at(-1)!;
+        expect(worker.requests.map((r) => r.args.drillNumber)).toEqual([
+            "third 1",
+        ]);
+        worker.answer({ ok: true, pdf: pdf("three") });
+        await expect(next).resolves.toEqual(pdf("three"));
+    });
+
     it("stops idle workers", async () => {
         vi.useFakeTimers();
         try {
