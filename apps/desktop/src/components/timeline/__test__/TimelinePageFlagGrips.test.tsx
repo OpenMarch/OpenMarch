@@ -210,18 +210,21 @@ describe("page flags dropped again before the last drop is saved", () => {
         expect(grip(2).style.left).toBe("140px");
     });
 
-    it("writes a drop on the last drop's beat, which may have been refused", async () => {
+    it("writes nothing for a flag put back where it was picked up while a move is saved", async () => {
         const { commit, finish } = showSaving();
         drag(2, 80, 100);
+        drag(2, 100, 100);
+        pointer(grip(2), "pointerdown", 100);
+        pointer(grip(2), "pointermove", 90);
+        pointer(grip(2), "pointermove", 100);
+        pointer(grip(2), "pointerup", 100);
+        // The same with the move over before it's put back
         pointer(grip(2), "pointerdown", 100);
         await finish(0, 9);
         pointer(grip(2), "pointermove", 90);
         pointer(grip(2), "pointermove", 100);
         pointer(grip(2), "pointerup", 100);
-        expect(commit.mock.calls).toEqual([
-            [2, 11],
-            [2, 11],
-        ]);
+        expect(commit.mock.calls).toEqual([[2, 11]]);
     });
 
     it("lets a flag use the room the last drop made", () => {

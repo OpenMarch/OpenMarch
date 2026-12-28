@@ -352,6 +352,8 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         moved: boolean;
         /** A finger's offset from the line it grabbed (`touchGrabOffset`); 0 for a mouse */
         grab: number;
+        /** Where the flag was drawn when it was picked up */
+        pickedUpAt: BeatPosition;
         limits: TimelinePageFlagLimits;
         /** Set once `pageFlagMove.limits` answers */
         checked: boolean;
@@ -451,6 +453,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 surface.getBoundingClientRect().left +
                     beatToX(limits.flag, pixelsPerBeat),
             ),
+            pickedUpAt: limits.flag,
             limits,
             checked: false,
             last: {
@@ -532,8 +535,11 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                       }
                     : (landing(event.clientX, event.altKey) ?? current.last);
             cancel(element);
-            // A drop where it started writes nothing (case 20). Only the limits say where that is:
-            // the write decides while they, or moves before this one, are still to come
+            // A drop where it was picked up writes nothing (case 20): sent, it would bring back a move
+            // an undo is still taking back
+            if (next.beat === current.pickedUpAt) return;
+            // Nor does one where the limits say it is now. The write decides while they, or moves
+            // before this one, are still to come
             if (current.checked && !saving && next.beat === current.limits.flag)
                 return;
             // Sent at once, so playback hiding the grips can't lose it. A drop before the limits
