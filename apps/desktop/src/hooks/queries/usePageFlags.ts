@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import {
     mutationOptions,
@@ -13,6 +13,7 @@ import {
     addPageFlag,
     deletePageFlags,
     movePageFlag,
+    stepPageFlag,
     type MovedPageFlag,
     pageFlagGrid,
     newPageNames,
@@ -147,22 +148,82 @@ export const deletePageYankWithMovesMutationOptions = (
  * Moving page `pageId`'s flag to `beat` (docs/timeline/research/move-page-flag). Unlike **+** and
  * deleting a flag it ripples the timeline rows on the flag, which the resolver picks up from the
  * database's change events, so only the page queries are invalidated here. `onMoved` gets the
- * move, for the selection to follow it.
+ * move, for the selection to follow it. An arrow key gives `by` instead of a beat (`stepPageFlag`).
  */
 export const movePageFlagMutationOptions = (
     qc: QueryClient,
     onMoved?: (moved: MovedPageFlag) => void,
 ) =>
     mutationOptions({
-        mutationFn: ({ pageId, beat }: { pageId: number; beat: number }) =>
-            movePageFlag({ db, pageId, beat }),
-        // Settles once the pages are read again, so a dragged flag isn't drawn back meanwhile
-        onSuccess: async (moved) => {
-            if (moved.from !== moved.to) onMoved?.(moved);
-            await invalidatePageQueries(qc);
+        mutationFn: async (
+            move:
+                | { pageId: number; beat: number }
+                | {
+                      pageId: number;
+                      by: -1 | 1;
+                      /** Told where the step put the flag, before the pages show it */
+                      landed?: (beat: number) => void;
+                      /** The step before it, until the views show it (`stepPageFlag`) */
+                      after?: Promise<unknown>;
+                  },
+        ): Promise<MovedPageFlag | null> =>
+            "by" in move
+                ? await stepPageFlag({
+                      db,
+                      pageId: move.pageId,
+                      by: move.by,
+                      after: move.after,
+                  })
+                : await movePageFlag({ db, ...move }),
+        // Settles as the views are given the pages it left, so a dragged flag isn't drawn back
+        // meanwhile, nor drawn there still once the pages show a later move
+        onSuccess: async (moved, move) => {
+            if (moved && moved.from !== moved.to) onMoved?.(moved);
+            if ("by" in move) {
+                // At its limit: the views show it there already
+                if (!moved || moved.from === moved.to) return;
+                move.landed?.(moved.to);
+            }
+            await new Promise<void>((shown, failed) => {
+                invalidatePageQueries(qc, shown).catch(failed);
+            });
         },
         onError: (e) => toastTimelineError(e),
     });
+
+/**
+ * Moves page flags for the timeline: a drop at once, arrow key steps one at a time, each once the
+ * views show the one before it. A refusal is shown as a toast, so neither rejects.
+ */
+export function useMovePageFlag(onMoved?: (moved: MovedPageFlag) => void) {
+    const { mutateAsync: movePageFlag } = useMutation(
+        movePageFlagMutationOptions(useQueryClient(), onMoved),
+    );
+    const lastStep = useRef<Promise<void>>(Promise.resolve());
+    const dropPageFlag = useCallback(
+        async (pageId: number, beat: number) => {
+            await movePageFlag({ pageId, beat }).catch(() => {});
+        },
+        [movePageFlag],
+    );
+    const stepPageFlag = useCallback(
+        (pageId: number, by: -1 | 1, landed?: (beat: number) => void) => {
+            const after = lastStep.current;
+            lastStep.current = movePageFlag({
+                pageId,
+                by,
+                landed,
+                after,
+            }).then(
+                () => {},
+                () => {},
+            );
+            return lastStep.current;
+        },
+        [movePageFlag],
+    );
+    return { dropPageFlag, stepPageFlag };
+}
 
 /**
  * **+** for the paused playhead (UI-9): what it would add at `playheadBeat`, or null where it isn't

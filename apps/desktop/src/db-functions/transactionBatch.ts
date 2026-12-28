@@ -38,7 +38,7 @@ export function registerExecBatch(db: object, send: SqlExecBatch): void {
 }
 
 /** A Drizzle query not awaited yet: a builder, or `tx.all(sql...)` */
-type BatchQuery = PromiseLike<unknown>;
+export type BatchQuery = PromiseLike<unknown>;
 type BatchResults<Queries extends readonly BatchQuery[]> = {
     -readonly [K in keyof Queries]: Awaited<Queries[K]>;
 };

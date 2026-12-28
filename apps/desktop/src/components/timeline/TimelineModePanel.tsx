@@ -14,7 +14,7 @@ import {
 import {
     deletePageFlagsMutationOptions,
     deletePagesWithMovesMutationOptions,
-    movePageFlagMutationOptions,
+    useMovePageFlag,
     useAddPageFlag,
 } from "@/hooks/queries/usePageFlags";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
@@ -447,10 +447,8 @@ export default function TimelineModePanel() {
     const clipResize = useTimelineClipResize({ database: db, timelines });
     const queryClient = useQueryClient();
     // Moving a page flag (research/move-page-flag): the playhead and start flag on it go with it
-    const { mutateAsync: movePageFlag } = useMutation(
-        movePageFlagMutationOptions(queryClient, ({ from, to }) =>
-            useTimelineSelectionStore.getState().followPageFlagMove(from, to),
-        ),
+    const { dropPageFlag, stepPageFlag } = useMovePageFlag(({ from, to }) =>
+        useTimelineSelectionStore.getState().followPageFlagMove(from, to),
     );
     const isolated = useTimelineSelectionStore((s) => s.isolation !== null);
     const latestBlockText = useRef({ pages, timelines });
@@ -492,15 +490,12 @@ export default function TimelineModePanel() {
                               })),
                           };
                       },
-                      commit: async (pageId, beat) => {
-                          // A refusal is shown as a toast by the mutation
-                          await movePageFlag({
-                              pageId: Number(pageId),
-                              beat,
-                          }).catch(() => {});
-                      },
+                      commit: (pageId, beat) =>
+                          dropPageFlag(Number(pageId), beat),
+                      step: (pageId, by, landed) =>
+                          stepPageFlag(Number(pageId), by, landed),
                   },
-        [isPlaying, isolated, movePageFlag],
+        [dropPageFlag, isPlaying, isolated, stepPageFlag],
     );
     // Playback and Fit go on to the latest of the last page's flag, the music's end and the last
     // move's end (endless counts rule 4)
