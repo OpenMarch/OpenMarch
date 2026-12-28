@@ -356,8 +356,8 @@ export function drillFloorImage(
  * `cropToField` (a `.3dz` picture, which shows more than the field), the picture is first cropped
  * to the field it is drawn over; one that can't be is kept whole, and the returned notice says
  * it may not line up. A picture of too many pixels to draw is left out, by its header, before
- * anything decodes it, and the returned notice says so. Never throws: the show is whole without its picture, so a failure is logged
- * and the import goes on.
+ * anything decodes it, and the returned notice says so. Never throws: the show is whole without
+ * its picture, so a failure is logged and the import goes on.
  */
 export async function applyDrillFieldImage(
     show: DrillShow,
