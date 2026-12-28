@@ -1,44 +1,47 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
+    DEFAULT_COORDINATE_SHEET_OPTIONS,
     DEFAULT_DRILL_CHART_OPTIONS,
     useExportOptionsStore,
 } from "@/components/exporting/exportOptionsStore";
 import { useAppDialogStore } from "../AppDialogStore";
 
-vi.mock("@/utilities/webBuild", async (original) => ({
-    ...(await original<typeof import("@/utilities/webBuild")>()),
-    isWebBuild: true,
-}));
-
 const dialog = () => useAppDialogStore.getState();
 const options = () => useExportOptionsStore.getState();
 
-describe("leaving the Drill Charts tab in the web editor", () => {
+describe("leaving an Export tab", () => {
     beforeEach(() => {
-        dialog().setKeepDrillCharts(false);
+        dialog().setTabKept("drill-charts", false);
         dialog().setExportOpen(false);
         dialog().openExport("drill-charts");
         options().setDrillChartOptions({ individualCharts: true });
+        options().setCoordinateSheetOptions({ useXY: true });
         options().setVideoOptions({ frameRate: 60 });
     });
 
-    it.each(["video", "mobile"] as const)(
-        "resets its options, not the video's, for %s",
+    it.each(["coordinate-sheets", "video", "mobile"] as const)(
+        "resets its options and no other tab's, for %s",
         (tab) => {
             dialog().setExportTab(tab);
             expect(options().drillCharts).toEqual(DEFAULT_DRILL_CHART_OPTIONS);
+            expect(options().coordinateSheets.useXY).toBe(true);
             expect(options().video.frameRate).toBe(60);
         },
     );
 
-    it("keeps its options while it has charts to make or save", () => {
-        dialog().setKeepDrillCharts(true);
-        dialog().setExportTab("video");
+    it("keeps its options while it has files to make or save", () => {
+        dialog().setTabKept("drill-charts", true);
+        dialog().setExportTab("coordinate-sheets");
         expect(options().drillCharts.individualCharts).toBe(true);
+        // The other tab isn't kept
+        dialog().setExportTab("video");
+        expect(options().coordinateSheets).toEqual(
+            DEFAULT_COORDINATE_SHEET_OPTIONS,
+        );
     });
 
     it("resets them when Export closes, even so", () => {
-        dialog().setKeepDrillCharts(true);
+        dialog().setTabKept("drill-charts", true);
         dialog().setExportOpen(false);
         expect(options().drillCharts).toEqual(DEFAULT_DRILL_CHART_OPTIONS);
     });

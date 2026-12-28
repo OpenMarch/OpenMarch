@@ -112,6 +112,7 @@ import {
 import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 import { exportShowName } from "./services/exportFileName";
 import {
     addRecentFile,
@@ -1237,12 +1238,13 @@ const videoExport = async () =>
 
 function initGetters() {
     // Exports
-    ipcMain.handle("export:pdf", async (_, params) => {
-        await publishBeforeExport();
-        return await (
-            await pdfExport()
-        ).export(params.sheets, params.organizeBySection, params.quarterPages);
-    });
+    ipcMain.handle(
+        "export:pdf",
+        async (_, params: CoordinateSheetExportRequest) => {
+            await publishBeforeExport();
+            return await (await pdfExport()).export(params);
+        },
+    );
 
     // Create Export Directory
     ipcMain.handle(
