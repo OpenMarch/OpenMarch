@@ -310,7 +310,8 @@ Initial tier, decided before the first frame in `onCreated`:
 Runtime ladder over live settings only: `[High@1.0, High@0.75, Medium@1.0,
 Medium@0.75, Low@1.0, Low@0.75, Low@0.5]`, where `@x` is render scale
 relative to the tier's cap. Keep today's sampler (0.5 s windows, frames over
-1 s count as pauses). Target is min(display refresh, 60).
+1 s count as pauses). Target is min(display refresh, 60); the web editor
+always aims for 60, as a browser doesn't tell the refresh rate.
 
 - **Step down** one rung after 3 s below 30 fps (today's rule) or 1.5 s below
   15 fps. Log once per step.

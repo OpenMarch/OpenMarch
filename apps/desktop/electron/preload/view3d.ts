@@ -158,6 +158,13 @@ const VIEW3D_API = {
     },
 
     /**
+     * The refresh rate (Hz) of the display this window is on now, or null when the system doesn't
+     * say.
+     */
+    refreshRate: () =>
+        ipcRenderer.invoke("view3d:refresh-rate") as Promise<number | null>,
+
+    /**
      * Asks the editor to run a playback action (play/pause, a page or beat
      * step, a playback speed), as its own button or key would. With
      * `release`, the key that ran a held action (a speed key) was let go. The

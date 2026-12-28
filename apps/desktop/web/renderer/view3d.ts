@@ -443,6 +443,8 @@ export function installView3dApi() {
             get: () => Promise.resolve(null),
             set: () => Promise.resolve(),
         },
+        // Browsers don't tell a page its display's refresh rate
+        refreshRate: () => Promise.resolve(null),
         requestPlayback: (action, release = false) =>
             post({ type: "playback", action, release }),
         requestPlaybackSpeed: (speed) =>

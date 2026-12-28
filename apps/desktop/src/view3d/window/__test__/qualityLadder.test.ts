@@ -15,6 +15,7 @@ import {
     ladderLogMessage,
     rungOfTier,
     stepLadder,
+    targetFpsFor,
     type LadderEvent,
     type LadderOptions,
     type LadderState,
@@ -297,6 +298,34 @@ describe("a scene built for Low", () => {
     });
 });
 
+describe("slower displays", () => {
+    it("aims for the display's refresh rate, at most 60", () => {
+        expect([24, 30, 50].map(targetFpsFor)).toEqual([24, 30, 50]);
+        expect([59, 60, 75, 120, 144].map(targetFpsFor)).toEqual(
+            Array(5).fill(60),
+        );
+        // unknown, or "the hardware's default"
+        expect([null, 0, 1].map(targetFpsFor)).toEqual([60, 60, 60]);
+    });
+
+    it("steps up on a 50 Hz display at its full rate, not below it", () => {
+        const options = { targetFps: targetFpsFor(50) };
+        const full = steps(run(createLadderState(MEDIUM), 50, 25, options));
+        expect(full).toHaveLength(1);
+        expect(full[0].event).toMatchObject({ kind: "up", to: MEDIUM - 1 });
+        const below = createLadderState(MEDIUM);
+        expect(steps(run(below, 44, 60, options))).toEqual([]);
+    });
+
+    it("doesn't take a 30 Hz display's full rate for slowness", () => {
+        const options = { targetFps: targetFpsFor(30) };
+        const full = steps(run(createLadderState(MEDIUM), 29.9, 25, options));
+        expect(full.map((f) => f.event.kind)).toEqual(["up"]);
+        const slow = steps(run(createLadderState(MEDIUM), 20, 4, options));
+        expect(slow.map((f) => f.event.kind)).toEqual(["down"]);
+    });
+});
+
 describe("learning the rung", () => {
     it("saves the rung after 60 s without a change, once", () => {
         const state = createLadderState(MEDIUM);
@@ -361,6 +390,10 @@ describe("log lines", () => {
                 fps: 60,
             }),
         ).toBe("3D View: above 55 fps for 20 s; Medium 100% -> High 75%.");
+        const up = { kind: "up", from: 2, to: 1, reason: "fast" } as const;
+        expect(ladderLogMessage({ ...up, fps: 50 }, 50)).toContain(
+            "above 45 fps",
+        );
     });
 });
 

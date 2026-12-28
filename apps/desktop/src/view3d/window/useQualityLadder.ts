@@ -31,6 +31,7 @@ import {
     type LadderEvent,
     type LadderState,
 } from "./qualityLadder";
+import { useTargetFps } from "./useTargetFps";
 import { saveLearnedRung } from "./qualityPreference";
 import { useView3dSceneStore } from "./sceneStore";
 
@@ -69,9 +70,12 @@ function lighten(): void {
     useView3dSceneStore.getState()._lightenHeavyModels();
 }
 
-function applyStep(event: Extract<LadderEvent, { kind: "down" | "up" }>): void {
+function applyStep(
+    event: Extract<LadderEvent, { kind: "down" | "up" }>,
+    targetFps: number,
+): void {
     // eslint-disable-next-line no-console -- design.md §9 asks for a log line
-    console.info(ladderLogMessage(event));
+    console.info(ladderLogMessage(event, targetFps));
     useView3dSceneStore.getState()._setRung(event.to);
 }
 
@@ -104,6 +108,7 @@ export function useQualityLadder(shadersReady: () => boolean): void {
     const onBattery = useView3dSceneStore((s) => s.onBattery);
     const playing = useView3dSyncStore((s) => !!s.clock?.playing);
     const capped = frameCapped(onBattery, playing);
+    const targetFps = useTargetFps(qualityMode === "auto" && !softwareGl);
 
     // Choosing a mode in the settings panel, which also clears `fallbackDue`,
     // measures afresh.
@@ -134,7 +139,7 @@ export function useQualityLadder(shadersReady: () => boolean): void {
                 return;
             }
             const event = stepDownNow(state);
-            if (event) applyStep(event);
+            if (event) applyStep(event, targetFps.current);
         };
         const settle = () => {
             clearTimeout(timer);
@@ -185,7 +190,7 @@ export function useQualityLadder(shadersReady: () => boolean): void {
             waiting.current = false;
         };
         // a choice made meanwhile drops the step that was waiting
-    }, [qualityMode, softwareGl]);
+    }, [qualityMode, softwareGl, targetFps]);
 
     useFrame(({ clock: { elapsedTime } }, dt) => {
         const store = useView3dSceneStore.getState();
@@ -207,6 +212,7 @@ export function useQualityLadder(shadersReady: () => boolean): void {
         if (waiting.current) return;
         const moving = moves(useView3dSyncStore.getState().clock);
         const event = stepLadder(state, dt, {
+            targetFps: targetFps.current,
             holds: (to) =>
                 moving &&
                 ((to > state.rung && lightens()) ||
@@ -219,7 +225,7 @@ export function useQualityLadder(shadersReady: () => boolean): void {
             },
         });
         if (event?.kind === "learn") saveLearnedRung(event.rung);
-        else if (event) applyStep(event);
+        else if (event) applyStep(event, targetFps.current);
         else if (state.due !== store.fallbackDue)
             store._setFallbackDue(state.due);
     });

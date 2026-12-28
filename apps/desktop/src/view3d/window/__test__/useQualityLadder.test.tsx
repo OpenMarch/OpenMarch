@@ -6,6 +6,7 @@ import { noteChained } from "../drawWake";
 import { LADDER, rungOfTier } from "../qualityLadder";
 import { loadLearnedRung, saveLearnedRung } from "../qualityPreference";
 import { HOLD_SETTLE_MS, useQualityLadder } from "../useQualityLadder";
+import { REFRESH_RATE_CHECK_MS } from "../useTargetFps";
 
 type Frame = (state: { clock: { elapsedTime: number } }, dt: number) => void;
 let frame: Frame = () => {};
@@ -95,6 +96,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.localStorage.clear();
 });
@@ -453,6 +455,46 @@ describe("useQualityLadder", () => {
         draw(60, 30);
         // High 100% was too slow half a minute ago
         expect(scene().rung).toBe(1);
+    });
+
+    describe("on another display", () => {
+        let hz: number | null = 60;
+        const settle = (ms: number) =>
+            act(() => vi.advanceTimersByTimeAsync(ms));
+        beforeEach(() => {
+            shadersReady = true;
+            vi.stubGlobal("view3d", { refreshRate: () => Promise.resolve(hz) });
+        });
+
+        it("raises the quality at a 50 Hz display's full rate", async () => {
+            hz = 50;
+            const { unmount } = renderHook(useLadder);
+            await settle(0);
+            draw(50, 25);
+            expect(scene().rung).toBe(START - 1);
+            unmount();
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it("doesn't at 50 fps on a 60 Hz one, until the window moves", async () => {
+            hz = 60;
+            renderHook(useLadder);
+            await settle(0);
+            draw(50, 60);
+            expect(scene().rung).toBe(START);
+            hz = 50;
+            await settle(REFRESH_RATE_CHECK_MS);
+            draw(50, 25);
+            expect(scene().rung).toBe(START - 1);
+        });
+
+        it("aims for 60 where nobody says", async () => {
+            hz = null;
+            renderHook(useLadder);
+            await settle(0);
+            draw(50, 60);
+            expect(scene().rung).toBe(START);
+        });
     });
 
     it("leaves nothing running when the view closes", () => {

@@ -13,6 +13,10 @@
  *   only frames that follow straight on from the last one: a paused show
  *   with a still camera draws nothing and samples nothing.
  * - **Step down** one rung after 3 s below 30 fps, or 1.5 s below 15 fps.
+ * - **The target** is 60 fps, or the refresh rate of a slower display
+ *   (`targetFpsFor`): a 50 Hz display never draws more than 50. Where the
+ *   target minus 5 is under 30 fps (a 30 Hz display), that is what counts as
+ *   slow too, or full speed there would be slow.
  * - **Step up** one rung after 20 s above the target minus 5 fps, unless the
  *   rung above is under a ceiling: stepping down from a rung blocks it for
  *   120 s, and a second step down from it blocks it for the session.
@@ -76,6 +80,23 @@ export const CAUGHT_UP_AFTER_S = 1.5;
 export const TARGET_FPS = 60;
 /** A window counts as fast above the target minus this. */
 export const STEP_UP_MARGIN_FPS = 5;
+
+/**
+ * The frame rate to aim for on a display of `refreshHz`.
+ *
+ * @param refreshHz - as the system reports it: null when it doesn't. 59 is how
+ * a 59.94 Hz display can be reported, and Windows gives 0 or 1 for "the
+ * hardware's default"; both aim for {@link TARGET_FPS}.
+ */
+export function targetFpsFor(refreshHz: number | null): number {
+    return refreshHz !== null && refreshHz >= 20 && refreshHz < 59
+        ? refreshHz
+        : TARGET_FPS;
+}
+
+/** Below this average frame rate, a window counts as slow at `targetFps`. */
+const slowBelow = (targetFps: number) =>
+    Math.min(FALLBACK_MIN_FPS, targetFps - STEP_UP_MARGIN_FPS);
 /** Seconds of consecutive fast windows before stepping up. */
 export const STEP_UP_AFTER_S = 20;
 /** How long a rung stepped down from stays blocked, s. */
@@ -179,7 +200,7 @@ export type LadderEvent =
     | { kind: "learn"; rung: number };
 
 export interface LadderOptions {
-    /** min(display refresh, 60); default 60. */
+    /** From {@link targetFpsFor}; default 60. */
     targetFps?: number;
     /**
      * Called before a step down. Returns true when it did something else
@@ -256,13 +277,14 @@ export function stepLadder(
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
     const target = options.targetFps ?? TARGET_FPS;
-    state.slowSeconds = fps < FALLBACK_MIN_FPS ? state.slowSeconds + window : 0;
+    const slow = fps < slowBelow(target);
+    state.slowSeconds = slow ? state.slowSeconds + window : 0;
     state.verySlowSeconds =
         fps < PANIC_MIN_FPS ? state.verySlowSeconds + window : 0;
     state.fastSeconds =
         fps > target - STEP_UP_MARGIN_FPS ? state.fastSeconds + window : 0;
 
-    state.okSeconds = fps < FALLBACK_MIN_FPS ? 0 : state.okSeconds + window;
+    state.okSeconds = slow ? 0 : state.okSeconds + window;
 
     // The epsilon absorbs rounding in the sum of sample windows.
     const eps = 1e-9;
@@ -337,13 +359,14 @@ export function rungLabel(rung: number): string {
 /** The line logged for each step (design.md §9 asks for a log line). */
 export function ladderLogMessage(
     event: Extract<LadderEvent, { kind: "down" | "up" }>,
+    targetFps = TARGET_FPS,
 ): string {
     const why =
         event.reason === "fast"
-            ? `above ${TARGET_FPS - STEP_UP_MARGIN_FPS} fps for ${STEP_UP_AFTER_S} s`
+            ? `above ${targetFps - STEP_UP_MARGIN_FPS} fps for ${STEP_UP_AFTER_S} s`
             : event.reason === "verySlow"
               ? `below ${PANIC_MIN_FPS} fps for ${PANIC_AFTER_S} s`
-              : `below ${FALLBACK_MIN_FPS} fps for ${FALLBACK_AFTER_S} s`;
+              : `below ${slowBelow(targetFps)} fps for ${FALLBACK_AFTER_S} s`;
     const shadows = (r: number) =>
         TIER_SETTINGS[LADDER[r].tier].shadows ? "" : " (no sun shadows)";
     return `3D View: ${why}; ${rungLabel(event.from)} -> ${rungLabel(event.to)}${shadows(event.to)}.`;

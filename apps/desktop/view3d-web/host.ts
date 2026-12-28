@@ -151,6 +151,8 @@ class WebHost {
             get: () => Promise.resolve(null),
             set: () => Promise.resolve(),
         },
+        // Browsers don't tell a page its display's refresh rate
+        refreshRate: () => Promise.resolve(null),
         requestPlayback: (action) => this.runPlayback(action),
     };
 

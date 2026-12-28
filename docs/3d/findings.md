@@ -1304,8 +1304,9 @@ college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
   Medium's lamps carry their own halo as Low's do.
 - Unverified: Iris Xe, base M1, Electron (web preview and bench page only);
   battery (Medium ceiling and 30 fps cap from the brief not built; battery
-  keeps 1x and the 30 fps cap); a real display's refresh (the target is a
-  fixed 60, so a 50 Hz display never steps up); the background compile only
+  keeps 1x and the 30 fps cap); a real display's refresh (the target was a
+  fixed 60, so a 50 Hz display never stepped up; since 2026-12-28 it follows
+  the display in the desktop app); the background compile only
   runs with `KHR_parallel_shader_compile`; a ladder step to Low draws the
   high build without shadows, which is not the same picture as a Low picked
   by hand (no land and horizon there).
