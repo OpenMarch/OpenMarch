@@ -28,7 +28,9 @@ const PLACES = new Map<number, FieldPoint>([
 const PROPS = [2, 3, 4];
 
 function setup({ selected = [] as number[], isMac = false } = {}) {
+    const places = new Map(PLACES);
     const state = {
+        places,
         selected: [...selected] as readonly number[],
         drops: [] as (readonly MarcherPosition[])[],
         stacks: [] as StackedItems[],
@@ -43,7 +45,7 @@ function setup({ selected = [] as number[], isMac = false } = {}) {
     const under = (point: FieldPoint, accept = (_id: number) => true) =>
         state.props
             .filter((id) => {
-                const at = PLACES.get(id)!;
+                const at = places.get(id)!;
                 return (
                     accept(id) &&
                     Math.abs(point.x - at.x) <= HALF &&
@@ -54,9 +56,9 @@ function setup({ selected = [] as number[], isMac = false } = {}) {
     const ports: FieldEditorPorts = {
         selection: { get: () => state.selected, set: setSelection },
         marchers: () => ({
-            ids: [...PLACES.keys()],
+            ids: [...places.keys()],
             positions: Float64Array.from(
-                [...PLACES.values()].flatMap(({ x, y }) => [x, y]),
+                [...places.values()].flatMap(({ x, y }) => [x, y]),
             ),
         }),
         isItem: (id) => PROPS.includes(id),
@@ -300,6 +302,17 @@ describe("a drag from where props overlap", () => {
         }
         drag(editor);
         expect(state.selected).toEqual([4]);
+    });
+
+    it("moves the marcher pressed, not the prop chosen, when playback carries them off it", () => {
+        const { editor, state } = setup();
+        click(editor, ...STACK);
+        state.stacks[0].choose(2);
+        editor.setPlaying(true);
+        editor.pointerDown(at(311, 100));
+        state.places.set(5, { x: 600, y: 100 });
+        editor.pointerMove(at(331, 100));
+        expect(state.selected).toEqual([5]);
     });
 
     it("adds the top prop with Shift, though one underneath is selected", () => {

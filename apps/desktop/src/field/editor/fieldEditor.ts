@@ -2756,11 +2756,13 @@ export class FieldEditor {
      * What a drag from `press` takes hold of: the marcher or item pressed, but where items overlap,
      * the one last chosen from the picker ({@link pickedAt}) before the topmost, so it can be
      * dragged from underneath. A press that adds (Shift, the pill's Add) or reaches inside a placed
-     * box takes the topmost.
+     * box takes the topmost. A performer pressed is dragged even when playback has moved them off
+     * the item since.
      */
     private draggedFrom(press: FieldPress): number | null {
         const { hit, start } = press;
         if (hit === null || start.shift || press.add) return hit;
+        if (!this.ports.isItem?.(hit)) return hit;
         if (this.reachInside(start, hit) !== null) return hit;
         return this.pickedAt(start) ?? hit;
     }
