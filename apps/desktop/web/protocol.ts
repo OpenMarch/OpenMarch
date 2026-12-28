@@ -167,6 +167,8 @@ export const WORKER_ERRORS = {
     noShow: { messageKey: "web.workerError.noShow" },
     readOnly: { messageKey: "web.workerError.readOnly" },
     noFileOpen: { messageKey: "web.workerError.noFileOpen" },
+    /** As on desktop (electron/main/audioInsert.ts) */
+    musicForOtherShow: { messageKey: "audio.insert.otherShow" },
 } as const;
 
 export type WorkerErrorKey =

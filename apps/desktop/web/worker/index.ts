@@ -751,12 +751,17 @@ function registerWebHandlers() {
     ipcMain.handle(
         WEB_CHANNELS.insertAudio,
         async (_, data: ArrayBuffer, name: string) => {
-            if (!DatabaseServices.databaseIsReady())
-                return new DatabaseServices.LegacyDatabaseResponse(
+            const refuse = ({ messageKey }: { messageKey: string }) =>
+                new DatabaseServices.LegacyDatabaseResponse(
                     false,
                     undefined,
-                    new Error(WORKER_ERRORS.noFileOpen.messageKey),
+                    new Error(messageKey),
                 );
+            if (!DatabaseServices.databaseIsReady())
+                return refuse(WORKER_ERRORS.noFileOpen);
+            // Picked for the show this page still shows (see `openShow`)
+            if (DatabaseServices.isSqlProxySuspended())
+                return refuse(WORKER_ERRORS.musicForOtherShow);
             return DatabaseServices.insertAudioFile({
                 data,
                 path: name,

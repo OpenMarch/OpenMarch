@@ -12,7 +12,12 @@ import {
     it,
     vi,
 } from "vitest";
-import { WEB_CHANNELS, type FromWorker, type ToWorker } from "../../protocol";
+import {
+    WEB_CHANNELS,
+    WORKER_ERRORS,
+    type FromWorker,
+    type ToWorker,
+} from "../../protocol";
 
 vi.mock("electron", () => import("../electron"));
 // Drizzle is loaded as it is, with the real `fs`, so the migrations come from the real folder. The
@@ -64,18 +69,20 @@ function invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
 const sql = (statement: string, method = "run") =>
     invoke<{ rows: unknown[] }>("sql:proxy", statement, [], method);
 
-/** The names of the marchers in the show that is open, read from the file it would be saved as */
-async function marchersInOpenShow(): Promise<string[]> {
+/** `column` of `table` in the show that is open, read from the file it would be saved as */
+async function openShowNames(table: string, column: string): Promise<string[]> {
     const show = await invoke<{ bytes: Uint8Array }>(WEB_CHANNELS.exportShow);
     const { DatabaseSync, deleteDatabase, writeDatabase } =
         await import("../sqlite");
     writeDatabase("/check.dots", show.bytes);
     const rows = new DatabaseSync("/check.dots")
-        .prepare("SELECT name FROM marchers ORDER BY name")
+        .prepare(`SELECT ${column} AS name FROM ${table} ORDER BY name`)
         .all() as { name: string }[];
     deleteDatabase("/check.dots");
     return rows.map(({ name }) => name);
 }
+
+const marchersInOpenShow = () => openShowNames("marchers", "name");
 
 const addMarcher = (name: string, order: number) =>
     `INSERT INTO marchers (name, section, drill_prefix, drill_order)
@@ -149,16 +156,27 @@ describe("a page whose show was replaced", () => {
                 ]),
         ],
         ["raw SQL", () => invoke("unsafeSql:proxy", addMarcher("Late", 2))],
-        [
-            "music",
-            () => invoke(WEB_CHANNELS.insertAudio, new ArrayBuffer(1), "a.mp3"),
-        ],
     ])("can't put %s in the show just opened", async (_, change) => {
         const opened = invoke(WEB_CHANNELS.openShow, second, "Second");
         const late = change();
         await expect(late).rejects.toThrow("another show was opened");
         expect(await opened).toBe(200);
         expect(await marchersInOpenShow()).toEqual(["Second"]);
+    });
+
+    it("can't put music in the show just opened, and says why", async () => {
+        const opened = invoke(WEB_CHANNELS.openShow, second, "Second");
+        const late = invoke(
+            WEB_CHANNELS.insertAudio,
+            new ArrayBuffer(1),
+            "a.mp3",
+        );
+        expect(await late).toMatchObject({
+            success: false,
+            error: { message: WORKER_ERRORS.musicForOtherShow.messageKey },
+        });
+        expect(await opened).toBe(200);
+        expect(await openShowNames("audio_files", "nickname")).toEqual([]);
     });
 
     it("can't put the rest of an edit in the show just opened", async () => {
