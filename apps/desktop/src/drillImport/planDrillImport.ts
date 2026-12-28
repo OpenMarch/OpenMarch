@@ -231,6 +231,11 @@ export interface DrillImportNotice {
          */
         | "fieldPictureNotFitted"
         /**
+         * The drill's field picture has more pixels than the app decodes, so it was left out
+         * (label: "field picture")
+         */
+        | "fieldPictureTooLarge"
+        /**
          * The drill's music couldn't be stored in the show (refused or failed), so the show has
          * none yet; it can be added from the Music panel (label: "music")
          */

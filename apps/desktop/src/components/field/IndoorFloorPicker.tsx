@@ -25,13 +25,11 @@ import {
     type IndoorFloorSize,
     type IndoorStepInches,
 } from "@/global/classes/fieldTemplates/indoorFloors";
-import { hasTooManyPixels } from "@/showAssets/modelImport/imageSize";
 
 /** A floor image's bytes read for drawing: a data URL (SVG previews load no blob URLs) and its size */
 export async function readFloorImage(
     bytes: Uint8Array,
 ): Promise<DrillChartFieldImage | null> {
-    if (hasTooManyPixels(bytes)) return null;
     const blob = new Blob([bytes as BlobPart]);
     try {
         const bitmap = await createImageBitmap(blob);

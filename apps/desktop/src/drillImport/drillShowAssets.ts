@@ -26,7 +26,10 @@ import {
 } from "@/field/edits/settingsEdits";
 import { settingsToShowImage } from "@/field/editMode/useFieldImageActions";
 import type { NewShowFieldData } from "@/components/launchpage/newShowTypes";
-import { readImageHeader } from "@/showAssets/modelImport/imageSize";
+import {
+    hasTooManyPixels,
+    readImageHeader,
+} from "@/showAssets/modelImport/imageSize";
 import {
     browserCropImage,
     fieldPictureCrop,
@@ -292,6 +295,14 @@ const FIELD_PICTURE_NOT_FITTED: DrillImportNotice = {
     amount: 0,
 };
 
+/** The show-level notice that the field picture has too many pixels to draw and was left out */
+const FIELD_PICTURE_TOO_LARGE: DrillImportNotice = {
+    kind: "fieldPictureTooLarge",
+    page: "",
+    label: "field picture",
+    amount: 0,
+};
+
 /** Yards in `pixels` of the field's own drawing */
 const fieldYards = (pixels: number) =>
     pixels / FieldProperties.PIXELS_PER_INCH / 36;
@@ -326,7 +337,8 @@ async function fittedPicture(
  * whole, never cropped: indoor art is made for the floor, and the field draws it fitted to the
  * floor's frame. Art of another shape than the floor's is left for the picker, which says so.
  * Null when the field isn't an indoor floor or the drill has no picture: an outdoor field keeps
- * its picture at import, after the show is made.
+ * its picture at import, after the show is made. Null too for a picture of too many pixels to
+ * draw, which {@link applyDrillFieldImage} then leaves out with a notice.
  */
 export function drillFloorImage(
     show: DrillShow,
@@ -335,6 +347,7 @@ export function drillFloorImage(
     const surface = show.surface;
     if (!surface || surface.data.length === 0) return null;
     if (!field || indoorFloorOf(field.template) === null) return null;
+    if (hasTooManyPixels(surface.data)) return null;
     return surface.data;
 }
 
@@ -342,7 +355,8 @@ export function drillFloorImage(
  * Puts the drill's surface picture on the field and turns it on. No-op without one. With
  * `cropToField` (a `.3dz` picture, which shows more than the field), the picture is first cropped
  * to the field it is drawn over; one that can't be is kept whole, and the returned notice says
- * it may not line up. Never throws: the show is whole without its picture, so a failure is logged
+ * it may not line up. A picture of too many pixels to draw is left out, by its header, before
+ * anything decodes it, and the returned notice says so. Never throws: the show is whole without its picture, so a failure is logged
  * and the import goes on.
  */
 export async function applyDrillFieldImage(
@@ -354,6 +368,7 @@ export async function applyDrillFieldImage(
 ): Promise<DrillImportNotice[]> {
     const surface = show.surface;
     if (!surface || surface.data.length === 0) return [];
+    if (hasTooManyPixels(surface.data)) return [FIELD_PICTURE_TOO_LARGE];
     try {
         const field = await getFieldProperties();
         const fitted = cropToField

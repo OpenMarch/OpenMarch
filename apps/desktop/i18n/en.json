@@ -6873,6 +6873,7 @@
         "styleNotApplied": "OpenMarch has no march styles yet, so {count, plural, one {one march style change wasn't} other {# march style changes weren't}} brought in.",
         "pictureNotApplied": "{count, plural, =1 {A picture} other {# pictures}} couldn't be put on {props, plural, one {# prop} other {# props}}, so {props, plural, =1 {that prop comes in} other {those props come in}} without {count, plural, =1 {it} other {them}} (first worn by {names}).",
         "fieldPictureNotFitted": "The field picture isn't the shape OpenMarch expects, so it was put on the field whole and its lines may not line up with the grid.",
+        "fieldPictureTooLarge": "The field picture is too large for OpenMarch to draw, so it wasn't brought in. You can add a smaller one from the Field panel.",
         "performerPictures": "{count, plural, =1 {One performer wears} other {# performers wear}} a uniform or costume picture from the drill. OpenMarch doesn't bring those pictures in yet.",
         "propsModeled": "{count, plural, =1 {One prop came in as a simple shape wearing its picture. You can replace it with a 3D prop.} other {# props came in as simple shapes wearing their pictures. You can replace them with 3D props.}}",
         "propsStandIn": "{count, plural, =1 {One prop came in as a stand-in, since OpenMarch can't draw its shape yet} other {# props came in as stand-ins, since OpenMarch can't draw their shapes yet}}: {kinds}.",
