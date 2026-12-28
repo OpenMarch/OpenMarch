@@ -265,6 +265,43 @@ describe("a field's template id", () => {
         expect(next.templateId).toBe(COLLEGE);
     });
 
+    it("a reset to the field's own template keeps the field's name (#1714)", () => {
+        const based = applyTemplate(customized, {
+            template: COLLEGE,
+            keep: "none",
+        }).next;
+        const renamed = setFieldSettings(based, {
+            patch: { name: "Lincoln High field" },
+        }).next;
+        const moved = updateCheckpoints(renamed, {
+            ids: [{ axis: "x", id: 0 }],
+            patch: { name: "Goal" },
+        }).next;
+        for (const keep of ["none", "look"] as const) {
+            const { next } = dryRun(moved, applyTemplate, {
+                template: COLLEGE,
+                keep,
+            });
+            expect(next.name).toBe("Lincoln High field");
+            expect(next.templateId).toBe(COLLEGE);
+            expect(next.xCheckpoints).toEqual(college.xCheckpoints);
+        }
+    });
+
+    it("a switch to another template still takes that template's name", () => {
+        const renamed = setFieldSettings(
+            applyTemplate(customized, { template: COLLEGE, keep: "none" }).next,
+            { patch: { name: "Lincoln High field" } },
+        ).next;
+        const { next } = applyTemplate(renamed, {
+            template: "PRO_FOOTBALL_FIELD_WITH_END_ZONES",
+            keep: "none",
+        });
+        expect(next.name).toBe(
+            FieldPropertiesTemplates.PRO_FOOTBALL_FIELD_WITH_END_ZONES.name,
+        );
+    });
+
     it("stays the old template when a switch keeps the user's own lines", () => {
         const based = applyTemplate(customized, {
             template: COLLEGE,

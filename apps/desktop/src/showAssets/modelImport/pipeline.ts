@@ -26,6 +26,7 @@ import {
     WebIO,
     GLB_BUFFER,
     VertexLayout,
+    type Accessor,
     type Document,
     type Material,
     type Mesh,
@@ -33,12 +34,14 @@ import {
     type Primitive,
     type Scene,
     type Texture,
+    type TypedArray,
 } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import {
     cloneDocument,
     dedup,
     getBounds,
+    listTextureInfoByMaterial,
     prune,
     simplifyPrimitive,
     uninstance,
@@ -664,6 +667,7 @@ async function simplifyTo(
                     prim,
                     Math.max(ratio, floor / triangles),
                     Math.min(1, error * widen(mesh)),
+                    ofModel,
                 );
             }
         now = sceneTriangles(scene);
@@ -721,12 +725,304 @@ function partWidening(doc: Document, scene: Scene): (mesh: Mesh) => number {
  * and an empty part is invalid glTF that won't load. That costs the cap only for models of
  * hundreds of parts, which keep every part over fitting it.
  */
-function simplifyKeeping(prim: Primitive, ratio: number, error: number) {
+function simplifyKeeping(
+    prim: Primitive,
+    ratio: number,
+    error: number,
+    distant: boolean,
+) {
     // Shares its accessors, so the simplifier keeps them for it
     const before = prim.clone();
-    simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio, error });
+    simplifyPrimitive(prim, {
+        simplifier: distant ? distantSimplifier(prim) : MeshoptSimplifier,
+        ratio,
+        error,
+    });
     if (primitiveTriangles(prim) === 0) prim.copy(before);
+    else if (distant) splitTornShading(prim);
     before.dispose();
+}
+
+// Some Light copies remain heavy. Bound the additional attribute buffer copied into WASM.
+const MAX_DISTANT_ATTRIBUTE_BYTES = 16 * 1024 ** 2;
+
+// meshopt_SimplifyVertex_Protect: in permissive mode, the vertex's seam may not collapse
+const PROTECT_SEAM = 2;
+/**
+ * Texture seams whose sides lie more than this share of the texture apart stay. Across a nearer
+ * one, a triangle smears a few neighboring texels, unseen from far off; keeping every seam keeps
+ * most of the triangles of a model unwrapped into many small islands (ToyCar: over 6,000, not
+ * 1,898).
+ */
+const SEAM_GAP = 1 / 4;
+
+/**
+ * Let coincident vertices across shading seams collapse in the far copy.
+ * The simplifier still weighs the appearance attributes when choosing a collapse.
+ * glTF Transform compacts the resulting indices with all original vertex attributes, so a
+ * collapse leaves the triangles of one side using the other side's vertex (#1473). Seams between
+ * distant parts of a texture stay: a triangle across one draws a far-off piece of the texture
+ * over itself. Shading seams may go, for most of the savings; splitTornShading cuts them again.
+ */
+function distantSimplifier(prim: Primitive): typeof MeshoptSimplifier {
+    return {
+        ...MeshoptSimplifier,
+        simplify(indices, positions, stride, target, error, flags = []) {
+            // Read the accessors here, after simplifyPrimitive has compacted sparse meshes.
+            const attributes = prim
+                .listSemantics()
+                .filter((semantic) =>
+                    /^(NORMAL$|TANGENT$|TEXCOORD_|COLOR_)/.test(semantic),
+                )
+                .map((semantic) => prim.getAttribute(semantic)!);
+            const width = attributes.reduce(
+                (sum, attr) => sum + attr.getElementSize(),
+                0,
+            );
+            const count = positions.length / stride;
+            const attributeBytes =
+                count * width * Float32Array.BYTES_PER_ELEMENT;
+            if (
+                width === 0 ||
+                width > 32 || // Meshoptimizer's attribute component limit
+                attributeBytes > MAX_DISTANT_ATTRIBUTE_BYTES
+            )
+                return MeshoptSimplifier.simplify(
+                    indices,
+                    positions,
+                    stride,
+                    target,
+                    error,
+                    flags,
+                );
+
+            const values = new Float32Array(count * width);
+            const element: number[] = [];
+            let offset = 0;
+            for (let i = 0; i < count; i++)
+                for (const attr of attributes) {
+                    attr.getElement(i, element);
+                    for (let j = 0; j < attr.getElementSize(); j++)
+                        values[offset++] = element[j];
+                }
+
+            return MeshoptSimplifier.simplifyWithAttributes(
+                indices,
+                positions,
+                stride,
+                values,
+                width,
+                // Keep position error dominant at the far-copy viewing distance.
+                Array<number>(width).fill(0.1),
+                textureSeams(prim, positions, stride),
+                target,
+                error,
+                [...flags, "Permissive"],
+            );
+        },
+    };
+}
+
+/**
+ * Vertices on a seam of a texture the part draws: at one position with another vertex of
+ * different coordinates in a set the material reads
+ */
+export function textureSeams(
+    prim: Primitive,
+    positions: Float32Array,
+    stride: number,
+): Uint8Array | null {
+    const material = prim.getMaterial();
+    const sets = new Set(
+        material
+            ? listTextureInfoByMaterial(material).map((info) =>
+                  info.getTexCoord(),
+              )
+            : [],
+    );
+    const coordinates = [...sets]
+        .map((set) => prim.getAttribute(`TEXCOORD_${set}`))
+        .filter((attr) => attr !== null);
+    if (coordinates.length === 0) return null;
+    const remap = MeshoptSimplifier.generatePositionRemap(positions, stride);
+    const lock = new Uint8Array(remap.length);
+    // Every vertex at each position, so each pair there is compared
+    const together = new Map<number, number[]>();
+    for (let v = 0; v < remap.length; v++)
+        if (remap[v] !== v) {
+            const list = together.get(remap[v]);
+            if (list) list.push(v);
+            else together.set(remap[v], [remap[v], v]);
+        }
+    const a: number[] = [];
+    const b: number[] = [];
+    const apart = (v: number, w: number) =>
+        coordinates.some((attr) => {
+            attr.getElement(v, a);
+            attr.getElement(w, b);
+            return a.some((value, i) => Math.abs(value - b[i]) > SEAM_GAP);
+        });
+    for (const list of together.values())
+        for (let i = 0; i < list.length; i++)
+            for (let j = i + 1; j < list.length; j++)
+                if (apart(list[i], list[j]))
+                    lock[list[i]] = lock[list[j]] = PROTECT_SEAM;
+    return lock;
+}
+
+/**
+ * After a collapse across a shading seam, triangles of one side use the other side's vertex and
+ * normal: a disc's face lit as if it were its rim, dark or torn (#1473). This cuts the seam again
+ * where a vertex has triangles facing more than 60° apart: each group of its triangles that face
+ * alike gets its own copy of the vertex, lit by the group's average facing. Vertices whose
+ * triangles all suit their normal keep it. A smooth tip simplified to a few triangles (a cone's
+ * point, a low-poly nose) may come out faceted there. Tangents follow their new normals.
+ */
+export function splitTornShading(prim: Primitive) {
+    const normal = prim.getAttribute("NORMAL");
+    const position = prim.getAttribute("POSITION");
+    const indices = prim.getIndices();
+    if (!normal || !position || !indices) return;
+    const triangles = Math.floor(indices.getCount() / 3);
+    const faces = new Float64Array(triangles * 3);
+    const p = [0, 1, 2].map(() => [0, 0, 0]);
+    const n = [0, 0, 0];
+    // Most parts' normals face along their winding; some files wind every triangle backward
+    let along = 0;
+    for (let t = 0; t < triangles; t++) {
+        for (let k = 0; k < 3; k++)
+            position.getElement(indices.getScalar(t * 3 + k), p[k]);
+        const [a, b, c] = p;
+        faces[t * 3] =
+            (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+        faces[t * 3 + 1] =
+            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        faces[t * 3 + 2] =
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        for (let k = 0; k < 3; k++) {
+            normal.getElement(indices.getScalar(t * 3 + k), n);
+            along +=
+                n[0] * faces[t * 3] +
+                n[1] * faces[t * 3 + 1] +
+                n[2] * faces[t * 3 + 2];
+        }
+    }
+    const side = along < 0 ? -1 : 1;
+    const facing = (t: number, m: ArrayLike<number>) => {
+        const f = [faces[t * 3], faces[t * 3 + 1], faces[t * 3 + 2]];
+        const length = Math.hypot(...f) * Math.hypot(m[0], m[1], m[2]);
+        return length === 0
+            ? 1
+            : (side * (f[0] * m[0] + f[1] * m[1] + f[2] * m[2])) / length;
+    };
+
+    // The triangles at each vertex, and whether any faces too far from its normal
+    const at = new Map<number, number[]>();
+    const torn = new Set<number>();
+    for (let t = 0; t < triangles; t++)
+        for (let k = 0; k < 3; k++) {
+            const v = indices.getScalar(t * 3 + k);
+            const list = at.get(v);
+            if (list) list.push(t);
+            else at.set(v, [t]);
+            normal.getElement(v, n);
+            if (!(facing(t, n) >= 0.5)) torn.add(v);
+        }
+    if (torn.size === 0) return;
+
+    // Group each torn vertex's triangles by facing; the first group keeps the vertex
+    const copies: { from: number; normal: number[] }[] = [];
+    const mended = new Map<number, number[]>();
+    const corner = new Map<number, number>(); // triangle * 3 + corner -> new vertex
+    const count = normal.getCount();
+    for (const v of torn) {
+        const groups: { sum: number[]; triangles: number[] }[] = [];
+        for (const t of at.get(v)!) {
+            const f = [faces[t * 3], faces[t * 3 + 1], faces[t * 3 + 2]];
+            // A sliver faces no way: it stays on the vertex, and starts no group
+            if (Math.hypot(...f) === 0) continue;
+            const group = groups.find(({ sum }) => facing(t, sum) >= 0.5);
+            if (group) {
+                for (let j = 0; j < 3; j++) group.sum[j] += side * f[j];
+                group.triangles.push(t);
+            } else groups.push({ sum: f.map((x) => side * x), triangles: [t] });
+        }
+        groups.forEach(({ sum, triangles: ts }, i) => {
+            const length = Math.hypot(...sum);
+            normal.getElement(v, n);
+            const lit = length === 0 ? [...n] : sum.map((x) => x / length);
+            if (i === 0) {
+                mended.set(v, lit);
+                return;
+            }
+            const copy = count + copies.length;
+            copies.push({ from: v, normal: lit });
+            for (const t of ts)
+                for (let k = 0; k < 3; k++)
+                    if (indices.getScalar(t * 3 + k) === v)
+                        corner.set(t * 3 + k, copy);
+        });
+    }
+
+    copyVertices(
+        prim,
+        copies.map(({ from }) => from),
+        corner,
+    );
+    const lit = prim.getAttribute("NORMAL")!;
+    const tangent = prim.getAttribute("TANGENT");
+    const relight = (v: number, value: number[]) => {
+        lit.setElement(v, value);
+        if (!tangent) return;
+        // Square the tangent to its new normal, keeping its handedness
+        const [x, y, z, w] = tangent.getElement(v, [0, 0, 0, 0]);
+        const along = x * value[0] + y * value[1] + z * value[2];
+        const square = [x, y, z].map((c, i) => c - along * value[i]);
+        const length = Math.hypot(...square);
+        if (length > 1e-6)
+            tangent.setElement(v, [...square.map((c) => c / length), w]);
+    };
+    for (const [v, value] of mended) relight(v, value);
+    copies.forEach(({ normal: value }, i) => relight(count + i, value));
+}
+
+/**
+ * Appends a copy of each vertex in `from` to every attribute and morph target of `prim`, and
+ * points the index positions in `corners` at the copies (by their new vertex number)
+ */
+function copyVertices(
+    prim: Primitive,
+    from: number[],
+    corners: Map<number, number>,
+) {
+    const indices = prim.getIndices()!;
+    const count = prim.getAttribute("POSITION")!.getCount();
+    const element: number[] = [];
+    const grown = (attr: Accessor) => {
+        const array = attr.getArray()!;
+        const out = new (array.constructor as new (
+            length: number,
+        ) => TypedArray)((count + from.length) * attr.getElementSize());
+        out.set(array);
+        const next = attr.clone().setArray(out);
+        from.forEach((v, i) =>
+            next.setElement(count + i, attr.getElement(v, element)),
+        );
+        return next;
+    };
+    for (const owner of [prim, ...prim.listTargets()])
+        for (const semantic of owner.listSemantics()) {
+            const attr = owner.getAttribute(semantic)!;
+            owner.setAttribute(semantic, grown(attr));
+            if (attr.listParents().length === 1) attr.dispose();
+        }
+    const order = new (count + from.length > 65535 ? Uint32Array : Uint16Array)(
+        indices.getCount(),
+    );
+    for (let i = 0; i < order.length; i++)
+        order[i] = corners.get(i) ?? indices.getScalar(i);
+    prim.setIndices(indices.clone().setArray(order));
+    if (indices.listParents().length === 1) indices.dispose();
 }
 
 /**
@@ -878,6 +1174,11 @@ async function makeDistant(
     const scene = sceneOf(distant);
     const triangles = sceneTriangles(scene);
     if (triangles >= DISTANT_SIMPLIFY_FROM) {
+        // Baked occlusion usually has its own unwrap, cut into many islands: keeping its seams
+        // would keep most of the triangles, and crossing them smears other islands' shadow
+        // over a part (#1473). From this far it is a faint darkening, so the far copy goes without
+        for (const material of distant.getRoot().listMaterials())
+            material.setOcclusionTexture(null);
         const target = Math.max(
             DISTANT_SIMPLIFY_FROM / 4,
             Math.min(

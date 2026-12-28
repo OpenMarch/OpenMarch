@@ -783,6 +783,47 @@ async function boxAroundMarchers(page, ids, pad) {
     };
 }
 
+/**
+ * Preview with Director Mode on, its cameras listed, and a cut to each `[page box, camera]` at
+ * the middle of that page. The 3D View stays closed: the editor alone is in these pictures.
+ */
+async function direct(ctx, cuts) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    await page.getByTestId("workspace-view-preview").click();
+    await page.getByTestId("director-mode").click();
+    // The cameras are listed once their venue is built
+    await page
+        .getByTestId("director-camera-pressBox")
+        .waitFor({ timeout: 60_000 });
+    for (const [n, camera] of cuts) {
+        await seekInPreview(page, n, 0.5);
+        await directorCamera(page, camera).click();
+        await page.getByTestId("director-cut-here").click();
+        await wait(600);
+    }
+    await tidy(page);
+}
+
+/** A camera's button in Director Mode's Cameras list. */
+const directorCamera = (page, camera) =>
+    page.getByTestId(`director-camera-${camera}`).getByRole("button");
+
+/** A paused playhead `fraction` of the way into the nth page, in Preview (a click on the ruler). */
+async function seekInPreview(page, n, fraction) {
+    const b = await pageBox(page, n).boundingBox();
+    if (!b) throw new Error(`no page box ${n} on the timeline`);
+    await page.mouse.click(b.x + b.width * fraction, b.y + b.height + 12);
+    await page.waitForTimeout(600);
+}
+
+const middleOf = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
+const DIRECTOR_COVERS = [
+    "apps/desktop/src/cameraLane",
+    "apps/desktop/src/components/timeline/cues/CamerasLane.tsx",
+];
+
 const shots = [
     {
         id: "3d-window",
@@ -982,6 +1023,115 @@ const shots = [
                     await ctx.around(panel, 16),
                 ),
                 target: view,
+            };
+        },
+    },
+    {
+        id: "director-mode",
+        kind: "still",
+        // Preview with Director Mode on: the camera list, the cameras on the field, three cuts
+        covers: DIRECTOR_COVERS,
+        async setup(ctx) {
+            await direct(ctx, [
+                [0, "pressBox"],
+                [2, "podium"],
+                [1, "frontRow"],
+            ]);
+            await ctx.page.mouse.move(4, ctx.window.height / 2);
+            await ctx.wait(1000);
+            return { box: ctx.whole };
+        },
+    },
+    {
+        id: "director-cut-here",
+        kind: "clip",
+        // Podium selected in the list, then Cut to Podium here: its cut appears on the lane
+        covers: DIRECTOR_COVERS,
+        async setup(ctx) {
+            const { page } = ctx;
+            await direct(ctx, [
+                [0, "pressBox"],
+                [1, "frontRow"],
+            ]);
+            await seekInPreview(page, 2, 0.5);
+            const panel = await page
+                .getByTestId("director-panel")
+                .boundingBox();
+            const lane = await page.getByTestId("cameras-lane").boundingBox();
+            // The list down to the lane, wide enough for the three cuts
+            const x = Math.max(0, Math.min(panel.x, lane.x) - 12);
+            const y = panel.y - 12;
+            return {
+                box: {
+                    x,
+                    y,
+                    width: 900,
+                    height: lane.y + lane.height + 12 - y,
+                },
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await overlay.enable();
+            const press = async (at) => {
+                await page.mouse.down();
+                await film.hold(0.1);
+                await page.mouse.up();
+                await film.hold(1);
+                return at;
+            };
+            const from = { x: 480, y: 420 };
+            await page.mouse.move(from.x, from.y);
+            await film.hold(0.4);
+            const camera = middleOf(
+                await directorCamera(page, "podium").boundingBox(),
+            );
+            await film.moveTo(page, from, camera, 0.8);
+            await press(camera);
+            const cut = middleOf(
+                await page.getByTestId("director-cut-here").boundingBox(),
+            );
+            await film.moveTo(page, camera, cut, 0.6);
+            await press(cut);
+            await film.moveTo(page, cut, from, 0.5);
+            await film.hold(1.2);
+        },
+    },
+    {
+        id: "director-transition",
+        kind: "still",
+        // A cut's menu with Transition open
+        covers: DIRECTOR_COVERS,
+        async setup(ctx) {
+            const { page } = ctx;
+            await direct(ctx, [
+                [0, "pressBox"],
+                [2, "podium"],
+                [1, "frontRow"],
+            ]);
+            await page
+                .getByTestId("cameras-lane-cut-bar")
+                .nth(1)
+                .click({ button: "right" });
+            const menu = page.getByTestId("cut-menu");
+            await menu.waitFor();
+            await page.getByTestId("cut-menu-transition").click();
+            const choice = page.getByRole("menuitem", {
+                name: "Crossfade",
+            });
+            await choice.waitFor();
+            await choice.hover();
+            await ctx.wait(800);
+            return {
+                box: ctx.union(
+                    ctx.union(
+                        await ctx.around(menu, 16),
+                        await ctx.around(choice, 60),
+                    ),
+                    await ctx.around(
+                        page.getByTestId("cameras-lane-cut-bar").nth(0),
+                        8,
+                    ),
+                ),
             };
         },
     },

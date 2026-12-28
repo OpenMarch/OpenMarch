@@ -209,7 +209,12 @@ export async function waitForIdle(page: Page, quietMs = 250) {
         if (w.__omIdle) return;
         const state = { inFlight: 0, last: performance.now() };
         w.__omIdle = state;
-        for (const name of ["sqlProxy", "unsafeSqlProxy", "sqlReadBatch"]) {
+        for (const name of [
+            "sqlProxy",
+            "sqlExecBatch",
+            "unsafeSqlProxy",
+            "sqlReadBatch",
+        ]) {
             const original = w.electron[name];
             w.electron[name] = async (...args: unknown[]) => {
                 state.inFlight++;
@@ -633,4 +638,13 @@ export async function emulateTouchScreen(page: Page) {
         });
         await cdp.detach();
     };
+}
+
+/** Picks one of the 3D View's cameras as the picture in the Export dialog's Video tab. */
+export async function chooseVideoCamera(page: Page, camera: string) {
+    await page.getByTestId("video-picture").click();
+    // The cameras are listed once their venue is built
+    await page
+        .getByRole("option", { name: camera, exact: true })
+        .click({ timeout: 60_000 });
 }

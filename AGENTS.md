@@ -65,11 +65,11 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues on the fork `AlexDumo/OpenMarch-timeline`, so pass `-R AlexDumo/OpenMarch-timeline` to `gh`. See `docs/agents/issue-tracker.md`.
+Issues and pull requests live on `OpenMarch/OpenMarch` (the `origin` remote). The fork `AlexDumo/OpenMarch-timeline` holds 0.2's history and older issues; never open new work there. See `docs/agents/issue-tracker.md`.
 
-### Work tracking (fork only)
+### Work tracking
 
-On the fork, claim an issue on the project board before working on it (`scripts/om-claim <n> --branch <branch>`), link PRs with `Closes #n`, and file issues with one `area:` label under their epic. Never on upstream. See `docs/agents/work-tracking.md`.
+Branch from `origin/main`, push to `origin`, assign yourself the issue, and link the PR with `Closes #n`. Refer to fork issues by full name (`AlexDumo/OpenMarch-timeline#n`), never a bare `#n`. See `docs/agents/work-tracking.md`.
 
 ### Triage labels
 

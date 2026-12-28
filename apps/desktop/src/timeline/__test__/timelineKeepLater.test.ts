@@ -1,9 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SpanInfo } from "@openmarch/core";
 import {
+    firstTwoInDrillOrder,
     followingPages,
+    inDrillNameOrder,
     marcherNamesText,
+    marcherNamesTexts,
     pageKeepStates,
     pagesText,
     type KeepPage,
@@ -191,6 +194,84 @@ describe("marcherNamesText", () => {
             marcherNamesText([1, 2], (id) => (id === 1 ? "OT1" : undefined)),
         ).toBeNull();
         expect(marcherNamesText([], name)).toBeNull();
+    });
+});
+
+describe("drill name order", () => {
+    /** The order before the shared collator: `localeCompare` with options, in a stable sort */
+    const byLocaleCompare = (names: readonly string[]) =>
+        [...names].sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true }),
+        );
+    const AWKWARD = [
+        ...["OT10", "OT2", "OT1", "OT01", "OT001", "ot1", "Ot1", "OT1 "],
+        ...["1", "01", "10", "9", "0", "00", "1.5", "1,5", "-1", "1e3"],
+        ...["É1", "E\u03011", "E1", "é1", "e1", "Ê1", "Ñ2", "N2", "ñ2", "N~2"],
+        ...[
+            "ß1",
+            "ss1",
+            "SS1",
+            "Ö3",
+            "O3",
+            "Oe3",
+            "Å1",
+            "A\u030a1",
+            "Z1",
+            "Æ1",
+        ],
+        ...["A-1", "A1", "A 1", "A_1", "A.1", "A/1", "(A1)", "#1", "🥁1"],
+        ...["A1B2", "A1B10", "A01B2", "A10B1", "B", "b", "B0", "B١", "B1"],
+        ...["東1", "東10", "東2", "ア1", "あ1", "A１", "a\u200b1", "", " "],
+        ...["T99999999999999999999", "T100000000000000000000", "T9", "OT10"],
+    ];
+    let seed = 11;
+    const random = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+    };
+    const shuffled = (names: readonly string[]) => {
+        const out = [...names];
+        for (let i = out.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1));
+            [out[i], out[j]] = [out[j]!, out[i]!];
+        }
+        return out;
+    };
+
+    it("puts awkward names in the order localeCompare did, ties included", () => {
+        for (let run = 0; run < 200; run++) {
+            const names = shuffled(AWKWARD);
+            expect(inDrillNameOrder(names)).toEqual(byLocaleCompare(names));
+        }
+    });
+
+    it("finds the same first two as sorting them all", () => {
+        for (let run = 0; run < 3000; run++) {
+            const count = 2 + Math.floor(random() * 8);
+            const names = shuffled(AWKWARD).slice(0, count);
+            expect(firstTwoInDrillOrder(names)).toEqual(
+                byLocaleCompare(names).slice(0, 2),
+            );
+        }
+    });
+
+    it("keeps equal names in the order given", () => {
+        expect(firstTwoInDrillOrder(["B01", "B1", "A"])).toEqual(["A", "B01"]);
+        expect(firstTwoInDrillOrder(["B1", "B01", "A"])).toEqual(["A", "B1"]);
+        expect(firstTwoInDrillOrder(["A1", "B", "A01"])).toEqual(["A1", "A01"]);
+    });
+});
+
+describe("marcherNamesTexts", () => {
+    it("gives each list the text marcherNamesText does, naming a repeated list once", () => {
+        const nameOf = vi.fn((id: number) => (id < 9 ? `OT${id}` : undefined));
+        const lists = [[1], [3, 1, 2], [4, 3, 2, 1], [], [9, 1], [1, 2, 3, 4]];
+        const texts = marcherNamesTexts(nameOf);
+        const expected = lists.map((ids) => marcherNamesText(ids, nameOf));
+        expect(lists.map(texts)).toEqual(expected);
+        nameOf.mockClear();
+        expect(lists.map((ids) => texts([...ids]))).toEqual(expected);
+        expect(nameOf).not.toHaveBeenCalled();
     });
 });
 

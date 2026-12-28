@@ -7,6 +7,7 @@ import {
     readField,
     touchDrag,
     waitForField,
+    waitForSettledField,
     waitForIdle,
 } from "../app.mjs";
 import { fieldGrid, savedPositions, type Position } from "../positions.mjs";
@@ -644,6 +645,14 @@ test("the Clipboard chip sits in the field's bottom-left corner, says Copied, op
     await openCard(page);
     await page.reload();
     await waitForField(page);
+    // The marchers are drawn once the show file answers, after the page shows, and T5 is clicked
+    // below. The same long limit as the settle: a busy CI shard answers slowly
+    await expect
+        .poll(async () => (await drawnMarchers(page)).length, {
+            timeout: 20_000,
+        })
+        .toBeGreaterThan(0);
+    await waitForSettledField(page);
     await expect(chip(page)).toBeVisible();
     await expect(page.getByTestId("clipboard-section")).toBeHidden();
     // A copy kept from before starts rested: only its picture, which still says what it is

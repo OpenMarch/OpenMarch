@@ -44,6 +44,16 @@ import type { AnyCommand } from "../types";
  * one quiet undo step, refused where the person couldn't make it.
  */
 
+// The Locked switch measures itself
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+);
+
 beforeAll(async () => {
     await tolgee.run();
 });
@@ -306,6 +316,27 @@ describeDbTests("edit_marchers", (it) => {
 
         // Redo parks and swaps again; nothing is left on a parking number
         await undoRedoUndo(db, read, before, after);
+    });
+
+    it("locks and unlocks, as list_marchers reports it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const read = () => marcherRows(db, [1]);
+        const before = await read();
+        const listed = async () =>
+            (
+                (await call("list_marchers", {})).marchers as {
+                    id: string;
+                    locked: boolean;
+                }[]
+            ).find((m) => m.id === "m_1")!.locked;
+        expect(await listed()).toBe(false);
+        await call("edit_marchers", {
+            marchers: [{ id: "m_1", locked: true }],
+        });
+        expect(await listed()).toBe(true);
+        await undoRedoUndo(db, read, before, [{ ...before[0]!, locked: true }]);
     });
 
     it('clears with "", and names the step by the marchers that change', async ({

@@ -2,6 +2,7 @@
  * Web Worker for processing audio offset operations off the main thread.
  * This prevents UI blocking when trimming/padding large audio files.
  */
+import { audioEnvelope, type AudioEnvelope } from "@/timeline/audioEnvelope";
 
 interface AudioOffsetMessage {
     type: "processAudio";
@@ -27,8 +28,11 @@ interface AudioOffsetResponse {
     };
     /** `null` when the caller asked for no waveform */
     waveformBuffer: ArrayBuffer | null;
-    /** The offset music's length in samples, before the silence padding to `minimumDuration` */
-    musicLength: number;
+    /**
+     * The offset music's envelope, for the timeline's waveform lane. Its `seconds` is the music's
+     * length, before the silence padding to `minimumDuration`
+     */
+    envelope: AudioEnvelope;
 }
 
 interface ErrorResponse {
@@ -231,6 +235,16 @@ onmessage = async (e: MessageEvent<AudioOffsetMessage>) => {
               )
             : null;
 
+        const envelope: AudioEnvelope = {
+            ...audioEnvelope({
+                numberOfChannels,
+                length: processedLength,
+                sampleRate,
+                getChannelData: (channel) => processedChannelData[channel]!,
+            }),
+            seconds: musicLength / sampleRate,
+        };
+
         // Send the processed data back to the main thread
         const response: AudioOffsetResponse = {
             type: "audioProcessed",
@@ -241,13 +255,12 @@ onmessage = async (e: MessageEvent<AudioOffsetMessage>) => {
                 channelData: processedChannelData,
             },
             waveformBuffer,
-            musicLength,
+            envelope,
         };
 
         // Transfer the buffers to avoid copying
-        const transferList: Transferable[] = waveformBuffer
-            ? [waveformBuffer]
-            : [];
+        const transferList: Transferable[] = [envelope.peaks.buffer];
+        if (waveformBuffer) transferList.push(waveformBuffer);
         processedChannelData.forEach((data) => transferList.push(data.buffer));
 
         postMessage(response, { transfer: transferList });

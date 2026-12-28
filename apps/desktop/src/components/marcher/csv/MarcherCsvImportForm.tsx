@@ -26,15 +26,16 @@ import {
     type ExistingDrillNumber,
     type MarcherCsvMode,
 } from "./marcherCsv";
+import { decodeText } from "@/utilities/decodeText";
 import { formatList } from "@/utilities/formatList";
 
-/** `File.text()` is missing in some environments (jsdom), so read through FileReader */
+/** `File.arrayBuffer()` is missing in some environments (jsdom), so read through FileReader */
 const readText = (f: File) =>
     new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
+        reader.onload = () => resolve(decodeText(reader.result as ArrayBuffer));
         reader.onerror = () => reject(reader.error);
-        reader.readAsText(f);
+        reader.readAsArrayBuffer(f);
     });
 
 function downloadExample(mode: MarcherCsvMode) {

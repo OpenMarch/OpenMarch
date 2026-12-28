@@ -14,7 +14,7 @@ import {
     type LineParams,
     type LinePoint,
 } from "../lineGeometry";
-import { openLive, pickLive } from "../../placed/liveBox";
+import { marcherOn, openLive, pickLive } from "../../placed/liveBox";
 import { filesDistribution } from "../../distribute/distribution";
 import {
     boxesAt,
@@ -596,6 +596,23 @@ describe("the menu on a placed Line (#569)", () => {
             env,
         );
         expect(again.changed).toBe(false);
+    });
+
+    it("hints the double-click swap only on a point no marcher stands on (#1700)", () => {
+        const hintOn = (params: LineParams) => {
+            const live = openLive(placed(params));
+            return lineTool.menu!.sections(live.params, N, "p1", {
+                marcherOn: (at) => marcherOn(live, at),
+            })?.[0]?.hint;
+        };
+        // While drawing, the double-click swaps
+        expect(menuOf(L(), "p1")[0]!.hint).toBe("Double-click a point to swap");
+        // A marcher on the corner: a double-click there picks the marcher
+        expect(hintOn(L())).toBeUndefined();
+        // No marcher on the corner: a double-click still swaps
+        expect(hintOn(L({ corners: false }))).toBe(
+            "Double-click a point to swap",
+        );
     });
 
     it("selects the point Smooth turns, and saves nothing for Roundness", () => {
