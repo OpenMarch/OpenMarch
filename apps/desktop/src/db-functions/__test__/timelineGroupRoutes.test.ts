@@ -14,6 +14,7 @@ import { keepFixturesInPageMode } from "@/test/timelineMode";
 import { convertPagesToTimeline } from "@/test/convertPages";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { performRedo, performUndo } from "../history";
+import { setLocked } from "../lockedItems";
 import { TimelineWriteError } from "../timelineErrors";
 import { splitTimelineAtBeat } from "../timelineSplitAtBeat";
 import { deleteTimeline } from "../timelineCommands";
@@ -1000,6 +1001,64 @@ describeDbTests("Group paths (AP-R8 to AP-R10)", (it) => {
         const again = await routeOf(db, drawn.routeId);
         expect(dist(again.from, g.from)).toBeLessThan(1e-9);
         expect(o).toHaveLength(2);
+    });
+
+    it("a locked member follows an edit of the group path from the same start to the same end, and none once detached (#1289)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await convertPagesToTimeline(db);
+        const timeline = await page2(db);
+        const ids = (await resolverOf(db)).marcherIds().slice(0, 3);
+        const locked = ids[1]!;
+        const { routeId } = await drawGroupRoute({
+            db,
+            timelineId: timeline.id,
+            marcherIds: ids,
+            points: await groupPoints(db, ids),
+        });
+        await setLocked({ db, marcherIds: [locked], locked: true });
+        /** Where the locked marcher is at every quarter beat, inside the move and outside it */
+        const walk = async () => {
+            const r = await resolverOf(db);
+            const inside: XY[] = [];
+            const outside: XY[] = [];
+            for (let beat = 0; beat <= 30; beat += 0.25)
+                (beat > 9 && beat < 17 ? inside : outside).push(
+                    r.positionAt(locked, beat) as XY,
+                );
+            return { inside, outside };
+        };
+        /** Moves every point of the path, its first and last too */
+        const movePoints = async (by: number) =>
+            editGroupRoutePoints({
+                db,
+                routeId,
+                points: (await routeOf(db, routeId)).points.map((p) => ({
+                    ...p,
+                    at: [p.at[0] + by, p.at[1] + by] as XY,
+                })),
+            });
+
+        const drawn = await walk();
+        await movePoints(12);
+        const edited = await walk();
+        expect(edited.inside).not.toEqual(drawn.inside);
+        expect(edited.outside).toEqual(drawn.outside);
+
+        await redrawPath({ db, routeId, points: await groupPoints(db, ids) });
+        expect((await walk()).outside).toEqual(drawn.outside);
+
+        await detachFromGroupPath({
+            db,
+            timelineId: timeline.id,
+            marcherIds: [locked],
+        });
+        const detached = await walk();
+        await movePoints(-20);
+        expect(await walk()).toEqual(detached);
+        await removeRoute({ db, routeId });
+        expect(await walk()).toEqual(detached);
     });
 
     it("a member drawing its own path leaves the group (AP-R1)", async ({
