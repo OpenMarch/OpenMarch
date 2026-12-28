@@ -64,6 +64,7 @@ import {
     paceDeviation,
     planDrillImport,
     type DrillImportPlan,
+    type DrillImportNotice,
 } from "../planDrillImport";
 import { writeDrillImportInTransaction } from "../writeDrillImport";
 import { importDrillShow, readDrillFile } from "../importDrill";
@@ -510,6 +511,9 @@ async function exactPathRows(db: DbConnection): Promise<ExactPath[]> {
     );
 }
 
+const newerVersion = (notices: readonly DrillImportNotice[]) =>
+    notices.filter((n) => n.kind === "newerVersionNeeded");
+
 async function userVersion(db: DbConnection): Promise<number> {
     const row = (await db.get(
         sql`SELECT user_version AS v FROM pragma_user_version`,
@@ -919,6 +923,32 @@ describeDbTests("drill import", (it) => {
         expect(stored[0]).toEqual(plan.exactPaths[0]!.path);
         expect(result.exactPathCount).toBe(1);
         expect(await userVersion(db)).toBe(EXACT_PATH_USER_VERSION);
+    });
+
+    it("says older versions can't open a new show it stored exact paths in, and only then", async ({
+        db,
+    }) => {
+        const exact = await importDrillShow(
+            withHoldingMarcher(syntheticShow()),
+        );
+        expect(newerVersion(exact.notices)).toEqual([
+            {
+                kind: "newerVersionNeeded",
+                page: "",
+                label: "exact paths",
+                amount: 1,
+            },
+        ]);
+        expect(await userVersion(db)).toBe(EXACT_PATH_USER_VERSION);
+    });
+
+    it("says nothing about older versions for a new show with no exact path", async ({
+        db,
+    }) => {
+        const plain = await importDrillShow(syntheticShow());
+        expect(plain.exactPaths).toEqual([]);
+        expect(newerVersion(plain.notices)).toEqual([]);
+        expect(await userVersion(db)).toBeLessThan(EXACT_PATH_USER_VERSION);
     });
 
     it("keeps a .drl walk that holds mid-move on its spot at every count", async ({
@@ -1839,6 +1869,29 @@ describeDbTests("drill import into an existing show", (it) => {
         // one undo step back to the first show
         expect((await performUndo(db)).success).toBe(true);
         expect(await db.select().from(schema.pages).all()).toEqual(before);
+    });
+
+    it("says older versions can't open the show once, when an added drill stores its first exact paths", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const plain = await addDrillToShow(db, secondShow(), {
+            leadInCounts: 8,
+        });
+        expect(newerVersion(plain.notices)).toEqual([]);
+        expect(await userVersion(db)).toBeLessThan(EXACT_PATH_USER_VERSION);
+
+        const add = () =>
+            addDrillToShow(db, withHoldingMarcher(secondShow()), {
+                leadInCounts: 8,
+            });
+        const first = await add();
+        expect(newerVersion(first.notices)).toHaveLength(1);
+        expect(await userVersion(db)).toBe(EXACT_PATH_USER_VERSION);
+        // Older versions already couldn't open it
+        const second = await add();
+        expect(second.exactPathCount).toBeGreaterThan(0);
+        expect(newerVersion(second.notices)).toEqual([]);
     });
 
     it("keeps an added drill's hold inside a move exactly, and undoes the add in one step", async ({

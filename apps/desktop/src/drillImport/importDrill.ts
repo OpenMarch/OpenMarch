@@ -73,7 +73,7 @@ export function pageNumberingOf(show: DrillShow): PageNumbering {
  * wearing their pictures where they can be made into models. The drill is planned first, so one
  * that can't be planned stores nothing; the models are then stored, outside undo history, and
  * stay should the import's own transaction fail. Returns the plan, whose notices say what
- * couldn't be kept exactly.
+ * couldn't be kept exactly and whether the show now needs a newer version of OpenMarch.
  */
 export async function importDrillShow(
     show: DrillShow,
@@ -99,8 +99,8 @@ export async function importDrillShow(
         deps: pictureDeps,
     });
     const plan = withPropModels(planned, show, models, 1, withoutPicture);
-    await transactionWithHistory(db, "importDrill", (tx) =>
+    const { notices } = await transactionWithHistory(db, "importDrill", (tx) =>
         writeDrillImportInTransaction(tx, plan),
     );
-    return plan;
+    return { ...plan, notices: [...plan.notices, ...notices] };
 }

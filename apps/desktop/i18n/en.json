@@ -6935,6 +6935,7 @@
         },
         "propKindsMore": "{count, plural, other {# more}}",
         "musicNotStored": "The drill's music couldn't be added. You can add it from the Music panel.",
+        "newerVersionNeeded": "Versions of OpenMarch before 0.2.0 can't open this show, because it keeps some paths exactly as they were drawn.",
         "failed.title": "{fileName} couldn't be imported",
         "failed.titleNoFile": "The drill couldn't be imported",
         "failed.body": "Drill import is in preview. Send us the file and we'll fix the importer for drills like yours.",

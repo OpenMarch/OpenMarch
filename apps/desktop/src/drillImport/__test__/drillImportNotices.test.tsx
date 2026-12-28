@@ -2,14 +2,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TolgeeProvider } from "@tolgee/react";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 
+const build = vi.hoisted(() => ({ canSendReports: true }));
 vi.mock("@/analytics/usageEvents", () => ({ reportMilestone: vi.fn() }));
 vi.mock("@/feedback/editorDiagnostics", () => ({ noteDrillImport: vi.fn() }));
 vi.mock("@/feedback/openReport", () => ({
-    canSendReports: true,
+    get canSendReports() {
+        return build.canSendReports;
+    },
     openDrillImportReport: vi.fn(),
 }));
+vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 
 const { reportMilestone } = await import("@/analytics/usageEvents");
 const { openDrillImportReport } = await import("@/feedback/openReport");
@@ -34,6 +39,7 @@ const mount = (node: React.ReactNode) =>
 afterEach(() => {
     cleanup();
     useDrillImportNotices.setState({ failed: null, check: null });
+    build.canSendReports = true;
     vi.clearAllMocks();
 });
 
@@ -125,6 +131,7 @@ describe("drill import that worked", () => {
     it("stays until answered; Looks right is counted", async () => {
         checkDrillImport({
             lines: ["Drill imported. Check pages 4, 9."],
+            approximations: true,
             source: "new show",
         });
         mount(<DrillImportCheckCard />);
@@ -148,7 +155,11 @@ describe("drill import that worked", () => {
     });
 
     it("Something's wrong opens the drill report", async () => {
-        checkDrillImport({ lines: [], source: "add drill" });
+        checkDrillImport({
+            lines: ["Drill imported."],
+            approximations: false,
+            source: "add drill",
+        });
         mount(<DrillImportCheckCard />);
         await userEvent.click(
             screen.getByRole("button", { name: "Something's wrong" }),
@@ -156,7 +167,23 @@ describe("drill import that worked", () => {
         expect(openDrillImportReport).toHaveBeenCalled();
         expect(reportMilestone).toHaveBeenCalledWith(
             "drill import checked",
-            expect.objectContaining({ answer: "something wrong" }),
+            expect.objectContaining({
+                answer: "something wrong",
+                approximations: false,
+            }),
         );
+    });
+
+    it("is one toast with every sentence in a build that can't send reports", () => {
+        build.canSendReports = false;
+        checkDrillImport({
+            lines: ["Drill imported.", "Older versions can't open it."],
+            approximations: false,
+            source: "new show",
+        });
+        expect(vi.mocked(toast.info).mock.calls.map(([text]) => text)).toEqual([
+            "Drill imported. Older versions can't open it.",
+        ]);
+        expect(useDrillImportNotices.getState().check).toBeNull();
     });
 });

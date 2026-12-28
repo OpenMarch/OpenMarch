@@ -3,7 +3,8 @@ import { threeZoomControls } from "@/field/three/fieldNavigation";
 import { useRecordPathStore } from "@/pathways/recordPathStore";
 import { reportWindowLoaded } from "@/analytics/usageEvents";
 import {
-    reportExtras,
+    newShowReportLines,
+    somethingNotExact,
     takeDrillImportReportOnLoad,
 } from "@/drillImport/importReport";
 import {
@@ -221,28 +222,18 @@ function App() {
         fetchUiSettings();
     }, [fetchUiSettings]);
 
-    // A show just made from another app's drill: say once which pages to check, in the window
+    // A show just made from another app's drill: say once that it worked and what to check, in the window
     // the show loads in (the wizard's own window reloads once the show is saved)
     useEffect(() => {
         const report = takeDrillImportReportOnLoad(showOpenAtLoad);
         if (!report) return;
-        const shown = report.pages.slice(0, 12);
-        const lead =
-            report.notices === 0
-                ? tolgee.t("app.drillImportedClean")
-                : // Every notice is about the whole show: no page to name
-                  report.pages.length === 0
-                  ? tolgee.t("app.drillImportedShow", { count: report.notices })
-                  : tolgee.t("app.drillImported", {
-                        count: report.notices,
-                        pages:
-                            shown.join(", ") +
-                            (report.pages.length > shown.length ? ", …" : ""),
-                    });
-        const extras = reportExtras(report, (key, params) =>
-            tolgee.t(key, params as Record<string, string | number>),
-        );
-        checkDrillImport({ lines: [lead, ...extras], source: "new show" });
+        checkDrillImport({
+            lines: newShowReportLines(report, (key, params) =>
+                tolgee.t(key, params as Record<string, string | number>),
+            ),
+            approximations: somethingNotExact(report),
+            source: "new show",
+        });
     }, [showOpenAtLoad]);
 
     // A forgotten Snap toggle doesn't carry into the file just opened or made

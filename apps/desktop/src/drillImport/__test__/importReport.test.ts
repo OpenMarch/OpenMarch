@@ -1,17 +1,71 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Tolgee, FormatSimple } from "@tolgee/react";
 import { FormatIcu } from "@tolgee/format-icu";
+import tolgee from "@/global/singletons/Tolgee";
 import english from "../../../i18n/en.json";
 import { joinListIn } from "@/timeline/timelineText";
 import {
     EQUIPMENT_NAME_KEYS,
     EQUIPMENT_WITHOUT_CUE,
+    newShowReportLines,
     rememberDrillImportReport,
     reportExtras,
     reportOf,
+    somethingNotExact,
     takeDrillImportReport,
     takeDrillImportReportOnLoad,
 } from "../importReport";
+
+const t = (key: string, params: Record<string, unknown>) =>
+    tolgee.t(key, params as Record<string, string | number>);
+
+describe("what the window a new show opens in says", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    const linesAfter = (notices: Parameters<typeof reportOf>[0]) => {
+        rememberDrillImportReport(notices);
+        const report = takeDrillImportReport()!;
+        return {
+            lines: newShowReportLines(report, t),
+            notExact: somethingNotExact(report),
+        };
+    };
+
+    it("says a drill with nothing to report was imported", () => {
+        expect(linesAfter([])).toEqual({
+            lines: ["Drill imported."],
+            notExact: false,
+        });
+    });
+
+    it("says in the same message that older versions can't open the show", () => {
+        const newer = {
+            kind: "newerVersionNeeded",
+            page: "",
+            label: "exact paths",
+            amount: 2,
+        } as const;
+        const older =
+            "Versions of OpenMarch before 0.2.0 can't open this show, because it keeps some paths exactly as they were drawn.";
+        expect(linesAfter([newer])).toEqual({
+            lines: ["Drill imported.", older],
+            notExact: false,
+        });
+        expect(
+            linesAfter([
+                { kind: "pace", page: "5", label: "T1", amount: 0.1 },
+                newer,
+            ]),
+        ).toEqual({
+            lines: [
+                "Drill imported. 1 thing wasn't brought in exactly; check pages 5.",
+                older,
+            ],
+            notExact: true,
+        });
+    });
+});
 
 describe("drill import report", () => {
     it("says how many props lose a turn and how many shapes weren't made", () => {
@@ -58,6 +112,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
     });
 
@@ -85,6 +140,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
         expect(
             reportExtras(
@@ -121,6 +177,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
         expect(
             reportOf([
@@ -147,6 +204,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
     });
 
@@ -198,6 +256,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
         expect(
             reportExtras(
@@ -229,6 +288,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
         rememberDrillImportReport([
             {
@@ -534,6 +594,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
         // one stored before reports listed animations and equipment still reads
         sessionStorage.setItem(
@@ -556,6 +617,7 @@ describe("drill import report", () => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: false,
         });
     });
 

@@ -25,7 +25,7 @@ import {
     addDrillToShow,
     planDrillAppendInTransaction,
 } from "./appendDrillImport";
-import { reportExtras, reportOf } from "./importReport";
+import { reportExtras, reportOf, somethingNotExact } from "./importReport";
 import {
     DrillImportPreviewBadge,
     DrillImportPreviewNote,
@@ -176,7 +176,11 @@ export default function AddDrillDialog() {
                             pages: listed(report.pages),
                         });
             // Asks whether it looks right; without reports, a plain toast says what happened
-            checkDrillImport({ lines: [lead, ...extras], source: "add drill" });
+            checkDrillImport({
+                lines: [lead, ...extras],
+                approximations: somethingNotExact(report),
+                source: "add drill",
+            });
             setAdding(false);
             reset();
         } catch (error) {

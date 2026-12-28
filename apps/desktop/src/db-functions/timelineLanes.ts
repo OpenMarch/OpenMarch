@@ -231,16 +231,23 @@ export async function deleteRouteSourcesInTransaction(
         );
 }
 
+/** The file's version (`fileVersion.ts` says what each one means). */
+export async function fileVersionInTransaction(
+    tx: DbTransaction,
+): Promise<number> {
+    const row = await tx
+        .select({ version: sql<number>`user_version` })
+        .from(sql`pragma_user_version`)
+        .get();
+    return row?.version ?? 0;
+}
+
 /** Raises the file's version to `version`; never lowers it. */
 async function raiseFileVersion(
     tx: DbTransaction,
     version: number,
 ): Promise<void> {
-    const row = await tx
-        .select({ version: sql<number>`user_version` })
-        .from(sql`pragma_user_version`)
-        .get();
-    if ((row?.version ?? 0) < version)
+    if ((await fileVersionInTransaction(tx)) < version)
         await tx.run(sql.raw(`PRAGMA user_version = ${version}`));
 }
 

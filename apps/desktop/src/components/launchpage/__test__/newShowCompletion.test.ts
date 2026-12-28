@@ -1626,17 +1626,23 @@ describeDbTests("completeNewShow", (it) => {
             turningProps: 0,
             shapesNotMade: 0,
             musicNotStored: false,
+            newerVersionNeeded: true,
         });
         expect(takeDrillImportReport()).toBeNull();
     });
 
-    it("leaves no drill import report when the drill's walks, holds included, are all kept exactly", async ({
+    it("still leaves a report when the drill's walks, holds included, are all kept exactly", async ({
         task,
         db,
     }) => {
         expect(db).toBeDefined(); // the fixture sets up the database
         await completeDrillImport(task.id, []);
-        expect(takeDrillImportReport()).toBeNull();
+        // The hold is an exact path, which versions before 0.2.0 can't open
+        expect(takeDrillImportReport()).toMatchObject({
+            notices: 0,
+            pages: [],
+            newerVersionNeeded: true,
+        });
     });
 
     it("leaves no drill import report when the show was saved but didn't open", async ({

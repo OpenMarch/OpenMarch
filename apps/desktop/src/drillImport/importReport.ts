@@ -1,6 +1,6 @@
 /**
- * What a drill import couldn't keep exactly, carried across the reload that opens the new show
- * (saving it reloads the window), so the opened show can say so once.
+ * What a drill import did, and what it couldn't keep exactly, carried across the reload that opens
+ * the new show (saving it reloads the window), so the opened show can say so once.
  */
 import { DRILL_EQUIPMENT } from "@openmarch/drill-interop";
 import { formatAndList } from "@/utilities/formatList";
@@ -57,6 +57,8 @@ export interface DrillImportReport {
     shapesNotMade: number;
     /** The drill's music couldn't be stored, so the show has none yet */
     musicNotStored: boolean;
+    /** The import's exact paths mean versions before 0.2.0 can't open the show (information only) */
+    newerVersionNeeded: boolean;
 }
 
 const KEY = "openmarch:drillImportReport";
@@ -65,8 +67,9 @@ const KEY = "openmarch:drillImportReport";
 const CHANGE_KINDS: ReadonlySet<DrillImportNotice["kind"]> = new Set([
     "animation",
     "equipment",
-    // Good news about the import, not something that came in inexactly
+    // About the import, not something that came in inexactly
     "propsModeled",
+    "newerVersionNeeded",
 ]);
 
 /** Kinds of stand-in props named one by one before the rest are counted together */
@@ -147,6 +150,9 @@ export function reportOf(
         turningProps: sumOf(notices, "propTurnNotApplied"),
         shapesNotMade: sumOf(notices, "shapeNotMade"),
         musicNotStored: notices.some((n) => n.kind === "musicNotStored"),
+        newerVersionNeeded: notices.some(
+            (n) => n.kind === "newerVersionNeeded",
+        ),
     };
 }
 
@@ -263,16 +269,47 @@ export function reportExtras(
             t("drillImport.propTurnNotApplied", { count: report.turningProps }),
         );
     if (report.musicNotStored) out.push(t("drillImport.musicNotStored", {}));
+    if (report.newerVersionNeeded)
+        out.push(t("drillImport.newerVersionNeeded", {}));
     return out;
 }
 
-/** Keeps the report for the window the new show opens in; none when nothing was lost. */
+/** Whether something came in approximately or was left out, rather than everything as drawn */
+export const somethingNotExact = (report: DrillImportReport): boolean =>
+    report.notices > 0 ||
+    report.animations.length > 0 ||
+    report.equipment.length > 0;
+
+/** Pages named one by one before the rest are left as "…" */
+const PAGES_LISTED = 12;
+
+/** What the window a new show opens in says about the drill it came from, as sentences */
+export function newShowReportLines(
+    report: DrillImportReport,
+    t: Translate,
+): string[] {
+    const { notices: count, pages } = report;
+    const lead =
+        count === 0
+            ? t("app.drillImportedClean", {})
+            : // Every notice is about the whole show: no page to name
+              pages.length === 0
+              ? t("app.drillImportedShow", { count })
+              : t("app.drillImported", {
+                    count,
+                    pages:
+                        pages.slice(0, PAGES_LISTED).join(", ") +
+                        (pages.length > PAGES_LISTED ? ", …" : ""),
+                });
+    return [lead, ...reportExtras(report, t)];
+}
+
+/** Keeps the report for the window the new show opens in, which says at least that it worked. */
 export function rememberDrillImportReport(
     notices: readonly DrillImportNotice[],
 ): void {
     try {
-        if (notices.length === 0) sessionStorage.removeItem(KEY);
-        else sessionStorage.setItem(KEY, JSON.stringify(reportOf(notices)));
+        sessionStorage.setItem(KEY, JSON.stringify(reportOf(notices)));
     } catch {
         // No storage (private window): the report is lost, nothing else
     }
@@ -324,6 +361,7 @@ export function takeDrillImportReport(): DrillImportReport | null {
             turningProps: count(report.turningProps),
             shapesNotMade: count(report.shapesNotMade),
             musicNotStored: report.musicNotStored === true,
+            newerVersionNeeded: report.newerVersionNeeded === true,
         };
     } catch {
         return null;
