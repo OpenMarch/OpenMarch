@@ -102,6 +102,12 @@ export function PageNotesSection() {
         latestSave.current = save;
     });
     useEffect(() => () => latestSave.current(shownId.current), []);
+    useEffect(() => {
+        // Reload or quit runs no blur, page change or unmount: save what's typed as the window goes
+        const saveOnHide = () => latestSave.current(shownId.current);
+        window.addEventListener("pagehide", saveOnHide);
+        return () => window.removeEventListener("pagehide", saveOnHide);
+    }, []);
 
     const handleNotesChange = (html: string) => {
         if (!displayPage) return;
