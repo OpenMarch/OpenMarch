@@ -22,7 +22,7 @@ import Kbd from "@/components/docs/Kbd.astro";
 import Ui from "@/components/docs/Ui.astro";
 import ShortcutList from "@/components/docs/ShortcutList.astro";
 
-These are OpenMarch's default shortcuts. The tables are the app's own list, grouped the same way, with every key each action has. Keys that work in only one place say where, such as <Ui k="settings.shortcuts.where.tempo" plain /> or <Ui k="settings.shortcuts.where.cueLane" plain />; the same keys can do something else elsewhere, and each can be changed on its own. [Other keys](#other-keys) after them has the keys that work only on parts of the timeline or in the 3D View. Keys are shown for your system: on a Mac, ⌘ is Command, ⌥ is Option and ⇧ is Shift; on Windows and Linux, the same shortcuts use Ctrl and Alt. Shortcuts marked Expert only work in [Expert mode](/guides/start/basic-and-expert/).
+These are OpenMarch's default shortcuts. The tables are the app's own list, grouped the same way, with every key each action has. Keys that work in only one place say where, such as <Ui k="settings.shortcuts.where.tempo" plain /> or <Ui k="settings.shortcuts.where.cueLane" plain />; the same keys can do something else elsewhere, and each can be changed on its own. The 3D View window's own keys are under <Ui k="settings.shortcuts.category.view3d" plain />. [Other keys](#other-keys) after them has the keys that work only on parts of the timeline. Keys are shown for your system: on a Mac, ⌘ is Command, ⌥ is Option and ⇧ is Shift; on Windows and Linux, the same shortcuts use Ctrl and Alt. Shortcuts marked Expert only work in [Expert mode](/guides/start/basic-and-expert/).
 
 In the app, press <Kbd action="showShortcuts" /> or choose <Ui k="menu.help.title" /> › <Ui k="menu.help.showShortcuts" /> to see the list, with any keys you have changed; <Ui k="shortcutsDialog.settingsLink" plain /> at its top opens Settings to change them. To find a command and its shortcut by name, press <Kbd action="openCommandPalette" /> and start typing.
 
@@ -80,19 +80,13 @@ A file from a Mac works on Windows and Linux, and the other way around: Command 
 
 ## Other keys
 
-These keys aren't in the list that <Kbd action="showShortcuts" /> shows, and can't be changed. The 3D View lists its own keys in <Ui k="view3d.settings.panelTitle" plain /> › <Ui k="view3d.settings.tabs.preferences" plain /> › <Ui k="view3d.settings.shortcuts" plain />.
+These keys aren't in the list that <Kbd action="showShortcuts" /> shows, and can't be changed.
 
 | Where | Key | What it does |
 | --- | --- | --- |
 | The timeline | <Kbd keys="F2" />, or <Kbd keys="Enter" /> on a selected bar | Rename a move. |
 | The timeline | <Kbd keys="Tab" />, then <Kbd keys="Left" /> or <Kbd keys="Right" /> | Move a page's flag with the keyboard. See [Add and change pages](/guides/timeline/pages/#change-how-many-counts-a-page-has). |
 | The Facing lane | <Kbd keys="Tab" />, then <Kbd keys="Left" /> or <Kbd keys="Right" />; <Kbd keys="F2" /> | Go from diamond to diamond, or move one to a count you type. The keys that move a diamond a count earlier or later are in the list above. See [Set where marchers face](/guides/marchers/facing/#move-change-or-delete-a-facing-change). |
-| The 3D View | <Kbd action="playPause" />, <Kbd action="nextPage" />, <Kbd action="previousPage" />, <Kbd action="firstPage" /> or <Kbd keys="Home" />, <Kbd action="lastPage" /> or <Kbd keys="End" />, and <Kbd keys="[" /> and <Kbd keys="]" /> held | Play, move through the show and change the speed, as in the editor. |
-| The 3D View | <Kbd keys="1" /> to <Kbd keys="9" /> | Jump to one of the first nine cameras. See [Move the camera](/guides/3d-view/cameras/#go-to-a-camera). |
-| The 3D View | <Kbd keys="S" /> | While paused, show the marchers mid-step or standing. |
-| The 3D View | <Kbd keys="F" /> | Fill the screen, or go back. |
-| The 3D View | <Kbd keys="C" /> | Turn the crowd on or off. |
-| The 3D View | <Kbd keys="Esc" /> | Close the open panel, or leave fill-the-screen. |
 
 ## Related
 
