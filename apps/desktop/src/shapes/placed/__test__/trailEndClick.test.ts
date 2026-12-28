@@ -8,9 +8,15 @@ import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { dragTrail } from "@/db-functions/timelineTrailDrag";
 import { removeTrail } from "@/db-functions/timelineTrails";
-import { boxPressSelection, canReachInside } from "../boxSelection";
+import { performUndo } from "@/db-functions/history";
+import { boxPressSelection, canReachInside, enterBox } from "../boxSelection";
 import { useBoxSelectionStore } from "../boxSelectionStore";
-import { readPlacedRecipes, usePlacedBoxStore } from "../placedBoxStore";
+import {
+    followPlacedBoxChanges,
+    placedBoxesRead,
+    readPlacedRecipes,
+    usePlacedBoxStore,
+} from "../placedBoxStore";
 import { trailEndRecipeIds } from "../trailEnds";
 
 keepFixturesInPageMode("its tests convert the show and drag out a trail");
@@ -44,7 +50,19 @@ async function dragOutTrail(db: DbConnection) {
     return await dragTrail({ db, window: WINDOW, marcherIds: [1, 2, 3, 4], leaderId: 4, points: [{ at: corner }], spacing: { kind: "keep" }, step, ends: "trail" }); // prettier-ignore
 }
 
+/** The recipes as the app has read them back, with the resolver rebuilt from the file */
+async function readBack(db: DbConnection) {
+    await placedBoxesRead();
+    useTimelineResolverStore.setState({
+        resolver: createResolver((await readTimelineTables(db)).snapshot),
+    });
+}
+
+let stopFollowing: (() => void) | null = null;
+
 afterEach(() => {
+    stopFollowing?.();
+    stopFollowing = null;
     usePlacedBoxStore.setState({
         recipes: [],
         ends: new Map(),
@@ -90,6 +108,36 @@ describeDbTests("a click at a trail's end (#1101)", (it) => {
                 .sort((a, b) => a - b),
         ).toEqual([1, 2, 3, 4]);
         expect(canReachInside(2)).toBe(true);
+    });
+
+    it("Select only this marcher goes inside the end shape", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await dragOutTrail(db);
+        await showFile(db, WINDOW.end);
+
+        enterBox(2);
+        expect(useBoxSelectionStore.getState().inside).not.toBeNull();
+    });
+
+    it("reads the trail ends again when Remove trail is undone", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        stopFollowing = followPlacedBoxChanges();
+        const result = await dragOutTrail(db);
+        useTimelineSelectionStore.setState({ cursorBeat: WINDOW.end });
+        useBoxSelectionStore.setState({ enabled: true, inside: null });
+
+        await removeTrail({ db, routeId: result.routeId });
+        await readBack(db);
+        expect(boxPressSelection(2, false, [])).toHaveLength(4);
+
+        await performUndo(db);
+        await readBack(db);
+        expect((await readPlacedRecipes(db)).trailEnds.size).toBe(1);
+        expect(boxPressSelection(2, false, [])).toBeNull();
     });
 });
 

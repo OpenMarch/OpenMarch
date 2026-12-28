@@ -97,11 +97,13 @@ export async function placedBoxesRead(): Promise<void> {
     while (reading) await reading;
 }
 
-/** The tables the recipes and their moves' end beats are read from */
+/** The tables the recipes, their moves' end beats and their trails are read from */
 const PLACED_BOX_TABLES: ReadonlySet<string> = new Set([
     "timeline_shape_recipes",
     "timeline_shape_recipe_marchers",
     "timelines",
+    // Removing or bringing back a trail changes `trailEnds`
+    "timeline_routes",
 ]);
 
 /**

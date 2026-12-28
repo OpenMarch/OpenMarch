@@ -32,6 +32,13 @@ export function selectOnField(ids: readonly number[]): void {
 const boxesNow = (): PlacedBox[] =>
     placedBoxesAt(displayedBeat(useTimelineSelectionStore.getState()));
 
+/** The placed box on the field that `marcherId` is a member of, if any */
+const memberBox = (
+    marcherId: number,
+    boxes: readonly PlacedBox[] = boxesNow(),
+): PlacedBox | undefined =>
+    boxes.find((b) => b.recipe.members.some((m) => m.marcherId === marcherId));
+
 /**
  * The placed box a press on `marcherId` takes whole, if any. A shape a follow-the-leader trail's
  * line stands in at its end is left out: a click there picks the marcher (#1101), and Select shape
@@ -39,10 +46,9 @@ const boxesNow = (): PlacedBox[] =>
  */
 const boxOf = (marcherId: number): PlacedBox | undefined => {
     const { trailEnds } = usePlacedBoxStore.getState();
-    return boxesNow().find(
-        (b) =>
-            !trailEnds.has(b.recipe.id) &&
-            b.recipe.members.some((m) => m.marcherId === marcherId),
+    return memberBox(
+        marcherId,
+        boxesNow().filter((b) => !trailEnds.has(b.recipe.id)),
     );
 };
 
@@ -98,10 +104,13 @@ export function canReachInside(hit: number): boolean {
     return box !== undefined && box.recipe.id !== inside;
 }
 
-/** Goes inside the box `marcherId` is in, selecting just that marcher */
+/**
+ * Goes inside the box `marcherId` is in, selecting just that marcher. A trail-end shape counts:
+ * selected whole with Select shape, it's entered like any other.
+ */
 export function enterBox(marcherId: number): void {
     if (!useBoxSelectionStore.getState().enabled) return;
-    const box = boxOf(marcherId);
+    const box = memberBox(marcherId);
     if (!box) return;
     selectOnField([marcherId]);
     setInsideBox(box.recipe.id);
