@@ -21,6 +21,7 @@ import {
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import { readShowTiming } from "@/timeline/showTiming";
+import { moveMarchersAndOfferFollowUp } from "@/timeline/timelineMoveThemToo";
 import {
     startTimelineResolver,
     stopTimelineResolver,
@@ -59,7 +60,7 @@ import type { XY } from "../types";
  * only the selection's React context stands in, as it needs a provider.
  */
 
-const toasts = vi.hoisted(() => ({ error: vi.fn() }));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", async (original) => {
     const { toast } = await original<typeof import("sonner")>();
     return { toast: Object.assign(toast, toasts) };
@@ -389,6 +390,62 @@ describeDbTests("a placed shape with a locked marcher in it (#1282)", (it) => {
             expect(placedBoxesAt(page.end)).toEqual([]);
         });
     }
+
+    describe("after a marcher left it", () => {
+        /** Drags the first marcher out, and returns the buttons of the toast that says so */
+        async function takeOneOut(db: DbConnection, id: number) {
+            showBeat(PAGE2);
+            toasts.info.mockClear();
+            await moveMarchersAndOfferFollowUp({
+                database: db,
+                target: { kind: "range", ...PAGE2 },
+                moves: [{ marcherId: id, x: 5 * STEP, y: 5 * STEP }],
+            });
+            await timelineResolverSettled();
+            // As the field's overlay does when the resolver changes
+            invalidatePlacedBoxes();
+            await placedBoxesRead();
+            const { action, cancel } = toasts.info.mock.calls.find(([, o]) =>
+                String(o?.id).startsWith("shape-left-box-"),
+            )![1] as Record<"action" | "cancel", { onClick: () => void }>;
+            return { "Close up": action, "Re-split": cancel };
+        }
+
+        for (const name of ["Close up", "Re-split"] as const) {
+            it(`isn't filled by ${name}, and is still a shape`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                const button = (await takeOneOut(db, ids[0]!))[name];
+                await expectRefused(db, [ids[1]!], async () => {
+                    button.onClick();
+                    await vi.waitFor(() =>
+                        expect(toasts.error).toHaveBeenCalled(),
+                    );
+                });
+                expect(shownAt(PAGE2.end).recipe.members).toHaveLength(3);
+            });
+
+            it(`is filled by ${name} when only the marcher who left is locked`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                const button = (await takeOneOut(db, ids[0]!))[name];
+                await setLocked({ db, marcherIds: [ids[0]!], locked: true });
+                toasts.error.mockClear();
+                button.onClick();
+                await vi.waitFor(async () => {
+                    const [recipe] = await readAllShapeRecipes(db);
+                    expect(recipe!.params).toMatchObject({ spots: 3 });
+                });
+                await settled();
+                expect(shownAt(PAGE2.end).recipe.members).toHaveLength(3);
+                expect(toasts.error).not.toHaveBeenCalled();
+            });
+        }
+    });
 
     it("refuses a change that moves nobody, and one with everyone locked", async ({
         db,
