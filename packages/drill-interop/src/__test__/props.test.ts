@@ -43,6 +43,15 @@ describe("isLikelyReferenceMarker", () => {
         );
     });
 
+    it("flags endline ticks only between the sidelines, or hugging a corner from outside", () => {
+        const flags = (y: number) =>
+            isLikelyReferenceMarker({ x: 50, y }, SAMPLE_GRID);
+        expect(flags(20)).toBe(true);
+        expect(flags(26.875)).toBe(true);
+        expect(flags(-40)).toBe(false);
+        expect(flags(40)).toBe(false);
+    });
+
     it("flags center reference dots and near-sideline arcs", () => {
         expect(
             isLikelyReferenceMarker({ x: -3.75, y: 1.25 }, SAMPLE_GRID),
@@ -176,6 +185,7 @@ describe("discoverMarkers", () => {
         const markers = [
             { id: "510", x: 0, y: 33 }, // a podium about 11 steps in front, on the 50
             { id: "511", x: 20, y: -33 }, // and one behind the back sideline
+            { id: "512", x: 50, y: 40 }, // and one level with an endline
         ];
         const found = (shapeIds: Set<string>) =>
             discoverMarkers(
@@ -185,7 +195,11 @@ describe("discoverMarkers", () => {
                 [0, 1],
                 shapeIds,
             ).props.map((p) => p.id);
-        expect(found(new Set(["510", "511"]))).toEqual(["510", "511"]);
+        expect(found(new Set(["510", "511", "512"]))).toEqual([
+            "510",
+            "511",
+            "512",
+        ]);
         // Position alone still drops them
         expect(found(new Set())).toEqual([]);
     });

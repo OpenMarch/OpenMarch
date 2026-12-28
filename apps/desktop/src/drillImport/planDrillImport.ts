@@ -1208,9 +1208,10 @@ export function shapeNotMadeNotices(
 /**
  * `plan` with its props drawn as the models their pictures were made into (prop id -> the
  * `items.model` value, from `drillPropPictures.ts`), and its picture notices saying so: a prop
- * with a model drops out of them, and a generated shape left without one is said. The models are made once the plan has succeeded, so a drill
- * that can't be planned stores none. `firstPropNumber` as the plan was made with; `withoutPicture`
- * holds the props whose model is their shape alone, as their picture couldn't be read.
+ * with a model drops out of them, and a generated shape left without one is said. The models are
+ * made once the plan has succeeded, so a drill that can't be planned stores none.
+ * `firstPropNumber` as the plan was made with; `withoutPicture` holds the props whose model is
+ * their shape alone, as their picture couldn't be read.
  */
 export function withPropModels(
     plan: DrillImportPlan,
@@ -1274,7 +1275,8 @@ export function withPropModels(
 
 /**
  * Notices about the whole show: prop sizes, stand-in props, pictures (worn by props, by performers
- * or unused), march styles, what isn't carried. No prop shows its picture yet: {@link withPropModels} gives them theirs.
+ * or unused), march styles, what isn't carried. No prop shows its picture yet:
+ * {@link withPropModels} gives them theirs.
  */
 function showNotices(
     show: DrillShow,
@@ -1867,8 +1869,9 @@ function usableExactPath(
  * along the route is within it of the drawn walk at every count. Otherwise its exact path (ADR
  * 0018), which plays the walk as drawn: a hold inside the move, a change of pace, a curve the fit
  * can't follow. A hold counts however short it is: standing still is part of the drill, and a
- * route would have the marcher drift through it. A walk with no usable exact path ({@link usableExactPath}) keeps its route, with a
- * notice for each way it strays, so the import is never refused over it.
+ * route would have the marcher drift through it. A walk with no usable exact path
+ * ({@link usableExactPath}) keeps its route, with a notice for each way it strays, so the import
+ * is never refused over it.
  */
 function planWalk(
     path: DrillPath,
@@ -2014,8 +2017,8 @@ export function trailMembers(
  * The trail's drawn part for OpenMarch, on the canvas: the points after the leader's start, in
  * walking order. A sampled curve along it becomes a few smooth points, as in a route; its ends
  * and the trail's corners stay where they are. A fit is kept only when every member the plain
- * points keep on the trail (`keptOn`, {@link trailMembers}) stays on it. Null when the leader's start isn't on the trail
- * (the group can't be written as one trail).
+ * points keep on the trail (`keptOn`, {@link trailMembers}) stays on it. Null when the leader's
+ * start isn't on the trail (the group can't be written as one trail).
  */
 function trailPoints(
     group: DrillFollowGroup,

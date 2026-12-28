@@ -75,8 +75,10 @@ export function isLikelyReferenceMarker(
     const halfDepth = fieldDepthSteps(grid) / 2;
 
     const onSideline = fromSideline <= LINE_TOLERANCE_STEPS;
+    // An endline ends at the sidelines: a podium staged in front of a corner is on neither
     const onEndline =
-        Math.abs(xSteps - halfWidthSteps(grid)) <= LINE_TOLERANCE_STEPS;
+        Math.abs(xSteps - halfWidthSteps(grid)) <= LINE_TOLERANCE_STEPS &&
+        yFromCenter <= halfDepth + LINE_TOLERANCE_STEPS;
     // The yard-number band is painted *on* the field, so it only reaches
     // markers inside the sidelines — plus the line itself, since ticks drawn on
     // a sideline can land a hair outside it. A marker further out than that is
@@ -193,8 +195,8 @@ export interface DiscoveredMarkers {
  * (`settingsModel.ts`): the file says they are props. One the cast list leaves out but the block
  * labels (`s`) is a prop, not a supplemental performer. An `X` one is a prop when its first
  * position is on the field ({@link isOnField}) or off reference geometry, however far outside;
- * one outside the field on reference geometry is judged as any other marker. Only the verdict by position and motion carries a creation group: one by the
- * settings alone does not.
+ * one outside the field on reference geometry is judged as any other marker. Only the verdict by
+ * position and motion carries a creation group: one by the settings alone does not.
  */
 export function discoverMarkers(
     pages: ReadonlyArray<{ records: ReadonlyMap<string, CoordinateRecord> }>,

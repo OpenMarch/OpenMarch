@@ -2132,6 +2132,47 @@ describeDbTests("drill import into an existing show", (it) => {
         ]);
     });
 
+    it("puts the picture on an added podium that comes in as a block", async ({
+        db,
+    }) => {
+        await importShow(db, { ...syntheticShow(), props: [] });
+        const banner = "app-asset://models/banner.glb";
+        const added = async (at: DrillPoint) => {
+            const deps = pictureDeps(banner);
+            const result = await addDrillToShow(
+                db,
+                {
+                    ...withPodium(at, {}, { propImage: "banner.png" }),
+                    images: [
+                        {
+                            name: "banner.png",
+                            data: pngHeaderOnly(4, 2),
+                            role: "prop",
+                        },
+                    ],
+                },
+                { leadInCounts: 8, pictureDeps: deps },
+            );
+            const item = await db
+                .select()
+                .from(schema.items)
+                .where(
+                    eq(schema.items.marcher_id, result.marcherIds.get("p1")!),
+                )
+                .get();
+            await performUndo(db);
+            return [item!.kind, item!.model, deps.imported.length];
+        };
+        // C1 crosses it in the show, so it's a block and wears the picture
+        expect(await added({ x: -2, y: -0.5 })).toEqual(["prop", banner, 1]);
+        // Off everyone's way it's the built-in podium, which takes none
+        expect(await added({ x: 9, y: -5 })).toEqual([
+            "equipment",
+            "pit/podium-tower-4ft",
+            0,
+        ]);
+    });
+
     it("matches a podium only to a podium, and a locked one that stays put", async ({
         db,
     }) => {

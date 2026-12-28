@@ -710,6 +710,7 @@ export async function addDrillToShow(
         throw new Error(planned.refusals.join("\n"));
     const { models, withoutPicture } = await makePropPictureModels(show, {
         skip: new Set(planned.matched.keys()),
+        podiums: plannedPodiums(planned.plan),
         deps: pictureDeps,
     });
     return transactionWithHistory(db, "importDrill", (tx) =>

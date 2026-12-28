@@ -78,14 +78,15 @@ const SIZE_GRAIN_M = 0.001;
  * The show's props that wear a picture the package holds, and those of a generated shape wearing
  * none, grouped by picture, size, shape and, for a round or generated prop, body color, in the
  * order they first appear. Props in `skip` are left out, and so are those the source never puts
- * a picture on (`propTakesPicture`: pit props) and those drawn as a built-in podium.
+ * a picture on (`propTakesPicture`: pit props) and those drawn as a built-in podium (`podiums`,
+ * by prop id: the plan's own, since one in people's way is a block and wears its picture).
  */
 export function propPictureGroups(
     show: DrillShow,
     skip: ReadonlySet<string> = new Set(),
+    podiums: ReadonlyMap<string, string> = podiumModels(show),
 ): PropPictureGroup[] {
     const pictures = new Map((show.images ?? []).map((i) => [i.name, i]));
-    const podiums = podiumModels(show);
     const groups = new Map<string, PropPictureGroup>();
     for (const p of show.props) {
         if (skip.has(p.id) || podiums.has(p.id) || !propTakesPicture(p))
@@ -294,8 +295,13 @@ export async function makePropPictureModels(
     show: DrillShow,
     {
         skip,
+        podiums,
         deps = browserPropPictureDeps(),
-    }: { skip?: ReadonlySet<string>; deps?: PropPictureModelDeps } = {},
+    }: {
+        skip?: ReadonlySet<string>;
+        podiums?: ReadonlyMap<string, string>;
+        deps?: PropPictureModelDeps;
+    } = {},
 ): Promise<PropPictureModels> {
     const models = new Map<string, string>();
     const withoutPicture = new Set<string>();
@@ -304,7 +310,7 @@ export async function makePropPictureModels(
         string,
         Promise<PictureBoxInput["picture"] | null>
     >();
-    for (const group of propPictureGroups(show, skip)) {
+    for (const group of propPictureGroups(show, skip, podiums)) {
         try {
             const source = group.picture;
             let picture: PictureBoxInput["picture"] | null = null;
