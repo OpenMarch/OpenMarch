@@ -120,12 +120,15 @@ describe("view3dSyncStore", () => {
 
     it("keeps the newest clock and computes the show time from it", () => {
         const { receiveClock, showMs } = useView3dSyncStore.getState();
+        vi.spyOn(Date, "now").mockReturnValue(1000);
+        vi.spyOn(performance, "now").mockReturnValue(20);
         receiveClock(clock({ seq: 2, playing: true }));
         receiveClock(clock({ seq: 1, anchorShowMs: 0 }));
-        expect(showMs(1500)).toBe(5500);
+        expect(showMs(520)).toBe(5500);
 
         receiveClock(clock({ seq: 3, playing: false, anchorShowMs: 8000 }));
         expect(showMs(99_000)).toBe(8000);
+        vi.restoreAllMocks();
     });
 
     it("invalidates the keys in the window's query client", () => {

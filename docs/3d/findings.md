@@ -606,6 +606,9 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   Electron app in Docker + Xvfb on an RTX 3060 Ti (ANGLE/Vulkan).
   - Clock: the 3D View's show time is 4 ms ahead of the editor's live audio
     time (median; -4 to +10 ms). The clock sync is fine.
+    Correction (2026-12-28, #1338): both windows were freshly opened, and both
+    sides were timed by the clock being checked, so this couldn't show the
+    windows' clocks disagreeing.
   - Bodies: every frame, each body's root moves at its dot's speed (1.14 m/s
     at 8 to 5, 120 bpm), half a step ahead of the dot (0.29 m at 8 to 5,
     0.57 m at 16 to 5), as `STEP_AHEAD` intends. Roots don't move once per
