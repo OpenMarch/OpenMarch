@@ -101,6 +101,10 @@ describe("firstSetNumber", () => {
     it("counts the opening page the reader adds before a first set that is later", async () => {
         const show = await read(2, { count: 4 });
         expect(show.sets[0]!.startCount).toBe(0);
+        expect(show.sets.map((s) => s.added ?? false)).toEqual([
+            true,
+            ...show.sets.slice(1).map(() => false),
+        ]);
         expect(show.firstSetNumber).toBe(1);
         expect(show.firstSetLetter).toBeUndefined();
     });

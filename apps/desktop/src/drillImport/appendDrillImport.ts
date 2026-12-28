@@ -9,8 +9,9 @@
  *   have holds. Each of these is a notice. A prop the show doesn't have is created the same way.
  * - The new counts are inserted straight after the show's last page; counts already stored past
  *   it move later, with nothing on them.
- * - A drill whose first set is the lettered page after the show's last one (45A after 45) keeps
- *   that letter.
+ * - A drill that opens on a lettered page of the number the show ends on (45A after 45) opens on
+ *   a lettered page here, so the numbers after it stay the drill's own
+ *   ({@link opensOnLetteredPage}).
  * - The drill's cues come too. Its performers' state at the first set (facing, equipment) is cued
  *   on the lead-in's first count, since the show may leave them otherwise.
  *
@@ -19,7 +20,11 @@
  */
 import type { CastPicks } from "./castMapping";
 import { asc, eq, sql } from "drizzle-orm";
-import { createResolver, generatePageNames } from "@openmarch/core";
+import {
+    createResolver,
+    generatePageNames,
+    getLastPageNumber,
+} from "@openmarch/core";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { schema } from "@/global/database/db";
 import { createBeatsInTransaction } from "@/db-functions/beat";
@@ -42,6 +47,7 @@ import {
     makePropPictureModels,
     type PropPictureModelDeps,
 } from "./drillPropPictures";
+import { pageNumberingOf } from "./importDrill";
 import {
     pictureNotices,
     planDrillImport,
@@ -90,6 +96,21 @@ export interface DrillAppendPlan {
     firstPage: string;
 }
 
+/**
+ * Whether the drill's first set becomes a lettered page after a show whose last page's number is
+ * `lastNumber`. It does when the drill opens on that same number and either its first set has a
+ * letter (45A after 45), or its opening page is one the reader added, which the file gives no
+ * name: the drill's next number is then the show's next number too. The letter is the next free
+ * one, so it is a later one than the file's where the show already has the file's.
+ */
+function opensOnLetteredPage(show: DrillShow, lastNumber: number): boolean {
+    const { pageNumberOffset, firstPageLetter } = pageNumberingOf(show);
+    return (
+        pageNumberOffset === lastNumber &&
+        (firstPageLetter !== undefined || show.sets[0]?.added === true)
+    );
+}
+
 const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
 
 /** Plans adding `show` after the last page of the show in `tx`. Reads only. */
@@ -117,8 +138,10 @@ export async function planDrillAppendInTransaction(
             numbering.pageNumberOffset,
             numbering.firstPageLetter,
         )[pagesBefore.length] ?? "";
-    // A part that opens on the letter after the show's last page (45A after 45) keeps it
-    const firstPageIsSubset = show.sets[0]?.name === nextPageName(true);
+    const firstPageIsSubset = opensOnLetteredPage(
+        show,
+        getLastPageNumber(pagesBefore, numbering.pageNumberOffset),
+    );
     const pageName = nextPageName(firstPageIsSubset);
     const lastProp = await t
         .select({
