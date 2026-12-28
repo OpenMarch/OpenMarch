@@ -263,6 +263,47 @@ describe("rounding to ¼ step", () => {
         expect(nudged.snap).toBe(true);
     });
 
+    it.each([
+        ["a box", boxTool, 0],
+        ["a turned box", boxTool, 0.3],
+        ["a line", lineTool, 0],
+        ["a circle", circleTool, 0],
+    ] as [string, AnyToolKind, number][])(
+        "an arrow key leaves %s where it is on the other axis",
+        (_kind, kind, turn) => {
+            const whole: Rounding = { nearestXSteps: 1, nearestYSteps: 1 };
+            const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
+            setUiSettings({ ...uiSettings, coordinateRounding: whole });
+            const n = 6;
+            // Off the grid both ways, as a shape placed before rounding was set can be
+            const drawn = kind.draw(at(0.4, 10.4), at(6.4, 16.4), n, {
+                ...envWith(null),
+                snap: false,
+                gridSnap: (p) => p,
+            });
+            const p = kind.withFrame(drawn, n, {
+                ...kind.frameOf(drawn, n),
+                rotation: turn,
+            });
+            const from = kind.frameOf(p, n).center;
+            const press = (direction: "up" | "right") => {
+                const { delta, env: nudged } = shapeNudge(
+                    field,
+                    { direction, step: "grid", snap: true },
+                    whole,
+                    [],
+                );
+                return kind.frameOf(kind.move(p, n, delta, nudged), n).center;
+            };
+            const up = press("up");
+            expect(up.x).toBeCloseTo(from.x, 9);
+            expect(up.y).toBeLessThan(from.y);
+            const right = press("right");
+            expect(right.y).toBeCloseTo(from.y, 9);
+            expect(right.x).toBeGreaterThan(from.x);
+        },
+    );
+
     it("lets the grid, not the field's lines, decide where an edge lands", () => {
         const offset = envWith(OFFSET);
         // A step short of the 45, near enough for the line to pull with rounding off
