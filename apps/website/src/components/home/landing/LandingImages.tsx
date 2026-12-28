@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Switch } from "@openmarch/ui";
 
 interface Props {
@@ -17,14 +17,21 @@ export default function LandingImages({
 }: Props) {
     const [showFullscreen, setShowFullscreen] = useState(false);
 
+    const autoSwitch = useRef<number | undefined>(undefined);
+
     useEffect(() => {
-        const timeout = window.setTimeout(() => setShowFullscreen(true), 1250);
-        return () => window.clearTimeout(timeout);
+        autoSwitch.current = window.setTimeout(
+            () => setShowFullscreen(true),
+            1250,
+        );
+        return () => window.clearTimeout(autoSwitch.current);
     }, []);
 
     return (
         <div className="motion-preset-fade-lg motion-delay-350 motion-duration-300 relative aspect-1578/950">
             <div
+                role="img"
+                aria-label="The OpenMarch Editor"
                 aria-hidden={showFullscreen}
                 className={`rounded-8 absolute inset-0 overflow-hidden bg-cover bg-center transition-opacity duration-400 ease-out ${showFullscreen ? "opacity-0" : "opacity-100"}`}
                 style={{ backgroundImage: `url(${editorLightSrc})` }}
@@ -36,6 +43,8 @@ export default function LandingImages({
                 />
             </div>
             <div
+                role="img"
+                aria-label="The same show in the 3D View"
                 aria-hidden={!showFullscreen}
                 className={`rounded-8 absolute inset-0 overflow-hidden bg-cover bg-center transition-opacity duration-400 ease-out ${showFullscreen ? "opacity-100" : "opacity-0"}`}
                 style={{ backgroundImage: `url(${previewSrc})` }}
@@ -45,7 +54,10 @@ export default function LandingImages({
                 <Switch
                     aria-label="Show 3D preview"
                     checked={showFullscreen}
-                    onCheckedChange={setShowFullscreen}
+                    onCheckedChange={(checked) => {
+                        window.clearTimeout(autoSwitch.current);
+                        setShowFullscreen(checked);
+                    }}
                 />
                 <span className="text-body text-text">3D Preview</span>
             </div>

@@ -36,26 +36,6 @@ export default function GitHubStats() {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    async function fetchAllPages<T>(endpoint: string): Promise<T[]> {
-        const results: T[] = [];
-        let page = 1;
-
-        for (;;) {
-            const data = await fetchFromGitHub<T[]>(
-                `${endpoint}&per_page=100&page=${page}`,
-                600,
-            );
-
-            results.push(...data);
-
-            if (data.length < 100) break;
-
-            page++;
-        }
-
-        return results;
-    }
-
     const fetchStats = async () => {
         try {
             setLoading(true);
