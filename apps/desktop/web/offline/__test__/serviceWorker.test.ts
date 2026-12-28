@@ -25,7 +25,12 @@ const request = vi.fn(
 );
 
 beforeAll(async () => {
-    vi.stubGlobal("__APP_BUILD__", { id: "2", version: "0.2.2", files: [] });
+    vi.stubGlobal("__APP_BUILD__", {
+        id: "2",
+        version: "0.2.2",
+        files: [],
+        threeD: [],
+    });
     vi.stubGlobal("caches", {});
     vi.stubGlobal("registration", registration);
     vi.stubGlobal("navigator", { locks: { request } });
