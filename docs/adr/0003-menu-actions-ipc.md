@@ -72,8 +72,12 @@ text is maintained in that list": the list now holds only each item's default.
 - **Main treats it as untrusted.** `parseMenuShortcuts` takes only a plain object of at most 256
   entries, keeps only the actions in `SHORTCUT_MENU_ACTIONS`, and only values that are `""` or an
   accelerator of known modifiers in order and one known key (`isWellFormedAccelerator`, at most 40
-  characters). Main accepts it only from the editor window. The table chooses nothing but the
-  text and accelerator an item shows: never which items exist, what they run, or a role.
+  characters). Main accepts it only from the editor window. The table never chooses which items
+  exist, what they run, or a role. It chooses the text and accelerator an item shows and, for Open
+  and New alone, the accelerator main registers while the editor window isn't focused
+  (`mainFileItem`), so there it picks the key that opens those two dialogs. That is limited to
+  those two items and their own actions, to a well-formed accelerator that can't type text
+  (`canRegisterAccelerator`), and to times the editor doesn't have the keys.
 - **Main shows each item's key from the table, and the item's default until the table arrives.**
   The defaults stay in `menuActions.ts` (`accelerator`), and a test checks them against the
   registry. On macOS the key is still written into the label (`macShortcutText`: "⇧⌘S", "⌥Space",
