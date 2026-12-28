@@ -120,19 +120,28 @@ function sameShape(drill: FieldShape, template: FieldShape): boolean {
     );
 }
 
-/** A plain grid field the drill's size, in the drill's own steps */
-function customField(shape: FieldShape, stepInches: number): FieldProperties {
+/**
+ * The most steps a custom field may be either way: 625 yards at 22.5 in a step, far past any
+ * ground. A grid line is drawn every 4 steps, so a file's wild borders would make millions.
+ */
+const MAX_CUSTOM_FIELD_STEPS = 1000;
+
+/** A plain grid field the drill's size, in the drill's own steps, or null when it is too big */
+function customField(
+    shape: FieldShape,
+    stepInches: number,
+): FieldProperties | null {
     const steps = (n: number) =>
         Math.max(
             4,
             Math.round(((n * SOURCE_STEP_INCHES) / stepInches) * 100) / 100,
         );
-    const xCheckpoints: Checkpoint[] = createGridXCheckpoints({
-        xSteps: steps(shape.width),
-    });
-    const yCheckpoints: Checkpoint[] = createGridYCheckpoints({
-        ySteps: steps(shape.depths[0]!),
-    });
+    const xSteps = steps(shape.width);
+    const ySteps = steps(shape.depths[0]!);
+    // Written so a size that isn't a number is refused too
+    if (!(Math.max(xSteps, ySteps) <= MAX_CUSTOM_FIELD_STEPS)) return null;
+    const xCheckpoints: Checkpoint[] = createGridXCheckpoints({ xSteps });
+    const yCheckpoints: Checkpoint[] = createGridYCheckpoints({ ySteps });
     return new FieldProperties({
         name: IMPORTED_FIELD_NAME,
         xCheckpoints,
@@ -185,7 +194,8 @@ function indoorFloorFor(
  * step ({@link indoorFloorFor}), unless it was drawn on a SoundSport layout. Any other takes a
  * template whose size and hashes match the drill's grid within half a step (the depth within 1.5
  * steps), in the drill's own step size when there is one; else a custom grid field at the drill's
- * own size and step. Null when the grid has no usable size.
+ * own size and step. Null when the grid has no usable size, or one past
+ * {@link MAX_CUSTOM_FIELD_STEPS}.
  */
 export function fieldForDrill(
     grid: DrillGrid,
@@ -219,7 +229,8 @@ export function fieldForDrill(
     );
     if (sameStep) return { templateId: sameStep };
     if (matches[0]) return { templateId: matches[0] };
-    return { custom: customField(shape, step) };
+    const custom = customField(shape, step);
+    return custom && { custom };
 }
 
 /**
