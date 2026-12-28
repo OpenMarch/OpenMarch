@@ -55,6 +55,8 @@ describe("loadingSummary", () => {
             fieldDetailReady: true,
             performersReady: true,
             performersFullReady: true,
+            // an edit's bake is being made: no notice for that
+            performersCurrent: false,
             directionChangesReady: true,
         });
         expect(done).toBeNull();

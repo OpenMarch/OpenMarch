@@ -11,6 +11,7 @@
  */
 import {
     facingAt,
+    cueValueAt,
     facingDegreesAt,
     nearestEquivalentDegrees,
     type CompiledCues,
@@ -31,6 +32,7 @@ export const FACING_PICKS = [
     "back",
     "side1",
     "side2",
+    "travel",
     "turnLeft",
     "turnRight",
 ] as const;
@@ -140,10 +142,14 @@ export function facingAlready({
 }): boolean {
     if (marcherIds.length === 0) return false;
     if (choice.kind === "turnLeft" || choice.kind === "turnRight") return false;
+    const followsTravel = (id: number) =>
+        cueValueAt(compiled, id, "facing", count) === "builtin:facing.travel";
+    if (choice.kind === "travel") return marcherIds.every(followsTravel);
     const exact = choice.kind === "angle" ? choice.degrees : null;
     const direction =
         choice.kind === "angle" ? 0 : DIRECTION_DEGREES[choice.kind];
     return marcherIds.every((id) => {
+        if (followsTravel(id)) return false;
         const at = facingAt(compiled, id, count);
         if (exact !== null) return at === exact;
         return Math.abs(nearestEquivalentDegrees(direction, at) - at) < 1e-9;
@@ -155,6 +161,7 @@ export interface FacingPiece {
     readonly from: number;
     readonly to: number;
     readonly kind: "turn" | "hold";
+    readonly travel?: boolean;
     readonly fromDegrees: number;
     readonly degrees: number;
     /** The cue that turned them; null for the section's default angle before any cue */
@@ -203,14 +210,23 @@ function piecesOf(segments: readonly CueSegment[]): FacingPiece[] {
                     ? (seg.fromDegrees ?? degrees)
                     : degrees,
             degrees,
+            travel: seg.value === "builtin:facing.travel",
             cueId: seg.cueId,
         });
     }
     return out;
 }
 
-const pieceKey = (p: FacingPiece) =>
-    `${p.from}:${p.to}:${p.kind}:${p.fromDegrees}:${p.degrees}:${p.cueId ?? ""}`;
+/** Hundredths of a degree: angles read from paths differ in their last digits */
+const rounded = (degrees: number) => Math.round(degrees * 100);
+
+/** What performers in one row share. Following their own paths, they needn't share an angle. */
+const pieceKey = (p: FacingPiece) => {
+    const angles = p.travel
+        ? "travel"
+        : `${rounded(p.fromDegrees)}:${rounded(p.degrees)}`;
+    return `${p.from}:${p.to}:${p.kind}:${angles}:${p.cueId ?? ""}`;
+};
 
 /**
  * The Facing lane: a row per group of performers with one Facing history (only those with a
@@ -349,9 +365,10 @@ export function directionOf(degrees: number): FacingDirection | null {
  * ("Side 2 · 90°"), or its angle alone between the four directions ("45°").
  */
 export function turnLabel(
-    piece: Pick<FacingPiece, "kind" | "fromDegrees" | "degrees">,
-    names: Readonly<Record<FacingDirection, string>>,
+    piece: Pick<FacingPiece, "kind" | "fromDegrees" | "degrees" | "travel">,
+    names: Readonly<Record<FacingDirection, string> & { travel?: string }>,
 ): string {
+    if (piece.travel && names.travel) return names.travel;
     if (piece.kind === "turn")
         return `${formatDegrees(piece.fromDegrees)} → ${formatDegrees(piece.degrees)}`;
     const direction = directionOf(piece.degrees);

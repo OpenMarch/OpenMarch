@@ -6,10 +6,10 @@
  * West Point dresses the band by default, Royal Sash the guard.
  *
  * Each preset has a band look; all but West Point have a guard look too.
- * What a section carries takes the color of the preset that dresses it:
- * drum shells the band's, flag silks the guard's, painted with its pattern.
- * A section with its own 2D fill color keeps plain silks and shells in that
- * color.
+ * Flag silks take the color of the guard preset, painted with its pattern.
+ * Drum shells are OpenMarch purple whatever the preset (`DRUM_SHELL_COLOR`
+ * in `looks.ts`). A section's 2D fill never reaches either (ADR 0015,
+ * amendment 2026-12-08).
  *
  * Pure: no three.js, React or database.
  */
@@ -59,7 +59,7 @@ export interface UniformPreset {
     band: PresetLook;
     /** Absent for band-only presets; see `GUARD_UNIFORM_PRESET_IDS`. */
     guard?: PresetLook;
-    /** sRGB: what the sections it dresses carry; silks without a pattern. */
+    /** sRGB: what the sections it dresses carry (not drum shells); silks under the pattern. */
     carry: number;
     /** The silks' pattern; plain `carry` when absent. */
     silk?: SilkPattern;

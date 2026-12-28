@@ -13,6 +13,7 @@
  *   Only for browsers without OPFS (e.g. some private windows); the whole
  *   video is in memory, so long videos may not fit.
  */
+import { localDay } from "../../src/utilities/webLibrary";
 
 /** The part of `FileSystemSyncAccessHandle` the sink uses. */
 export interface SyncHandleLike {
@@ -94,7 +95,7 @@ export function videoFileName(
         // eslint-disable-next-line no-control-regex
         .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "")
         .trim();
-    const day = date.toISOString().split("T")[0];
+    const day = localDay(date.getTime());
     return `${cleaned || "OpenMarch show"}-${day}.${extension}`;
 }
 

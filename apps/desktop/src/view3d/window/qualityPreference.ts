@@ -3,8 +3,8 @@
  * not the show, so it lives in the window's local storage (ADR 0010 D-5),
  * never in the show file.
  *
- * - `auto`: start on `high`, and drop to `low` once if frames are slow
- *   (`qualityFallback.ts`).
+ * - `auto`: start on `high`, and drop to `low` once if frames are slow,
+ *   but never while the show plays (`qualityFallback.ts`).
  * - `high` or `low`: fixed; the automatic fallback is off.
  */
 import type { View3dQuality } from "./sceneStore";

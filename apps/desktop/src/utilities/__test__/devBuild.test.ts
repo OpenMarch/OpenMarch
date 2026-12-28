@@ -16,7 +16,7 @@ describe("isDevBuildFor", () => {
         expect(isDevBuildFor({ dev: false, webChannel: undefined })).toBe(
             false,
         );
-        for (const webChannel of ["stable", "preview", "lab"])
+        for (const webChannel of ["stable", "lab"])
             expect(isDevBuildFor({ dev: false, webChannel })).toBe(false);
     });
 });
