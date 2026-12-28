@@ -17,14 +17,18 @@ const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png"];
 const MANIFEST_NAME = "package.ini";
 
 /**
- * The most a package may unzip to, in bytes. A 15-minute show's audio uncompressed (16-bit
- * stereo, 44.1 kHz) is about 160 MB, and its document and pictures take some tens more, so only
- * a damaged or crafted package is larger.
+ * The most the files read from a package may unzip to, in bytes. A 15-minute show's audio
+ * uncompressed (16-bit stereo, 44.1 kHz) is about 160 MB, and its document and pictures take some
+ * tens more. A document and pictures past it are only in a damaged or crafted package, which is
+ * refused; music that doesn't fit beside them is left out ({@link DrillAudio.tooLarge}).
  */
 export const MAX_UNZIPPED_PACKAGE_BYTES = 384 * 1024 * 1024;
 
-/** Reads one entry's bytes, within what the package may still unzip to */
+/** Reads one entry's bytes, within what the package may still unzip to, or throws {@link TooLarge} */
 type ReadEntry = (entry: string) => Promise<Uint8Array>;
+
+/** The entry being read takes the package past what it may unzip to */
+class TooLarge extends Error {}
 
 /**
  * Reads a drill interchange package (a `.3dz` archive) into a normalized
@@ -51,7 +55,6 @@ export async function parseDrillPackage(
 
     const documentBytes = await read(documentEntry);
     const document = await parseDrillDocument(documentBytes);
-    const audio = await extractAudio(zip, read);
     const layers = await readManifest(zip, read);
     const pictures = Object.keys(zip.files).filter(
         (name) => !zip.files[name]!.dir && isImage(name),
@@ -74,6 +77,9 @@ export async function parseDrillPackage(
             role: layers?.roleOf(name) ?? "unknown",
         });
     }
+
+    // Last, so music too large takes no room from the drill and its pictures
+    const audio = await extractAudio(zip, read);
 
     return showOf(document, { audio, surface, images });
 }
@@ -201,26 +207,24 @@ type ZipEntry = JSZip.JSZipObject & {
 };
 
 /**
- * Reads entries of `zip`, refusing a package that unzips to more than `max` bytes: by the sizes
- * the zip lists, before anything is unzipped, and by what is read, since a listed size can lie.
+ * Reads entries of `zip`, refusing one that takes what has been read past `max` bytes: by the
+ * size the zip lists for it, before it is unzipped, and by what is read, since a listed size can
+ * lie. Entries that are never read, a video say, don't count.
  */
 function entryReader(zip: JSZip, max: number): ReadEntry {
     const tooLarge = () =>
-        new Error(
+        new TooLarge(
             `The package unzips to more than ${Math.floor(max / (1024 * 1024))} MB, too large to import`,
         );
-    const listed = (Object.values(zip.files) as ZipEntry[]).reduce(
-        (sum, file) => sum + (file._data?.uncompressedSize ?? 0),
-        0,
-    );
-    if (listed > max) throw tooLarge();
-
     let left = max;
     return (entry) =>
         new Promise((resolve, reject) => {
-            const stream = (zip.files[entry] as ZipEntry).internalStream(
-                "uint8array",
-            );
+            const file = zip.files[entry] as ZipEntry;
+            if ((file._data?.uncompressedSize ?? 0) > left) {
+                reject(tooLarge());
+                return;
+            }
+            const stream = file.internalStream("uint8array");
             const chunks: Uint8Array[] = [];
             let size = 0;
             stream
@@ -266,6 +270,7 @@ async function readManifest(
     return readPictureLayers(new TextDecoder().decode(await read(entry)));
 }
 
+/** The package's first music file; one too large to unzip is named, with no data. */
 async function extractAudio(
     zip: JSZip,
     read: ReadEntry,
@@ -276,9 +281,13 @@ async function extractAudio(
     });
     if (!audioEntry) return undefined;
 
-    const data = await read(audioEntry);
     const name = audioEntry.split("/").pop() ?? audioEntry;
-    return { name, data };
+    try {
+        return { name, data: await read(audioEntry) };
+    } catch (error) {
+        if (!(error instanceof TooLarge)) throw error;
+        return { name, data: new Uint8Array(0), tooLarge: true };
+    }
 }
 
 /**

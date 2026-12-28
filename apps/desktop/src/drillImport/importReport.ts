@@ -37,6 +37,8 @@ export interface DrillImportReport {
     performerPictures: number;
     /** The field picture was put on the field whole, so its lines may not sit on the grid's */
     fieldPictureNotFitted: boolean;
+    /** The field picture was left out: it has too many pixels to draw */
+    fieldPictureTooLarge: boolean;
     /** How many props were given a generated model wearing their picture (information only) */
     modeledProps: number;
     /**
@@ -135,6 +137,9 @@ export function reportOf(
         performerPictures: sumOf(notices, "performerPictures"),
         fieldPictureNotFitted: notices.some(
             (n) => n.kind === "fieldPictureNotFitted",
+        ),
+        fieldPictureTooLarge: notices.some(
+            (n) => n.kind === "fieldPictureTooLarge",
         ),
         modeledProps: sumOf(notices, "propsModeled"),
         standInProps: sumOf(notices, "propsStandIn"),
@@ -238,6 +243,8 @@ export function reportExtras(
         );
     if (report.fieldPictureNotFitted)
         out.push(t("drillImport.fieldPictureNotFitted", {}));
+    if (report.fieldPictureTooLarge)
+        out.push(t("drillImport.fieldPictureTooLarge", {}));
     if (report.modeledProps > 0)
         out.push(t("drillImport.propsModeled", { count: report.modeledProps }));
     if (report.standInProps > 0 && report.standInKinds.length > 0)
@@ -310,6 +317,7 @@ export function takeDrillImportReport(): DrillImportReport | null {
                 : [],
             performerPictures: count(report.performerPictures),
             fieldPictureNotFitted: report.fieldPictureNotFitted === true,
+            fieldPictureTooLarge: report.fieldPictureTooLarge === true,
             modeledProps: count(report.modeledProps),
             standInProps: count(report.standInProps),
             standInKinds: kinds(report.standInKinds) ? report.standInKinds : [],

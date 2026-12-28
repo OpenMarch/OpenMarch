@@ -31,6 +31,8 @@ import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { TEN_FOOT_GRID } from "@/drillImport/__test__/fixtures";
 import { takeDrillImportReport } from "@/drillImport/importReport";
+import { drillFloorImage } from "@/drillImport/drillShowAssets";
+import { pngHeaderOnly } from "@/showAssets/modelImport/__test__/fixtures";
 import { setFieldImage } from "@/db-functions/fieldImage";
 import { makePropPictureModels } from "@/drillImport/drillPropPictures";
 import { schema } from "@/global/database/db";
@@ -1206,6 +1208,42 @@ describeDbTests("completeNewShow", (it) => {
         expect(await getFieldPropertiesImage()).toBeNull();
     });
 
+    it("leaves an indoor drill's picture out when it's too large to draw, and says so", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        const show = {
+            ...state.drillImport!.show,
+            surface: {
+                name: "floor.png",
+                data: pngHeaderOnly(20000, 20000),
+            },
+        };
+        const field = {
+            template: FieldPropertiesTemplates.INDOOR_60x90_6to5,
+            isCustom: false,
+        };
+        const floorArt = drillFloorImage(show, field);
+
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                ensemble: { activity: "Winter Guard" },
+                field: { ...field, image: floorArt },
+                drillImport: { ...state.drillImport!, show, floorArt },
+            }),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toBeNull();
+        expect(takeDrillImportReport()?.fieldPictureTooLarge).toBe(true);
+    });
+
     /** The picture on the field of a show made on `template`, its picker holding no art */
     const pictureOn = async (
         id: string,
@@ -1581,6 +1619,7 @@ describeDbTests("completeNewShow", (it) => {
             propPictures: [],
             performerPictures: 0,
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             modeledProps: 0,
             standInProps: 0,
             standInKinds: [],

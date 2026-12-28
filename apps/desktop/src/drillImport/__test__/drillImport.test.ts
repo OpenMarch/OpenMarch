@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { describe, expect } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
@@ -8,6 +8,7 @@ import {
     createResolver,
     cueValueAt,
     exactPointAt,
+    generatePageNames,
     TICKS_PER_BEAT,
     type ExactPath,
     type Resolver,
@@ -47,6 +48,10 @@ import {
     transactionWithHistory,
 } from "@/db-functions/history";
 import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
+import {
+    pageNumberingInTransaction,
+    readPageGrid,
+} from "@/db-functions/timelineRipple";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { getCues } from "@/db-functions/cues";
 import { setLocked } from "@/db-functions/lockedItems";
@@ -1459,12 +1464,15 @@ function secondShow(): DrillShow {
 
 describeDbTests("drill import into an existing show", (it) => {
     it("keeps a part's opening lettered page lettered", async ({ db }) => {
-        // The show ends on 1B, and the next part opens 1C, 1D, 2
+        // The show ends on 1B, and the next part opens 1C, 1D, 2. The sets are titled with
+        // measures, as most are: the letter is the file's own
         const next = secondShow();
+        next.firstSetNumber = 1;
+        next.firstSetLetter = "C";
         const names: [string, boolean][] = [
-            ["1C", true],
-            ["1D", true],
-            ["2", false],
+            ["21-28", false],
+            ["29-32", true],
+            ["33-40", false],
         ];
         next.sets = names.map(([name, isSubset], i) => ({
             ...next.sets[i]!,
@@ -1483,6 +1491,175 @@ describeDbTests("drill import into an existing show", (it) => {
             false,
             true,
         ]);
+    });
+
+    describe("numbering a part added to a show", () => {
+        /** One marcher through `sets`, as the file writes them: `setNumber` is the header's */
+        const part = async (
+            setNumber: number,
+            sets: Synth3dShow["sets"],
+            trailingFrames = 0,
+        ) =>
+            parseDrillPackage(
+                await writeThreeDz({
+                    setNumber,
+                    sets,
+                    trailingFrames,
+                    markers: [
+                        {
+                            id: "1",
+                            kind: "cast",
+                            label: "T1",
+                            track: Array.from(
+                                { length: sets.at(-1)!.count + 1 },
+                                (_, x) => ({ x, y: 0 }),
+                            ),
+                        },
+                    ],
+                }),
+            );
+        const pageNames = async (db: DbConnection) => {
+            const { pageNumberOffset, firstPageLetter } =
+                await pageNumberingInTransaction(db);
+            const subset = new Map(
+                (await db.select().from(schema.pages).all()).map((p) => [
+                    p.id,
+                    !!p.is_subset,
+                ]),
+            );
+            return generatePageNames(
+                (await readPageGrid(db)).pages.map((p) => subset.get(p.id)!),
+                pageNumberOffset,
+                firstPageLetter,
+            );
+        };
+        /** The page names once `next` is added after `show`, and what the dialog says first */
+        const added = async (
+            db: DbConnection,
+            show: DrillShow,
+            next: DrillShow,
+        ) => {
+            await importShow(db, show);
+            const { firstPage } = await planDrillAppendInTransaction(db, next, {
+                leadInCounts: 8,
+            });
+            await transactionWithHistory(db, "importDrill", (tx) =>
+                appendDrillInTransaction(tx, next, { leadInCounts: 8 }),
+            );
+            return { firstPage, names: await pageNames(db) };
+        };
+        const endsOn1 = () =>
+            part(0, [
+                { name: "", count: 0 },
+                { name: "", count: 8 },
+            ]);
+        const endsOn1A = () =>
+            part(0, [
+                { name: "", count: 0 },
+                { name: "", count: 8 },
+                { name: "", count: 16, isSubset: true },
+            ]);
+        /** Opens 1A, 1B, 2: a header of 2 with a lettered first set */
+        const opensOn1A = (name = "") =>
+            part(2, [
+                { name, count: 0, letter: 1 },
+                { name: "", count: 8, isSubset: true },
+                { name: "", count: 16 },
+            ]);
+
+        for (const name of ["1A", "", "21-28"])
+            it(`keeps the opening letter with the first set titled "${name}"`, async ({
+                db,
+            }) => {
+                expect(
+                    await added(db, await endsOn1(), await opensOn1A(name)),
+                ).toEqual({
+                    firstPage: "1A",
+                    names: ["0", "1", "1A", "1B", "2"],
+                });
+            });
+
+        it("keeps the numbers right when the part opens on the page the show ends on", async ({
+            db,
+        }) => {
+            expect(
+                await added(db, await endsOn1A(), await opensOn1A()),
+            ).toEqual({
+                firstPage: "1B",
+                names: ["0", "1", "1A", "1B", "1C", "2"],
+            });
+        });
+
+        it("keeps the numbers right when the show's closing hold has the letter", async ({
+            db,
+        }) => {
+            const show = await part(
+                0,
+                [
+                    { name: "", count: 0 },
+                    { name: "", count: 8 },
+                ],
+                8,
+            );
+            expect(await added(db, show, await opensOn1A())).toEqual({
+                firstPage: "1B",
+                names: ["0", "1", "1A", "1B", "1C", "2"],
+            });
+        });
+
+        it("letters the opening page added before a first set that is later", async ({
+            db,
+        }) => {
+            // The part's own sets are 2 and 3
+            const next = await part(2, [
+                { name: "", count: 4 },
+                { name: "", count: 12 },
+            ]);
+            expect(await added(db, await endsOn1(), next)).toEqual({
+                firstPage: "1A",
+                names: ["0", "1", "1A", "2", "3"],
+            });
+        });
+
+        it("keeps the numbers right when that later first set is lettered", async ({
+            db,
+        }) => {
+            // The part's own sets are 1B and 2, so its opening page is 1A
+            const next = await part(2, [
+                { name: "", count: 4, letter: 2 },
+                { name: "", count: 12 },
+            ]);
+            expect(await added(db, await endsOn1(), next)).toEqual({
+                firstPage: "1A",
+                names: ["0", "1", "1A", "1B", "2"],
+            });
+        });
+
+        it("gives a part that opens on another number the show's next one", async ({
+            db,
+        }) => {
+            const next = await part(6, [
+                { name: "", count: 0, letter: 1 },
+                { name: "", count: 8 },
+            ]);
+            expect(await added(db, await endsOn1(), next)).toEqual({
+                firstPage: "2",
+                names: ["0", "1", "2", "3"],
+            });
+        });
+
+        it("gives a part whose first set has no letter the next number", async ({
+            db,
+        }) => {
+            const next = await part(1, [
+                { name: "", count: 0 },
+                { name: "", count: 8 },
+            ]);
+            expect(await added(db, await endsOn1(), next)).toEqual({
+                firstPage: "2",
+                names: ["0", "1", "2", "3"],
+            });
+        });
     });
 
     it("gives a locked marcher the drill's moves on the pages it adds, still locked", async ({

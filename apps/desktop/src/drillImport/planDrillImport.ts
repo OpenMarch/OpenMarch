@@ -87,8 +87,8 @@ export interface DrillImportField {
     /** The show's first page's letter, when it has one */
     firstPageLetter?: string;
     /**
-     * When adding: whether the drill's first set lands on a lettered page, because it is the
-     * lettered page that follows the show's last one (45A after 45)
+     * When adding: whether the drill's first set lands on a lettered page, because the drill
+     * opens on one of the number the show ends on (45A after 45)
      */
     firstPageIsSubset?: boolean;
     /**
@@ -237,6 +237,11 @@ export interface DrillImportNotice {
          * and its painted lines may not sit on the grid's (label: "field picture")
          */
         | "fieldPictureNotFitted"
+        /**
+         * The drill's field picture has more pixels than the app decodes, so it was left out
+         * (label: "field picture")
+         */
+        | "fieldPictureTooLarge"
         /**
          * The drill's music couldn't be stored in the show (refused or failed), so the show has
          * none yet; it can be added from the Music panel (label: "music")

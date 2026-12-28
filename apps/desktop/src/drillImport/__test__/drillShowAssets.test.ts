@@ -17,6 +17,7 @@ import {
     fieldForDrill,
     fieldWithDrill,
 } from "../drillShowAssets";
+import { pngHeaderOnly } from "@/showAssets/modelImport/__test__/fixtures";
 import { indoorFloorOf } from "@/global/classes/fieldTemplates/indoorFloors";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { getFieldProperties } from "@/global/classes/FieldProperties";
@@ -423,6 +424,16 @@ describe("drillFloorImage", () => {
         ).toBe(ground);
     });
 
+    it("gives nothing for a picture of too many pixels to draw", () => {
+        const data = pngHeaderOnly(20000, 20000);
+        expect(
+            drillFloorImage(
+                showWith({ surface: { name: "floor.png", data } }),
+                floor,
+            ),
+        ).toBeNull();
+    });
+
     it("gives nothing for an outdoor field or a drill without a picture", () => {
         expect(
             drillFloorImage(
@@ -545,6 +556,35 @@ describeDbTests("applyDrillFieldImage", (it) => {
         expect(notices).toEqual([NOT_FITTED]);
     });
 
+    for (const cropToField of [true, false])
+        it(`leaves out a picture of too many pixels to draw, and says so (crop: ${cropToField})`, async ({
+            db,
+        }) => {
+            expect(db).toBeDefined(); // the fixture sets up the database
+            const cropImage = vi.fn();
+
+            const notices = await applyDrillFieldImage(
+                showWith({
+                    surface: {
+                        name: "surface.png",
+                        data: pngHeaderOnly(20000, 20000),
+                    },
+                }),
+                { cropToField, cropImage },
+            );
+
+            expect(cropImage).not.toHaveBeenCalled();
+            expect(setFieldImage).not.toHaveBeenCalled();
+            expect(notices).toEqual([
+                {
+                    kind: "fieldPictureTooLarge",
+                    page: "",
+                    label: "field picture",
+                    amount: 0,
+                },
+            ]);
+        });
+
     it("keeps the picture whole when cropping fails, and says it may not line up", async ({
         db,
     }) => {
@@ -625,6 +665,21 @@ describe("applyDrillAudio", () => {
         label: "music",
         amount: 0,
     };
+
+    it("reports music too large for the reader to unzip", async () => {
+        const notices = await applyDrillAudio(
+            showWith({
+                audio: {
+                    name: "music.wav",
+                    data: new Uint8Array(0),
+                    tooLarge: true,
+                },
+            }),
+        );
+
+        expect(notices).toEqual([musicNotStored]);
+        expect(window.electron.insertAudioBytes).not.toHaveBeenCalled();
+    });
 
     it("reports music the show refused to store (too large, unreadable, no show open)", async () => {
         window.electron.insertAudioBytes = vi.fn().mockResolvedValue({
