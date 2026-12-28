@@ -131,6 +131,8 @@ export interface TimelineWaveform {
      * beat (the music ends); the beats after it have none.
      */
     readonly peaksByBeat: readonly (readonly number[])[];
+    /** The music is still being read: its lane keeps its place, empty, so nothing moves after */
+    readonly loading?: boolean;
 }
 
 /**
@@ -187,8 +189,11 @@ export type TimelineSelection =
            * flag sits on the playhead and the window falls back to the page box
            */
           readonly startFlagBeatIndex?: number;
-          /** How the user set this window (UI-17): `pages` for Shift+click on page boxes */
-          readonly via?: "pages";
+          /**
+           * How the user set this window (UI-17): `page` for a click on a page box or Go to a page,
+           * which jump there while playing; `pages` for Shift+click on page boxes
+           */
+          readonly via?: "page" | "pages";
           /** The range was drawn by dragging on empty timeline space (Ctrl+drag) */
           readonly drawn?: boolean;
           /**
@@ -302,6 +307,8 @@ export interface TimelineInteractionProps {
     readonly appendAtPlayhead?: TimelineAppendAtPlayhead;
     /** The beats Fit fits (rule 7: where playback stops), in view beats; without it, every beat */
     readonly fitBeatCount?: number;
+    /** What Fit fits isn't known yet: the music is still being read, and may run past the counts */
+    readonly fitPending?: boolean;
     /** The scroller's width (rule 7) */
     readonly onViewportExtent?: (extent: TimelineViewportExtent) => void;
     /** Double-clicking a page box or clip opens (isolates) its range, in view beats here */

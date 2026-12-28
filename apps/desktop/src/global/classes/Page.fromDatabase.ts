@@ -58,7 +58,16 @@ export function fromDatabasePages({
         (a, b) => a.startBeat.position - b.startBeat.position,
     );
 
+    // Show time at the start of beat `nextBeatIndex`. Counts can be in no page, such as a count-in
+    // before set 1; `advanceTo` adds their time, so a page starts when its first beat does (#1018).
+    // Otherwise a page starts exactly where the last one ends: don't read the beat's own
+    // `timestamp` instead, whose rounding can differ and add a frame to an exported video.
     let curTimestamp = 0;
+    let nextBeatIndex = 0;
+    const advanceTo = (beatIndex: number) => {
+        for (; nextBeatIndex < beatIndex; nextBeatIndex++)
+            curTimestamp += sortedBeats[nextBeatIndex].duration;
+    };
     const createdPages = (
         sortedDbPages.map((dbPage, i) => {
             // Get the beats that belong to this page
@@ -72,6 +81,7 @@ export function fromDatabasePages({
                 ? beatMap.get(nextPage.start_beat)
                 : null;
             if (!nextPageBeat && nextPage) return undefined;
+            advanceTo(startBeat.index);
 
             // If this is the first page, return that special case
             if (dbPage.id === FIRST_PAGE_ID)
@@ -145,6 +155,7 @@ export function fromDatabasePages({
                 nextPageId: nextPage ? nextPage.id : null,
             } satisfies Page;
             curTimestamp += duration;
+            nextBeatIndex = startBeat.index + beats.length;
             return output;
         }) as Page[]
     ).filter((p) => p != null);

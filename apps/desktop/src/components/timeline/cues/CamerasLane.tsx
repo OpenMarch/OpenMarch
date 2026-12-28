@@ -1,7 +1,7 @@
 /**
  * The Cameras lane (ADR 0021; fork #1519): cuts between the 3D View's own cameras, in Preview's
  * timeline under the pages. Camera work happens in Preview, where the drill is locked; cuts are the
- * one thing Preview changes. Dev and lab builds only (`cameraLaneAvailable`).
+ * one thing Preview changes.
  *
  * - Each cut is a bar from its count to the next cut (or the show's end), named for its camera. A
  *   cut whose camera the venue no longer has reads "Missing camera"; the 3D View plays a wide shot
@@ -72,7 +72,6 @@ import { createTimelineBeatAxis } from "@/timeline/timelineViewModel";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import {
     useDirectorMode,
     useDirectorModeStore,
@@ -111,13 +110,13 @@ export function camerasLaneHeight(cutCount: number): number {
 
 /**
  * The Cameras lane as Preview's timeline `lanes` (camera work happens in Preview, where the drill
- * is locked), or undefined where the lane isn't offered.
+ * is locked), or undefined while it isn't shown.
  */
 export function useCamerasLaneBand(): TimelineBand | undefined {
     // Director Mode shows it, unless hidden from its camera list
     const director = useDirectorMode();
     const laneShown = useDirectorModeStore((s) => s.shown.lane);
-    const shown = cameraLaneAvailable() && director && laneShown;
+    const shown = director && laneShown;
     const ready = useDatabaseReady();
     const { data: cuts } = useQuery({
         ...cameraCutsQueryOptions(),
@@ -458,7 +457,9 @@ export function CamerasLaneView({
             // A press on empty lane space goes on to the timeline (it moves the playhead or
             // scrubs); the lane's name, buttons and menus keep theirs
             onPointerDown={(e) => {
-                if (e.target === e.currentTarget) setPicked(null);
+                // The middle button pans the timeline, and changes nothing
+                if (e.target === e.currentTarget && e.button !== 1)
+                    setPicked(null);
                 if (
                     !(e.target instanceof Node) ||
                     !e.currentTarget.contains(e.target) ||

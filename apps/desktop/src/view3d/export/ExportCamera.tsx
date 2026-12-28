@@ -58,8 +58,12 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
     const camera = useThree((s) => s.camera) as PerspectiveCamera;
     const size = useThree((s) => s.size);
     const ctx = useCinemaContext(size.width / Math.max(1, size.height));
-    // The camera whose lens is on: changes once per cut, as the lane's does
-    const lensFor = useRef<string | null | undefined>(undefined);
+    // The camera whose lens is on: changes once per cut, as the lane's does. With its settings:
+    // the first frames draw before the venue's cameras are there
+    const lensFor = useRef<{
+        key: string | null;
+        seat: CameraSeat | undefined;
+    } | null>(null);
     // Where the camera looks this frame, for focusing on its look-at point
     const lookAt = useRef<readonly [number, number, number]>([0, 0, 0]);
     // The incoming camera a crossfade already cleared the crowd for
@@ -112,8 +116,9 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
         key: string | null,
         snap = true,
     ) => {
-        if (lensFor.current === key) return;
-        lensFor.current = key;
+        if (lensFor.current?.key === key && lensFor.current.seat === seat)
+            return;
+        lensFor.current = { key, seat };
         const store = useCameraStore.getState();
         const eye = !!seat && cameraLens(seat) === "eye";
         if (snap && eye !== store.eyeLens) seatLens.snap = true;
@@ -192,6 +197,7 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
                         useCameraStore.getState().eyeLensDrawable
                             ? sitOptions(incoming).widthDeg
                             : null,
+                    focuses: !!incoming?.focus,
                 },
             );
         } else setPictureTransition(null);

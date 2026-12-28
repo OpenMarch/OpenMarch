@@ -137,6 +137,20 @@ const S4 = async (db: DbConnection) => {
     return { a: a!, b: b! };
 };
 
+/** S4 cut down to its first `n` pages with flag deletes: page N's flag is at beat `8N + 1`. */
+const S4WithPages = async (db: DbConnection, n: number) => {
+    const marchers = await S4(db);
+    await deletePageFlags({
+        db,
+        pageIds: new Set([1, 2, 3, 4, 5, 6].slice(n)),
+    });
+    await clearHistory(db);
+    return marchers;
+};
+
+const lastPageCounts = async (db: DbConnection) =>
+    (await db.select().from(schema.utility).get())!.last_page_counts;
+
 describe("pageRuns", () => {
     const page = (name: string, order: number, renamed = false) => ({
         id: order,
@@ -317,6 +331,85 @@ describeDbTests("deleting a page in timeline mode", (it) => {
             expect(pageDeleteWithMovesMessage(result)).toMatch(
                 /^Deleted Page 1 · old Page 2 is now 16 counts · /,
             );
+        });
+
+        it("page 1 of a two-page show: page 2 takes its box and keeps its own flag", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { a } = await S4(db);
+            await deletePageFlags({ db, pageIds: new Set([3, 4, 5, 6]) });
+            expect(await flags(db)).toEqual([9, 17]);
+            await deletePagesWithMoves({ db, pageIds: new Set([1]) });
+            // As in a longer show (the test above): page 2 is 16 counts, still ending at beat 17
+            expect(await flags(db)).toEqual([17]);
+            expect((await resolverOf(db)).positionAt(a, 17)).toEqual([
+                300, 200,
+            ]);
+        });
+
+        it.for([
+            { name: "pages 1 and 2 of three", subset: false, ids: [1, 2] },
+            { name: "the same, the last a subset", subset: true, ids: [1, 2] },
+            {
+                name: "pages 1 and 3, leaving page 2",
+                subset: false,
+                ids: [1, 3],
+            },
+        ])(
+            "$name: the page left ends the show where it did, showing the same set",
+            async ({ subset, ids }, { db, marchersAndPages: _ }) => {
+                const { a, b } = await S4WithPages(db, 3);
+                // The page left shows its own move: page 2's is S4's, page 3 gets one
+                if (!ids.includes(3))
+                    await moveMarchersInTarget({
+                        db,
+                        target: { kind: "range", start: 17, end: 25 },
+                        moves: [
+                            { marcherId: a, x: 400, y: 240 },
+                            { marcherId: b, x: 420, y: 260 },
+                        ],
+                    });
+                await db.run(
+                    sql`UPDATE pages SET is_subset = ${subset ? 1 : 0} WHERE id = 3`,
+                );
+                expect(await flags(db)).toEqual([9, 17, 25]);
+                // Page 3 deleted too: page 2 ends at page 3's old start, as in a longer show
+                const end = ids.includes(3) ? 17 : 25;
+                const look = positionsAt(await resolverOf(db), [end]);
+
+                await deletePagesWithMoves({ db, pageIds: new Set(ids) });
+
+                expect(await flags(db)).toEqual([end]);
+                expect(await lastPageCounts(db)).toBe(end - 1);
+                expect(positionsAt(await resolverOf(db), [end])).toEqual(look);
+            },
+        );
+
+        it("a last page stored longer than the music keeps its stored end", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await S4WithPages(db, 2);
+            await db.run(sql`UPDATE utility SET last_page_counts = 500`);
+            const before = await flags(db);
+            const end = before[before.length - 1]!;
+            const look = positionsAt(await resolverOf(db), [end]);
+
+            await deletePagesWithMoves({ db, pageIds: new Set([1]) });
+
+            expect(await lastPageCounts(db)).toBe(508);
+            expect(await flags(db)).toEqual([end]);
+            expect(positionsAt(await resolverOf(db), [end])).toEqual(look);
+        });
+
+        it("the page-mode delete keeps the last flag too", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await S4WithPages(db, 2);
+            await deletePages({ db, pageIds: new Set([1]) });
+            expect(await flags(db)).toEqual([17]);
         });
 
         it("Undo puts the page, its move and every later page's look back in one step", async ({
@@ -713,6 +806,18 @@ describeDbTests("tag appearances survive a page delete", (it) => {
                 await deletePageFlags({ db, pageIds: new Set([2]) });
                 await deletePageYankWithMoves({ db, pageId: 5 });
                 await expectNumberOfChanges.test(db, 3, state);
+            },
+        );
+
+        testWithHistory(
+            "one undo puts back page 1 and the last page's length",
+            async ({ db, marchersAndPages: _, expectNumberOfChanges }) => {
+                await convertPagesToTimeline(db);
+                await deletePageFlags({ db, pageIds: new Set([3, 4, 5, 6]) });
+                const state = await expectNumberOfChanges.getDatabaseState(db);
+                await deletePagesWithMoves({ db, pageIds: new Set([1]) });
+                expect(await lastPageCounts(db)).toBe(16);
+                await expectNumberOfChanges.test(db, 1, state);
             },
         );
 

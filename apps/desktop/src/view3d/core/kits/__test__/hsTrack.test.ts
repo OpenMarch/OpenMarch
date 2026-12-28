@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { stadiumAt } from "../hs/track";
+import { fieldFootprint } from "@openmarch/core";
+import FootballTemplates from "../../../../global/classes/fieldTemplates/Football";
+import { venueFootprint } from "../../field";
+import { buildGoalPosts, stadiumAt } from "../hs/track";
 
 describe("stadiumAt", () => {
     const straight = 45.72;
@@ -21,5 +24,27 @@ describe("stadiumAt", () => {
         const p = stadiumAt(0, 0, straight, outer, 0.5);
         expect(p.x).toBeCloseTo(straight, 6);
         expect(p.y).toBeCloseTo(outer, 6);
+    });
+});
+
+describe("buildGoalPosts", () => {
+    const posts = (footprint: ReturnType<typeof fieldFootprint>) =>
+        buildGoalPosts({
+            ...footprint,
+            halfW: (footprint.maxX - footprint.minX) / 2,
+            cz: (footprint.minZ + footprint.maxZ) / 2,
+        } as Parameters<typeof buildGoalPosts>[0]);
+
+    it.each([
+        FootballTemplates.SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES,
+        FootballTemplates.SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES,
+        FootballTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
+    ])("stands on the end lines of the turf: $name", (fp) => {
+        expect(posts(venueFootprint(fp, "turf"))).not.toBeNull();
+    });
+
+    it("stays off a surface shorter than a football field", () => {
+        const short = { minX: -45, maxX: 45, minZ: -30, maxZ: 0 };
+        expect(posts(short)).toBeNull();
     });
 });
