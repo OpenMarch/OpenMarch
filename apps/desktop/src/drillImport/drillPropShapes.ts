@@ -375,10 +375,9 @@ export const SLOPE_RISES_TOWARD: "back" | "front" = "back";
 
 /**
  * Which way stairs wider than they are deep rise along their width, as the prop faces at angle 0
- * (its front toward the audience): `"right"`, toward the audience's right. Inferred from one file
- * (file 34): two 9 ft wide stairs sit end to end, turned 135 and -45 degrees, with a performer at
- * the seam between them, and only a rise toward the right (the prop's local +x) lifts both toward
- * that seam. Stairs deeper than wide rise toward {@link SLOPE_RISES_TOWARD}. To rise toward the
- * left instead, change this line.
+ * (its front toward the audience): `"right"`, toward the audience's right. Inferred, not known:
+ * the file doesn't say which way. With it, two such stairs set end to end at an angle rise toward
+ * the seam between them. Stairs deeper than wide rise toward {@link SLOPE_RISES_TOWARD}. To rise
+ * toward the left instead, change this line.
  */
 export const STAIRS_RISE_TOWARD: "left" | "right" = "right";

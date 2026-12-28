@@ -1,5 +1,8 @@
 // cspell:words EXIF AVIF
-import { readImageHeader } from "@/showAssets/modelImport/imageSize";
+import {
+    hasTooManyPixels,
+    readImageHeader,
+} from "@/showAssets/modelImport/imageSize";
 
 /**
  * Fitting a `.3dz` field picture to the field it is drawn over. The picture is not the field: it
@@ -130,8 +133,15 @@ async function encodeRect(
     return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** Throws, by the picture's header, before decoding one of too many pixels takes their memory */
+function refuseTooLarge(bytes: Uint8Array): void {
+    if (hasTooManyPixels(bytes))
+        throw new Error("the picture has too many pixels to decode");
+}
+
 /** {@link CropImage} with the page's own codecs (`createImageBitmap` and `OffscreenCanvas`). */
 export const browserCropImage: CropImage = async (bytes, mimeType, rect) => {
+    refuseTooLarge(bytes);
     // The size the crop was planned from came from the header, which ignores EXIF orientation
     const bitmap = await createImageBitmap(
         new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeType }),
@@ -156,6 +166,7 @@ export type CropToFrame = (
  * and any picture the page can draw can be cut.
  */
 export const browserCropToFrame: CropToFrame = async (bytes, frame) => {
+    refuseTooLarge(bytes);
     const bitmap = await createImageBitmap(
         new Blob([bytes as Uint8Array<ArrayBuffer>]),
     );

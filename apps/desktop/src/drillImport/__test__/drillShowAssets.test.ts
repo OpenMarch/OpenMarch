@@ -57,6 +57,21 @@ const yardGrid = (
 };
 
 describe("fieldForDrill", () => {
+    it("says nothing about a field of more steps than any floor or ground has", () => {
+        const huge: DrillGrid = {
+            ...yardGrid(52.5, []),
+            border: {
+                minX: -100000,
+                maxX: 100000,
+                minY: -100000,
+                maxY: 100000,
+            },
+            sidelinesY: [-100000, 100000],
+            stepInches: 1,
+        };
+        expect(fieldForDrill(huge)).toBeNull();
+    });
+
     it("the generated files' 84-step-deep grid is the high-school template", async () => {
         const show = await parseDrillPackage(
             await writeThreeDz(straightShow()),

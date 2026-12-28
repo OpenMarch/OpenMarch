@@ -1458,6 +1458,33 @@ function secondShow(): DrillShow {
 }
 
 describeDbTests("drill import into an existing show", (it) => {
+    it("keeps a part's opening lettered page lettered", async ({ db }) => {
+        // The show ends on 1B, and the next part opens 1C, 1D, 2
+        const next = secondShow();
+        const names: [string, boolean][] = [
+            ["1C", true],
+            ["1D", true],
+            ["2", false],
+        ];
+        next.sets = names.map(([name, isSubset], i) => ({
+            ...next.sets[i]!,
+            name,
+            isSubset,
+        }));
+        await importShow(db, syntheticShow());
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, next, { leadInCounts: 8 }),
+        );
+        expect(result.firstPage).toBe("1C");
+        // The last is the closing hold after set 2
+        expect(result.plan.pages.map((p) => p.isSubset)).toEqual([
+            true,
+            true,
+            false,
+            true,
+        ]);
+    });
+
     it("gives a locked marcher the drill's moves on the pages it adds, still locked", async ({
         db,
     }) => {

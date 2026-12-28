@@ -16,7 +16,10 @@
  */
 import type { DrillShow, DrillShowImage } from "@openmarch/drill-interop";
 import { db } from "@/global/database/db";
-import { readImageHeader } from "@/showAssets/modelImport/imageSize";
+import {
+    hasTooManyPixels,
+    readImageHeader,
+} from "@/showAssets/modelImport/imageSize";
 import { UPRIGHT } from "@/showAssets/modelImport/orientation";
 import { runModelImport } from "@/showAssets/modelImport/runModelImport";
 import { saveImportedModel } from "@/showAssets/modelImport/saveImportedModel";
@@ -147,7 +150,7 @@ export interface PictureCodec {
  * gives, else redrawn (another format as a PNG). Its size is the decoded picture's, so a JPEG its
  * orientation flag turns is redrawn upright, not squashed (glTF ignores the flag). A picture
  * with see-through pixels is marked to be cut out, or, given `under`, redrawn over that color so
- * nothing is see-through. Null when it can't be decoded.
+ * nothing is see-through. Null when it can't be decoded, or has too many pixels to decode.
  */
 export async function preparePicture(
     bytes: Uint8Array,
@@ -156,6 +159,8 @@ export async function preparePicture(
 ): Promise<PictureBoxInput["picture"] | null> {
     let decoded: DecodedPicture | undefined;
     try {
+        // Refused by its header, before decoding it takes the memory its pixels would
+        if (hasTooManyPixels(bytes)) return null;
         const header = readImageHeader(bytes);
         decoded = await codec.decode(bytes);
         const { width, height } = decoded;
