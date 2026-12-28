@@ -74,15 +74,9 @@ export function isLikelyReferenceMarker(
     const yFromCenter = Math.abs(yUnitsToStepsFromCenter(point.y, grid));
     const halfDepth = fieldDepthSteps(grid) / 2;
 
-    // A sideline ends at the endlines: a podium staged beside the field and level with it is on
-    // neither line
-    const onSideline =
-        fromSideline <= LINE_TOLERANCE_STEPS &&
-        xSteps <= halfWidthSteps(grid) + LINE_TOLERANCE_STEPS;
-    // An endline ends at the sidelines: a podium staged in front of a corner is on neither
+    const onSideline = fromSideline <= LINE_TOLERANCE_STEPS;
     const onEndline =
-        Math.abs(xSteps - halfWidthSteps(grid)) <= LINE_TOLERANCE_STEPS &&
-        yFromCenter <= halfDepth + LINE_TOLERANCE_STEPS;
+        Math.abs(xSteps - halfWidthSteps(grid)) <= LINE_TOLERANCE_STEPS;
     // The yard-number band is painted *on* the field, so it only reaches
     // markers inside the sidelines — plus the line itself, since ticks drawn on
     // a sideline can land a hair outside it. A marker further out than that is
@@ -113,13 +107,17 @@ export function isLikelyPropPosition(
     );
 }
 
-/** On the field: inside or on its sidelines and endlines. */
-export function isOnField(point: DrillPoint, grid: DrillGrid): boolean {
+/** On the field: inside or on its sidelines and endlines, or up to `margin` steps outside them. */
+export function isOnField(
+    point: DrillPoint,
+    grid: DrillGrid,
+    margin = 0,
+): boolean {
     const yFromCenter = Math.abs(yUnitsToStepsFromCenter(point.y, grid));
     const xSteps = Math.abs(xUnitsToSteps(point.x, grid));
     return (
-        yFromCenter <= fieldDepthSteps(grid) / 2 &&
-        xSteps <= halfWidthSteps(grid)
+        yFromCenter <= fieldDepthSteps(grid) / 2 + margin &&
+        xSteps <= halfWidthSteps(grid) + margin
     );
 }
 
@@ -198,8 +196,8 @@ export interface DiscoveredMarkers {
  * `shapeIds` are the non-cast markers whose settings give them a shape model and a size
  * (`settingsModel.ts`): the file says they are props. One the cast list leaves out but the block
  * labels (`s`) is a prop, not a supplemental performer. An `X` one is a prop when its first
- * position is on the field ({@link isOnField}) or off reference geometry, however far outside;
- * one outside the field on reference geometry is judged as any other marker. Only the verdict by
+ * position is on the field ({@link isOnField}) or more than a tick's distance outside it, however
+ * far; one hugging the field from outside is judged as any other marker. Only the verdict by
  * position and motion carries a creation group: one by the settings alone does not.
  */
 export function discoverMarkers(
@@ -235,11 +233,12 @@ export function discoverMarkers(
                 continue;
             }
             const point = record.point;
-            // Off the field, only a tick hugging a line is left to the usual rules, however
-            // far out it stands: drum major podiums stand well in front of the sideline
+            // Off the field, only a tick hugging it is left to the usual rules, however far out the
+            // rest stand: drum major podiums stand well in front of the sideline. Level with a line
+            // but past its corner isn't on it
             if (
                 isOnField(point, grid) ||
-                !isLikelyReferenceMarker(point, grid)
+                !isOnField(point, grid, LINE_TOLERANCE_STEPS)
             ) {
                 shapePropIds.add(id);
             }

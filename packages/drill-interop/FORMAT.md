@@ -997,9 +997,9 @@ later model change changes nothing here.
   ids of the cast members that became props, and a phrase left with no ids is
   dropped; non-cast props were never listed in a phrase's `performerIds`.
 - **Non-cast shape markers** with a size: an `X` marker is a prop when its
-  first position is on the field (sidelines and endlines included) or off
-  reference geometry, however far outside (drum major podiums stand well in
-  front of the front sideline); one on reference geometry outside the field is
+  first position is on the field (sidelines and endlines included) or more than
+  a step outside it, however far (drum major podiums stand well in front of the
+  front sideline); one within a step outside, where ticks hug the lines, is
   judged by the usual rules (§7, "Marker classification") and stays dropped.
   An `s` (supplemental) shape marker is a prop.
 - A file-sized prop never merges with others (`mergeRigidProps` skips it) and
@@ -1652,9 +1652,7 @@ Other non-cast markers are classified by **symbol** (`s` vs `X`),
 props. The position tests (on a sideline/endline, in the yard-number band near
 a sideline, near field center, interior prop) are in real steps against the
 grid's own landmarks (`src/coords.ts`, shared with the importer), so they hold
-for any field size, unit or grid. A sideline ends at the endlines and an endline
-at the sidelines, each a step past the corner, so a prop staged beside the field
-and level with a line is not on it. Reference ticks can share coordinates with
+for any field size, unit or grid. Reference ticks can share coordinates with
 real markers on a single frame; they are dropped by stable id and still
 position even when overlapping.
 
