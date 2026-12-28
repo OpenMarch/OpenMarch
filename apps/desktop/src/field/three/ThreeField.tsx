@@ -1295,9 +1295,11 @@ function usePreviewFit(
  * view.
  * Until the view has `settled`, a resize fits it again. After that a resize
  * keeps the zoom and where the field sits from the top-left; in Preview it
- * fits the field again, unless a glide is following the pane.
+ * fits the field again, unless a glide is following the pane. A field of
+ * another size is always fitted again; a strip coming or going beside it isn't
+ * one, so moving equipment never moves the view.
  */
-function FieldCamera({
+export function FieldCamera({
     fieldProperties,
     strips,
     ready,
@@ -1329,10 +1331,21 @@ function FieldCamera({
         if (complete) noteFieldDrawn();
     });
 
+    /** The field's own size, strips aside, that the view was last set for */
+    const viewedField = useRef<{ width: number; height: number } | null>(null);
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
         useFieldViewStore.setState({ width, height, field });
         if (width <= 0 || height <= 0) return;
+        const viewed = viewedField.current;
+        const fieldResized =
+            viewed !== null &&
+            (viewed.width !== fieldProperties.width ||
+                viewed.height !== fieldProperties.height);
+        viewedField.current = {
+            width: fieldProperties.width,
+            height: fieldProperties.height,
+        };
         if (!opened.current) {
             opened.current = ready;
             // Fitted before it's ready, the field can already be moved: that view stays
@@ -1340,7 +1353,7 @@ function FieldCamera({
             else resetView();
             fitted.current = true;
         } else {
-            fitAfterResize(settled.current && laidOut());
+            fitAfterResize(settled.current && laidOut(), fieldResized);
         }
     }, [
         width,
