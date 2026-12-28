@@ -59,7 +59,9 @@ import {
     prepareDrillCharts,
     type DrillCharts,
     getFieldImageForExport,
+    getFieldPropertiesImage,
 } from "./utils/svg-generator";
+import { convertFieldImageForPdf } from "./utils/fieldImageForPdf";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
 import { useMarcherAppearanceSteps } from "@/hooks/useMarcherAppearanceSteps";
 import { NoWebGLError } from "@/field/fieldQuality";
@@ -187,6 +189,7 @@ function toastDrillChartsFailed(error: unknown) {
 const startDrillChartExport = async () =>
     window.electron.export.createExportDirectory(
         await window.electron.getCurrentFilename(),
+        await convertFieldImageForPdf(await getFieldPropertiesImage()),
     );
 
 const mobileExportScreenshotUrls = [2, 3, 4, 5].map(

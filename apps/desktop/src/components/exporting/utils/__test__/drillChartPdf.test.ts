@@ -204,6 +204,20 @@ describe("fieldImageDataUri", () => {
         expect(fieldImageDataUri(new Uint8Array())).toBeNull();
     });
 
+    it.each([
+        ["png", "89504e470d0a1a0a"],
+        ["jpeg", "ffd8ffe000104a46"],
+        ["gif", "474946383961"],
+        ["webp", "524946461c00000057454250"],
+        // Not one it knows: as before
+        ["png", "00000020667479706176"],
+    ])("says the image is a %s", (type, hex) => {
+        const image = Uint8Array.from(Buffer.from(hex, "hex"));
+        expect(fieldImageDataUri(image)).toMatch(
+            new RegExp(`^data:image/${type};base64,`),
+        );
+    });
+
     it("encodes large images like Node's base64", () => {
         const image = Uint8Array.from({ length: 100_000 }, (_, i) => i % 251);
         expect(fieldImageDataUri(image)).toBe(

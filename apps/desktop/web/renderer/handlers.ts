@@ -776,8 +776,10 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     const drillCharts = createDrillChartExportHandlers(
         browserDrillChartExportDeps({ appleTouch, share: shareFile }),
     );
-    handleInPage("export:createExportDirectory", (defaultName: string) =>
-        drillCharts.createExportDirectory(defaultName),
+    handleInPage(
+        "export:createExportDirectory",
+        (defaultName: string, fieldImage?: Uint8Array) =>
+            drillCharts.createExportDirectory(defaultName, fieldImage),
     );
     handleInPage(
         "export:generateDocForMarcher",
