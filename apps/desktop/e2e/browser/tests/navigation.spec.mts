@@ -204,7 +204,9 @@ test("undoing a switch to a smaller field fits the old field again, at 100% (#12
         .toBeGreaterThan(opened.zoom * 1.2);
 
     await page.keyboard.press("ControlOrMeta+z");
-    await openedView(show);
+    await waitForView(page, (v) => v.zoom, opened.zoom, 0.005);
+    await waitForView(page, (v) => v.pan.x, opened.pan.x, 1.5);
+    await waitForView(page, (v) => v.pan.y, opened.pan.y, 1.5);
     await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 });
 
