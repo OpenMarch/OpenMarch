@@ -71,13 +71,12 @@ export function useLivePageCount(
         const update = () => {
             frame = 0;
             const sync = useView3dSyncStore.getState();
-            const nowWallMs = wallNowMs();
-            const showMs = sync.showMs(nowWallMs);
+            const showMs = sync.showMs();
             const el = timeRef.current;
             if (el) {
                 el.textContent = formatShowTime(showMs);
                 el.dataset.showMs = String(Math.round(showMs));
-                el.dataset.wallMs = String(nowWallMs);
+                el.dataset.wallMs = String(wallNowMs());
             }
             const clock = clockRef.current;
             // Past the show's end the counts belong to no page (endless counts, EC-8)
