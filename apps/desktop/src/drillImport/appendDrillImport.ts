@@ -9,6 +9,8 @@
  *   have holds. Each of these is a notice. A prop the show doesn't have is created the same way.
  * - The new counts are inserted straight after the show's last page; counts already stored past
  *   it move later, with nothing on them.
+ * - A drill whose first set is the lettered page after the show's last one (45A after 45) keeps
+ *   that letter.
  * - The drill's cues come too. Its performers' state at the first set (facing, equipment) is cued
  *   on the lead-in's first count, since the show may leave them otherwise.
  *
@@ -109,12 +111,15 @@ export async function planDrillAppendInTransaction(
     const end = showEndBeat(grid);
     const pagesBefore = grid.pages.map((p) => subsetOf.get(p.id) ?? false);
     const numbering = await pageNumberingInTransaction(t);
-    const pageName =
+    const nextPageName = (isSubset: boolean) =>
         generatePageNames(
-            [...pagesBefore, false],
+            [...pagesBefore, isSubset],
             numbering.pageNumberOffset,
             numbering.firstPageLetter,
         )[pagesBefore.length] ?? "";
+    // A part that opens on the letter after the show's last page (45A after 45) keeps it
+    const firstPageIsSubset = show.sets[0]?.name === nextPageName(true);
+    const pageName = nextPageName(firstPageIsSubset);
     const lastProp = await t
         .select({
             max: sql<number>`coalesce(max(${schema.marchers.drill_order}), 0)`,
@@ -136,6 +141,7 @@ export async function planDrillAppendInTransaction(
             pageNumberOffset: numbering.pageNumberOffset,
             firstPageLetter: numbering.firstPageLetter,
             pagesBefore,
+            firstPageIsSubset,
             firstPropNumber,
             ...cast,
         });
@@ -157,7 +163,11 @@ export async function planDrillAppendInTransaction(
         firstPropNumber,
         withoutPicture,
     );
-    const plan = landAfter(drill, end, leadInCounts);
+    const plan = landAfter(drill, {
+        end,
+        leadInCounts,
+        firstPageIsSubset,
+    });
 
     const match = await matchByDrillNumber(t, drill, pageName);
     const { matched, refusals } = match;
@@ -285,8 +295,11 @@ async function matchByDrillNumber(
 /** The drill's pages moved to start at `end`, after a new page for its first set. */
 function landAfter(
     drill: DrillImportPlan,
-    end: number,
-    leadInCounts: number,
+    {
+        end,
+        leadInCounts,
+        firstPageIsSubset,
+    }: { end: number; leadInCounts: number; firstPageIsSubset: boolean },
 ): DrillImportPlan {
     const shift = end + leadInCounts - 1;
     const first: PlannedPage = {
@@ -294,7 +307,7 @@ function landAfter(
         name: drill.firstPageName,
         startBeat: end,
         endBeat: end + leadInCounts,
-        isSubset: false,
+        isSubset: firstPageIsSubset,
         notes: drill.firstPageNotes,
         spots: new Map<string, XY>([
             ...drill.marchers.map((m) => [m.key, m.home] as const),
