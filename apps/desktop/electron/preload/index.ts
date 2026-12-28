@@ -753,8 +753,16 @@ const APP_API = {
                 error?: string;
             }>,
 
-        createExportDirectory: (defaultName: string) =>
-            ipcRenderer.invoke("export:createExportDirectory", defaultName),
+        createExportDirectory: (
+            defaultName: string,
+            /** The field image, when the PDFs can't draw the show's as it is */
+            fieldImage?: Uint8Array,
+        ) =>
+            ipcRenderer.invoke(
+                "export:createExportDirectory",
+                defaultName,
+                fieldImage,
+            ),
 
         generateDocForMarcher: (args: {
             svgPages: string[];
