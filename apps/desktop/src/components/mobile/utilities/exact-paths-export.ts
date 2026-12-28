@@ -139,7 +139,10 @@ export function exactPathEntryOf(
 /** What converting needs: the tables the resolver was built from, and the resolver. */
 export interface ExactPathSource {
     host: TimelineSnapshot;
-    resolver: Pick<Resolver, "spanInfos" | "positionAt" | "ftlEntry">;
+    resolver: Pick<
+        Resolver,
+        "marcherIds" | "spanInfos" | "positionAt" | "ftlEntry"
+    >;
 }
 
 /**

@@ -12,6 +12,7 @@ import { fieldEditMode, useFieldEditModeStore } from "../fieldEditModeStore";
 import { findLine, lineLabel, toRef } from "../lines";
 import { existingSelection } from "../lineSelection";
 import { moveLineEdit, toggleLinesEdit } from "../lineCommands";
+import { footballMidfieldYards } from "@/global/classes/fieldTemplates/footballMidfield";
 import { resolveTypedPosition, yardLineOf } from "../positionInput";
 import { useApplyFieldEdits } from "../useApplyFieldEdits";
 import { useDraft } from "../useDraft";
@@ -288,11 +289,17 @@ function PositionRow({ fp, line }: { fp: FieldProperties; line: Checkpoint }) {
     }, [wantsFocus]);
 
     const football = fp.useHashes;
+    const midfieldYards = footballMidfieldYards(fp.xCheckpoints);
     const typed = resolveTypedPosition(draft, {
         axis: line.axis,
         football,
         current: distance,
+        midfieldYards,
     });
+    const typedYard =
+        isX && football && typed !== null
+            ? yardLineOf(typed, midfieldYards)
+            : null;
     const side = steps < 0 ? -1 : 1;
     const commit = () => {
         if (cancelled.current) {
@@ -314,8 +321,8 @@ function PositionRow({ fp, line }: { fp: FieldProperties; line: Checkpoint }) {
                 ? "fieldEditMode.popover.stepsFromCenter"
                 : "fieldEditMode.popover.stepsBehindFront",
         ),
-        isX && football && typed !== null && yardLineOf(typed) !== null
-            ? t("fieldEditMode.popover.yardLine", { yard: yardLineOf(typed)! })
+        typedYard !== null
+            ? t("fieldEditMode.popover.yardLine", { yard: typedYard })
             : null,
         t(
             isX && football

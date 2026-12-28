@@ -47,6 +47,9 @@ export function createMetronomeWav(
     const totalSamples = Math.ceil(safeDuration * SAMPLE_RATE);
     const output = new Float32Array(totalSamples);
 
+    // The samples the clicks fill, start and end; the rest of the track is silence
+    const clickRanges: [number, number][] = [];
+
     // Add clicks sound at each Beat's timestamp
     for (const beat of clicked) {
         const startSample = Math.floor(beat.timestamp * SAMPLE_RATE);
@@ -68,19 +71,37 @@ export function createMetronomeWav(
         for (let i = 0; i < endSample - startSample; i++) {
             output[startSample + i]! += beatClick[i]!;
         }
+        clickRanges.push([Math.max(0, startSample), endSample]);
     }
 
-    // Normalize output to prevent clipping
+    // Normalize output to prevent clipping. Only the clicks are read: a long show is mostly
+    // silence, and going over all of it twice held up opening the show
+    const ranges = mergeRanges(clickRanges);
     let maxAbs = 0;
-    for (let i = 0; i < output.length; i++) {
-        const absVal = Math.abs(output[i]!);
-        if (absVal > maxAbs) maxAbs = absVal;
+    for (const [start, end] of ranges) {
+        for (let i = start; i < end; i++) {
+            const absVal = Math.abs(output[i]!);
+            if (absVal > maxAbs) maxAbs = absVal;
+        }
     }
     if (maxAbs > 1) {
-        for (let i = 0; i < output.length; i++) {
-            output[i]! /= maxAbs;
+        for (const [start, end] of ranges) {
+            for (let i = start; i < end; i++) {
+                output[i]! /= maxAbs;
+            }
         }
     }
 
     return output;
+}
+
+/** The same samples as `ranges`, each covered once, so overlapping clicks aren't scaled twice. */
+function mergeRanges(ranges: [number, number][]): [number, number][] {
+    const merged: [number, number][] = [];
+    for (const [start, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+        else merged.push([start, end]);
+    }
+    return merged;
 }

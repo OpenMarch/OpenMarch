@@ -195,6 +195,46 @@ export function viewBetween(
     };
 }
 
+/** Room kept around a framed selection, in CSS px (Zoom to selection, #443) */
+export const FRAME_MARGIN_PX = 64;
+
+/**
+ * The view that frames `box` (field units): centered in the pane, as large as fits with
+ * `margin` px on each side, and zoomed in no further than `maxZoom`, so one marcher or a
+ * tight group isn't blown up to the field's greatest zoom. Zoom to selection glides here (#443).
+ */
+export function frameView(
+    view: FieldView,
+    box: {
+        readonly left: number;
+        readonly top: number;
+        readonly right: number;
+        readonly bottom: number;
+    },
+    maxZoom: number,
+    margin = FRAME_MARGIN_PX,
+): FieldView {
+    const across = box.right - box.left;
+    const down = box.bottom - box.top;
+    const roomAcross = Math.max(1, view.width - 2 * margin);
+    const roomDown = Math.max(1, view.height - 2 * margin);
+    const zoom = clampZoom(
+        Math.min(
+            across > 0 ? roomAcross / across : Infinity,
+            down > 0 ? roomDown / down : Infinity,
+            maxZoom,
+        ),
+    );
+    const cx = (box.left + box.right) / 2;
+    const cy = (box.top + box.bottom) / 2;
+    return {
+        ...view,
+        zoom,
+        panX: view.width / 2 - cx * zoom,
+        panY: view.height / 2 - cy * zoom,
+    };
+}
+
 /** In Preview, the share of its container the field fills. */
 const PREVIEW_FILL = 0.87;
 

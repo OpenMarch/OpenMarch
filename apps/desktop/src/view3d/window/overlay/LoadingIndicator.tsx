@@ -9,7 +9,7 @@
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 import {
-    isSceneSettled,
+    isSceneLoaded,
     useView3dSceneStore,
     type View3dLoadingState,
 } from "../sceneStore";
@@ -36,7 +36,7 @@ export interface LoadingSummary {
 export function loadingSummary(
     loading: View3dLoadingState,
 ): LoadingSummary | null {
-    if (isSceneSettled(loading)) return null;
+    if (isSceneLoaded(loading)) return null;
 
     const completed =
         (loading.fieldReady ? 1 : 0) +

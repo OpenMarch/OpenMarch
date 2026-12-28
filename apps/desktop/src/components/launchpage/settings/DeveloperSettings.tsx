@@ -1,8 +1,7 @@
 import { Input, Switch } from "@openmarch/ui";
 import { T } from "@tolgee/react";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import tolgee from "@/global/singletons/Tolgee";
-import { InContextTools } from "@tolgee/web/tools";
 import { RemoveInContextTools } from "@/global/singletons/Tolgee";
 import SettingRow from "@/settings/SettingRow";
 import SettingsPanel from "@/settings/SettingsPanel";
@@ -10,6 +9,8 @@ import SettingsPanel from "@/settings/SettingsPanel";
 export default function DeveloperSettings() {
     const [tolgeeDevTools, setTolgeeDevTools] = React.useState<boolean>(false);
     const [tolgeeApiKey, setTolgeeApiKey] = React.useState<string>("");
+    // The switch as last set, for tools still loading when it's turned off again
+    const toolsWanted = useRef(false);
 
     useEffect(() => {
         void window.electron
@@ -43,6 +44,7 @@ export default function DeveloperSettings() {
                     checked={tolgeeDevTools}
                     onCheckedChange={(checked) => {
                         setTolgeeDevTools(checked);
+                        toolsWanted.current = checked;
                         window.electron.send("settings:set", {
                             tolgeeDevTools: checked,
                         });
@@ -50,7 +52,13 @@ export default function DeveloperSettings() {
                             tolgee.updateOptions({
                                 apiKey: tolgeeApiKey,
                             });
-                            tolgee.addPlugin(InContextTools());
+                            // 880 KiB, so loaded only once turned on
+                            void import("@tolgee/web/tools").then(
+                                ({ InContextTools }) => {
+                                    if (toolsWanted.current)
+                                        tolgee.addPlugin(InContextTools());
+                                },
+                            );
                         } else {
                             tolgee.updateOptions({
                                 apiKey: undefined,

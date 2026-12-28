@@ -585,3 +585,71 @@ describe("FieldProperties.templates", () => {
         });
     });
 });
+
+describe("six-man football templates (UIL: 80 x 40 yards, 10-yard end zones)", () => {
+    const noEz = FieldPropertiesTemplates.SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES;
+    const withEz =
+        FieldPropertiesTemplates.SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES;
+
+    it("names the templates", () => {
+        expect(noEz.name).toBe("Six-man football field (no end zones)");
+        expect(withEz.name).toBe("Six-man football field (with end zones)");
+        expect(noEz.isCustom).toBe(false);
+    });
+
+    it("puts yard lines every 8 steps out to the goal lines at +/-64", () => {
+        const steps = noEz.xCheckpoints.map((c) => c.stepsFromCenterFront);
+        expect(steps).toEqual(
+            Array.from({ length: 17 }, (_, i) => (i - 8) * 8),
+        );
+        expect(Math.min(...steps)).toBe(-64);
+        expect(Math.max(...steps)).toBe(64);
+    });
+
+    it("names lines and labels the numbers 10-40-10 from the goal lines", () => {
+        const byStep = (s: number) =>
+            noEz.xCheckpoints.find((c) => c.stepsFromCenterFront === s)!;
+        expect(byStep(-64)).toMatchObject({
+            name: "0 yard line",
+            fieldLabel: undefined,
+        });
+        expect(byStep(-56)).toMatchObject({
+            name: "5 yard line",
+            fieldLabel: undefined,
+        });
+        expect(byStep(0)).toMatchObject({
+            name: "40 yard line",
+            terseName: "40",
+            fieldLabel: "40",
+        });
+        expect(
+            noEz.xCheckpoints.map((c) => c.fieldLabel).filter(Boolean),
+        ).toEqual(["10", "20", "30", "40", "30", "20", "10"]);
+    });
+
+    it("adds end lines at +/-80 only with end zones", () => {
+        expect(noEz.xCheckpoints.some((c) => c.name === "end zone")).toBe(
+            false,
+        );
+        const ends = withEz.xCheckpoints
+            .filter((c) => c.name === "end zone")
+            .map((c) => c.stepsFromCenterFront)
+            .sort((a, b) => a - b);
+        expect(ends).toEqual([-80, 80]);
+        expect(withEz.xCheckpoints).toHaveLength(19);
+    });
+
+    it("is 64 steps deep with hashes 40 ft from each sideline", () => {
+        for (const fp of [noEz, withEz]) {
+            const ys = fp.yCheckpoints;
+            const back = ys.find((c) => c.name === "back sideline")!;
+            expect(back.stepsFromCenterFront).toBe(-64);
+            // 40 ft = 21.33 steps of 22.5 in; grid value is 21
+            const fh = ys.find((c) => c.terseName === "FH")!;
+            const bh = ys.find((c) => c.terseName === "BH")!;
+            expect(fh.stepsFromCenterFront).toBe(-21);
+            expect(bh.stepsFromCenterFront).toBe(-43);
+            expect(fp.useHashes).toBe(true);
+        }
+    });
+});

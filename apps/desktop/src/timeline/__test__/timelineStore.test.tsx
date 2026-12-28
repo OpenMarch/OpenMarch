@@ -259,6 +259,29 @@ describeDbTests("timeline resolver store", (it) => {
             expect(positionsAt(1, new Float64Array(0))).toBe(true);
         });
 
+        it("a read that fails once is made again, so the show still builds", async ({
+            db,
+        }) => {
+            await seedShow(db);
+            let failed = false;
+            const flaky = new Proxy(db, {
+                get(target, key) {
+                    if (key === "select" && !failed) {
+                        failed = true;
+                        throw new Error("database is locked");
+                    }
+                    const value = Reflect.get(target, key);
+                    return typeof value === "function"
+                        ? value.bind(target)
+                        : value;
+                },
+            });
+            await startTimelineResolver(flaky);
+            expect(failed).toBe(true);
+            expect(useTimelineResolverStore.getState().status).toBe("ready");
+            expect(timelineMarcherIds()).toEqual([1, 2, 3, 4]);
+        });
+
         it("positionsAt reports false for a buffer sized for a different marcher count", async ({
             db,
         }) => {

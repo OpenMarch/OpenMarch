@@ -1924,6 +1924,11 @@ describeDbTests(
                         tools(),
                         signal(),
                     );
+                    // The person filmed a camera before: the agent's options are the 2D field's
+                    useExportOptionsStore.getState().setVideoPicture({
+                        kind: "camera",
+                        cameraId: "pressBox",
+                    });
                     const videoId = (videoReq.result as { request_id: string })
                         .request_id;
                     await useAgentRequestStore.getState().approve(videoId, {
@@ -1946,6 +1951,9 @@ describeDbTests(
                         showTempo: true,
                         showClock: false,
                     });
+                    expect(
+                        useExportOptionsStore.getState().videoPicture,
+                    ).toEqual({ kind: "field" });
 
                     // None of the actual file-writing export handlers ever ran!
                     expect(pdfSpy).not.toHaveBeenCalled();
