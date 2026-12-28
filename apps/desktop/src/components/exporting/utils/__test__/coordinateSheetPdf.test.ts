@@ -56,20 +56,37 @@ const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 const pageCount = (pdf: Uint8Array) =>
     latin1(pdf).match(/\/Type \/Page\b/g)?.length ?? 0;
 
-/** The text PDFKit drew, one string per `doc.text` call, page by page. */
-function drawnText(pdf: Uint8Array): string[] {
+/** The PDF's compressed streams that can be read as they are: the pages' drawing, mostly. */
+function streamsOf(pdf: Uint8Array): string[] {
     const raw = latin1(pdf);
-    const text: string[] = [];
+    const contents: string[] = [];
     const streams = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
     for (let match; (match = streams.exec(raw)); ) {
-        let content: string;
         try {
-            content = inflateSync(Buffer.from(match[1], "latin1")).toString(
-                "latin1",
+            contents.push(
+                inflateSync(Buffer.from(match[1], "latin1")).toString("latin1"),
             );
         } catch {
-            continue;
+            // Not compressed
         }
+    }
+    return contents;
+}
+
+/** The outlined rectangles on every page, as [x, y, width, height]. */
+const outlinedBoxes = (pdf: Uint8Array) =>
+    streamsOf(pdf).flatMap((content) =>
+        [
+            ...content.matchAll(
+                /([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) re\s+S\b/g,
+            ),
+        ].map((match) => match.slice(1, 5).map(Number)),
+    );
+
+/** The text PDFKit drew, one string per `doc.text` call, page by page. */
+function drawnText(pdf: Uint8Array): string[] {
+    const text: string[] = [];
+    for (const content of streamsOf(pdf)) {
         for (const array of content.matchAll(/\[([^\]]*)\] TJ/g))
             text.push(
                 [...array[1].matchAll(/<([0-9a-f]*)>/gi)]
@@ -166,6 +183,34 @@ describe("renderCoordinateSheetPdf", () => {
         // Every row of every sheet
         expect(text.filter((t) => t === "28")).toHaveLength(6);
     });
+
+    // Measured from 0.2.2's quarter sheets, which the browser laid out
+    it.each([
+        { includeMeasures: true, shares: [0.13, 0.086, 0.173, 0.306, 0.306] },
+        { includeMeasures: false, shares: [0.157, 0.105, 0.369, 0.369] },
+    ])(
+        "shares a quarter sheet's table as the old sheets did (measures: $includeMeasures)",
+        async ({ includeMeasures, shares }) => {
+            const pdf = await renderCoordinateSheetPdf(
+                args({
+                    quarterPages: true,
+                    includeMeasures,
+                    sheets: [sheet("T1", 1)],
+                }),
+            );
+            const [box, ...cells] = outlinedBoxes(pdf);
+            const widths = cells
+                .slice(0, shares.length)
+                .map(([, , width]) => width);
+            const table = widths.reduce((sum, width) => sum + width, 0);
+
+            // The box's own line is inside its quarter of the page
+            expect(box).toEqual([36.375, 36.375, 269.25, 359.25]);
+            widths.forEach((width, i) =>
+                expect(width / table).toBeCloseTo(shares[i], 2),
+            );
+        },
+    );
 
     it("keeps a drill number on one line in its bar", async () => {
         const numbers = ["G1", "G10", "G14", "W7", "M12"];

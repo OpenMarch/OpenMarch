@@ -112,7 +112,9 @@ const FULL: Look = {
 };
 
 const QUARTER: Look = {
-    columns: { page: 0.15, counts: 0.1, measures: 0.2, x: 0.275, y: 0.275 },
+    // Shares, not percentages: the HTML's added up to more than its table, and
+    // these come out as the browser shared it, with or without measures
+    columns: { page: 0.15, counts: 0.1, measures: 0.2, x: 0.355, y: 0.355 },
     bar: { size: 12, padding: 6, lineHeight: 1.15 },
     table: {
         size: 7.5,
@@ -127,7 +129,8 @@ const QUARTER: Look = {
 const QUARTER_BOX = {
     width: CONTENT.width / 2,
     height: (CONTENT.bottom - CONTENT.top) / 2,
-    padding: 7.2,
+    /** 0.1 in inside the box's own line */
+    padding: 7.2 + LINE_WIDTH,
 };
 /** Quarter sheet text shrinks no smaller than this to fit its rows. */
 const QUARTER_MIN_SIZE = 5;
@@ -192,9 +195,16 @@ export async function renderCoordinateSheetPdf(
             const boxX = CONTENT.left + (i % 2) * QUARTER_BOX.width;
             const boxY =
                 CONTENT.top + (Math.floor(i / 2) % 2) * QUARTER_BOX.height;
+            // Each box has its own line, so the two between boxes make a
+            // thicker one to cut along
             doc.lineWidth(LINE_WIDTH)
                 .strokeColor("#333333")
-                .rect(boxX, boxY, QUARTER_BOX.width, QUARTER_BOX.height)
+                .rect(
+                    boxX + LINE_WIDTH / 2,
+                    boxY + LINE_WIDTH / 2,
+                    QUARTER_BOX.width - LINE_WIDTH,
+                    QUARTER_BOX.height - LINE_WIDTH,
+                )
                 .stroke();
             drawQuarterSheet(doc, text, sheet, columns, headers, {
                 x: boxX + QUARTER_BOX.padding,
@@ -303,9 +313,15 @@ function drawQuarterSheet(
             box.width,
         );
     }
-    // Still too long at the smallest size: cut off at the box, not over the next
+    // Still too long at the smallest size: cut off at the box, not over the
+    // next. The outer half of the table's edge lines is outside the table
     doc.save()
-        .rect(box.x, box.y, box.width, box.bottom - box.y)
+        .rect(
+            box.x - LINE_WIDTH / 2,
+            box.y,
+            box.width + LINE_WIDTH,
+            box.bottom - box.y + LINE_WIDTH / 2,
+        )
         .clip();
     drawRow(doc, text, table, table.head, box.x, y, null);
     y += table.head.height;
