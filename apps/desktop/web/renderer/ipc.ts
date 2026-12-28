@@ -19,11 +19,22 @@ const pending = new Map<
 
 let worker: Worker | null = null;
 let nextId = 1;
+/**
+ * Messages for a worker that is still starting. It reads none until it says it is ready, and the
+ * app's code loads meanwhile, so anything sent before then waits here.
+ */
+let held: ToWorker[] | null = null;
+
+function postToWorker(message: ToWorker) {
+    if (held) held.push(message);
+    else worker?.postMessage(message);
+}
 
 /** The worker is gone: fails every waiting call, and later calls at once. */
 function workerFailed(error: Error) {
     worker?.terminate();
     worker = null;
+    held = null;
     for (const call of pending.values()) call.reject(error);
     pending.clear();
 }
@@ -60,13 +71,14 @@ export function invokeWorker<T = unknown>(
             resolve: resolve as (value: unknown) => void,
             reject,
         });
-        worker!.postMessage(message);
+        postToWorker(message);
     });
 }
 
 /** Starts the worker and resolves once it has reopened the last show, if any. */
 export function startWorker(): Promise<WorkerStatus> {
     return new Promise((resolve, reject) => {
+        held = [];
         worker = new Worker(
             new URL("../worker/backend.worker.ts", import.meta.url),
             {
@@ -92,6 +104,9 @@ export function startWorker(): Promise<WorkerStatus> {
                 switch (message.type) {
                     case "ready":
                         ready = true;
+                        for (const waiting of held ?? [])
+                            worker?.postMessage(waiting);
+                        held = null;
                         resolve(message.status);
                         break;
                     case "fatal": {
@@ -144,7 +159,7 @@ export const ipcRenderer = {
             return;
         }
         const message: ToWorker = { type: "send", channel, args };
-        worker?.postMessage(message);
+        postToWorker(message);
     },
     on(channel: string, listener: Listener) {
         if (!rendererListeners.has(channel))

@@ -1,6 +1,7 @@
 import { prefersReducedMotion } from "./reducedMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLatestCallback } from "./useLatestCallback";
+import { useOpeningInput, type TimelineOpening } from "./useTimelineOpening";
 import {
     beatX,
     followPageRanges,
@@ -75,6 +76,7 @@ const afterTwoFrames = (then: () => void) => {
  * The scroll is read from scroll events and the size from props, so a frame reads no layout.
  */
 export function useTimelineFollow({
+    opening,
     viewportRef,
     viewportWidth,
     contentWidth,
@@ -89,6 +91,8 @@ export function useTimelineFollow({
     selectionRange,
     onFrameScroll,
 }: {
+    /** Until the timeline is drawn the view stays, and where it would go is noted */
+    opening: TimelineOpening;
     viewportRef: React.RefObject<HTMLDivElement | null>;
     viewportWidth: number;
     /** The scroller's content width: the initial page's box and the beats */
@@ -224,7 +228,7 @@ export function useTimelineFollow({
         const dt = s.lastFrame ? (now - s.lastFrame) / 1000 : 1 / 60;
         s.lastFrame = now;
         const view = readView();
-        if (!view) return;
+        if (!view || opening.isWaiting()) return;
         const { scale, pageRanges: ranges, loop: playedLoop } = latest.current;
         const playing = latest.current.isPlaying;
         // Something else moved the view (a zoom, Fit, a scrub at the edge): the glide gives way
@@ -378,7 +382,7 @@ export function useTimelineFollow({
 
     /** The least move that shows `startBeat`–`endBeat` with a margin, gliding */
     const revealBeats = useLatestCallback(
-        (startBeat: number, endBeat: number) => {
+        (startBeat: number, endBeat: number, cut = false) => {
             const view = readView();
             if (!view) return;
             const target = revealRangeScroll({
@@ -386,7 +390,7 @@ export function useTimelineFollow({
                 startX: playheadX(startBeat),
                 endX: playheadX(endBeat),
             });
-            if (target !== null) startGlide(target);
+            if (target !== null) startGlide(target, cut);
         },
     )!;
 
@@ -479,6 +483,35 @@ export function useTimelineFollow({
         };
     }, [schedule, stopGlide, updateOffscreen, viewportRef]);
 
+    /** The scroll as it is now: its event may still be on its way */
+    const readScroll = () => {
+        const viewport = viewportRef.current;
+        if (viewport) state.current.scrollLeft = viewport.scrollLeft;
+    };
+
+    /** A loop that fits is framed as it starts to play. Before the timeline is drawn it cuts there */
+    const frameLoop = (cut = false) => {
+        const view = readView();
+        if (
+            view &&
+            loop &&
+            (loop.endBeatIndex - loop.startBeatIndex) * pixelsPerBeat <=
+                view.width
+        )
+            revealBeats(loop.startBeatIndex, loop.endBeatIndex, cut);
+    };
+    const playOnceDrawn = useOpeningInput(opening, "play", () => {
+        readScroll();
+        frameLoop(true);
+        const view = readView();
+        const beat = currentBeat();
+        if (view && playheadOffscreen({ view, x: playheadX(beat) }) !== null)
+            startGlide(
+                landingScroll({ view, scale, pages: pageRanges, beat }),
+                true,
+            );
+    });
+
     // Play brings the playhead (or a loop that fits) into view and resumes following; the frames
     // run while playing. Stopping leaves the view where it is.
     const wasPlaying = useRef(isPlaying);
@@ -499,16 +532,10 @@ export function useTimelineFollow({
         }
         s.paused = false;
         s.touched = false;
-        const view = readView();
         // A loop that fits is framed once; the first frame then sees the playhead in view where
         // the glide is going
-        if (
-            view &&
-            loop &&
-            (loop.endBeatIndex - loop.startBeatIndex) * pixelsPerBeat <=
-                view.width
-        )
-            revealBeats(loop.startBeatIndex, loop.endBeatIndex);
+        if (opening.isWaiting()) playOnceDrawn();
+        else frameLoop();
         schedule();
         // Only when playing starts or stops
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -521,6 +548,33 @@ export function useTimelineFollow({
         if (viewport) state.current.scrollLeft = viewport.scrollLeft;
         updateOffscreen();
     }, [contentWidth, stopGlide, updateOffscreen, viewportRef, viewportWidth]);
+
+    /** Shows the selected beats, or the playhead's page */
+    const show = (
+        beat: number,
+        selected: TimelineBeatRange | null,
+        cut = false,
+    ) => {
+        if (selected) {
+            revealBeats(selected.startBeatIndex, selected.endBeatIndex, cut);
+            return;
+        }
+        const view = readView();
+        const target =
+            view &&
+            revealPlayheadScroll({ view, scale, pages: pageRanges, beat });
+        if (target === null) return;
+        state.current.paused = false;
+        startGlide(target, cut);
+    };
+    const showOnceDrawn = useOpeningInput(
+        opening,
+        "show",
+        (beat: number, selected: TimelineBeatRange | null) => {
+            readScroll();
+            show(beat, selected, true);
+        },
+    );
 
     // Stopped: navigation (and Play Page Once going back to its set) brings the playhead's page
     // into view, and a page selected from outside the timeline moves the least to show it
@@ -536,30 +590,17 @@ export function useTimelineFollow({
             updateOffscreen();
             return;
         }
-        const view = readView();
-        if (!view) return;
+        if (!readView()) return;
         const selectionMoved =
             selectionRange !== null &&
             (before.selectionRange?.startBeatIndex !==
                 selectionRange.startBeatIndex ||
                 before.selectionRange?.endBeatIndex !==
                     selectionRange.endBeatIndex);
-        if (selectionMoved) {
-            revealBeats(
-                selectionRange.startBeatIndex,
-                selectionRange.endBeatIndex,
-            );
-        } else if (before.positionBeat !== positionBeat) {
-            const target = revealPlayheadScroll({
-                view,
-                scale,
-                pages: pageRanges,
-                beat: positionBeat,
-            });
-            if (target !== null) {
-                s.paused = false;
-                startGlide(target);
-            }
+        if (selectionMoved || before.positionBeat !== positionBeat) {
+            const selected = selectionMoved ? selectionRange : null;
+            if (opening.isWaiting()) showOnceDrawn(positionBeat, selected);
+            else show(positionBeat, selected);
         }
         updateOffscreen();
         // Only on navigation; the zoom and the pages are read as they are
