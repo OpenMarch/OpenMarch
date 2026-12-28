@@ -478,7 +478,7 @@ test.describe("with props at their size, seen from the performers' side (#1265)"
 });
 
 test.describe("filming the 3D View with one camera", () => {
-    test("offers the venue's cameras, without the Director cameras still being built", async ({
+    test("offers the venue's cameras, and Director cameras once there is a cut", async ({
         show,
     }) => {
         const { page } = show;
@@ -496,8 +496,10 @@ test.describe("filming the 3D View with one camera", () => {
             page.getByRole("option", { name: "Press box", exact: true }),
         ).toBeVisible({ timeout: 60_000 });
         await expect(
-            page.getByRole("option", { name: /Director cameras/ }),
-        ).toHaveCount(0);
+            page.getByRole("option", {
+                name: "Director cameras (no cuts yet)",
+            }),
+        ).toBeDisabled();
         await page
             .getByRole("option", { name: "Press box", exact: true })
             .click();

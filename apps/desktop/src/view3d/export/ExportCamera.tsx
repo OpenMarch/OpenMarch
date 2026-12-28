@@ -197,6 +197,7 @@ export default function ExportCamera({ shot }: { shot: ExportShot }) {
                         useCameraStore.getState().eyeLensDrawable
                             ? sitOptions(incoming).widthDeg
                             : null,
+                    focuses: !!incoming?.focus,
                 },
             );
         } else setPictureTransition(null);

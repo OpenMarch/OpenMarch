@@ -22,12 +22,19 @@ describe("the picture a video was last made of", () => {
     });
 
     it("is the 2D field once its camera is gone, not while cameras load", () => {
-        expect(availablePicture(PRESS_BOX, [{ id: "pressBox" }])).toEqual(
+        expect(availablePicture(PRESS_BOX, [{ id: "pressBox" }], null)).toEqual(
             PRESS_BOX,
         );
-        expect(availablePicture(PRESS_BOX, null)).toEqual(PRESS_BOX);
-        expect(availablePicture(PRESS_BOX, [{ id: "endZone" }])).toEqual({
+        expect(availablePicture(PRESS_BOX, null, null)).toEqual(PRESS_BOX);
+        expect(availablePicture(PRESS_BOX, [{ id: "endZone" }], [])).toEqual({
             kind: "field",
         });
+    });
+
+    it("is the 2D field when the show has no cuts, not while they load", () => {
+        const director = { kind: "director" } as const;
+        expect(availablePicture(director, [], [{ id: 1 }])).toEqual(director);
+        expect(availablePicture(director, [], null)).toEqual(director);
+        expect(availablePicture(director, [], [])).toEqual({ kind: "field" });
     });
 });

@@ -5,6 +5,7 @@ import type {
 } from "../database/performerFigures";
 import type { ModifiedAudioFileArgs } from "@/global/classes/AudioFile";
 import type Page from "@/global/classes/Page";
+import type { PdfFontFace } from "@/components/exporting/utils/pdfFonts";
 import {
     contextBridge,
     ipcRenderer,
@@ -521,7 +522,9 @@ const APP_API = {
      */
     repairDatabase: (dbPath: string): Promise<string | null> =>
         ipcRenderer.invoke("database:repair", dbPath),
-    closeCurrentFile: () => ipcRenderer.invoke("closeCurrentFile"),
+    /** `forNewShow`: the start page then opens the new-show dialog, if the show does close. */
+    closeCurrentFile: (options?: { forNewShow?: boolean }) =>
+        ipcRenderer.invoke("closeCurrentFile", options),
     // Saving through a working copy (ADR 0018)
     workingCopy: {
         /** The open show's save state, or null when it's edited in place. */
@@ -759,6 +762,8 @@ const APP_API = {
             exportDir: string;
             individualCharts: boolean;
             notesAppendixPages?: { pageName: string; notes: string }[];
+            /** Fonts for text Helvetica can't draw (see `loadPdfFonts`) */
+            fonts?: PdfFontFace[];
         }) => ipcRenderer.invoke("export:generateDocForMarcher", args),
 
         videoStart: (

@@ -10,7 +10,6 @@ import {
     SelectSeparator,
     SelectTriggerButton,
 } from "@openmarch/ui";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
 import type { VenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import type { Picture3d } from "./exportVideo3d";
@@ -20,15 +19,20 @@ export type VideoPicture = { readonly kind: "field" } | Picture3d;
 
 export const FIELD_PICTURE: VideoPicture = { kind: "field" };
 
-/** `picture`, or the 2D field once its camera isn't one of the venue's. `cameras` null: loading. */
+/**
+ * `picture`, or the 2D field once its camera isn't one of the venue's, or the Director cameras
+ * have no cut. `cameras` or `cuts` null: loading.
+ */
 export function availablePicture(
     picture: VideoPicture,
     cameras: readonly { readonly id: string }[] | null,
+    cuts: readonly unknown[] | null,
 ): VideoPicture {
     const gone =
-        picture.kind === "camera" &&
-        cameras !== null &&
-        !cameras.some((camera) => camera.id === picture.cameraId);
+        picture.kind === "camera"
+            ? cameras !== null &&
+              !cameras.some((camera) => camera.id === picture.cameraId)
+            : picture.kind === "director" && cuts?.length === 0;
     return gone ? FIELD_PICTURE : picture;
 }
 
@@ -43,8 +47,8 @@ function pictureOf(value: string): VideoPicture {
 
 /**
  * The Export video dialog's Picture choice: the 2D field, as before, or the 3D View filmed by the
- * Director cameras lane or by one of the venue's cameras throughout. The lane is offered only where
- * Director Mode is (`cameraLaneAvailable`); the venue's cameras always are.
+ * Director cameras lane or by one of the venue's cameras throughout. The lane can be
+ * chosen once it has a cut.
  */
 export default function PictureChoice({
     value,
@@ -59,11 +63,7 @@ export default function PictureChoice({
     className?: string;
 }) {
     const { t } = useTranslate();
-    const laneAvailable = cameraLaneAvailable();
-    const { data: cuts } = useQuery({
-        ...cameraCutsQueryOptions(),
-        enabled: laneAvailable,
-    });
+    const { data: cuts } = useQuery(cameraCutsQueryOptions());
     const hasCuts = (cuts?.length ?? 0) > 0;
     const label =
         value.kind === "field"
@@ -93,13 +93,11 @@ export default function PictureChoice({
                     <SelectItem value="field">
                         {t("exportCoordinates.videoPictureField")}
                     </SelectItem>
-                    {laneAvailable && (
-                        <SelectItem value="director" disabled={!hasCuts}>
-                            {hasCuts
-                                ? t("cameraLane.name")
-                                : t("exportCoordinates.videoPictureNoCuts")}
-                        </SelectItem>
-                    )}
+                    <SelectItem value="director" disabled={!hasCuts}>
+                        {hasCuts
+                            ? t("cameraLane.name")
+                            : t("exportCoordinates.videoPictureNoCuts")}
+                    </SelectItem>
                     {cameras && cameras.length > 0 && (
                         <>
                             <SelectSeparator />
