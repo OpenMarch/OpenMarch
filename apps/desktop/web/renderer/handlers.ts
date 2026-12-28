@@ -60,7 +60,11 @@ import { createPdfFontStore } from "./pdfFontStore";
 import {
     browserDrillChartExportDeps,
     createDrillChartExportHandlers,
+    download,
+    newExportId,
 } from "./drillChartExport";
+import { createCoordinateSheetExportHandlers } from "./coordinateSheetExport";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 
 const SETTINGS_KEY = storageKey("settings");
 /** Tells this build's other pages (e.g. the settings window) about a change. */
@@ -302,6 +306,16 @@ export async function backUpShow(id?: string | null): Promise<BackupResult> {
 }
 
 /**
+ * Runs `operation` once the edits asked for so far are over. Loads the edits' queue here because
+ * the database code reads `window.electron`, which is set after this module.
+ */
+async function betweenEdits<T>(operation: () => Promise<T>): Promise<T> {
+    const { withTimelineWriteLock } =
+        await import("../../src/db-functions/history");
+    return withTimelineWriteLock(operation);
+}
+
+/**
  * Opens `file` as the show and reloads into it, as `setActiveDb` does.
  * `force`: the person chose to replace the open show even though its latest
  * changes couldn't be stored.
@@ -309,13 +323,16 @@ export async function backUpShow(id?: string | null): Promise<BackupResult> {
 export async function openShowFile(file: File, force = false): Promise<number> {
     let status: number;
     try {
-        status = await invokeWorker<number>(
-            WEB_CHANNELS.openShow,
-            new Uint8Array(await file.arrayBuffer()),
-            file.name,
-            force,
-            // A file the person picked: that file is their backup.
-            true,
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        status = await betweenEdits(() =>
+            invokeWorker<number>(
+                WEB_CHANNELS.openShow,
+                bytes,
+                file.name,
+                force,
+                // A file the person picked: that file is their backup.
+                true,
+            ),
         );
     } catch (error) {
         window.alert(
@@ -688,6 +705,10 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             filePath: options.defaultPath ?? "",
         }),
     );
+    // The page goes on into the draft, so an edit of the show it replaces must be over first
+    handleInPage("newShow:createDraft", () =>
+        betweenEdits(() => invokeWorker("newShow:createDraft")),
+    );
     handleInPage(
         "newShow:finalizeDraft",
         async (targetPath: string, projectName: string) => {
@@ -719,11 +740,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         if (!file) return { success: false, cancelled: true };
         const { name } = file;
         const data = await file.arrayBuffer();
-        // Between two edits, and never while the picker is up, when edits must still save. Loaded
-        // here because the database code reads `window.electron`, which is set after this module
-        const { withTimelineWriteLock } =
-            await import("../../src/db-functions/history");
-        return withTimelineWriteLock(() => insertAudio(data, name));
+        // Never while the picker is up, when edits must still save
+        return betweenEdits(() => insertAudio(data, name));
     });
     // A drill's music, already in the page: no picker. Refused as on desktop
     // (`checkAudioBytes`), in the same error shape. Its caller holds the write lock
@@ -776,20 +794,41 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     const drillCharts = createDrillChartExportHandlers(
         browserDrillChartExportDeps({ appleTouch, share: shareFile }),
     );
-    handleInPage("export:createExportDirectory", (defaultName: string) =>
-        drillCharts.createExportDirectory(defaultName),
+    handleInPage(
+        "export:createExportDirectory",
+        (defaultName: string, fieldImage?: Uint8Array) =>
+            drillCharts.createExportDirectory(defaultName, fieldImage),
     );
     handleInPage(
         "export:generateDocForMarcher",
         (args: Parameters<typeof drillCharts.generateDocForMarcher>[0]) =>
             drillCharts.generateDocForMarcher(args),
     );
-    // "Open the exported file" in Electron; here, save the finished file
-    handleInPage("open-export-directory", (path: string) =>
-        drillCharts.owns(path)
-            ? drillCharts.deliver(path)
-            : video.deliver(path),
+    // Coordinate sheets: drawn in the page, kept in memory and saved from a
+    // tap (see ./coordinateSheetExport.ts).
+    const coordinateSheets = createCoordinateSheetExportHandlers({
+        load: () => import("./coordinateSheetRender"),
+        explainLoadFailure,
+        download,
+        newId: newExportId,
+        appleTouch,
+        share: shareFile,
+    });
+    handleInPage(WEB_CHANNELS.prepareCoordinateSheets, () =>
+        coordinateSheets.prepare(),
     );
+    handleInPage(WEB_CHANNELS.cancelCoordinateSheets, () =>
+        coordinateSheets.cancel(),
+    );
+    handleInPage("export:pdf", (request: CoordinateSheetExportRequest) =>
+        coordinateSheets.exportSheets(request),
+    );
+    // "Open the exported file" in Electron; here, save the finished file
+    handleInPage("open-export-directory", (path: string) => {
+        if (drillCharts.owns(path)) return drillCharts.deliver(path);
+        if (coordinateSheets.owns(path)) return coordinateSheets.deliver(path);
+        return video.deliver(path);
+    });
 
     handleInPage("database:repair", () => {
         throw new Error(tolgee.t("web.repairUnavailable"));

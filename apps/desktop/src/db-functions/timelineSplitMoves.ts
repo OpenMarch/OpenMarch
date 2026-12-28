@@ -73,7 +73,10 @@ import { lanesOfTransitions } from "./timelineLanes";
  */
 
 /** "T1, T2 and T3", or "T1, T2, T3 and 4 more", in marcher id order. */
-const labelList = (labels: Map<number, string>, ids: readonly number[]) => {
+export const labelList = (
+    labels: ReadonlyMap<number, string>,
+    ids: readonly number[],
+) => {
     const names: TimelineTextArg[] = [...ids]
         .sort((a, b) => a - b)
         .map(

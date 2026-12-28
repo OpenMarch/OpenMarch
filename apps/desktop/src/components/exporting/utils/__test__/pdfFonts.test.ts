@@ -9,6 +9,7 @@ import {
     pdfFontRuns,
     type PdfFontFace,
 } from "../pdfFonts";
+import { withoutDrawnArrows } from "../pdfTextLayout";
 import { cjkOrder, loadPdfFonts, parseUnicodeRange } from "../pdfFontFiles";
 import { svgTextInPdfFonts } from "../pdfFontsSvg";
 
@@ -45,6 +46,11 @@ describe("helveticaHas", () => {
         expect(needsPdfFonts(["Fall Show", "夏のショー"])).toBe(true);
         // A decomposed é composes to Latin-1
         expect(needsPdfFonts(["Ete\u0301"])).toBe(false);
+        // Drill charts have no arrows without one; coordinate sheets draw theirs
+        expect(needsPdfFonts(["Closer → Finale"])).toBe(true);
+        expect(
+            needsPdfFonts(["1(1) → 3(1)", "← A"].map(withoutDrawnArrows)),
+        ).toBe(false);
     });
 });
 

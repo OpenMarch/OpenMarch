@@ -9,6 +9,7 @@ import {
     and,
     ne,
     isNotNull,
+    getTableName,
 } from "drizzle-orm";
 import {
     createBeatsInTransaction,
@@ -318,6 +319,53 @@ export async function updatePages({
             }),
     );
     return transactionResult;
+}
+
+/** One stretch of typing in a page's notes: however often it is saved, it is one undo step. */
+export interface NotesTyping {
+    readonly pageId: number;
+    /** Its undo step (`getLatestUndoEntryToken`), once the first save is in */
+    undoToken: string | null;
+}
+
+export const newNotesTyping = (pageId: number): NotesTyping => ({
+    pageId,
+    undoToken: null,
+});
+
+/**
+ * Saves the notes typed on a page. A later save of the same `typing` joins the undo step its
+ * first one made, so undo goes back to before the typing. If anything else has been done or
+ * undone since, it makes a step of its own, which the saves after it join. Saves land in the
+ * order they were asked for.
+ */
+export async function updatePageNotes({
+    db,
+    notes,
+    typing,
+}: {
+    db: DbConnection;
+    notes: string | null;
+    typing: NotesTyping;
+}): Promise<void> {
+    await transactionWithHistory(
+        db,
+        "updatePageNotes",
+        (tx) =>
+            updatePagesInTransaction({
+                modifiedPages: [{ id: typing.pageId, notes }],
+                tx,
+            }),
+        {
+            joinEntry: {
+                token: () => typing.undoToken,
+                tables: [getTableName(schema.pages)],
+            },
+            onUndoToken: (token) => {
+                typing.undoToken = token;
+            },
+        },
+    );
 }
 
 const filterOutFirstPage = (pageIds: Set<number>): Set<number> => {
