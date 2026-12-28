@@ -18,6 +18,8 @@ function fullPassTrack(
     const seconds = Math.min(beats[beats.length - 1]!.timestamp + 1, 1800);
     const output = new Float32Array(Math.ceil(seconds * SAMPLE_RATE));
     for (const beat of beats) {
+        // A beat that lasts no time has no click
+        if (beat.duration <= 0) continue;
         if (onlyMeasures && !firsts.has(beat.index)) continue;
         const start = Math.floor(beat.timestamp * SAMPLE_RATE);
         const sound = firsts.has(beat.index) ? accentClick : click;
