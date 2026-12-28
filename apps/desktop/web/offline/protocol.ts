@@ -59,4 +59,6 @@ export const cacheNames = (scope: string) => ({
     threeD: `openmarch-app:${scope}:3d`,
     /** Each version's page, by its id */
     pages: `openmarch-app:${scope}:pages`,
+    /** Fonts the files leave out, stored by the page for the shows that use them */
+    fonts: `openmarch-app:${scope}:fonts`,
 });

@@ -51,6 +51,10 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   week. The second part matters most: Chrome
   reports 10 GB free whatever is there.
 - **What's left out:** the welcome videos. They load from the site.
+- **Large PDF fonts are kept per show.** The Japanese, Chinese and Korean fonts exports use are 17 MB,
+  so they aren't in the version. While online, the page stores the pieces the open show's text and the
+  app's language need, some 40 KB each, in a cache of their own (`web/renderer/pdfFontStore.ts`). An
+  export that needs a piece that isn't there, offline, stops and says so rather than print junk.
 - **By channel.** `OFFLINE_CHANNELS` in `web/offline/channels.ts` lists the channels that do this:
   `nightly` for now. Previews of other branches are nightly builds too, but don't, or reopening one
   would show an earlier push. A branch with "offline" in its name does, to try it out.

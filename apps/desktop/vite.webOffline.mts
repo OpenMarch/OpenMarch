@@ -16,9 +16,16 @@ import {
  * needs one or the other: a browser keeps using a service worker whose file is simply gone.
  */
 
-/** Files that load from the site: videos and source maps */
-const isLeftOut = (file: string) =>
-    !file.startsWith("assets/") || /\.(map|mp4)$/.test(file);
+/**
+ * Files that load from the site: videos, source maps, and the Japanese, Chinese and Korean fonts
+ * for PDF exports, of which the page keeps what a show uses (`web/renderer/pdfFontStore.ts`)
+ */
+const isLeftOut = (file: string, sources: readonly string[]) =>
+    !file.startsWith("assets/") ||
+    /\.(map|mp4)$/.test(file) ||
+    sources.some((source) =>
+        /@fontsource\/noto-sans-(jp|sc|tc|kr)\//.test(source),
+    );
 
 /** The 3D View's models, animations and tables, stored after the editor */
 const isThreeD = (sources: readonly string[]) =>
@@ -89,7 +96,7 @@ export const offlineApp = ({
             for (const [file, output] of Object.entries(bundle)) {
                 const sources =
                     output.type === "asset" ? output.originalFileNames : [];
-                if (isLeftOut(file)) continue;
+                if (isLeftOut(file, sources)) continue;
                 const content =
                     output.type === "asset" ? output.source : output.code;
                 (isThreeD(sources) ? threeD : files).push({
