@@ -23,6 +23,8 @@ describe("web build shortcuts", () => {
             category: "file",
             scope: "global",
             defaultBindings: ["$mod+O"],
+            // As on desktop, a held key opens once
+            ignoreRepeat: true,
         });
     });
 
