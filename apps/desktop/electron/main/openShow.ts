@@ -115,6 +115,8 @@ export interface OpenShowOptions {
      * name, or fails if it was taken meanwhile.
      */
     conversionBackupPath?: string;
+    /** Do nothing if the file is the show already open: reopening it loses the undo history. */
+    keepIfOpen?: boolean;
 }
 
 export interface OpenShowResult {

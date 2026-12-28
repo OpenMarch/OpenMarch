@@ -390,7 +390,7 @@ export async function refuseTrailRows(
  * both read end spots this way (step 9), so they agree.
  */
 export async function endSpotsInMove(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     timelineId: number,
     ids: readonly number[],
 ): Promise<Map<number, XY> | null> {

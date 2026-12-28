@@ -7,7 +7,7 @@ import {
     type Object3D,
     type Vector3Tuple,
 } from "three";
-import { ft, setFlushBacking } from "../../environment";
+import { ft, lightingValues, setFlushBacking } from "../../environment";
 import type { LightingPreset } from "../../types";
 import type {
     DressContext,
@@ -53,7 +53,10 @@ export function schoolDress(
     const walls = new QuadBuilder();
     const wallPlacements: { at: Matrix4; spec: StandSpec }[] = [];
     const owned: { dispose(): void }[] = [];
+    const steelTint = style.kind === "aluminum" ? 0x8d939c : 0x54585f;
     let rearMat: MeshStandardMaterial | undefined;
+    let wallMat: MeshStandardMaterial | undefined;
+    let steelMat: MeshStandardMaterial | undefined;
     const site: SiteOutput = buildSite(
         frame,
         style.site,
@@ -149,7 +152,7 @@ export function schoolDress(
         buildPodium(position: Vector3Tuple, size: typeof PODIUM) {
             addPodium(
                 props,
-                steel,
+                steelTint,
                 position,
                 size,
                 input.params.homeColor,
@@ -185,7 +188,7 @@ export function schoolDress(
             if (high || style.kind === "aluminum") {
                 const wallMap = wallTexture(wallRuns);
                 const wallGeo = walls.build();
-                const wallMat = new MeshStandardMaterial({
+                wallMat = new MeshStandardMaterial({
                     map: wallMap,
                     roughness: 0.75,
                 });
@@ -208,9 +211,8 @@ export function schoolDress(
             }
             if (high && style.kind === "concrete") objects.push(rearWalls());
 
-            const steelTint = style.kind === "aluminum" ? 0x8d939c : 0x54585f;
             if (high) {
-                const steelMat = new MeshStandardMaterial({
+                steelMat = new MeshStandardMaterial({
                     color: steelTint,
                     metalness: 0.5,
                     roughness: 0.5,
@@ -246,6 +248,11 @@ export function schoolDress(
             const k = glowFor(preset);
             stands.forEach((s) => s.setGlow(k));
             if (rearMat) rearMat.emissiveIntensity = k;
+            // The stands dim with their crowd, so the field stays brightest.
+            const level = lightingValues(preset).standsLevel ?? 1;
+            stands.forEach((s) => s.setLevel(level));
+            wallMat?.color.setScalar(level);
+            steelMat?.color.setHex(steelTint).multiplyScalar(level);
             site.setLighting(preset);
         },
         dispose() {
@@ -259,7 +266,7 @@ export function schoolDress(
 /** The director's podium: a scaffold tower with a deck, rails and a ladder. */
 function addPodium(
     props: BoxBatch,
-    steel: BoxBatch,
+    steelTint: number,
     [x, y, z]: Vector3Tuple,
     size: typeof PODIUM,
     homeColor: string,
@@ -307,7 +314,8 @@ function addPodium(
             local.add([0, yy, d / 2 + ft(0.4)], [ft(1.6), ft(0.12), ft(0.12)]);
         }
     }
-    steel.append(local.transform(at));
+    // Not in the stands' steel, which dims at night: the podium is on the field.
+    props.append(local.fill(steelTint).transform(at));
     props.append(lp.transform(at));
 }
 

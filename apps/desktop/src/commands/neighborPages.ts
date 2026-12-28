@@ -48,7 +48,7 @@ const performers = z
             }),
     ])
     .describe(
-        'The marchers, by id like m_41, or "all" for every marcher (props and equipment stay put).',
+        'The marchers, by id like m_41, or "all" for every unlocked marcher (locked marchers, props and equipment stay put).',
     );
 
 const page = idSchema(
@@ -147,11 +147,12 @@ async function runNeighborPage(
 
     // From when the call arrived (`runCommand`), before anything was read
     const revision = ctx.revisionAtStart ?? showRevision();
-    // "all" is the performers: props and equipment stay put, as the person's action leaves them
+    // "all" is the unlocked performers: locked ones, props and equipment stay put, as the
+    // person's action leaves them
     const marcherIds =
         who === "all"
             ? (await getMarcherRowsIncludingItems({ db: ctx.db }))
-                  .filter((row) => row.type !== "item")
+                  .filter((row) => row.type !== "item" && !row.locked)
                   .map((row) => row.id)
             : who;
     // A write still in flight must reach the resolver first, or the plan starts from stale spots

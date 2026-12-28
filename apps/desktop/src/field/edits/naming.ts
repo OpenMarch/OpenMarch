@@ -1,4 +1,5 @@
 import type { Checkpoint, FieldProperties } from "@openmarch/core";
+import { footballMidfieldYards } from "@/global/classes/fieldTemplates/footballMidfield";
 import { snapSteps } from "./fieldModel";
 import type { FieldAxis } from "./types";
 
@@ -66,12 +67,13 @@ const DEFAULT_SIDES = {
 };
 
 type NamingField = Pick<FieldProperties, "useHashes"> &
-    Partial<Pick<FieldProperties, "sideDescriptions">>;
+    Partial<Pick<FieldProperties, "sideDescriptions" | "xCheckpoints">>;
 
 /**
  * The names a checkpoint gets from its position, as the templates name theirs:
- * - X on a football field (`useHashes`): yard lines, 8 steps to 5 yards from the 50 ("47.5 yard
- *   line", "47.5"; a yard number on multiples of 10). Past the goal line: "end zone 5", "EZ5"
+ * - X on a football field (`useHashes`): yard lines, 8 steps to 5 yards from midfield (the 50,
+ *   or the 40 on an 80-yard field; `footballMidfieldYards`): "47.5 yard line", "47.5"; a yard
+ *   number on multiples of 10. Past the goal line: "end zone 5", "EZ5"
  *   ("end zone", "EZ" at 10 yards, as the end zone templates).
  * - X elsewhere: grid lines every 4 steps from the "5 line" at center ("4.5 line", "4.5"), down
  *   to the 0 line 20 steps out. Past it, steps from center on the field's side ("Side 1 24 steps
@@ -89,7 +91,9 @@ export function autoCheckpointNames(
 ): AutoCheckpointNames {
     if (axis === "x") {
         if (field.useHashes) {
-            const yardLine = 50 - (Math.abs(steps) * 5) / 8;
+            const yardLine =
+                footballMidfieldYards(field.xCheckpoints ?? []) -
+                (Math.abs(steps) * 5) / 8;
             if (yardLine >= -1e-9) {
                 const yards = formatSteps(Math.max(0, yardLine));
                 const labelled = yardLine > 0 && Math.abs(yardLine % 10) < 1e-9;

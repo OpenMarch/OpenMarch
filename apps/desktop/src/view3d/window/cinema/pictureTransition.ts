@@ -14,6 +14,8 @@ export type PictureTransition =
           readonly pose: TransitionPose;
           /** The incoming camera's Human eye width, drawn through its lens; null for a plain camera */
           readonly eyeWidthDeg: number | null;
+          /** The incoming camera focuses, so once in, the post pass draws it (`PostFx.tsx`) */
+          readonly focuses: boolean;
       }
     | { readonly kind: "dip"; readonly amount: number };
 

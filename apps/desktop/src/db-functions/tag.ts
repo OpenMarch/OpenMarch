@@ -5,7 +5,10 @@ import {
     transactionWithHistory,
 } from "@/db-functions";
 import { schema } from "@/global/database/db";
-import type { TagAppearanceIdsByPageId } from "@/services/appearance/tagAppearancePages";
+import {
+    byTagAppearancePriority,
+    type TagAppearanceIdsByPageId,
+} from "@/services/appearance/tagAppearancePages";
 import {
     AppearanceComponent,
     AppearanceComponentOptional,
@@ -320,6 +323,57 @@ export const createTagAppearancesInTransaction = async ({
 };
 
 /**
+ * Starts a tag appearance on `pageId` that looks as `appearanceId` does, which holds there from an
+ * earlier page. Nothing is drawn differently until it's edited.
+ *
+ * Of two equal priorities the newer appearance is drawn, and this one is the newest. So it goes one
+ * down, with `appearanceId` and every appearance drawn under it, which keeps them all in the same
+ * order. None goes up: one added or dragged to the top later has to be drawn over them.
+ */
+export async function carryTagAppearance({
+    db,
+    appearanceId,
+    pageId,
+}: {
+    db: DbConnection;
+    appearanceId: number;
+    pageId: number;
+}): Promise<TagAppearance> {
+    return await transactionWithHistory(
+        db,
+        "carryTagAppearance",
+        async (tx) => {
+            const all = await tx.query.tag_appearances.findMany();
+            const carried = all.find((a) => a.id === appearanceId);
+            if (!carried)
+                throw new Error(`No tag appearance with id ${appearanceId}`);
+            for (const other of all)
+                if (byTagAppearancePriority(other, carried) >= 0)
+                    await tx
+                        .update(schema.tag_appearances)
+                        .set({ priority: other.priority - 1 })
+                        .where(eq(schema.tag_appearances.id, other.id));
+            const {
+                id: _id,
+                created_at: _createdAt,
+                updated_at: _updatedAt,
+                ...look
+            } = carried;
+            const created = await tx
+                .insert(schema.tag_appearances)
+                .values({
+                    ...look,
+                    start_page_id: pageId,
+                    priority: carried.priority - 1,
+                })
+                .returning()
+                .get();
+            return realDatabaseTagAppearanceToDatabaseTagAppearance(created);
+        },
+    );
+}
+
+/**
  * Updates existing tag appearances in the database.
  */
 export async function updateTagAppearances({
@@ -532,7 +586,7 @@ export async function createNewTagFromMarcherIds({
 }
 
 /**
- * Creates new marcher_tags in the database.
+ * Creates new marcher_tags in the database, leaving out marchers who already have the tag.
  */
 export async function createMarcherTags({
     newMarcherTags,
@@ -545,13 +599,24 @@ export async function createMarcherTags({
         console.warn("No new marcher_tags to create");
         return [];
     }
+    const tagged = await db.query.marcher_tags.findMany({
+        where: inArray(schema.marcher_tags.tag_id, [
+            ...new Set(newMarcherTags.map((t) => t.tag_id)),
+        ]),
+    });
+    const key = (t: { tag_id: number; marcher_id: number }) =>
+        `${t.tag_id}:${t.marcher_id}`;
+    const taggedKeys = new Set(tagged.map(key));
+    const missing = newMarcherTags.filter((t) => !taggedKeys.has(key(t)));
+    // An edit that changes nothing is refused
+    if (missing.length === 0) return [];
 
     const transactionResult = await transactionWithHistory(
         db,
         "createMarcherTags",
         async (tx) => {
             return await _createMarcherTagsInTransaction({
-                newMarcherTags,
+                newMarcherTags: missing,
                 tx,
             });
         },

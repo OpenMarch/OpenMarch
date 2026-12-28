@@ -563,22 +563,37 @@ describeDbTests("timeline history", (it) => {
             },
         );
 
-        it("leaves triggers whose columns match alone, in whichever mode they are", async ({
-            db,
-        }) => {
-            const marchersTable = getTableName(schema.marchers);
-            await installHistoryTriggers(
-                db,
-                marchersTable,
-                await tableColumns(db, marchersTable),
-                "redo",
-            );
-            const before = await triggerSql(db, "marchers_ut");
-            expect(before).toContain("history_redo");
+        // v0.1.7 switched modes outside a transaction, so a crash part way could leave these
+        testWithHistory(
+            "are put back in undo mode when left recording to the redo stack",
+            async ({ db, expectNumberOfChanges }) => {
+                const marchersTable = getTableName(schema.marchers);
+                const names = ["marchers_it", "marchers_ut", "marchers_dt"];
+                const textOf = () =>
+                    Promise.all(names.map((name) => triggerSql(db, name)));
+                const before = await textOf();
+                await installHistoryTriggers(
+                    db,
+                    marchersTable,
+                    await tableColumns(db, marchersTable),
+                    "redo",
+                );
+                expect(await textOf()).not.toEqual(before);
 
-            await createAllUndoTriggers(db);
+                await createAllUndoTriggers(db);
 
-            expect(await triggerSql(db, "marchers_ut")).toBe(before);
-        });
+                expect(await textOf()).toEqual(before);
+                const state = await expectNumberOfChanges.getDatabaseState(db);
+                await transactionWithHistory(db, "addMarcher", async (tx) => {
+                    await tx.insert(schema.marchers).values({
+                        id: 1,
+                        section: "Brass",
+                        drill_prefix: "B",
+                        drill_order: 1,
+                    });
+                });
+                await expectNumberOfChanges.test(db, 1, state);
+            },
+        );
     });
 });

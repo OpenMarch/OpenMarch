@@ -32,8 +32,12 @@ vi.mock("electron", () => ({
 vi.mock("../index", () => ({}));
 vi.mock("../view3dWindow", () => ({ openView3dWindow: vi.fn() }));
 
-const { applicationMenuTemplate, buildApplicationMenu, FILE_CLOSE_ID } =
-    await import("../application-menu");
+const {
+    applicationMenuTemplate,
+    buildApplicationMenu,
+    FILE_CLOSE_ID,
+    VIEW_RELOAD_ID,
+} = await import("../application-menu");
 
 type Template = MenuItemConstructorOptions[];
 
@@ -77,6 +81,17 @@ describe("the application menu", () => {
         expect(close?.enabled).toBe(true);
     });
 
+    it("greys out Reload while it would delete a new show, asking each time", () => {
+        let enabled = false;
+        const reload = buildApplicationMenu({
+            reloadEnabled: () => enabled,
+        }).getMenuItemById(VIEW_RELOAD_ID);
+        expect(reload?.label).toBe("Reload");
+        expect(reload?.enabled).toBe(false);
+        enabled = true;
+        expect(reload?.enabled).toBe(true);
+    });
+
     it("puts Settings in the app menu on macOS and in File elsewhere", () => {
         expect(item(mac(), "OpenMarch", "Settings…")?.accelerator).toBe(
             "CommandOrControl+,",
@@ -113,11 +128,14 @@ describe("the application menu", () => {
         expect(menu(other(), "Window").role).toBeUndefined();
     });
 
-    it("leaves Reload and the developer tools out unless it's a development build", () => {
+    it("has Reload in every build, and the other developer items only in development builds", () => {
         const roles = (template: Template) =>
             items(template, "View").map((entry) => entry.role);
-        for (const template of [mac(), other()])
-            expect(roles(template)).not.toContain("reload");
+        for (const template of [mac(), other()]) {
+            expect(roles(template)).toContain("reload");
+            expect(roles(template)).not.toContain("forceReload");
+            expect(roles(template)).not.toContain("toggleDevTools");
+        }
         expect(roles(mac({ developer: true }))).toEqual(
             expect.arrayContaining(["reload", "forceReload", "toggleDevTools"]),
         );

@@ -1,6 +1,7 @@
 import { asc } from "drizzle-orm";
 import { generatePageNames } from "@openmarch/core";
 import * as schema from "@om-electron/database/migrations/schema";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import {
     workspaceSettingsSchema,
     type WorkspaceSettings,
@@ -50,25 +51,28 @@ export const showEndBeat = (grid: PageGrid): number =>
 export async function readPageGrid(
     tx: DbConnection | DbTransaction,
 ): Promise<PageGrid> {
-    const beats = await tx
-        .select({ id: schema.beats.id })
-        .from(schema.beats)
-        .orderBy(asc(schema.beats.position), asc(schema.beats.id))
-        .all();
+    const [beats, pageRows, [utility], [settings]] = await batchInTransaction(
+        tx,
+        [
+            tx
+                .select({ id: schema.beats.id })
+                .from(schema.beats)
+                .orderBy(asc(schema.beats.position), asc(schema.beats.id)),
+            tx
+                .select({
+                    id: schema.pages.id,
+                    start_beat: schema.pages.start_beat,
+                    is_subset: schema.pages.is_subset,
+                })
+                .from(schema.pages),
+            tx
+                .select({ lastPageCounts: schema.utility.last_page_counts })
+                .from(schema.utility),
+            workspaceSettingsQuery(tx),
+        ],
+    );
     const beatIds = beats.map((b) => b.id);
     const ordinal = new Map(beatIds.map((id, i) => [id, i]));
-    const pageRows = await tx
-        .select({
-            id: schema.pages.id,
-            start_beat: schema.pages.start_beat,
-            is_subset: schema.pages.is_subset,
-        })
-        .from(schema.pages)
-        .all();
-    const utility = await tx
-        .select({ lastPageCounts: schema.utility.last_page_counts })
-        .from(schema.utility)
-        .get();
     const lastPageCounts = utility?.lastPageCounts ?? DEFAULT_LAST_PAGE_COUNTS;
     const placed = pageRows
         .filter((p) => ordinal.has(p.start_beat))
@@ -79,8 +83,7 @@ export async function readPageGrid(
         }))
         .sort((a, b) => a.start - b.start);
     // Named as `fromDatabasePages` names them, in show order
-    const { pageNumberOffset, firstPageLetter } =
-        await pageNumberingInTransaction(tx);
+    const { pageNumberOffset, firstPageLetter } = pageNumberingOf(settings);
     const names = generatePageNames(
         placed.map((p) => !!p.isSubset),
         pageNumberOffset,
@@ -113,11 +116,16 @@ export type PageNumbering = Pick<
 export async function pageNumberingInTransaction(
     tx: DbConnection | DbTransaction,
 ): Promise<PageNumbering> {
-    const unset: PageNumbering = { pageNumberOffset: 0 };
-    const row = await tx
+    return pageNumberingOf(await workspaceSettingsQuery(tx).get());
+}
+
+const workspaceSettingsQuery = (tx: DbConnection | DbTransaction) =>
+    tx
         .select({ json: schema.workspace_settings.json_data })
-        .from(schema.workspace_settings)
-        .get();
+        .from(schema.workspace_settings);
+
+function pageNumberingOf(row: { json: string } | undefined): PageNumbering {
+    const unset: PageNumbering = { pageNumberOffset: 0 };
     if (!row) return unset;
     try {
         const parsed = workspaceSettingsSchema.safeParse(JSON.parse(row.json));

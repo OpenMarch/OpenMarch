@@ -21,7 +21,6 @@
  *
  * Pure: no three.js, React or database.
  */
-import type { RgbaColor } from "@openmarch/core";
 import { FAMILIES, getSectionObjectByName } from "@/global/classes/Sections";
 import {
     carryForSection,
@@ -258,15 +257,15 @@ export interface UniformLook {
         /** What the section carries, or null. */
         carry: Carry | null;
         /**
-         * sRGB: the section's 2D fill color, for what it carries (drum
-         * shells, flag silks). Not part of the uniform; null when the
-         * section carries nothing, so looks without a carry never split
-         * by fill.
+         * sRGB: the color of what the section carries: drum shells in
+         * `DRUM_SHELL_COLOR`, plain flag silks in the uniform preset's
+         * color. Null when the section carries nothing. A section's 2D fill
+         * never reaches it (ADR 0015, amendment 2026-12-08).
          */
         carryColor: number | null;
         /**
          * The preset whose pattern paints the flag silks, or null for plain
-         * silks in `carryColor`.
+         * silks in `carryColor`. A show flag's design paints over both.
          */
         silk: UniformPresetId | null;
         /** Gold lacquer ("brass") or silver lacquer. */
@@ -280,23 +279,24 @@ export interface UniformLook {
     };
 }
 
-/** A 2D fill color as an sRGB number. */
-export function fillToNumber(c: RgbaColor): number {
-    return (
-        ((Math.round(c.r) & 255) << 16) |
-        ((Math.round(c.g) & 255) << 8) |
-        (Math.round(c.b) & 255)
-    );
-}
+/**
+ * sRGB: OpenMarch purple, every drum shell's color whatever the preset, until
+ * drum wraps are their own thing (ADR 0015, amendment 2026-12-08).
+ */
+export const DRUM_SHELL_COLOR = 0x6442ff;
+
+/** The carries whose shells take `DRUM_SHELL_COLOR`. */
+const DRUM_FAMILIES: ReadonlySet<string> = new Set(["snare", "tenors", "bass"]);
 
 /**
  * A section's uniform from the show's uniform presets: the band preset's
  * band look, or the guard preset's guard look for the guard sections
  * (`isGuard`). Nothing else about it comes from the show. Brass carry their
  * horn in gold lacquer, held as `hold` says (docs/3d/instruments.md §5).
- * `fill` (sRGB, the section's 2D fill) colors drum shells and plain flag
- * silks; without one they take the color and silk pattern of the preset
- * that dresses the section. `guard`, when set, is the equipment every guard
+ * Drum shells are `DRUM_SHELL_COLOR`; flag silks take the color and silk
+ * pattern of the preset that dresses the section. The section's 2D fill is a
+ * 2D editing aid and never reaches the uniform or what it carries (ADR 0015,
+ * amendment 2026-12-08). `guard`, when set, is the equipment every guard
  * section carries instead of its own (the settings' guard equipment). `winds`
  * holds the show's other choices: for its wind players, the brass line's
  * finish and whether the tubas carry marching tubas or sousaphones
@@ -310,7 +310,6 @@ export function sectionUniform(
     section: string,
     hold: HoldState = "up",
     options?: ModelOptions,
-    fill?: number,
     guard?: GuardModelId,
     preset: UniformPresetId = DEFAULT_UNIFORM_PRESET,
     guardPreset: GuardUniformPresetId = DEFAULT_GUARD_UNIFORM_PRESET,
@@ -352,8 +351,12 @@ export function sectionUniform(
             hatType: "shako",
             instrument: "none",
             carry,
-            carryColor: carry ? (fill ?? dress.carry) : null,
-            silk: carry && fill === undefined && dress.silk ? dressedBy : null,
+            carryColor: carry
+                ? DRUM_FAMILIES.has(carry.family)
+                    ? DRUM_SHELL_COLOR
+                    : dress.carry
+                : null,
+            silk: carry && dress.silk ? dressedBy : null,
             finish: finishFor(carry, winds.finish ?? "brass"),
             hold,
             ...(flats ? { artwork: flats.key } : {}),
