@@ -1286,9 +1286,8 @@ college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
   s"); learned Low 50% at 68 s. Load off at 60 s: up one rung every 20 s
   from 128 s (the ceiling on Low 75% ran to 128 s) to High 100% at 230 s.
 - Tone mapping: shared presets stay on ACES, my call. Captures of hs night,
-  hs day and college day under ACES, AgX and Khronos Neutral
-  (`results/quality-tiers-ab/tone-sheet.jpg`, columns ACES, AgX, Neutral,
-  Neutral at 1.5× exposure): AgX loses the team colors (the purple
+  hs day and college day under ACES, AgX, Khronos Neutral and Neutral at
+  1.5× exposure: AgX loses the team colors (the purple
   uniforms read #4b3fb1 under ACES and #706b92 under AgX; mean saturation
   −25 to −30%), so it is out. Neutral keeps hues and is the better default
   of the two, but at the same exposure it is 10–15% darker; matching ACES
@@ -1297,10 +1296,11 @@ college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
   night bloom threshold (2.2 after exposure). That is a look pass of its
   own across every venue, not part of the tier work. Mark Diesel and
   Nightpound keep Neutral as tuned.
-- Pictures: `results/quality-tiers-ab/tiers-sheet.jpg` (rows hs night press
-  box, hs night field, college day press box, college day field; columns
-  Low, Medium, High) and `quality-picker.gif` (the picker switching tiers
-  live in the web preview at hs night). Medium and High compose alike;
+- Pictures: in the description of OpenMarch/OpenMarch#1169, a sheet (rows hs
+  night press box, hs night field, college day press box, college day field;
+  columns Low, Medium, High) and the picker switching tiers live in the web
+  preview at hs night. The `results/quality-tiers-*` folders keep only the
+  summaries, not the raw data or shots. Medium and High compose alike;
   Medium's lamps carry their own halo as Low's do.
 - Unverified: Iris Xe, base M1, Electron (web preview and bench page only);
   battery (Medium ceiling and 30 fps cap from the brief not built; battery
