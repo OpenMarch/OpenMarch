@@ -146,11 +146,13 @@ that lands inside another edit's transaction joins it and is lost if that edit r
 second transaction fails to begin. So every write the renderer makes takes the same lock:
 
 - `transactionWithHistory()`, undo and redo take it themselves.
-- Wrap a write outside undo history in `withTimelineWriteLock()` (`@/db-functions/history`):
+- Wrap a write outside undo history in `withTimelineWriteLock()`, and open its transaction with
+  `editTransaction()`, which has what was read meanwhile read again if it fails (both in
+  `@/db-functions/history`):
 
 ```typescript
 await withTimelineWriteLock(() =>
-  db.transaction((tx) => saveInTransaction({ tx, data })),
+  editTransaction(db, (tx) => saveInTransaction({ tx, data })),
 );
 ```
 
@@ -196,7 +198,7 @@ Performer figures (`writePerformerFigures`) follow the same rule, though they ar
 lock around the call. In a WAL file, a commit on another connection after an edit's first read makes
 that edit's first write fail with "database is locked".
 
-ESLint (`no-restricted-syntax`) refuses `db.transaction`, `db.insert`, `db.update` and `db.delete`
+ESLint (`no-restricted-syntax`) refuses `db.transaction`, `editTransaction`, `db.insert`, `db.update` and `db.delete`
 outside `withTimelineWriteLock()`, and taking the lock inside a call that holds it. It only reads one
 file at a time: it can't see raw SQL (`db.run`), `db.with(...)`, a handle with another name, or a
 function that takes the lock further down.
@@ -218,6 +220,10 @@ onError: (error) => {
 - Invalidate all relevant query keys after successful mutations
 - Use the query key factories from `@/hooks/queries`
 - Consider which queries might be affected by your operation
+- An edit that fails needs no invalidation of its own: the app reads again whatever was read while
+  the rolled-back edit was open (`rereadAfterRollbacks`). That covers queries only: a store that
+  reads `db` itself, or a read put in the cache with `setQueryData`, reads under
+  `withTimelineWriteLock()`
 
 ```typescript
 onSuccess: () => {

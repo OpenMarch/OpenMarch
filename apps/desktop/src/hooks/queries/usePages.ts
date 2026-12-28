@@ -15,11 +15,11 @@ import {
     createPages,
     getBeats,
     getPages,
-    getUtility,
     realDatabasePageToDatabasePage,
     transactionWithHistory,
     updatePagesInTransaction,
     updateLastPageCounts,
+    withTimelineWriteLock,
     NewPageArgs,
     ModifiedPageArgs,
     getPagesInOrder,
@@ -57,7 +57,7 @@ export const pageKeys = {
  * `onShown` runs in that same notification, so state set from it (a selection of the new page)
  * draws in the same frame. The narrower page and beat queries refetch after. This only helps while
  * something observes the lists themselves (`useTimingObjects` does); otherwise it is a plain
- * invalidation.
+ * invalidation. It takes the write lock: don't await it inside one.
  */
 export const invalidatePageQueries = async (
     qc: QueryClient,
@@ -71,20 +71,23 @@ export const invalidatePageQueries = async (
                 .find({ queryKey, exact: true })
                 ?.getObserversCount() ?? 0) > 0,
     );
-    // A fetch already running may have read the rows from before the write; once these land it
-    // would put them back
-    if (shown)
-        await Promise.all(
-            lists.map((queryKey) =>
-                qc.cancelQueries({ queryKey, exact: true }),
-            ),
-        );
+    // Under the write lock, so an edit open meanwhile can't show rows it may roll back
     const read = shown
-        ? Promise.all([
-              getBeats({ db }),
-              getPages({ db }),
-              getUtility({ db }),
-          ]).catch(() => null)
+        ? withTimelineWriteLock(async () => {
+              // A fetch already running may have read the rows from before the write; once these
+              // land it would put them back
+              await Promise.all(
+                  lists.map((queryKey) =>
+                      qc.cancelQueries({ queryKey, exact: true }),
+                  ),
+              );
+              return await Promise.all([
+                  getBeats({ db }),
+                  getPages({ db }),
+                  // Not `getUtility`: it takes the lock itself when the row is missing
+                  db.query.utility.findFirst(),
+              ]);
+          }).catch(() => null)
         : null;
     const rows = await read;
     if (!rows) {
@@ -99,13 +102,15 @@ export const invalidatePageQueries = async (
     notifyManager.batch(() => {
         qc.setQueryData(beatKeys.all(), beats);
         qc.setQueryData(pageKeys.all(), pageRows);
-        qc.setQueryData(utilityKeys.all(), utility);
+        if (utility) qc.setQueryData(utilityKeys.all(), utility);
         if (onShown) notifyManager.schedule(onShown);
     });
     const narrower = (query: Query) => query.queryKey.length > 1;
     await Promise.all([
         qc.invalidateQueries({ queryKey: beatKeys.all(), predicate: narrower }),
         qc.invalidateQueries({ queryKey: pageKeys.all(), predicate: narrower }),
+        // Its own read makes the missing row
+        !utility && qc.invalidateQueries({ queryKey: utilityKeys.all() }),
     ]);
 };
 
