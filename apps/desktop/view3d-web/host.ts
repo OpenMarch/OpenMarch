@@ -152,6 +152,7 @@ class WebHost {
             set: () => Promise.resolve(),
         },
         requestPlayback: (action) => this.runPlayback(action),
+        pausePlayback: () => this.pause(),
     };
 
     private read(

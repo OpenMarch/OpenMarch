@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import { isWebBuild } from "@/utilities/webBuild";
+import { chooseQuality } from "../chooseQuality";
 import { useView3dSceneStore } from "../sceneStore";
 
 export type QualityNoticeReason = "software" | "autoLowered";
@@ -53,7 +54,6 @@ function useQualityNoticeReason(): [QualityNoticeReason | null, () => void] {
 export function QualityNotice() {
     const { t } = useTranslate();
     const [reason, dismiss] = useQualityNoticeReason();
-    const setQualityMode = useView3dSceneStore((s) => s.setQualityMode);
     if (!reason) return null;
     return (
         <div
@@ -86,7 +86,7 @@ export function QualityNotice() {
                         size="compact"
                         data-testid="view3d-quality-use-high"
                         onClick={() => {
-                            setQualityMode("high");
+                            chooseQuality("high");
                             dismiss();
                         }}
                     >
@@ -97,7 +97,7 @@ export function QualityNotice() {
                         variant="secondary"
                         data-testid="view3d-quality-keep-low"
                         onClick={() => {
-                            setQualityMode("low");
+                            chooseQuality("low");
                             dismiss();
                         }}
                     >

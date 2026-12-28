@@ -19,8 +19,7 @@ vi.mock("@react-three/fiber", () => ({
 const START = rungOfTier("medium") - 1;
 const LOWERED = START + 1;
 
-let shadersReady = false;
-const useLadder = () => useQualityLadder(() => shadersReady);
+const useLadder = useQualityLadder;
 let elapsed = 0;
 /** Draws one frame, asked for at once by the last one. */
 const drawFrame = (dt: number) => {
@@ -65,7 +64,6 @@ beforeEach(() => {
     saveLearnedRung(START);
     vi.useFakeTimers();
     vi.spyOn(console, "info").mockImplementation(() => {});
-    shadersReady = false;
     // the frame before the first asked for it
     noteChained(elapsed, true);
     useView3dSyncStore.setState(syncStart, true);
@@ -106,48 +104,53 @@ describe("useQualityLadder", () => {
         expect(scene().rung).toBe(LOWERED);
     });
 
-    it("changes the resolution at once while playing, which stops nothing", () => {
-        useView3dSceneStore.setState({ rung: 0, renderScale: 1 });
-        renderHook(useLadder);
-        setPlaying(true);
-        draw(20, 4);
-        expect(scene().rung).toBe(1);
-        expect(scene().tier).toBe("high");
+    it("changes neither the resolution nor the tier while playing, and does once playback stopped", () => {
+        for (const from of [0, START]) {
+            const { tier, scale } = LADDER[from];
+            useView3dSceneStore.setState({
+                rung: from,
+                tier,
+                renderScale: scale,
+            });
+            const { unmount } = renderHook(useLadder);
+            setPlaying(true);
+            draw(15, 60);
+            expect(scene()).toMatchObject({
+                rung: from,
+                tier,
+                renderScale: scale,
+            });
+            setPlaying(false);
+            draw(60, 0.5);
+            wait(HOLD_SETTLE_MS - 1);
+            expect(scene().rung).toBe(from);
+            wait(1);
+            expect(scene().rung).toBe(from + 1);
+            unmount();
+        }
     });
 
-    it("changes the tier at once while playing, once its shaders are compiled", () => {
-        shadersReady = true;
+    it("raises the quality only once smooth playback stopped, on battery too", () => {
+        useView3dSceneStore.setState({ onBattery: true });
         renderHook(useLadder);
         setPlaying(true);
-        draw(20, 4);
-        expect(scene().rung).toBe(LOWERED);
-        expect(scene().tier).toBe("medium");
-        expect(scene().fallbackDue).toBe(false);
-    });
-
-    it("raises the tier while playing only once its shaders are compiled", () => {
-        useView3dSceneStore.setState({ rung: LOWERED, tier: "medium" });
-        renderHook(useLadder);
-        setPlaying(true);
-        draw(60, 25);
-        expect(scene().rung).toBe(LOWERED);
-        shadersReady = true;
-        draw(60, 1);
-        expect(scene().rung).toBe(START);
-    });
-
-    it("never changes the tier before that while playing, and does once playback stopped", () => {
-        renderHook(useLadder);
-        setPlaying(true);
-        draw(15, 60);
+        draw(60, 90);
         expect(scene().rung).toBe(START);
         setPlaying(false);
-        draw(60, 0.5);
         wait(HOLD_SETTLE_MS - 1);
         expect(scene().rung).toBe(START);
         wait(1);
-        expect(scene().rung).toBe(LOWERED);
-        expect(scene().tier).toBe("medium");
+        expect(scene().rung).toBe(START - 1);
+    });
+
+    it("doesn't raise it when playback slowed again before it stopped", () => {
+        renderHook(useLadder);
+        setPlaying(true);
+        draw(60, 30);
+        draw(40, 1);
+        setPlaying(false);
+        wait(HOLD_SETTLE_MS * 5);
+        expect(scene().rung).toBe(START);
     });
 
     it("leaves it alone when playback caught up before it stopped", () => {
@@ -252,8 +255,7 @@ describe("useQualityLadder", () => {
         expect(scene().rung).toBe(LOWERED);
     });
 
-    it("holds back the heavy models' Light copies the same way, shaders compiled or not", () => {
-        shadersReady = true;
+    it("holds back the heavy models' Light copies the same way", () => {
         useView3dSceneStore.setState({ hasHeavyModels: true });
         renderHook(useLadder);
         setPlaying(true);
@@ -430,7 +432,6 @@ describe("useQualityLadder", () => {
 
     it("doesn't climb above a scene that opened on Low, but opens higher next time", () => {
         const low = rungOfTier("low");
-        shadersReady = true;
         saveLearnedRung(low);
         act(() => scene().setQualityMode("auto"));
         expect(scene().buildQuality).toBe("low");

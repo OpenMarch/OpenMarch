@@ -105,7 +105,6 @@ import type {
     CameraSeat,
     FieldFootprint,
     KitResult,
-    LightingPreset,
     VenueKitId,
     VenueParams,
 } from "@/view3d/core/types";
@@ -1269,12 +1268,7 @@ export function SceneContents({
     // New materials, such as rebuilt marchers, start the wait again. Only
     // where the GPU compiles in parallel: elsewhere the compile would block
     // the window, so it waits for the switch the viewer asked for.
-    const warmRef = useRef({ programs: -1, timer: 0, round: 0 });
-    /** What the other tiers' shaders are compiled for: null while they aren't. */
-    const tiersWarmedRef = useRef<{
-        kit: KitResult;
-        lighting: LightingPreset;
-    } | null>(null);
+    const warmRef = useRef({ programs: -1, timer: 0 });
     useFrame(() => {
         if (
             !canParallelCompile(
@@ -1287,8 +1281,6 @@ export function SceneContents({
         const programs = gl.info.programs?.length ?? 0;
         if (programs === warm.programs) return;
         warm.programs = programs;
-        warm.round++;
-        tiersWarmedRef.current = null;
         window.clearTimeout(warm.timer);
         warm.timer = window.setTimeout(() => {
             if (useView3dSyncStore.getState().clock?.playing) {
@@ -1351,8 +1343,7 @@ export function SceneContents({
                 });
                 setKitShadows(kit.root, on);
             };
-            const warmed = { kit, lighting };
-            const tiersCompiled = warmVariants(
+            void warmVariants(
                 gl,
                 scene,
                 camera,
@@ -1365,12 +1356,6 @@ export function SceneContents({
                 }),
                 () => setShadows(drawsShadows(tier, buildQuality)),
             );
-            const compiledRound = ++warm.round;
-            void tiersCompiled.then(() => {
-                // unless new materials have come since
-                if (compiledRound === warm.round)
-                    tiersWarmedRef.current = warmed;
-            });
             gl.setRenderTarget(drawingTo);
             if (stand.target && stand.target !== postSceneTarget())
                 stand.target.dispose();
@@ -1431,13 +1416,9 @@ export function SceneContents({
     );
 
     // Automatic quality (fidelity.md §4): steps along the ladder of tiers and
-    // render scales while frames are slow or fast. A step is live: it never
-    // rebuilds the scene.
-    useQualityLadder(() => {
-        const { kit, lighting } = useView3dSceneStore.getState();
-        const warmed = tiersWarmedRef.current;
-        return warmed?.kit === kit && warmed?.lighting === lighting;
-    });
+    // render scales when frames were slow or fast, never while the show
+    // plays. A step is live: it doesn't rebuild the scene.
+    useQualityLadder();
 
     // `?view3dGpuLoad=<n>`: an artificial GPU cost, to watch the ladder.
     const [debugGpuLoad] = useState(() => {
