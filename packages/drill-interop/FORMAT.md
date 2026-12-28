@@ -1646,7 +1646,7 @@ corpus of 88 files.
 Each page frame mixes cast performers, props and reference geometry. Cast
 comes from `CST7`, less the cast members whose `VIS2` model is a shape, which
 are props (§2.10.5); a non-cast marker with a shape model and a size is a prop
-where it stands on the field or where a still prop can, and an `s` one always.
+where it stands on the field or more than a step outside it, and an `s` one always.
 Other non-cast markers are classified by **symbol** (`s` vs `X`),
 **movement** across the set frames and the final frame, and position for still
 props. The position tests (on a sideline/endline, in the yard-number band near
