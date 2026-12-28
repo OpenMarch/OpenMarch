@@ -26,7 +26,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import DrawWhenNeeded from "./DrawWhenNeeded";
 import { requestDraw, requestLitDraw } from "./drawWake";
-import { frameCapped } from "./drawPolicy";
 import { useQuery } from "@tanstack/react-query";
 import {
     fieldFootprint,
@@ -120,13 +119,7 @@ import {
     useView3dSceneStore,
 } from "./sceneStore";
 import { useFieldImage } from "./useFieldImage";
-import {
-    FALLBACK_LOG_MESSAGE,
-    createQualityFallbackState,
-    fallbackStep,
-    LIGHTEN_LOG_MESSAGE,
-    stepQualityFallback,
-} from "./qualityFallback";
+import { useQualityFallback } from "./useQualityFallback";
 import Performers from "./performers/Performers";
 import PropBlocks from "./props/PropBlocks";
 import PitModels from "./props/PitModels";
@@ -1341,49 +1334,8 @@ export function SceneContents({
     );
 
     // Automatic fallback (design.md §9): 3 s below 30 fps switches to low
-    // quality once. It never switches back on its own.
-    // Only in `auto`. Choosing a mode in the settings panel, which also
-    // clears `autoLowered`, measures afresh. Not while the battery frame cap
-    // holds the rate down on purpose; it measures afresh when the cap lifts.
-    const fallbackRef = useRef(createQualityFallbackState());
-    const qualityMode = useView3dSceneStore((s) => s.qualityMode);
-    const autoLowered = useView3dSceneStore((s) => s.autoLowered);
-    const onBattery = useView3dSceneStore((s) => s.onBattery);
-    const playing = useView3dSyncStore((s) => !!s.clock?.playing);
-    const capped = frameCapped(onBattery, playing);
-    useEffect(() => {
-        fallbackRef.current = createQualityFallbackState();
-    }, [qualityMode, autoLowered, capped]);
-    useFrame((_, dt) => {
-        const store = useView3dSceneStore.getState();
-        if (store.exporting) return;
-        if (store.qualityMode !== "auto" || store.quality !== "high") return;
-        const { loading } = store;
-        if (
-            !loading.venueReady ||
-            !loading.crowdReady ||
-            !loading.performersReady ||
-            !loading.fieldDetailReady
-        ) {
-            fallbackRef.current = createQualityFallbackState();
-            return;
-        }
-        const clock = useView3dSyncStore.getState().clock;
-        if (frameCapped(store.onBattery, !!clock?.playing)) return;
-        if (stepQualityFallback(fallbackRef.current, dt)) {
-            // Heavy imported models first (#1091): their Light copies, then measure again
-            if (fallbackStep(store) === "lightenHeavyModels") {
-                // eslint-disable-next-line no-console -- like the fallback's own line
-                console.info(LIGHTEN_LOG_MESSAGE);
-                store._lightenHeavyModels();
-                fallbackRef.current = createQualityFallbackState();
-                return;
-            }
-            // eslint-disable-next-line no-console -- design.md §9 asks for a log line
-            console.info(FALLBACK_LOG_MESSAGE);
-            store._autoLower();
-        }
-    });
+    // quality once, never while the show plays. It never switches back on its own.
+    useQualityFallback();
 
     const cameraTuple = useRef<Vector3Tuple>([0, 0, 0]);
     useFrame((state, dt) => {

@@ -44,7 +44,7 @@ function PageEditor() {
     const updatePagesMutation = useMutation(
         updatePagesMutationOptions(queryClient),
     );
-    const splitPage = useSplitPage().mutate;
+    const { mutate: splitPage, isPending: splitting } = useSplitPage();
     const isFirstPage = selectedPage?.previousPageId === null;
     // Tablet layout: fold the page section while marchers are selected so their
     // coordinates fit; it goes back to how it was when the selection clears
@@ -90,7 +90,7 @@ function PageEditor() {
                 : undefined));
     const canEditPage = !!selectedPage && pageReason === undefined;
     useActionHandler("pageSplit", split, {
-        enabled: canEditPage && !tooShortToSplit,
+        enabled: canEditPage && !tooShortToSplit && !splitting,
         disabledReason:
             pageReason ??
             (selectedPage && tooShortToSplit
@@ -177,7 +177,9 @@ function PageEditor() {
                                 variant="secondary"
                                 size="compact"
                                 onClick={split}
-                                disabled={tooShortToSplit || playing}
+                                disabled={
+                                    tooShortToSplit || playing || splitting
+                                }
                                 aria-describedby={
                                     tooShortToSplit && !playing
                                         ? splitReasonId

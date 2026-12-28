@@ -34,10 +34,7 @@ import {
     MarcherBodies,
     bakeForBodies,
 } from "@/view3d/window/performers/marchers/marcherBodies";
-import {
-    ClipSet,
-    clipName,
-} from "@/view3d/window/performers/marchers/useMarcherBodies";
+import { ClipSet, clipName } from "@/view3d/window/performers/marchers/clipSet";
 import {
     holdRowName,
     hornPlay,
