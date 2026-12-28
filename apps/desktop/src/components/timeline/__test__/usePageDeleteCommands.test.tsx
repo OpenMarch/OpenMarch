@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { useRecordPathStore } from "@/pathways/recordPathStore";
@@ -38,8 +40,18 @@ afterEach(() => {
 const mount = (isPlaying = false) => {
     const onDeleteFlag = vi.fn();
     const onDeleteWithMoves = vi.fn();
-    renderHook(() =>
-        usePageDeleteCommands({ isPlaying, onDeleteFlag, onDeleteWithMoves }),
+    const client = new QueryClient();
+    renderHook(
+        () =>
+            usePageDeleteCommands({
+                isPlaying,
+                onDeleteFlag,
+                onDeleteWithMoves,
+            }),
+        {
+            wrapper: ({ children }: { children: ReactNode }) =>
+                createElement(QueryClientProvider, { client }, children),
+        },
     );
     return { onDeleteFlag, onDeleteWithMoves };
 };

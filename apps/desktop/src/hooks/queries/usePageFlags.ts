@@ -66,12 +66,34 @@ export const addPageFlagMutationOptions = (
  * Deleting page flags: each page's row only, so motion is unchanged. In timeline mode this is
  * **Delete page**. A deleted page's tag appearances move to the next page.
  */
+const PAGE_DELETE_KEY = ["deletePage"] as const;
+
+/** Page reads still running after a delete, per client */
+const pageDeleteReads = new WeakMap<QueryClient, number>();
+
+const refreshAfterDelete = (qc: QueryClient) => {
+    const count = (by: number) =>
+        pageDeleteReads.set(qc, (pageDeleteReads.get(qc) ?? 0) + by);
+    count(1);
+    void invalidatePageQueries(qc).finally(() => count(-1));
+};
+
+/**
+ * True from the moment a page delete is asked for until the pages have been read again: until
+ * then the selected page can still be the deleted one. Read when asked, so two key presses with no
+ * render between them see it.
+ */
+export const isPageDeleteRunning = (qc: QueryClient): boolean =>
+    qc.isMutating({ mutationKey: PAGE_DELETE_KEY }) > 0 ||
+    (pageDeleteReads.get(qc) ?? 0) > 0;
+
 export const deletePageFlagsMutationOptions = (qc: QueryClient) =>
     mutationOptions({
+        mutationKey: PAGE_DELETE_KEY,
         mutationFn: (pageIds: ReadonlySet<number>) =>
             deletePageFlags({ db, pageIds }),
         onSuccess: () => {
-            void invalidatePageQueries(qc);
+            refreshAfterDelete(qc);
             invalidateTagQueries(qc);
         },
         onError: (e) => toastTimelineError(e),
@@ -118,10 +140,11 @@ export const deletePagesWithMovesMutationOptions = (
     undo?: UndoAction,
 ) =>
     mutationOptions({
+        mutationKey: PAGE_DELETE_KEY,
         mutationFn: (pageIds: ReadonlySet<number>) =>
             deletePagesWithMoves({ db, pageIds }),
         onSuccess: (result) => {
-            void invalidatePageQueries(qc);
+            refreshAfterDelete(qc);
             invalidateTagQueries(qc);
             toastDeleteWithMoves(result, undo);
         },

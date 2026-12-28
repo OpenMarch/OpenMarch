@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { useSelectedPage } from "@/context/SelectedPageContext";
+import { isPageDeleteRunning } from "@/hooks/queries/usePageFlags";
 import { useRecordModeLock } from "@/pathways/recordModeLock";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 
@@ -12,7 +14,8 @@ import { useActionHandler } from "@/shortcuts/useActionHandler";
  *
  * Off, saying why, on the first page (the show's start has no flag to delete, and the menu never
  * opens on it), while the show plays (the selected page isn't the one on screen then), and in
- * Record mode, which makes the timeline inert.
+ * Record mode, which makes the timeline inert. Also off, with nothing to say, while a page delete
+ * runs, so a second press can't delete the same page again.
  */
 export function usePageDeleteCommands({
     isPlaying,
@@ -34,8 +37,10 @@ export function usePageDeleteCommands({
               : page.previousPageId === null
                 ? t("pages.firstPageIsStart")
                 : undefined));
+    const queryClient = useQueryClient();
     const options = {
-        enabled: !!page && reason === undefined,
+        enabled: () =>
+            !!page && reason === undefined && !isPageDeleteRunning(queryClient),
         disabledReason: reason,
     };
     useActionHandler(
