@@ -29,8 +29,8 @@ The `.d.ts` files are hand-written for the `.js` files; keep them in step.
   which nothing used. `bakeClips` writes its rows through `bakeFormat.ts`.
 - `uniform-shader.js` gives dark cloth a little fill and edge light (2026-12-15),
   so dark uniforms read against the turf. Only cloth gets it (jacket, sleeves,
-  pants and cape), and it dims with the scene's light below a stadium's daytime
-  shade.
+  pants, hats and cape), and it dims with the scene's light below a stadium's
+  daytime shade.
 
 ## Channel layering
 

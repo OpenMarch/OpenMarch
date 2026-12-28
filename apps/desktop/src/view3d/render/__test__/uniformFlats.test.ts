@@ -59,7 +59,7 @@ describe("dark cloth's added light", () => {
         // jacket, sleeves, pants, hats and cape: not skin, shoes or gloves
         const color = fs.slice(fs.indexOf("vec3 uniformColor() {"));
         const cloth = color.indexOf(
-            "omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 9 && part <= 12);",
+            "omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 10 && part <= 12);",
         );
         expect(cloth).toBeGreaterThan(color.indexOf("int part ="));
         expect(cloth).toBeLessThan(color.indexOf("return uSkin;"));

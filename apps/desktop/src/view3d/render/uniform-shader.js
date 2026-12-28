@@ -204,8 +204,8 @@ vec3 uniformColor() {
   vec3 p = vRest;
   if (uMirror > 0.5) p.x = -p.x;  // sash and split go the other way
   int part = int(vPart + 0.5);
-  // jacket, sleeves, pants, hats (not the plume, 8) and cape
-  omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 9 && part <= 12);
+  // jacket, sleeves, pants, hats (not the plume, 8, or the visor, 9) and cape
+  omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 10 && part <= 12);
   float side = p.x >= 0.0 ? 1.0 : -1.0;
   if (part == 0) return uSkin;
   if (part == 4) return uShoes;
