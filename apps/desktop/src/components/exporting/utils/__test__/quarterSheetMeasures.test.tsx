@@ -69,9 +69,7 @@ function measuresPrinted(startBeat: number, counts: number) {
             },
             t: tolgee.t,
         });
-        const div = document.createElement("div");
-        div.innerHTML = sheet!.renderedPage;
-        return div.querySelectorAll("tbody td")[2]!.textContent;
+        return sheet!.rows[0]!.measures;
     };
     return {
         app: measureRangeString(pages[1]!),

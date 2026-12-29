@@ -27,8 +27,8 @@
  * - `videoBoard(w, h, legHeight, shared)` -> `{ object, setCredits, dispose }`,
  *   facing +Z: the screen shows the show's credits card (`signage.ts`).
  * - `buildCrowd(seatRows, { density, palette, aisleEvery, quality })` ->
- *   `{ mesh, count, clearAround(point, radius), reset(), visibleCount(),
- *   dispose }`: one `InstancedMesh` of seated blocks.
+ *   a `Crowd` (`crowd.ts`): seated blocks or people, with a second view for a
+ *   fade's incoming camera.
  *   `defaultCrowdPalette(params)` builds the palette from `VenueParams`
  *   colors. Point and radius share the frame of the seat rows (kit-root
  *   space).

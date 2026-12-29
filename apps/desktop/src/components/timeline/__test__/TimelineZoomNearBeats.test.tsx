@@ -612,6 +612,87 @@ describe("while the show opens", () => {
             expectInViewDrawn();
         },
     );
+
+    it("keeps a gesture's zoom from a remembered Fit, and what it leaves out, as the music arrives", () => {
+        const onFittedChange = vi.fn();
+        const Opening = ({ fitBeatCount }: { fitBeatCount: number }) => {
+            const [fitted, setFitted] = useState(true);
+            return (
+                <Timeline
+                    fitBeatCount={fitBeatCount}
+                    zoomFitted={fitted}
+                    onZoomFittedChange={(next) => {
+                        onFittedChange(next);
+                        setFitted(next);
+                    }}
+                />
+            );
+        };
+        // Slow music: the timeline is drawn without it, fitted to the counts
+        const { rerender } = render(<Opening fitBeatCount={beatCount} />);
+        expect(zoomLevel()).toBeLessThan(2);
+        for (let step = 0; step < 4; step++) pinch(-300);
+        const mine = zoomLevel();
+        expect(mine).toBeGreaterThan(8);
+        expect(isLeftOut(box(PAGES))).toBe(true);
+        // Mid-gesture the music turns out twice as long as the counts
+        rerender(<Opening fitBeatCount={beatCount * 2} />);
+        expect(zoomLevel()).toBe(mine);
+        expect(isLeftOut(box(PAGES))).toBe(true);
+        void act(() => vi.advanceTimersByTime(400));
+        expect(leftOut()).toBe(0);
+        expect(zoomLevel()).toBe(mine);
+        expect(onFittedChange.mock.calls).toEqual([[false]]);
+    });
+
+    it.each([true, false])(
+        "leaves nothing out of the timeline it draws after a gesture made before that (remembered Fit: %s)",
+        async (remembered) => {
+            const Opening = (fit: {
+                fitBeatCount: number;
+                fitPending: boolean;
+            }) => {
+                const [fitted, setFitted] = useState(remembered);
+                return (
+                    <Timeline
+                        {...fit}
+                        start={3}
+                        zoomFitted={fitted}
+                        onZoomFittedChange={setFitted}
+                    />
+                );
+            };
+            const known = { fitBeatCount: beatCount * 2, fitPending: false };
+            const { rerender } = render(
+                <Opening fitBeatCount={beatCount} fitPending />,
+            );
+            for (let step = 0; step < 4; step++) pinch(-300);
+            expect(viewport()).toHaveClass("opacity-0");
+            expect(leftOut()).toBe(0);
+            rerender(<Opening {...known} />);
+            // The zooms noted before are made once React has drawn it, before the browser paints
+            await act(async () => {});
+            expect(viewport()).not.toHaveClass("opacity-0");
+            expect(leftOut()).toBe(0);
+            const zoom = zoomLevel();
+            const { scrollLeft } = viewport();
+            for (let page = 1; page <= PAGES; page++)
+                expect(parseFloat(box(page).style.left)).toBeCloseTo(
+                    (page - 1) * COUNTS * zoom,
+                );
+            // The next step is a gesture again
+            pinch(-100);
+            expect(leftOut()).toBeGreaterThan(0);
+            void act(() => vi.advanceTimersByTime(400));
+            expect(leftOut()).toBe(0);
+            cleanup();
+            // As with the length known all along
+            render(<Opening {...known} />);
+            for (let step = 0; step < 4; step++) pinch(-300);
+            expect(zoomLevel()).toBeCloseTo(zoom);
+            expect(viewport().scrollLeft).toBeCloseTo(scrollLeft);
+        },
+    );
 });
 
 describe("any other zoom", () => {

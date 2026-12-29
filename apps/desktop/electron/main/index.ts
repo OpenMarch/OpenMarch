@@ -68,7 +68,7 @@ import {
     WorkingCopyStorageError,
     removeStaleTempFiles,
 } from "../database/workingCopy/WorkingCopySession";
-import { isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
+import { drawPreview, isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
 import { createWorkingCopyTelemetry } from "./workingCopyTelemetry";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -112,9 +112,8 @@ import {
 import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
-import { PDFExportService } from "./services/export-service";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 import { exportShowName } from "./services/exportFileName";
-import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
     getRecentFiles,
@@ -194,6 +193,7 @@ import {
     type OpenShowResult,
     type OpenShowOptions,
 } from "./openShow";
+import { createNewShowRequest } from "./newShowRequest";
 import { choosePreviousDotsFile } from "./services/previous-dots-import-service";
 import {
     closeView3dWindow,
@@ -249,6 +249,7 @@ let isQuitting = false;
 /** Set while the window's close handler runs, so a second close request waits for it. */
 let windowIsClosing = false;
 const store = new Store();
+const newShowRequest = createNewShowRequest(store);
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
 // Native dialogs follow the saved app language from the start, before the ready callback sets
@@ -593,7 +594,7 @@ async function createWindow(title?: string) {
         closeView3dWindow();
 
         try {
-            await closeCurrentFile(true);
+            await closeCurrentFile({ isAppQuitting: true });
         } catch (e) {
             console.error("Error closing file:", e);
         }
@@ -858,10 +859,10 @@ function initDatabaseIpcHandlers() {
         return fs.existsSync(pathToCheck);
     });
     ipcMain.handle("newShow:getPending", () => {
-        return store.get("pendingNewShowDialog") === true;
+        return newShowRequest.pending();
     });
     ipcMain.handle("newShow:clearPending", () => {
-        store.set("pendingNewShowDialog", false);
+        newShowRequest.forget();
     });
     ipcMain.handle("newShow:folderProblem", async (_, folder: string) =>
         newShowFolderProblem(folder),
@@ -1192,7 +1193,7 @@ async function closeShowForRestart(): Promise<boolean> {
     // Out of sight, as quitting does: nothing typed now could be saved
     win?.hide();
     try {
-        await closeCurrentFile(true);
+        await closeCurrentFile({ isAppQuitting: true });
     } catch (error) {
         console.error("Error closing file before restarting:", error);
     }
@@ -1229,29 +1230,36 @@ ipcMain.handle(UPDATE_IPC_CHANNELS.moveToApplications, async () => {
     return moved;
 });
 
+// Loaded at the first export rather than at launch: the PDF writer and HTML sanitizer are large
+const pdfExport = async () =>
+    (await import("./services/export-service")).PDFExportService;
+const videoExport = async () =>
+    (await import("./services/video-export-service")).VideoExportService;
+
 function initGetters() {
     // Exports
-    ipcMain.handle("export:pdf", async (_, params) => {
-        await publishBeforeExport();
-        return await PDFExportService.export(
-            params.sheets,
-            params.organizeBySection,
-            params.quarterPages,
-        );
-    });
+    ipcMain.handle(
+        "export:pdf",
+        async (_, params: CoordinateSheetExportRequest) => {
+            await publishBeforeExport();
+            return await (await pdfExport()).export(params);
+        },
+    );
 
     // Create Export Directory
     ipcMain.handle(
         "export:createExportDirectory",
-        async (_, defaultName: string) => {
+        async (_, defaultName: string, fieldImage?: Uint8Array) => {
             await publishBeforeExport();
-            return await PDFExportService.createExportDirectory(defaultName);
+            return await (
+                await pdfExport()
+            ).createExportDirectory(defaultName, fieldImage);
         },
     );
 
     // Export SVG pages to PDF
     ipcMain.handle("export:generateDocForMarcher", async (_, args) => {
-        return await PDFExportService.generateDocForMarcher(args);
+        return await (await pdfExport()).generateDocForMarcher(args);
     });
 
     // Video export (streamed file writing)
@@ -1259,23 +1267,23 @@ function initGetters() {
         "export:videoStart",
         async (event, fileExtension: string) => {
             await publishBeforeExport();
-            return await VideoExportService.start(fileExtension, event.sender);
+            return await (
+                await videoExport()
+            ).start(fileExtension, event.sender);
         },
     );
     ipcMain.handle(
         "export:videoChunk",
         async (_, sessionId: string, data: Uint8Array, position: number) => {
-            return await VideoExportService.writeChunk(
-                sessionId,
-                data,
-                position,
-            );
+            return await (
+                await videoExport()
+            ).writeChunk(sessionId, data, position);
         },
     );
     ipcMain.handle(
         "export:videoEnd",
         async (_, sessionId: string, success: boolean) => {
-            return await VideoExportService.end(sessionId, success);
+            return await (await videoExport()).end(sessionId, success);
         },
     );
 
@@ -1286,7 +1294,7 @@ function initGetters() {
 
     // Opens the export directory
     ipcMain.handle("open-export-directory", async (_, exportDir: string) => {
-        return PDFExportService.openExportDirectory(exportDir);
+        return (await pdfExport()).openExportDirectory(exportDir);
     });
 
     // Export Full Charts
@@ -1519,8 +1527,8 @@ ipcMain.handle("set-language", (event, language) => {
 
 // file management
 
-ipcMain.handle("closeCurrentFile", () => {
-    void closeCurrentFile();
+ipcMain.handle("closeCurrentFile", (_, options?: { forNewShow?: boolean }) => {
+    void closeCurrentFile({ forNewShow: options?.forNewShow === true });
 });
 
 // Log handler - allows renderer to send logs to main process
@@ -1852,15 +1860,14 @@ export function sendMenuAction(action: string) {
  */
 /**
  * Opens the new-show dialog in the renderer (LaunchPage modal).
- * If a file is open, closes it and sets a flag so the dialog opens after reload.
+ * If a file is open, closes it; once it has closed, the dialog opens after the reload.
  */
 export async function requestNewShowFromMenu() {
     if (!win) return -1;
 
     const dbPath = DatabaseServices.getDbPath();
     if (dbPath && dbPath.length > 0) {
-        store.set("pendingNewShowDialog", true);
-        return closeCurrentFile();
+        return closeCurrentFile({ forNewShow: true });
     }
 
     win.webContents.send("new-show:open");
@@ -2073,18 +2080,29 @@ function requestSvgBeforeClose(win: BrowserWindow): Promise<string> {
     });
 }
 
+interface CloseOptions {
+    isAppQuitting?: boolean;
+    forNewShow?: boolean;
+}
+
 /**
  * Closes the current database file.
  *
+ * @param options.isAppQuitting The app is quitting, so the window isn't reloaded
+ * @param options.forNewShow The person asked for a new show: once this one has closed, the start
+ *   page opens the new-show dialog
  * @returns 200 for success, -1 for failure
  */
-export function closeCurrentFile(isAppQuitting = false): Promise<number> {
+export function closeCurrentFile(options: CloseOptions = {}): Promise<number> {
     // Closing changes the active file, so it waits for an open that is running (P9.8: the main
     // process stays responsive while a file converts, so "Close File" can arrive meanwhile).
-    return withOpenLock(() => closeCurrentFileNow(isAppQuitting));
+    return withOpenLock(() => closeCurrentFileNow(options));
 }
 
-async function closeCurrentFileNow(isAppQuitting: boolean) {
+async function closeCurrentFileNow({
+    isAppQuitting = false,
+    forNewShow = false,
+}: CloseOptions) {
     console.log("closeCurrentFile called. isAppQuitting:", isAppQuitting);
     // console.trace();
 
@@ -2096,6 +2114,7 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
 
     if (currentNewShowDraftPath) {
         await discardNewShowDraft();
+        newShowRequest.showClosed(forNewShow);
         if (!isAppQuitting) {
             win.webContents.reload();
         }
@@ -2124,6 +2143,8 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
     // A conversion the quit stopped keeps its file as the one to reopen on the next launch.
     if (!(isAppQuitting && conversionWorkersStopped()))
         store.set("databasePath", "");
+    // Only once it has closed: the person may have cancelled, or closing may have failed
+    newShowRequest.showClosed(forNewShow);
 
     // Only reload if we're NOT quitting the app
     if (!isAppQuitting) {
@@ -2610,6 +2631,11 @@ function endWorkingCopy(
     );
 }
 
+const requestPreview = () =>
+    win && !win.isDestroyed()
+        ? requestSvgBeforeClose(win)
+        : Promise.reject(new Error("No window to draw it"));
+
 /**
  * Before quitting or restarting, while the window is still visible: publishes the open show,
  * updates its Recent Files thumbnail and releases its working copy. False if the person
@@ -2619,10 +2645,7 @@ function saveOpenShowBeforeQuit(): Promise<boolean> {
     return saveBeforeQuit({
         endWorkingCopy: (beforeRelease) =>
             endWorkingCopy("quit", beforeRelease),
-        requestPreview: () =>
-            win && !win.isDestroyed()
-                ? requestSvgBeforeClose(win)
-                : Promise.reject(new Error("No window to draw it")),
+        requestPreview,
         recordPreview: updateRecentFileSvgPreview,
     });
 }
@@ -2851,6 +2874,7 @@ async function setActiveDbNow(
     // Checked here, in the queue, because an open before this one may have replaced that show
     if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
         return OPEN_STOPPED_STATUS;
+    newShowRequest.forget();
     refusalAfterReload = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
@@ -2861,12 +2885,17 @@ async function setActiveDbNow(
         // show just left behind. A page-era file first asks whether to convert it, over the
         // open show, as with working-copy saves off: only Confirm closes the open show.
         const closeConnections = () => DatabaseServices.closeDatabase();
+        // Asked for the thumbnail, the page saves what is still being typed, as on a quit
+        const beforeRelease = async () => {
+            await drawPreview({ requestPreview });
+        };
         const recover = isNewFile
-            ? (await endWorkingCopy("switch"))
+            ? (await endWorkingCopy("switch", beforeRelease))
                 ? null
                 : "cancel"
             : await workingCopies.prepareOpen(path, {
                   closeConnections,
+                  beforeRelease,
                   keepCurrentOpen:
                       !options.conversionConfirmed && isPageEraFile(path),
               });

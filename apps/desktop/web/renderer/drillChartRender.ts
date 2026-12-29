@@ -15,7 +15,7 @@ import { getFieldPropertiesImage } from "../../src/components/exporting/utils/sv
 import { drillChartWorkerCount } from "../../src/components/exporting/utils/drillChartFiles";
 import { createDrillChartPool } from "./drillChartPool";
 
-export { drillChartPdfFileName };
+export { drillChartPdfFileName, fieldImageDataUri };
 
 const pool = createDrillChartPool({
     makeWorker: () =>
