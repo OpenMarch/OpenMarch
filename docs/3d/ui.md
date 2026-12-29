@@ -255,7 +255,7 @@ shares, so an open 3D View applies a change as it is saved:
   (fidelity.md §4), never while the show plays: a step waits until it has
   stopped for a second. The others are fixed. Picking one while the show
   plays pauses it where it is, then changes the quality; Shift+Space plays on
-  from there, and Play starts over. While a path is being recorded it ends the
+  from there. While a path is being recorded it ends the
   take, as Stop does. The fidelity
   brief's later Graphics work (Advanced rows) extends this row.
 - **Resolution**: the most device pixels drawn per screen pixel: Sharp (2x,
