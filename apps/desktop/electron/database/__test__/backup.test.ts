@@ -190,12 +190,16 @@ describe("backupBeforeConversion", () => {
         copy.close();
     });
 
+    /** A link at `at` to `name`, which doesn't exist: a junction on Windows, needing no rights */
+    const danglingLink = (name: string, at: string) =>
+        fs.symlinkSync(path.join(dir, name), at, "junction");
+
     it.each(["file", "dangling symlink"] as const)(
         "with a target taken by a %s, leaves it alone and uses the next free name",
         (kind) => {
             const target = path.join(dir, `My Show.${BACKUP_NAME_SUFFIX}.dots`);
             if (kind === "file") fs.writeFileSync(target, "not a database");
-            else fs.symlinkSync(path.join(dir, "nowhere"), target);
+            else danglingLink("nowhere", target);
 
             const result = backupBeforeConversion(showPath, { target });
 
@@ -211,11 +215,11 @@ describe("backupBeforeConversion", () => {
 
     it("nextBackupPath keeps the extension and picks the first free name", () => {
         const names = new Set([
-            "/x/a.pre-conversion.dots",
-            "/x/a.pre-conversion-2.dots",
+            path.normalize("/x/a.pre-conversion.dots"),
+            path.normalize("/x/a.pre-conversion-2.dots"),
         ]);
         expect(nextBackupPath("/x/a.dots", (p) => names.has(p))).toBe(
-            "/x/a.pre-conversion-3.dots",
+            path.normalize("/x/a.pre-conversion-3.dots"),
         );
     });
 
@@ -277,7 +281,7 @@ describe("backupBeforeConversion", () => {
 
     it("does not loop forever on a dangling symlink at the backup name", () => {
         const taken = path.join(dir, `My Show.${BACKUP_NAME_SUFFIX}.dots`);
-        fs.symlinkSync(path.join(dir, "does-not-exist"), taken);
+        danglingLink("does-not-exist", taken);
 
         const result = backupBeforeConversion(showPath);
 
@@ -290,7 +294,7 @@ describe("backupBeforeConversion", () => {
 
     it("nextBackupPath treats a dangling symlink as taken and gives up after 100 names", () => {
         const taken = path.join(dir, `My Show.${BACKUP_NAME_SUFFIX}.dots`);
-        fs.symlinkSync(path.join(dir, "nowhere"), taken);
+        danglingLink("nowhere", taken);
         expect(path.basename(nextBackupPath(showPath))).toBe(
             `My Show.${BACKUP_NAME_SUFFIX}-2.dots`,
         );
@@ -401,19 +405,25 @@ describe("backupBeforeConversion", () => {
         );
     });
 
-    it("keeps the backup name within 255 bytes for a 250-character name", () => {
-        const longPath = path.join(dir, `${"a".repeat(250)}.dots`);
-        fs.copyFileSync(showPath, longPath);
+    // SQLite on Windows opens no path of more than about 250 characters, so no show has such a name
+    it.skipIf(process.platform === "win32")(
+        "keeps the backup name within 255 bytes for a 250-character name",
+        () => {
+            const longPath = path.join(dir, `${"a".repeat(250)}.dots`);
+            fs.copyFileSync(showPath, longPath);
 
-        const result = backupBeforeConversion(longPath);
+            const result = backupBeforeConversion(longPath);
 
-        expect(result.ok).toBe(true);
-        if (!result.ok) return;
-        const name = path.basename(result.backupPath);
-        expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
-        expect(name.endsWith(`.${BACKUP_NAME_SUFFIX}.dots`)).toBe(true);
-        expect(tableCounts(result.backupPath)).toEqual(tableCounts(showPath));
-    });
+            expect(result.ok).toBe(true);
+            if (!result.ok) return;
+            const name = path.basename(result.backupPath);
+            expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
+            expect(name.endsWith(`.${BACKUP_NAME_SUFFIX}.dots`)).toBe(true);
+            expect(tableCounts(result.backupPath)).toEqual(
+                tableCounts(showPath),
+            );
+        },
+    );
 
     it("cuts a unicode name on a character boundary", () => {
         const base = "日".repeat(80); // 240 bytes
