@@ -46,10 +46,12 @@ describe("labels that touch", () => {
         const answers = new Set<boolean>();
         for (let round = 0; round < 400; round++) {
             const spread = 100 + random() * 4000;
+            // Some rounds with every label taller than it is wide
+            const widest = 6 + random() * 44;
             const boxes = Array.from({ length: 12 }, () => ({
                 x: (random() - 0.3) * spread,
                 y: (random() - 0.3) * spread,
-                width: 20 + random() * 30,
+                width: widest * (0.6 + random() * 0.4),
                 height: 14,
             }));
             const touch = everyPair(boxes);
