@@ -169,8 +169,9 @@ export async function apiPostFormData<T>(
     getAccessToken: () => Promise<string | null> = getAccessTokenFn,
 ): Promise<T> {
     const token = await getAccessToken();
+    // No request goes out: the same as one that got no answer
     if (!token) {
-        throw new Error(tokenRequired());
+        throw new EditorApiError(tokenRequired());
     }
 
     const endpoint = getApiEndpoint();
