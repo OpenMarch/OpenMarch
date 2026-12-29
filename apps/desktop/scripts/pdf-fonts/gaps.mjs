@@ -6,9 +6,9 @@
  *
  * Run it after updating the `@fontsource/noto-sans*` packages, from `apps/desktop`:
  *
- *     node scripts/pdf-fonts/gaps.mjs
+ *     pnpm pdf-fonts:gaps
  *
- * `pdfFontGaps.test.ts` fails when the file is out of date.
+ * `pdfFontGlyphs.test.ts` fails when the file is out of date.
  */
 import fs from "node:fs";
 import { createRequire } from "node:module";

@@ -88,7 +88,7 @@ describe("the Noto pieces a PDF's text is drawn in", () => {
 });
 
 describe("pdfFontGaps.json", () => {
-    it("matches the installed fonts (else run scripts/pdf-fonts/gaps.mjs)", () => {
+    it("matches the installed fonts (else run pnpm pdf-fonts:gaps)", () => {
         expect(pdfFontGapsFile).toEqual(pdfFontGaps());
     }, 60_000);
 
