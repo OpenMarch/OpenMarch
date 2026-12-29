@@ -10,20 +10,31 @@ const OVERRIDES_KEY = "openmarch:shortcutOverrides";
 const isMac = process.platform === "darwin";
 const mod = isMac ? "Meta" : "Control";
 
-/** What a menu item shows: its label (the key is in it on macOS) and accelerator */
+/**
+ * What a menu item shows: its label (the key is in it on macOS), its accelerator, and whether the
+ * menu runs that key itself
+ */
 const menuItem = (app: ElectronApplication, id: string) =>
     app.evaluate(({ Menu }, id) => {
         const item = Menu.getApplicationMenu()?.getMenuItemById(id);
         return item
-            ? { label: item.label, accelerator: item.accelerator ?? null }
+            ? {
+                  label: item.label,
+                  accelerator: item.accelerator ?? null,
+                  registered: !!item.accelerator && item.registerAccelerator,
+              }
             : null;
     }, id);
 
 /** An item whose key is only shown: in the label on macOS, unregistered elsewhere */
 const shown = (label: string, macKey: string, accelerator: string) =>
     isMac
-        ? { label: `${label}  (${macKey})`, accelerator: null }
-        : { label, accelerator };
+        ? {
+              label: `${label}  (${macKey})`,
+              accelerator: null,
+              registered: false,
+          }
+        : { label, accelerator, registered: false };
 
 /** Counts Open dialogs instead of showing them */
 async function countOpenDialogs(app: ElectronApplication) {
@@ -128,7 +139,11 @@ test("the menu registers Open's key only while the editor isn't focused", async 
     );
     await expect
         .poll(() => menuItem(app, "launchLoadFileDialogue"))
-        .toEqual({ label: "Open File", accelerator: "CmdOrCtrl+Shift+O" });
+        .toEqual({
+            label: "Open File",
+            accelerator: "CmdOrCtrl+Shift+O",
+            registered: true,
+        });
     // Choosing the item runs Open in main
     await app.evaluate(({ Menu }) =>
         Menu.getApplicationMenu()

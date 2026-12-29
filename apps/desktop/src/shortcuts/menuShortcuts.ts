@@ -1,3 +1,4 @@
+// cspell:words AZERTY
 import {
     SHORTCUT_MENU_ACTIONS,
     isWellFormedAccelerator,
@@ -39,9 +40,14 @@ const ACCELERATOR_KEY: Readonly<Record<string, string>> = {
 };
 /* cspell: enable */
 
-/** A binding's key as Electron names it; raw key codes ("KeyA", "Digit1", "Numpad1") too */
-function acceleratorKey(key: string): string {
-    const code = /^(Key|Digit|Numpad)([A-Z0-9])$/.exec(key);
+/**
+ * A binding's key as Electron names it; the raw codes "Digit1" and "Numpad1" too. Undefined for a
+ * letter's position ("KeyM"): it names a key that prints something else (AZERTY's comma, see
+ * `keyFromEvent`), and Electron would take the letter for the key that prints it.
+ */
+function acceleratorKey(key: string): string | undefined {
+    if (/^Key[A-Z]$/.test(key)) return undefined;
+    const code = /^(Digit|Numpad)([0-9])$/.exec(key);
     if (code) return code[1] === "Numpad" ? `num${code[2]}` : code[2];
     return ACCELERATOR_KEY[key] ?? key;
 }
@@ -59,10 +65,12 @@ export function bindingToAccelerator(binding: string): string | undefined {
     } catch {
         return undefined;
     }
+    const key = acceleratorKey(parsed.key);
+    if (key === undefined) return undefined;
     // parseBinding orders the modifiers as Electron's are written
     const accelerator = [
         ...parsed.modifiers.map((modifier) => ACCELERATOR_MODIFIER[modifier]),
-        acceleratorKey(parsed.key),
+        key,
     ].join("+");
     return isWellFormedAccelerator(accelerator) ? accelerator : undefined;
 }

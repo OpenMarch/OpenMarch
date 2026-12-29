@@ -1,3 +1,4 @@
+// cspell:words AZERTY
 // cspell:words Backquote
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -47,8 +48,6 @@ describe("bindingToAccelerator (fork #1494)", () => {
         ["Control+Shift+Z", "Ctrl+Shift+Z"],
         ["Meta+E", "Super+E"],
         // Raw key codes, as a hand-edited binding may name them
-        ["KeyA", "A"],
-        ["$mod+KeyO", "CmdOrCtrl+O"],
         ["Digit1", "1"],
         ["Numpad1", "num1"],
         ["$mod+Numpad5", "CmdOrCtrl+num5"],
@@ -64,6 +63,8 @@ describe("bindingToAccelerator (fork #1494)", () => {
         ["Alt+drag"],
         ["$mod+Scroll"],
         ["IntlBackslash"],
+        // AZERTY's comma, as the recorder names it: not the key that prints M
+        ["$mod+KeyM"],
         ["Hyper+A"],
         ["$mod+"],
         [""],
