@@ -65,9 +65,12 @@ describe.runIf(process.platform === "win32")("long paths on Windows", () => {
         }
     };
 
-    it("converts a show whose neighbors' paths just fit", async () => {
-        const folder = "f".repeat(216 - root.length - 1);
-        const { result, version } = await convert(folder, "Show");
+    it.each([
+        ["folder", () => ["f".repeat(216 - root.length - 1), "Show"]],
+        ["name", () => [".", "s".repeat(236 - root.length - 6)]],
+    ])("converts a show whose %s just fits", async (_, where) => {
+        const [folder, name] = where();
+        const { result, version } = await convert(folder!, name!);
         expect(result.status).toBe("converted");
         expect(version).toBe(8);
     });
@@ -77,9 +80,9 @@ describe.runIf(process.platform === "win32")("long paths on Windows", () => {
         ["a long folder", () => ["f".repeat(217 - root.length - 1), "Show"]],
         // The temporary file is too long itself
         ["a longer folder", () => ["f".repeat(235 - root.length - 1), "Show"]],
-        // The finished backup is too long to open
-        ["a long name", () => [".", "s".repeat(245 - root.length - 6)]],
-        // The show's own journal is too long
+        // The finished backup would open, but not take any changes
+        ["a long name", () => [".", "s".repeat(237 - root.length - 6)]],
+        // The show itself couldn't take any changes
         ["a longer name", () => [".", "s".repeat(255 - root.length - 6)]],
     ])(
         "says the path is too long for %s, and leaves the show alone",
