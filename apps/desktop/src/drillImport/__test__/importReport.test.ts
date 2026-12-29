@@ -47,7 +47,7 @@ describe("what the window a new show opens in says", () => {
             amount: 2,
         } as const;
         const older =
-            "Versions of OpenMarch before 0.2.0 can't open this show, because it keeps some paths exactly as they were drawn.";
+            "Versions of OpenMarch before 0.2.0 can't open this show.";
         expect(linesAfter([newer])).toEqual({
             lines: ["Drill imported.", older],
             notExact: false,
@@ -265,7 +265,7 @@ describe("drill import report", () => {
             ),
         ).toEqual([
             'drillImport.styleNotApplied {"count":14}',
-            'drillImport.pictureNotApplied {"count":3,"props":6,"names":"Panel A, Panel C, Panel A"}',
+            'drillImport.pictureLeftOff {"count":3,"props":6,"names":"Panel A, Panel C, Panel A"}',
         ]);
         rememberDrillImportReport([
             {
@@ -318,7 +318,7 @@ describe("drill import report", () => {
                 ? `<${key}>`
                 : `${key} ${String(params.names)}`;
         expect(reportExtras(takeDrillImportReport()!, t)).toEqual([
-            "drillImport.pictureNotApplied <drillImport.propKind.podium4ft>",
+            "drillImport.pictureLeftOff <drillImport.propKind.podium4ft>",
         ]);
     });
 

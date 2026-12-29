@@ -227,7 +227,7 @@ export function reportExtras(
         );
     if (report.propPictures.length > 0)
         out.push(
-            t("drillImport.pictureNotApplied", {
+            t("drillImport.pictureLeftOff", {
                 count: report.propPictures.length,
                 props: report.propPictures.reduce((sum, p) => sum + p.props, 0),
                 names: report.propPictures
