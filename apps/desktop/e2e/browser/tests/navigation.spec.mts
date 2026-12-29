@@ -181,6 +181,35 @@ test("opens with the field centered at its base zoom, and Reset returns there", 
     await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
 });
 
+test("undoing a switch to a smaller field fits the old field again, at 100% (#1266)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const opened = await openedView(show);
+
+    await page.locator("#sidebar-launcher-field").click();
+    await page.getByTestId("field-template-select").click();
+    await page
+        .getByRole("option", { name: "SoundSport - 6 to 5 steps" })
+        .click();
+    await page.getByTestId("field-template-apply").click();
+    await expect(page.getByTestId("field-template-select")).toContainText(
+        "SoundSport - 6 to 5 steps",
+    );
+    await page.getByTestId("field-edit-done").click();
+    await expect(page.getByTestId("field-edit-panel")).toBeHidden();
+    // The small field is fitted, so it's zoomed in more than the football field was
+    await expect
+        .poll(async () => (await settledView(page)).zoom)
+        .toBeGreaterThan(opened.zoom * 1.2);
+
+    await page.keyboard.press("ControlOrMeta+z");
+    await waitForView(page, (v) => v.zoom, opened.zoom, 0.005);
+    await waitForView(page, (v) => v.pan.x, opened.pan.x, 1.5);
+    await waitForView(page, (v) => v.pan.y, opened.pan.y, 1.5);
+    await expect(page.getByTestId("field-zoom-reset")).toHaveText("100%");
+});
+
 test("Reset fits the whole field into the pane the timeline leaves", async ({
     show,
 }) => {

@@ -46,6 +46,7 @@ import {
 import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { getCues } from "@/db-functions/cues";
+import { setLocked } from "@/db-functions/lockedItems";
 import { propTurns } from "@/items/propTurns";
 import { compileShowCues } from "@/cues/showCues";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
@@ -1235,6 +1236,37 @@ function secondShow(): DrillShow {
 }
 
 describeDbTests("drill import into an existing show", (it) => {
+    it("gives a locked marcher the drill's moves on the pages it adds, still locked", async ({
+        db,
+    }) => {
+        const first = await importShow(db, syntheticShow());
+        const t1 = first.result.marcherIds.get("t1")!;
+        await setLocked({ db, marcherIds: [t1], locked: true });
+        const { plan } = await planDrillAppendInTransaction(db, secondShow(), {
+            leadInCounts: 8,
+        });
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, secondShow(), { leadInCounts: 8 }),
+        );
+        expect(result.marcherIds.get("t1")).toBe(t1);
+        const resolver = createResolver(
+            (await readTimelineTables(db)).snapshot,
+        );
+        for (const { plan: pages, ids } of [
+            { plan: first.plan, ids: first.result.marcherIds },
+            { plan, ids: result.marcherIds },
+        ])
+            expect(worstSpotGap(pages, resolver, ids, first.pps)).toBeLessThan(
+                1e-6,
+            );
+        const row = await db
+            .select()
+            .from(schema.marchers)
+            .where(eq(schema.marchers.id, t1))
+            .get();
+        expect(row!.locked).toBe(true);
+    });
+
     it("adds the drill after the last page, matching marchers by drill number", async ({
         db,
     }) => {

@@ -1,21 +1,53 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { autoLabelScale, crowdedLabels } from "../labelForms";
+import { autoLabelScale, labelsTouch, type LabelBox } from "../labelForms";
 
 const box = (x: number, y = 0) => ({ x, y, width: 34, height: 14 });
 
-describe("crowded labels", () => {
-    it("marks labels that would touch, and leaves spread-out ones", () => {
+describe("labels that touch", () => {
+    it("finds a pair that would touch, wherever it is in the list", () => {
         // 2 steps (24 units) apart touch; the last one is far away
-        expect(crowdedLabels([box(0), box(24), box(200)])).toEqual([
-            true,
-            true,
-            false,
-        ]);
+        expect(labelsTouch([box(0), box(24), box(200)])).toBe(true);
+        expect(labelsTouch([box(0), box(200), box(224)])).toBe(true);
+        expect(labelsTouch([box(0), box(200)])).toBe(false);
+        expect(labelsTouch([box(0)])).toBe(false);
     });
 
     it("lets labels in different rows be", () => {
-        expect(crowdedLabels([box(0, 0), box(10, 40)])).toEqual([false, false]);
+        expect(labelsTouch([box(0, 0), box(10, 40)])).toBe(false);
+    });
+
+    it("agrees with checking every pair, off the field's edges too", () => {
+        let seed = 7;
+        const random = () => {
+            seed = (seed * 16807) % 2147483647;
+            return seed / 2147483647;
+        };
+        const everyPair = (boxes: readonly LabelBox[], gap = 2) =>
+            boxes.some((a, i) =>
+                boxes
+                    .slice(0, i)
+                    .some(
+                        (b) =>
+                            Math.abs(a.x - b.x) <
+                                (a.width + b.width) / 2 + gap &&
+                            Math.abs(a.y - b.y) < (a.height + b.height) / 2,
+                    ),
+            );
+        const answers = new Set<boolean>();
+        for (let round = 0; round < 400; round++) {
+            const spread = 100 + random() * 4000;
+            const boxes = Array.from({ length: 12 }, () => ({
+                x: (random() - 0.3) * spread,
+                y: (random() - 0.3) * spread,
+                width: 20 + random() * 30,
+                height: 14,
+            }));
+            const touch = everyPair(boxes);
+            answers.add(touch);
+            expect(labelsTouch(boxes)).toBe(touch);
+        }
+        expect(answers.size).toBe(2);
     });
 });
 

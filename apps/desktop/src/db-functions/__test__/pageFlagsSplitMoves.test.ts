@@ -321,11 +321,11 @@ describeDbTests("Basic + splits moves at the new flag", (it) => {
 describeDbTests(
     "Basic Split page (inspector) splits moves at the new page",
     (it) => {
-        /** Page 2: beats 9 to 16, so Split page starts the new page at beat 13 */
+        /** Page 2: beats 9 to 16, so Split page adds a flag at beat 13 */
         const page2 = {
+            id: 2,
             beats: [9, 10, 11, 12, 13, 14, 15, 16].map((id) => ({ id })),
-            nextPageId: 3,
-        } as unknown as Pick<Page, "beats" | "nextPageId">;
+        } as unknown as Pick<Page, "id" | "beats">;
 
         it("splits own moves at the new page's start; every position is unchanged", async ({
             db,

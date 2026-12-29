@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinearFilter, LinearMipmapLinearFilter, Texture } from "three";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import type { PerformerFigureRow } from "@om-electron/database/performerFigures";
 import { UNITS_PER_METER, type Figure, type FigureAtlas } from "./figureAtlas";
@@ -283,14 +284,17 @@ async function bakeMissing(
         );
         const write = api()?.writePerformerFigures;
         if (write && out.size > 0)
-            await write({
-                put: [...out].map(([fingerprint, f]) => ({
-                    fingerprint,
-                    image: f.image,
-                    layout: JSON.stringify(f.layout),
-                })),
-                keep: [...figures.looks.keys()],
-            }).catch((error: unknown) =>
+            // Main refuses to write figures while an edit is open
+            await withTimelineWriteLock(() =>
+                write({
+                    put: [...out].map(([fingerprint, f]) => ({
+                        fingerprint,
+                        image: f.image,
+                        layout: JSON.stringify(f.layout),
+                    })),
+                    keep: [...figures.looks.keys()],
+                }),
+            ).catch((error: unknown) =>
                 // kept for this session; written again with the next bake
                 console.warn("Performer figures: couldn't save", error),
             );

@@ -11,9 +11,11 @@ import {
 } from "@/stores/TimelineSelectionStore";
 import { cueClockAtBeat } from "@/cues/fieldFacing";
 import { equipmentSetIsEmpty } from "@/cues/equipment";
+import { useTravelHeadings } from "@/cues/useTravelHeadings";
 import {
     countsOfBeats,
     facingOfRotation,
+    handTurnDegrees,
     planPropTurn,
     turnTransition,
     type PropTurnBeat,
@@ -61,17 +63,19 @@ export function usePropTurnWrite(): (
     const { data: cues } = useQuery(allCuesQueryOptions());
     const beats = useTimingObjects()?.beats;
     const { mutateAsync } = useMutation(editCuesMutationOptions(queryClient));
-    const latest = useRef({ cues, beats, mutateAsync });
+    const travelHeadings = useTravelHeadings(beats, cues);
+    const latest = useRef({ cues, beats, travelHeadings, mutateAsync });
     useEffect(() => {
-        latest.current = { cues, beats, mutateAsync };
+        latest.current = { cues, beats, travelHeadings, mutateAsync };
     });
     return useCallback(async (marcherId, rotation) => {
-        const { cues, beats, mutateAsync } = latest.current;
+        const { cues, beats, travelHeadings, mutateAsync } = latest.current;
         if (!beats) return false;
         const state = useTimelineSelectionStore.getState();
+        const playhead = displayedBeat(state);
         const target = propTurnTarget(
             beats,
-            displayedBeat(state),
+            playhead,
             state.selection.kind === "range" ? state.selection.start : null,
         );
         if (!target) return false;
@@ -79,7 +83,15 @@ export function usePropTurnWrite(): (
             cues: cues ?? [],
             marcherId,
             beatId: target.beatId,
-            degrees: facingOfRotation(rotation),
+            degrees: handTurnDegrees({
+                beats,
+                cues: cues ?? [],
+                travelHeadings,
+                marcherId,
+                playhead,
+                ...target,
+                degrees: facingOfRotation(rotation),
+            }),
             transition: target.transition,
             label: null,
         });

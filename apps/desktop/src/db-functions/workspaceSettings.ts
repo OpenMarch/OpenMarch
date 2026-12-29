@@ -46,7 +46,7 @@ export async function updateWorkspaceSettings({
     // edit's transaction is open (saving a new page length as pages are added, say) would fail
     return withTimelineWriteLock(async () => {
         // Initialize the workspace settings record if it doesn't exist
-        await initializeWorkspaceSettings({ db });
+        await initializeWorkspaceSettingsUnderLock(db);
 
         return await db.transaction(async (tx: DbTransaction) => {
             await tx
@@ -70,6 +70,33 @@ export async function updateWorkspaceSettings({
 }
 
 /**
+ * `initializeWorkspaceSettings` for a caller already inside `withTimelineWriteLock`, which would
+ * wait for itself if it took the lock again.
+ */
+async function initializeWorkspaceSettingsUnderLock(
+    db: DbConnection,
+): Promise<DatabaseWorkspaceSettings> {
+    const existingSettings = await db
+        .select()
+        .from(schema.workspace_settings)
+        .get();
+    if (existingSettings) return existingSettings;
+
+    // Create the workspace settings record with default values
+    const defaultSettings = workspaceSettingsSchema.parse({});
+    // eslint-disable-next-line no-restricted-syntax -- every caller holds the write lock
+    const [newSettings] = await db
+        .insert(schema.workspace_settings)
+        .values({
+            id: 1,
+            json_data: JSON.stringify(defaultSettings),
+        })
+        .returning();
+
+    return newSettings;
+}
+
+/**
  * Initializes the workspace settings record if it doesn't exist.
  * This should be called during database setup/migration.
  */
@@ -87,17 +114,11 @@ export async function initializeWorkspaceSettings({
         return existingSettings;
     }
 
-    // Create the workspace settings record with default values
-    const defaultSettings = workspaceSettingsSchema.parse({});
-    const [newSettings] = await db
-        .insert(schema.workspace_settings)
-        .values({
-            id: 1,
-            json_data: JSON.stringify(defaultSettings),
-        })
-        .returning();
-
-    return newSettings;
+    // Under the write lock: inside an open edit the new record would join it, and be lost if that
+    // rolls back. Another first read may create it while this one waits, so it looks again
+    return await withTimelineWriteLock(() =>
+        initializeWorkspaceSettingsUnderLock(db),
+    );
 }
 
 /**

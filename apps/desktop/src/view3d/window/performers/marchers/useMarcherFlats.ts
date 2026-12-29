@@ -26,6 +26,7 @@ import { packPagePlan } from "@/view3d/window/uniformPack/packPage";
 import type { BodyType } from "@/view3d/core/marchers/looks";
 import {
     acquireFlats,
+    holdFlats,
     loadFlatsGeometry,
     loadFlatsLut,
     peekFlatsResources,
@@ -40,6 +41,31 @@ import {
 } from "./marcherBodies";
 
 const NONE: FlatsResources = new Map();
+/** How long performers wait in the art they wear for new art to be composed (ms): several times what it takes. */
+export const ART_WAIT_MS = 15_000;
+
+/** The art to draw, and whether better is on its way. */
+export interface MarcherFlats {
+    flats: FlatsResources;
+    /**
+     * What the looks want is still being composed, so `flats` lacks it: the
+     * marchers would show their palette, or other art. False once composing
+     * fails or takes too long, so nobody waits for art that won't come.
+     */
+    composing: boolean;
+}
+
+/** Keeps `flats`' atlases while they're drawn, whatever `useMarcherFlats` has let go of since. */
+export function useDrawnFlats(flats: FlatsResources | undefined): void {
+    useLayoutEffect(() => {
+        const holds = [...(flats?.values() ?? [])].map((r) =>
+            holdFlats(r.atlas),
+        );
+        return () => {
+            for (const release of holds) release();
+        };
+    }, [flats]);
+}
 
 export function useMarcherFlats(
     looks: readonly MarcherSlotLook[] | null,
@@ -49,7 +75,7 @@ export function useMarcherFlats(
      * was the pack's own, so the settings and picker say its art is damaged)
      */
     onDamaged?: (pack: UniformPackValue, error: unknown) => void,
-): FlatsResources {
+): MarcherFlats {
     const onDamagedRef = useRef(onDamaged);
     onDamagedRef.current = onDamaged;
     const wantedKey = useMemo(() => {
@@ -68,6 +94,8 @@ export function useMarcherFlats(
         quality: MarcherQuality;
         map: FlatsResources;
     } | null>(null);
+    /** The set nobody should wait for: it failed, or takes too long */
+    const [late, setLate] = useState<string | null>(null);
     /** Every acquired set not yet let go of: the one shown, and any being composed */
     const held = useRef(new Map<string, () => void>());
     /** The set on the marchers now, `<wantedKey>#<dpi>` (set below, as rendered) */
@@ -101,6 +129,8 @@ export function useMarcherFlats(
         held.current.get(setKey)?.();
         held.current.set(setKey, release);
         const t0 = performance.now();
+        setLate(null);
+        const tooLong = setTimeout(() => setLate(setKey), ART_WAIT_MS);
         Promise.all(
             pairs.map(async ([id, body]) => {
                 const [atlas, lut, { layout }] = await Promise.all([
@@ -125,6 +155,7 @@ export function useMarcherFlats(
         )
             .then((entries) => {
                 if (!live) return;
+                clearTimeout(tooLong);
                 const mb =
                     entries.reduce((s, [, r]) => s + r.atlas.bytes, 0) / 1e6;
                 // eslint-disable-next-line no-console -- the atlases' memory is the cost to watch (D-19)
@@ -143,9 +174,11 @@ export function useMarcherFlats(
             .catch((e: unknown) => {
                 // eslint-disable-next-line no-console -- the palette stays; say why
                 console.error("3D View: could not compose the uniform art", e);
+                if (live) setLate(setKey);
             });
         return () => {
             live = false;
+            clearTimeout(tooLong);
             // a set that was never shown goes now; the shown one waits for its successor
             if (
                 held.current.get(setKey) === release &&
@@ -183,20 +216,23 @@ export function useMarcherFlats(
     const dpi = flatsDpi(quality);
     if (!wantedKey) {
         shownKey.current = null;
-        return NONE;
+        return { flats: NONE, composing: false };
     }
     if (ready && ready.key === wantedKey && ready.quality === quality) {
         shownKey.current = `${wantedKey}#${dpi}`;
-        return ready.map;
+        return { flats: ready.map, composing: false };
     }
     if (composed) {
         // drawn now: its hold lasts until a successor is on the marchers
         shownKey.current = `${wantedKey}#${dpi}`;
-        return composed;
+        return { flats: composed, composing: false };
     }
     // composing a change: the previous art stays until the new one is ready
     shownKey.current = ready ? `${ready.key}#${flatsDpi(ready.quality)}` : null;
-    return transition ?? NONE;
+    return {
+        flats: transition ?? NONE,
+        composing: late !== `${wantedKey}#${dpi}`,
+    };
 }
 
 /**

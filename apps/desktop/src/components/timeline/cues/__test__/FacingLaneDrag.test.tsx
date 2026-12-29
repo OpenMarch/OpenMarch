@@ -363,6 +363,21 @@ describe("the Facing lane (#993)", () => {
         expect(onSeek.mock.calls.at(-1)?.[0]).toBe(30);
     });
 
+    it("keeps the picked cue through a middle-button pan from empty space", () => {
+        const { container } = renderLane([cue(1, 13, "back")]);
+        const lane = container.querySelector('[data-testid="facing-lane"]')!;
+        const press = (button: number) =>
+            fireEvent(
+                lane,
+                new MouseEvent("pointerdown", { bubbles: true, button }),
+            );
+        void act(() => useCueSelectionStore.setState({ cueId: 1 }));
+        press(1);
+        expect(useCueSelectionStore.getState().cueId).toBe(1);
+        press(0);
+        expect(useCueSelectionStore.getState().cueId).toBeNull();
+    });
+
     // The simulated users' finding (#993): clicking the popover's fields moved the playhead, and an
     // instant turn's From showed where it ends
     it("keeps presses in the turn popover off the timeline, and shows an instant turn's start in From", async () => {

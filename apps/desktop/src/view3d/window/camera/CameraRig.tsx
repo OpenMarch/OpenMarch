@@ -124,7 +124,11 @@ import {
     whileLaneCuts,
     wideShotPose,
 } from "../cinema/directorStore";
-import { blendPoses, transitionPose } from "../cinema/transitionPose";
+import {
+    blendPoses,
+    transitionPose,
+    type TransitionPose,
+} from "../cinema/transitionPose";
 import { setPictureTransition } from "../cinema/pictureTransition";
 import { useCinemaContext } from "../cinema/subjectPoints";
 import { FOLLOW_KEY, framingOf, POV_KEY, useFollowStore } from "./followStore";
@@ -176,18 +180,66 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 const scratch = new Vector3();
+const inCrowd: Vector3Tuple = [0, 0, 0];
+
+/** `position` (world) in the crowd's kit-root frame, in a tuple reused by the next call. */
+function toCrowdFrame(kit: KitResult, position: Vector3Tuple): Vector3Tuple {
+    kit.root.worldToLocal(scratch.set(...position));
+    return scratch.toArray(inCrowd);
+}
 
 /**
  * Hides the people nearest `position` (world), in the crowd's kit-root
- * frame. Reads the scene store on arrival, so a venue change mid-flight
- * uses the new kit and crowd.
+ * frame, or shows everyone for null. Reads the scene store on arrival, so a
+ * venue change mid-flight uses the new kit and crowd.
  */
-export function clearCrowdAround(position: Vector3Tuple) {
+export function clearCrowdAround(position: Vector3Tuple | null) {
     const { kit, crowd } = useView3dSceneStore.getState();
     if (!kit || !crowd) return;
-    kit.root.updateMatrixWorld();
-    kit.root.worldToLocal(scratch.set(...position));
-    crowd.clearAround([scratch.x, scratch.y, scratch.z], CROWD_CLEAR_RADIUS);
+    if (!position) return crowd.reset();
+    crowd.clearAround(toCrowdFrame(kit, position), CROWD_CLEAR_RADIUS);
+}
+
+/**
+ * Where a cut's camera (`seat`, or the wide shot without one) has the crowd
+ * cleared: where it stands, or null, nowhere, when it moves with a performer.
+ */
+export const crowdSpot = (
+    seat: CameraSeat | undefined,
+    pose: TransitionPose,
+): Vector3Tuple | null => (seat?.follow ? null : pose.position);
+
+/**
+ * Each frame of a crossfade: gives the camera fading in its own view of the
+ * crowd, which `TransitionDraw` draws it with. The camera going out keeps
+ * the crowd as it is, and the cut clears it for the new one.
+ */
+export function fadeCrowdIn(
+    seat: CameraSeat | undefined,
+    pose: TransitionPose,
+) {
+    const { kit, crowd } = useView3dSceneStore.getState();
+    if (!kit || !crowd) return;
+    const at = toCrowdFrame(kit, pose.position);
+    const view = crowd.incoming();
+    view.keepClear(seat?.follow ? null : at, CROWD_CLEAR_RADIUS);
+    view.follow(at);
+}
+
+/**
+ * `clearCrowdAround` for calling each frame: nothing happens until `position`
+ * changes. A smooth move gives it the camera it leaves for the first half and
+ * the one it goes to for the second, played or scrubbed either way. People
+ * change at the halfway point, near the camera only when the two stand close
+ * together.
+ */
+export function keepCrowdClear(position: Vector3Tuple | null) {
+    const { kit, crowd } = useView3dSceneStore.getState();
+    if (!kit || !crowd) return;
+    crowd.keepClear(
+        position && toCrowdFrame(kit, position),
+        CROWD_CLEAR_RADIUS,
+    );
 }
 
 /**
@@ -1331,8 +1383,6 @@ export default function CameraRig({
 
     /** The smooth move being played, so its start is set up once. */
     const smoothRef = useRef<number | null>(null);
-    /** The crossfade whose incoming camera's seat was cleared of crowd. */
-    const crowdClearedForRef = useRef<number | null>(null);
     /**
      * Plays a smooth move this frame: the rig glides from the outgoing camera's pose to the
      * incoming one's, roll included. At its start the lens and its width go to the incoming
@@ -1355,11 +1405,16 @@ export default function CameraRig({
         const to = transitionPose(transition.to.cameraId, cameras, showMs, ctx);
         if (!from || !to) return false;
         setPictureTransition(null);
+        const seatOf = (cut: TimedCut) =>
+            cameras.find((c) => c.id === cut.cameraId);
+        const incoming = seatOf(transition.to);
+        keepCrowdClear(
+            transition.t < 0.5
+                ? crowdSpot(seatOf(transition.from), from)
+                : crowdSpot(incoming, to),
+        );
         if (smoothRef.current !== transition.to.cutId) {
             smoothRef.current = transition.to.cutId;
-            const incoming = cameras.find(
-                (c) => c.id === transition.to.cameraId,
-            );
             whileLaneCuts(() => {
                 endFollowRef.current();
                 const store = useCameraStore.getState();
@@ -1434,13 +1489,11 @@ export default function CameraRig({
                         useCameraStore.getState().eyeLensDrawable
                             ? sitOptions(incoming).widthDeg
                             : null,
+                    focuses: !!incoming?.focus,
                 },
             );
             // A camera in the stands fades in from a clear seat, as it does once on
-            if (pose && crowdClearedForRef.current !== transition.to.cutId) {
-                crowdClearedForRef.current = transition.to.cutId;
-                clearCrowdAround(pose.position);
-            }
+            if (pose) fadeCrowdIn(incoming, pose);
             if (playing) requestDraw(100);
         } else setPictureTransition(null);
         if (transition?.transition !== "smooth") smoothRef.current = null;
@@ -1473,6 +1526,9 @@ export default function CameraRig({
                         store._setEyeLens(false);
                     }
                 });
+                // On a performer now: the last camera's seat fills again
+                if (seat?.follow && useFollowStore.getState().follow)
+                    clearCrowdAround(null);
                 laneShownRef.current = {
                     cutId: cut.cutId,
                     cameraId: cut.cameraId,
@@ -1483,6 +1539,7 @@ export default function CameraRig({
             const ctx = cinemaRef.current;
             if (laneShownRef.current?.missing && ctx) {
                 const pose = wideShotPose(showMs, ctx);
+                keepCrowdClear(pose.position);
                 // Also ends a fly-to or a coast the lane interrupted.
                 rig.jumpTo(pose.position, pose.target, pose.fovDeg);
                 return;

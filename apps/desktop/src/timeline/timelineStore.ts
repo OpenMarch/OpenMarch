@@ -11,6 +11,7 @@ import type {
 import { withTimelineWriteLock } from "@/db-functions/history";
 import {
     subscribeTimelineChanges,
+    timelineTablesRead,
     type TimelineChangeEvent,
 } from "@/db-functions/timelineChanges";
 import type { DbConnection } from "@/db-functions/types";
@@ -19,6 +20,7 @@ import {
     createTimelineHost,
     type TimelineHost,
 } from "./timelineHost";
+import { setCommittedResolverSource } from "./committedResolver";
 import { readTimelineTables } from "./timelineRows";
 import {
     editingPositionAt,
@@ -154,6 +156,11 @@ export function startTimelineResolver(db: DbConnection): Promise<void> {
     session = s;
     focusBeat = 1;
     s.unsubscribe = subscribeTimelineChanges((event) => onChange(s, event));
+    // Edits read where marchers are from this host when they can prove it matches the tables
+    setCommittedResolverSource({
+        db,
+        resolver: () => s.host?.resolver ?? null,
+    });
     useTimelineResolverStore.setState({ ...initialState, status: "loading" });
     return coldBuild(s);
 }
@@ -163,6 +170,7 @@ export function stopTimelineResolver(): void {
     if (!session) return;
     cancelWarming(session);
     session.unsubscribe();
+    setCommittedResolverSource(null);
     session = null;
     useTimelineResolverStore.setState(initialState);
 }
@@ -225,12 +233,16 @@ async function runColdBuild(s: Session, build: number): Promise<void> {
     s.host = null;
     try {
         const host = await withTimelineWriteLock(async () => {
-            const tables = await readTimelineTables(s.db);
+            // Once more should it fail: nothing else reads them again until the window reloads
+            const tables = await readTimelineTables(s.db).catch(() =>
+                readTimelineTables(s.db),
+            );
             if (session !== s || build !== s.build) return null;
             const built = createTimelineHost(tables);
             // Installed before the lock is released, so no batch falls between the read and
             // the host that must apply it
             s.host = built;
+            timelineTablesRead();
             return built;
         });
         // A newer build or a stop since the read: that one decides what the store shows

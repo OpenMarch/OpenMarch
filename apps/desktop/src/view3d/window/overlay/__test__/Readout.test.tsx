@@ -43,7 +43,7 @@ const clock = (playing: boolean, anchorShowMs: number): View3dClock => ({
     seq: ++seq,
     playing,
     anchorShowMs,
-    anchorWallMs: performance.timeOrigin + performance.now(),
+    anchorWallMs: Date.now(),
     rate: 1,
     speed: 1,
     chosenSpeed: 1,

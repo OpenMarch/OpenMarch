@@ -22,6 +22,7 @@ import {
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import { DEFAULT_STALE_TIME } from "./constants";
+import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
 import { marcherKeys } from "./useMarchers";
 import { cueKeys } from "./useCues";
 
@@ -49,6 +50,8 @@ export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
     void qc.invalidateQueries({ queryKey: itemKeys.all() });
     void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
     void qc.invalidateQueries({ queryKey: cueKeys.all() });
+    // A front ensemble preset brings performers, colored by their section
+    void qc.invalidateQueries({ queryKey: marcherAppearancesKeys.all() });
 };
 
 /** Every item with its marchers row, in creation order */

@@ -5,6 +5,7 @@ import { T, useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import { ArrowCircleUpIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { UpdateState } from "@/global/updates";
+import { isWebBuild } from "@/utilities/webBuild";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
 import { releaseNoteSections } from "./releaseNotes";
@@ -135,7 +136,7 @@ function PillLabel({ state, failed }: { state: UpdateState; failed: boolean }) {
 }
 
 /** A download's progress as a small ring */
-function ProgressRing({ percent }: { percent: number }) {
+export function ProgressRing({ percent }: { percent: number }) {
     const radius = 5.5;
     const circumference = 2 * Math.PI * radius;
     const filled = (Math.min(100, Math.max(0, percent)) / 100) * circumference;
@@ -305,7 +306,11 @@ function UpdateDetails({
         );
         actions = null;
     } else if (phase.kind === "downloaded") {
-        body = <T keyName="updates.popover.readyBody" />;
+        body = isWebBuild ? (
+            <T keyName="updates.popover.readyBodyWeb" />
+        ) : (
+            <T keyName="updates.popover.readyBody" />
+        );
         actions = (
             <>
                 <Button size="compact" variant="secondary" onClick={close}>

@@ -38,7 +38,9 @@ function tornShow(filePath: string) {
     const db = new DatabaseSync(filePath);
     db.exec("CREATE TABLE t (x TEXT)");
     const insert = db.prepare("INSERT INTO t VALUES (?)");
+    db.exec("BEGIN");
     for (let i = 0; i < 500; i++) insert.run("x".repeat(200));
+    db.exec("COMMIT");
     db.exec("PRAGMA cache_size = 1");
     db.exec("BEGIN");
     db.exec("UPDATE t SET x = x || 'y'");

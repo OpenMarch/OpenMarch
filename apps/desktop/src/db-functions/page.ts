@@ -9,6 +9,7 @@ import {
     and,
     ne,
     isNotNull,
+    getTableName,
 } from "drizzle-orm";
 import {
     createBeatsInTransaction,
@@ -320,6 +321,53 @@ export async function updatePages({
     return transactionResult;
 }
 
+/** One stretch of typing in a page's notes: however often it is saved, it is one undo step. */
+export interface NotesTyping {
+    readonly pageId: number;
+    /** Its undo step (`getLatestUndoEntryToken`), once the first save is in */
+    undoToken: string | null;
+}
+
+export const newNotesTyping = (pageId: number): NotesTyping => ({
+    pageId,
+    undoToken: null,
+});
+
+/**
+ * Saves the notes typed on a page. A later save of the same `typing` joins the undo step its
+ * first one made, so undo goes back to before the typing. If anything else has been done or
+ * undone since, it makes a step of its own, which the saves after it join. Saves land in the
+ * order they were asked for.
+ */
+export async function updatePageNotes({
+    db,
+    notes,
+    typing,
+}: {
+    db: DbConnection;
+    notes: string | null;
+    typing: NotesTyping;
+}): Promise<void> {
+    await transactionWithHistory(
+        db,
+        "updatePageNotes",
+        (tx) =>
+            updatePagesInTransaction({
+                modifiedPages: [{ id: typing.pageId, notes }],
+                tx,
+            }),
+        {
+            joinEntry: {
+                token: () => typing.undoToken,
+                tables: [getTableName(schema.pages)],
+            },
+            onUndoToken: (token) => {
+                typing.undoToken = token;
+            },
+        },
+    );
+}
+
 const filterOutFirstPage = (pageIds: Set<number>): Set<number> => {
     if (pageIds.has(FIRST_PAGE_ID)) {
         console.warn(
@@ -451,6 +499,9 @@ const secondBeatHasPage = async ({
  *
  * Shows whose second page starts later (e.g. a count-in before it) are left alone. Otherwise,
  * deleting any page would pull the second page back to the second beat and add those counts to it.
+ *
+ * When the last page is pulled back to the second beat it keeps its end: the counts it gains are
+ * added to `last_page_counts`.
  */
 export const keepSecondBeatPageInTransaction = async <T>({
     tx,
@@ -461,7 +512,26 @@ export const keepSecondBeatPageInTransaction = async <T>({
 }): Promise<T> => {
     const hadPageOnSecondBeat = await secondBeatHasPage({ tx });
     const result = await operation();
-    if (hadPageOnSecondBeat) await ensureSecondBeatHasPage({ tx });
+    if (!hadPageOnSecondBeat) return result;
+
+    const lastPageBeforePullBack = await getLastPage({ tx });
+    await ensureSecondBeatHasPage({ tx });
+    // No pages at all: nothing was pulled back
+    if (!lastPageBeforePullBack) return result;
+
+    const lastPageAfterPullBack = await getLastPage({ tx });
+    assert(lastPageAfterPullBack != null, "Last page not found");
+    const gained =
+        lastPageBeforePullBack.beats.position -
+        lastPageAfterPullBack.beats.position;
+    if (gained > 0) {
+        const utility = await tx.select().from(schema.utility).get();
+        assert(utility != null, "Utility record not found");
+        await updateLastPageCounts({
+            tx,
+            lastPageCounts: utility.last_page_counts + gained,
+        });
+    }
     return result;
 };
 
