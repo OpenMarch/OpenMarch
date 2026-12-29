@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
     mutationOptions,
+    notifyManager,
     QueryClient,
+    type UseMutateFunction,
     useMutation,
     useQuery,
     useQueryClient,
@@ -19,6 +21,7 @@ import {
     newPageNames,
     planPageFlagInsertion,
     type AddedPageFlag,
+    type PageFlagGrid,
     type PageFlagInsertion,
 } from "@/db-functions/pageFlags";
 import {
@@ -27,6 +30,8 @@ import {
     type PageDeleteWithMovesResult,
 } from "@/db-functions/pageDelete";
 import { pageDeleteWithMovesMessage } from "./pageDeleteMessage";
+import { FIRST_PAGE_ID } from "@/db-functions/page";
+import { defaultWorkspaceSettings } from "@/settings/workspaceSettings";
 import { subscribeHistoryChanges } from "@/db-functions/history";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { invalidatePageQueries } from "./usePages";
@@ -226,6 +231,45 @@ export function useMovePageFlag(onMoved?: (moved: MovedPageFlag) => void) {
 }
 
 /**
+ * `mutate`, ignoring a second press for a flag still being saved: before the pages show it, it would
+ * be refused, as the flag is there by then.
+ * The save settles before React draws the pages it left, so the press is let go in an effect of a
+ * render after theirs. An error, or an undo that leaves the pages as they were, settles too, so it's
+ * never kept. A settled press lets go of itself only: the next flag's may be saving by then.
+ */
+function useAddOncePerFlag(
+    mutate: UseMutateFunction<
+        AddedPageFlag,
+        Error,
+        { beat: number; subset?: boolean }
+    >,
+) {
+    const saving = useRef<{ readonly beat: number } | null>(null);
+    const [settled, setSettled] = useState<{ readonly beat: number } | null>(
+        null,
+    );
+    useEffect(() => {
+        if (saving.current === settled) saving.current = null;
+    }, [settled]);
+    return useCallback(
+        (beat: number, subset?: boolean) => {
+            if (saving.current?.beat === beat) return;
+            const press = { beat };
+            saving.current = press;
+            mutate(
+                { beat, subset },
+                {
+                    // Behind the pages' own notification (`invalidatePageQueries`)
+                    onSettled: () =>
+                        notifyManager.schedule(() => setSettled(press)),
+                },
+            );
+        },
+        [mutate],
+    );
+}
+
+/**
  * **+** for the paused playhead (UI-9): what it would add at `playheadBeat`, or null where it isn't
  * shown (playing, on a flag, at home), and `add` to run it as one edit.
  * `pages` are the renderer's pages (`useTimingObjects`) and `beatCount` the show's beat count,
@@ -267,12 +311,13 @@ export function useAddPageFlag({
                   ),
         [pages, beatCount, playheadBeat, isPlaying],
     );
+    const addAt = useAddOncePerFlag(mutate);
     const add = useCallback(() => {
-        if (insertion) mutate({ beat: insertion.beat });
-    }, [insertion, mutate]);
+        if (insertion) addAt(insertion.beat);
+    }, [insertion, addAt]);
     const addSubset = useCallback(() => {
-        if (insertion) mutate({ beat: insertion.beat, subset: true });
-    }, [insertion, mutate]);
+        if (insertion) addAt(insertion.beat, true);
+    }, [insertion, addAt]);
     // The pages' names start at the file's first page number, so the new page's must too
     const { data: workspaceSettings } = useQuery(
         workspaceSettingsQueryOptions(),
@@ -294,4 +339,53 @@ export function useAddPageFlag({
         [insertion, pages, pageNumberOffset],
     );
     return { insertion, add, addSubset, names };
+}
+
+/**
+ * The counts of the page the **+** after the last page adds: the last page's, or `defaultCounts`
+ * (the file's "Default new page counts") while the show has only home.
+ */
+export function countsAfterLastPage(
+    grid: PageFlagGrid,
+    defaultCounts: number,
+): number {
+    const last = grid.pages[grid.pages.length - 1];
+    return !last || last.id === FIRST_PAGE_ID
+        ? defaultCounts
+        : last.end - last.start;
+}
+
+/**
+ * The **+** after the last page (UI-9): `useAddPageFlag` at the last flag plus
+ * `countsAfterLastPage`, wherever the playhead is. `add` does nothing while `blocked`.
+ */
+export function useAddPageAfterLast({
+    pages,
+    beatCount,
+    blocked,
+    onAdded,
+}: Pick<
+    Parameters<typeof useAddPageFlag>[0],
+    "pages" | "beatCount" | "onAdded"
+> & { blocked: boolean }): {
+    counts: number;
+    canAdd: boolean;
+    add: () => void;
+} {
+    const defaultCounts =
+        useQuery(workspaceSettingsQueryOptions()).data?.defaultNewPageCounts ??
+        defaultWorkspaceSettings.defaultNewPageCounts;
+    const grid = useMemo(
+        () => pageFlagGrid(pages, beatCount),
+        [pages, beatCount],
+    );
+    const counts = countsAfterLastPage(grid, defaultCounts);
+    const { insertion, add } = useAddPageFlag({
+        pages,
+        beatCount,
+        playheadBeat: (grid.pages[grid.pages.length - 1]?.end ?? 0) + counts,
+        isPlaying: blocked,
+        onAdded,
+    });
+    return { counts, canAdd: insertion !== null, add };
 }

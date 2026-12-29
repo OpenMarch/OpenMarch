@@ -200,7 +200,23 @@ from it. The spec still wins on the model; this file decides presentation.
     from the last flag to the playhead (not from the start flag). Clicking it adds that page, as
     **Create page at playhead** does there. Hovering or focusing it shades the new page's range,
     unless the window already shows it (the start flag on the last flag). Where it wouldn't fit before the timeline's visible right edge, it sits on the playhead's left. Holding Shift turns it into **+ Add N-Count Subset**, which adds the page as a subset, as **Create subset at playhead** does (_owner, 2026-10-20_). It replaced **+ N counts** after the last flag and its
-    right-click menu (endless-counts.md EC-10, EC-16). The page that was split keeps its flag, id and
+    right-click menu (endless-counts.md EC-10, EC-16).
+    **+ after the last page (2026-12-29, lead default, OpenMarch#1315).** People coming from 0.1 took
+    the missing plus button to mean that adding a set was gone, so a round **+** is always on an
+    editable timeline, in Basic and Expert. One click adds a page as long as the last one (the file's
+    "Default new page counts" while there is only home), wherever the playhead is. It is
+    `timelineAddPageAfterLast`, unbound, also in ⌘K, and saves through the same edit as **Create page
+    at playhead**: one undo step, and the new page is selected. It sits in the page row right after
+    the last flag. Where that spot is off screen, or under the **Playhead** chip, it sits at the
+    timeline's right edge, just under the page row, so it never covers a page's label, flag or
+    grip. It is the right edge scrolled past the last page too: Lanes has the bottom-left corner,
+    which in Basic's short pane reaches up to that row. A double-click (a second click within
+    300 ms) or a held key adds one page. While **+ Add N-Count Page** is on screen it steps aside,
+    so there is one button to add a page at the end at a time. Playing or isolated, it stays,
+    greyed out, and its tooltip says why. Read-only timelines (Preview) and Edit music have none,
+    nor its ⌘K entry. In the touch layout it is 44px, and the room after the last count is 56px
+    instead of 32px.
+    The page that was split keeps its flag, id and
     per-page data (notes, appearance); the new page comes before it, and
     later pages renumber, unless it is a subset page (below). Only page rows change, plus
     `last_page_counts` when the last page is split; no timeline is written,

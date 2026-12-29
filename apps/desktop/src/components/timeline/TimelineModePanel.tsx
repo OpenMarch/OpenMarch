@@ -15,6 +15,7 @@ import {
     deletePageFlagsMutationOptions,
     deletePagesWithMovesMutationOptions,
     useMovePageFlag,
+    useAddPageAfterLast,
     useAddPageFlag,
 } from "@/hooks/queries/usePageFlags";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
@@ -730,6 +731,7 @@ export function PlayingTimeline({
     | "onAddSubsetPage"
     | "addPageNames"
     | "appendAtPlayhead"
+    | "addPageAfterLast"
     | "loop"
     | "onLoopChange"
     | "onViewportExtent"
@@ -843,6 +845,41 @@ export function PlayingTimeline({
             },
         };
     }, [insertion, addPage, addSubset, t]);
+    // The **+** after the last page, wherever the playhead is. Read-only timelines and Edit music
+    // have none; while playing or isolated, when page flags don't move either, it's greyed out
+    const editable = !props.readOnly && !props.band?.focus;
+    const isolated = isolation !== null;
+    const addBlocker = playback.isPlaying
+        ? t("timeline.addPageAfterLast.playing")
+        : isolated
+          ? t("timeline.addPageAfterLast.isolated")
+          : null;
+    const afterLast = useAddPageAfterLast({
+        pages,
+        beatCount: beats.length,
+        blocked: addBlocker !== null || !editable,
+        onAdded: selectAddedPage,
+    });
+    useActionHandler(
+        "timelineAddPageAfterLast",
+        afterLast.add,
+        {
+            enabled: afterLast.canAdd,
+            disabledReason: addBlocker ?? undefined,
+        },
+        editable,
+    );
+    const addPageAfterLast = useMemo(
+        () => ({
+            title: t("timeline.addPageAfterLast.title", {
+                counts: afterLast.counts,
+            }),
+            hint: t("timeline.addPageAfterLast.hint", {
+                counts: afterLast.counts,
+            }),
+        }),
+        [afterLast.counts, t],
+    );
     return (
         <Timeline
             {...props}
@@ -854,6 +891,7 @@ export function PlayingTimeline({
             onAddPageFlag={addPageFlag.insertion ? addPageFlag.add : undefined}
             addPageNames={addPageFlag.names ?? undefined}
             appendAtPlayhead={appendAtPlayhead}
+            addPageAfterLast={addPageAfterLast}
             onAddSubsetPage={
                 addPageFlag.insertion ? addPageFlag.addSubset : undefined
             }

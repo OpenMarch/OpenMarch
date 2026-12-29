@@ -246,6 +246,7 @@
             "swap": "Swap two marchers"
         },
         "timeline": {
+            "addPageAfterLast": "Add page after the last page",
             "createPageAtPlayhead": "Create page at playhead",
             "createSubsetAtPlayhead": "Create subset at playhead",
             "goTo": "Go to a page, measure or rehearsal mark",
@@ -3892,6 +3893,12 @@
         },
         "appendCounts": {
             "pagesAdded": "{pages, plural, one {Added # page to the end of the show.} other {Added # pages to the end of the show.}}"
+        },
+        "addPageAfterLast": {
+            "hint": "{counts, plural, one {# count} other {# counts}}",
+            "isolated": "Exit isolation to add a page.",
+            "playing": "Pause to add a page.",
+            "title": "{counts, plural, one {Add a page of # count after the last page} other {Add a page of # counts after the last page}}"
         },
         "appendAtPlayhead": {
             "label": "Add {counts}-Count Page",
