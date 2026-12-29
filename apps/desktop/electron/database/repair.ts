@@ -351,7 +351,6 @@ export const repairDatabase = async (originalDbPath: string) => {
         if (
             decideFileVersion(sourceVersion, false).action === "refuse-too-new"
         ) {
-            originalDb.close();
             throw new Error(fileTooNewMessage(sourceVersion));
         }
 
@@ -410,6 +409,10 @@ export const repairDatabase = async (originalDbPath: string) => {
 
         return finalDbPath;
     } finally {
+        // Still open when an unreadable or too new file stopped the repair early: Windows
+        // refuses to delete an open file, and that error would hide the real one
+        if (originalDb?.isOpen) originalDb.close();
+        if (newDb?.isOpen) newDb.close();
         fs.rmSync(repairTempDir, { recursive: true, force: true });
     }
 };
