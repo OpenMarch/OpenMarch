@@ -413,6 +413,11 @@ export const repairDatabase = async (originalDbPath: string) => {
         // refuses to delete an open file, and that error would hide the real one
         if (originalDb?.isOpen) originalDb.close();
         if (newDb?.isOpen) newDb.close();
-        fs.rmSync(repairTempDir, { recursive: true, force: true });
+        try {
+            fs.rmSync(repairTempDir, { recursive: true, force: true });
+        } catch (error) {
+            // A virus scanner can hold the copy for a moment: the repair's own result stands
+            console.warn("Couldn't remove the repair's temporary files", error);
+        }
     }
 };

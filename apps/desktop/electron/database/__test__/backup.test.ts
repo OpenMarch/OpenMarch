@@ -405,7 +405,7 @@ describe("backupBeforeConversion", () => {
         );
     });
 
-    // SQLite on Windows opens no path of more than about 250 characters, so no show has such a name
+    // SQLite on Windows opens no path longer than 260 characters, so no show there has such a name
     it.skipIf(process.platform === "win32")(
         "keeps the backup name within 255 bytes for a 250-character name",
         () => {

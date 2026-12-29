@@ -81,7 +81,7 @@ export default defineConfig(() => {
             pool: "forks",
             environment: "jsdom",
             testTimeout: 10 * 60 * 1000, // 10 minute global timeout for all tests
-            // Hooks make whole shows on disk, a commit for each migration: on Windows that takes
+            // Hooks make whole shows on disk, a commit for each migration statement: on Windows that takes
             // several seconds, more than the default 10 on a busy machine
             hookTimeout: 2 * 60 * 1000,
         },

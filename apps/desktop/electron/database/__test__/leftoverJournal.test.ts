@@ -24,7 +24,7 @@ const sha256 = (filePath: string) =>
 
 /** Permissions don't stop root, so the read-only cases can't happen there. */
 const isRoot = process.getuid?.() === 0;
-/** Windows has only a read-only flag, so no file is unreadable and no folder read-only there. */
+/** On Windows `chmod` only sets the read-only flag: it can't make a file unreadable or a folder read-only. */
 const lacksModes = isRoot || process.platform === "win32";
 
 /** A small database with some rows, at the timeline file version. */
