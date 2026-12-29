@@ -178,6 +178,23 @@ describe("useQualityLadder", () => {
         expect(scene().rung).toBe(LOWERED);
     });
 
+    it.each([
+        [20, 2.9],
+        [60, 19.8],
+        [10, 1.2],
+    ])(
+        "finishes no measurement in the first second after a stop (%i fps for %f s)",
+        (fps, seconds) => {
+            renderHook(useLadder);
+            setPlaying(true);
+            draw(fps, seconds);
+            expect(scene().rung).toBe(START);
+            setPlaying(false);
+            draw(fps, 0.6);
+            expect(scene().rung).toBe(START);
+        },
+    );
+
     it("holds it through a drag out of playback, and waits a second from its end", () => {
         renderHook(useLadder);
         setPlaying(true);

@@ -28,6 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import DrawWhenNeeded from "./DrawWhenNeeded";
 import { requestDraw, requestLitDraw } from "./drawWake";
+import { useOnceStopped } from "./onceStopped";
 import { useQuery } from "@tanstack/react-query";
 import {
     fieldFootprint,
@@ -287,7 +288,8 @@ export default function Scene() {
     const tier = useView3dSceneStore((s) => s.tier);
     const buildQuality = useView3dSceneStore((s) => s.buildQuality);
     const renderScale = useView3dSceneStore((s) => s.renderScale);
-    const onBattery = useView3dSceneStore((s) => s.onBattery);
+    // Plugging in or out while the show plays changes the picture once it stops
+    const onBattery = useOnceStopped(useView3dSceneStore((s) => s.onBattery));
     const resolution = useView3dSceneStore((s) => s.resolution);
     // Live: a new ratio resizes the canvas and rebuilds nothing.
     const devicePixelRatio = useDevicePixelRatio();
