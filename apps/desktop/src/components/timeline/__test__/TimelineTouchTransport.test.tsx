@@ -56,7 +56,8 @@ const layout = (preference: "touch" | "mouse") =>
 function renderTimeline({
     isPlaying = false,
     playOnly,
-}: { isPlaying?: boolean; playOnly?: string } = {}) {
+    onSeek,
+}: { isPlaying?: boolean; playOnly?: string; onSeek?: () => void } = {}) {
     return render(
         <ExpandedTimeline
             model={timelineStoryModel}
@@ -67,6 +68,7 @@ function renderTimeline({
             onPlayingChange={() => {}}
             onPlayFromPlayhead={() => {}}
             onPlayOn={() => {}}
+            onSeek={onSeek}
             playOnly={playOnly}
         />,
         { wrapper: Providers },
@@ -241,5 +243,83 @@ describe("the compact touch transport", () => {
                 .getByTestId("timeline-touch-more-panel")
                 .querySelector("[data-testid=timeline-compact]"),
         ).toBeTruthy();
+    });
+
+    // #1392: a press on a button takes the focus when nothing prevents its mousedown, and the
+    // page notes being typed lose the keyboard
+    it("a press on a button that can be used leaves the keyboard focus where it is", () => {
+        layout("touch");
+        vi.useFakeTimers();
+        handle("playPause");
+        handle("playOn");
+        handle("playPage");
+        renderTimeline();
+        const takingFocus = (container: Element) =>
+            [...container.querySelectorAll("button")]
+                // False when the press was prevented
+                .filter((button) => fireEvent.mouseDown(button))
+                .map((b) => b.dataset.testid ?? b.textContent);
+        expect(takingFocus(screen.getByTestId("timeline-transport"))).toEqual(
+            [],
+        );
+        fireEvent.click(screen.getByTestId("timeline-touch-more"));
+        expect(
+            takingFocus(screen.getByTestId("timeline-touch-more-panel")),
+        ).toEqual([]);
+
+        const play = screen.getByTestId("timeline-play");
+        pointer("pointerdown", play, "touch");
+        act(() => {
+            vi.advanceTimersByTime(600);
+        });
+        pointer("pointerup", play, "touch");
+        expect(takingFocus(screen.getByTestId("timeline-play-menu"))).toEqual(
+            [],
+        );
+    });
+
+    it("a press in the go-to box still puts the cursor there", () => {
+        layout("touch");
+        renderTimeline({ onSeek: () => {} });
+        fireEvent.click(screen.getByTestId("timeline-readout"));
+        expect(fireEvent.mouseDown(screen.getByTestId("timeline-go-to"))).toBe(
+            true,
+        );
+    });
+
+    it("closing the '…' leaves the focus in the box being typed in", () => {
+        layout("touch");
+        vi.useFakeTimers();
+        handle("timelineCreatePageAtPlayhead");
+        renderTimeline();
+        const notes = document.body.appendChild(
+            document.createElement("input"),
+        );
+        offs.push(() => notes.remove());
+        notes.focus();
+        fireEvent.click(screen.getByTestId("timeline-touch-more"));
+        fireEvent.click(screen.getByTestId("timeline-touch-add-page"));
+        act(() => {
+            vi.runAllTimers();
+        });
+        expect(screen.queryByTestId("timeline-touch-more-panel")).toBeNull();
+        expect(document.activeElement).toBe(notes);
+    });
+
+    it("closing the '…' from a button in it gives the focus back to the '…'", () => {
+        layout("touch");
+        vi.useFakeTimers();
+        handle("timelineCreatePageAtPlayhead");
+        renderTimeline();
+        fireEvent.click(screen.getByTestId("timeline-touch-more"));
+        const add = screen.getByTestId("timeline-touch-add-page");
+        add.focus();
+        fireEvent.click(add);
+        act(() => {
+            vi.runAllTimers();
+        });
+        expect(document.activeElement).toBe(
+            screen.getByTestId("timeline-touch-more"),
+        );
     });
 });

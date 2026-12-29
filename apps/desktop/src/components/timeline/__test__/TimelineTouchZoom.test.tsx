@@ -125,6 +125,10 @@ describe("the touch layout's ± buttons", () => {
         expect(screen.getByTestId("timeline-touch-zoom").className).toContain(
             "absolute",
         );
+        // A press leaves the keyboard focus where it is, as in the transport's row (#1392)
+        expect(
+            fireEvent.mouseDown(screen.getByTestId("timeline-touch-zoom-in")),
+        ).toBe(false);
     });
 
     it("aren't there when the timeline doesn't own its zoom", () => {
