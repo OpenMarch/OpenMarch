@@ -35,7 +35,11 @@ import {
 } from "@tanstack/react-query";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
-import { pauseTimelinePlayback } from "@/timeline/timelineTransport";
+import {
+    pauseTimelinePlayback,
+    stopTimelinePlayback,
+} from "@/timeline/timelineTransport";
+import { useRecordPathStore } from "@/pathways/recordPathStore";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import {
@@ -612,7 +616,12 @@ export function useView3dPlaybackRequests() {
                 if (request?.action === VIEW3D_PAUSE) {
                     const { isPlaying, setIsPlaying } =
                         useIsPlayingStore.getState();
-                    if (isPlaying) pauseTimelinePlayback(setIsPlaying);
+                    if (!isPlaying) return;
+                    // While recording a path, playback ends as the editor's own keys end it:
+                    // back at the start, the take kept, not left part way
+                    if (useRecordPathStore.getState().phase !== "idle")
+                        stopTimelinePlayback(setIsPlaying);
+                    else pauseTimelinePlayback(setIsPlaying);
                     return;
                 }
                 if (!isView3dPlaybackAction(request?.action)) return;

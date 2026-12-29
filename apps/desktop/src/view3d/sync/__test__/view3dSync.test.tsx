@@ -21,6 +21,7 @@ import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { registerActionHandler } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { useRecordPathStore } from "@/pathways/recordPathStore";
 import { consumeEndRequest } from "@/timeline/timelineTransport";
 import { usePlaybackSpeedStore } from "@/stores/PlaybackSpeedStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -489,6 +490,20 @@ describe("useView3dPlaybackRequests", () => {
         onRequest?.({ action: "pausePlayback" });
         expect(useIsPlayingStore.getState().isPlaying).toBe(false);
         expect(consumeEndRequest()).toBe("pause");
+        useTimelineSelectionStore.getState().setPlayback(null);
+    });
+
+    it("ends playback as Stop does while a path is being recorded", () => {
+        renderHook(() => useView3dPlaybackRequests());
+        useTimelineSelectionStore
+            .getState()
+            .setPlayback({ kind: "preview", from: 0, to: 8 });
+        useIsPlayingStore.getState().setIsPlaying(true);
+        useRecordPathStore.setState({ phase: "recording" });
+        onRequest?.({ action: "pausePlayback" });
+        useRecordPathStore.setState({ phase: "idle" });
+        expect(useIsPlayingStore.getState().isPlaying).toBe(false);
+        expect(consumeEndRequest()).toBe("stop");
         useTimelineSelectionStore.getState().setPlayback(null);
     });
 

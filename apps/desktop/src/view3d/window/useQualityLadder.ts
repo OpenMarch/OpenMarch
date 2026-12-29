@@ -96,6 +96,8 @@ export function useQualityLadder(): void {
     const ladder = useRef<LadderState | null>(null);
     /** A step waits for the show to stand still */
     const waiting = useRef(false);
+    /** The show stopped less than {@link HOLD_SETTLE_MS} ago: nothing is measured yet */
+    const settling = useRef(false);
     const qualityMode = useView3dSceneStore((s) => s.qualityMode);
     const softwareGl = useView3dSceneStore((s) => s.softwareGl);
     const onBattery = useView3dSceneStore((s) => s.onBattery);
@@ -137,14 +139,17 @@ export function useQualityLadder(): void {
         const settle = () => {
             clearTimeout(timer);
             still = false;
+            settling.current = true;
             timer = setTimeout(() => {
                 still = true;
+                settling.current = false;
                 apply();
             }, HOLD_SETTLE_MS);
         };
         const move = () => {
             clearTimeout(timer);
             still = false;
+            settling.current = false;
         };
         // Due since before this scene was built
         if (due() && !moves(useView3dSyncStore.getState().clock)) {
@@ -165,7 +170,7 @@ export function useQualityLadder(): void {
                 const stopped = moves(before);
                 if (stopped && due()) waiting.current = true;
                 const sought = clock?.anchorShowMs !== before?.anchorShowMs;
-                if (waiting.current && (stopped || sought)) settle();
+                if (stopped || (waiting.current && sought)) settle();
             },
         );
         const offScene = useView3dSceneStore.subscribe((scene, before) => {
@@ -181,6 +186,7 @@ export function useQualityLadder(): void {
             offScene();
             clearTimeout(timer);
             waiting.current = false;
+            settling.current = false;
         };
         // a choice made meanwhile drops the step that was waiting
     }, [qualityMode, softwareGl, targetFps]);
@@ -201,8 +207,9 @@ export function useQualityLadder(): void {
         // Not while the battery frame cap holds the rate down on purpose
         if (frameCapped(store.onBattery, isPlaying())) return;
         if (!followsChained(elapsedTime)) return;
-        // Paused frames say nothing about the playback that asked for the step
-        if (waiting.current) return;
+        // Paused frames say nothing about the playback that asked for the step, and one
+        // right after the stop could finish what playback began and step at once
+        if (waiting.current || settling.current) return;
         const event = stepLadder(state, dt, {
             targetFps: targetFps.current,
             held: moves(useView3dSyncStore.getState().clock),
