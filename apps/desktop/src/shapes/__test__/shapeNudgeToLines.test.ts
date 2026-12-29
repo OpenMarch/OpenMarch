@@ -5,7 +5,12 @@ import { arcTool } from "../arc/arcTool";
 import { boxTool } from "../box/boxTool";
 import { circleTool } from "../circle/circleTool";
 import { lineTool } from "../line/lineTool";
-import { NO_ROLES, shapeNudge, toolEnvFor } from "../tool/toolEnv";
+import {
+    NO_ROLES,
+    nudgePointsOf,
+    shapeNudge,
+    toolEnvFor,
+} from "../tool/toolEnv";
 import type { AnyToolKind } from "../tool/toolKind";
 
 /**
@@ -131,6 +136,43 @@ describe("shapeNudge", () => {
             });
         },
     );
+
+    it.each(kinds)(
+        "takes the %s tool's shape to a line by its own points, as the arrow keys pass them",
+        (_name, kind) => {
+            const p = drawnOffGrid(kind);
+            const points = nudgePointsOf(kind, p, 8);
+            const { delta, env } = shapeNudge(
+                field,
+                { ...plain, direction: "right" },
+                { toLinesX: true },
+                points,
+            );
+            const linesAfter = nudgePointsOf(
+                kind,
+                kind.move(p, 8, delta, env),
+                8,
+            ).map((q) => (q.x - cx) / STEP / 4);
+            expect(delta.x).toBeGreaterThan(0);
+            expect(
+                Math.min(...linesAfter.map((l) => Math.abs(l - Math.round(l)))),
+            ).toBeLessThan(1e-6);
+        },
+    );
+
+    it("reaches a circle's edges and center", () => {
+        const p = drawnOffGrid(circleTool);
+        const spots = spotsOf(circleTool, p);
+        const xs = nudgePointsOf(circleTool, p, 8).map((q) => q.x);
+        expect(Math.max(...xs)).toBeCloseTo(
+            Math.max(...spots.map((s) => s.x)),
+            3,
+        );
+        expect(Math.min(...xs)).toBeCloseTo(
+            Math.min(...spots.map((s) => s.x)),
+            3,
+        );
+    });
 
     it("still puts a shape on half steps both ways with rounding off", () => {
         const { env } = shapeNudge(field, { ...plain, direction: "up" }, {}, [
