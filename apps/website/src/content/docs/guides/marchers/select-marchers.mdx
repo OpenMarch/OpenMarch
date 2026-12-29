@@ -139,7 +139,7 @@ A locked marcher can't be clicked, boxed, lassoed or selected with <Ui k="action
 
 To select or move them again, right-click one and choose <Ui k="actions.items.unlockNamed" values={{ name: "MR1" }} />. You can also turn <Ui k="props.lockLabel" /> off where you [edit the marcher](/guides/marchers/add-marchers/#edit-a-marcher).
 
-A locked marcher still follows a path they share with others. When you change, redraw or remove a path that several marchers walk (drawn with the <Ui k="actions.path.pen" plain />), the locked one's walk changes with everyone else's; where they start and end stays the same. To keep their walk as it is, give them their own copy of the path: on the page with the path, unlock them, select only them, right-click them and choose <Ui k="actions.path.detachFromGroup" />, then lock them again.
+A locked marcher in a [placed shape](/guides/shapes/place-marchers/) still follows the path its marchers share. When you change, redraw or remove that path (drawn with the <Ui k="actions.path.pen" plain />), the locked one's walk changes with everyone else's; where they start and end stays the same. To keep their walk as it is, give them their own copy of the path: on the page with the path, unlock them, select only them, right-click them and choose <Ui k="actions.path.detachFromGroup" />, then lock them again. Marchers who aren't a placed shape each get their own copy of a path you draw for them, so changing the others' doesn't change a locked one's.
 
 The players a [front ensemble preset](/guides/3d-view/front-ensemble/) adds start locked at their instruments. Everyone else starts unlocked. Props lock the same way; see [Lock a prop](/guides/3d-view/props/#lock-a-prop).
 

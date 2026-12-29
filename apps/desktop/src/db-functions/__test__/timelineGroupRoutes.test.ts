@@ -22,10 +22,17 @@ import { transactionWithHistory } from "../history";
 import { laneOffset, type DatabaseTimelineLane } from "../timelineLanes";
 import { setTimelineTransitionDestinationInTransaction } from "../timelineTransitionsInTransaction";
 import { removeAssignmentRowsInTransaction } from "../timelineMembership";
-import { drawRoute, readRoutes, removeRoute } from "../timelineRoutes";
+import {
+    drawRoute,
+    readRoutes,
+    removeRoute,
+    removeRouteInTransaction,
+} from "../timelineRoutes";
+import { writeGroupPath } from "../timelineLoosePaths";
 import { redrawPath, refitPath } from "../timelinePathEdits";
 import {
     drawGroupRoute,
+    drawGroupRouteInTransaction,
     editGroupRoutePoints,
     detachFromGroupPath,
     meanOf,
@@ -1059,6 +1066,55 @@ describeDbTests("Group paths (AP-R8 to AP-R10)", (it) => {
         expect(await walk()).toEqual(detached);
         await removeRoute({ db, routeId });
         expect(await walk()).toEqual(detached);
+    });
+
+    it("a locked marcher keeps their walk when marchers who aren't a shape have theirs changed (#1289)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await convertPagesToTimeline(db);
+        const timeline = await page2(db);
+        const ids = (await resolverOf(db)).marcherIds().slice(0, 3);
+        const locked = ids[1]!;
+        const points = await groupPoints(db, ids);
+        // As the pen saves it for marchers who aren't a placed shape: a copy each
+        await writeGroupPath({
+            db,
+            name: "drawGroupRoute",
+            timelineId: timeline.id,
+            marcherIds: ids,
+            keepLive: false,
+            draw: true,
+            routeOf: (r) => r.routeId,
+            edit: (tx) =>
+                drawGroupRouteInTransaction({
+                    tx,
+                    timelineId: timeline.id,
+                    marcherIds: ids,
+                    points,
+                }),
+        });
+        await setLocked({ db, marcherIds: [locked], locked: true });
+        const walkOf = async (id: number) => {
+            const r = await resolverOf(db);
+            return Array.from({ length: 33 }, (_, i) =>
+                r.positionAt(id, 9 + i / 4),
+            );
+        };
+        const before = {
+            locked: await walkOf(locked),
+            other: await walkOf(ids[0]!),
+        };
+        await writeGroupPath({
+            db,
+            name: "removeRoute",
+            timelineId: timeline.id,
+            marcherIds: ids.filter((id) => id !== locked),
+            keepLive: true,
+            edit: (tx, routeId) => removeRouteInTransaction({ tx, routeId }),
+        });
+        expect(await walkOf(ids[0]!)).not.toEqual(before.other);
+        expect(await walkOf(locked)).toEqual(before.locked);
     });
 
     it("a member drawing its own path leaves the group (AP-R1)", async ({
