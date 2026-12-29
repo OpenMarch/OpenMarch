@@ -6,17 +6,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Page from "../../../../src/global/classes/Page";
 import { PDFExportService } from "../export-service";
 
+const { showSaveDialog, show } = vi.hoisted(() => ({
+    showSaveDialog: vi.fn(),
+    show: { image: undefined as Uint8Array | undefined },
+}));
 vi.mock("electron", () => ({
-    dialog: {},
+    dialog: { showSaveDialog },
     BrowserWindow: { getFocusedWindow: () => null },
     app: { getPath: () => "" },
     shell: {},
 }));
 vi.mock("electron-store", () => ({ default: class {} }));
-// The show has no field image
+// The show has no field image, unless a test sets one
 vi.mock("../../../database/database.services", () => ({
+    getDbPath: () => "",
     getOrmConnection: () => ({
-        query: { field_properties: { findFirst: async () => undefined } },
+        query: { field_properties: { findFirst: async () => show } },
     }),
 }));
 vi.mock("../../i18n", () => ({ t: (key: string) => key }));
@@ -102,5 +107,53 @@ describe("a drill chart PDF", () => {
         for (const page of pages.slice(1))
             expect(page).toMatch(/Measures:[\s\S]*?-/);
         for (const page of pages.slice(1)) expect(page).not.toContain("START");
+    });
+
+    describe("with a field image", () => {
+        /** A 4 by 1 WebP, and the PNG the page converts it to */
+        const WEBP =
+            "524946461c000000574542505650384c0f0000002f030000000710fd8ffe0722a2ff0100";
+        const PNG =
+            "89504e470d0a1a0a0000000d4948445200000004000000010802000000765e989a0000000d49444154789c6338a1a10147001efd04610bd608430000000049454e44ae426082";
+        const bytes = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
+        const IMAGE_SVG = SVG.replace(
+            "<rect",
+            '<image x="0" y="0" width="200" height="100" xlink:href="OPENMARCH_FIELD_IMAGE_PLACEHOLDER"/><rect',
+        ).replace("<svg", '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
+
+        afterEach(() => {
+            show.image = undefined;
+            PDFExportService.clearFieldImageCache();
+        });
+
+        /** How many images the PDF of an export started as the dialog does has */
+        const imagesDrawn = async (fieldImage?: Uint8Array) => {
+            showSaveDialog.mockResolvedValue({ filePath: dir });
+            const { exportDir } = await PDFExportService.createExportDirectory(
+                "Nocturne",
+                fieldImage,
+            );
+            await PDFExportService.generateDocForMarcher({
+                svgPages: [IMAGE_SVG],
+                drillNumber: "T1",
+                marcherCoordinates: [""],
+                pages: [set(0)],
+                showName: "Nocturne",
+                exportDir,
+                individualCharts: true,
+            });
+            const pdf = readFileSync(join(dir, "Nocturne-T1.pdf"));
+            return pdf.toString("latin1").split("/Subtype /Image").length - 1;
+        };
+
+        it("draws the converted image when the show's is a WebP", async () => {
+            show.image = bytes(WEBP);
+            expect(await imagesDrawn(bytes(PNG))).toBe(1);
+        });
+
+        it("draws the show's own PNG", async () => {
+            show.image = bytes(PNG);
+            expect(await imagesDrawn()).toBe(1);
+        });
     });
 });

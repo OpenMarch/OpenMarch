@@ -6,41 +6,42 @@ export interface LabelBox {
     readonly height: number;
 }
 
+/** One number for a grid cell; field positions are far inside what a row holds */
+const CELL_ROW = 2 ** 20;
+
 /**
- * Which labels would touch another label, both written in full. With `auto` field labels, those
- * show the number only ("12" for "OT12"), so a band at 2-step intervals stays readable while a
- * spread-out one keeps full drill numbers (sims: "OT1OT2OT3" soup).
+ * Whether any two labels would touch, all written in full. Asked on every frame a marcher moves
+ * (a scrub, a drag), so it stops at the first pair that touches and makes no strings.
  */
-export function crowdedLabels(boxes: readonly LabelBox[], gap = 2): boolean[] {
-    const crowded = boxes.map(() => false);
-    if (boxes.length < 2) return crowded;
-    const cell = Math.max(1, ...boxes.map((b) => b.width + gap));
-    const cells = new Map<string, number[]>();
-    boxes.forEach((box, i) => {
-        const cx = Math.floor(box.x / cell);
+export function labelsTouch(boxes: readonly LabelBox[], gap = 2): boolean {
+    if (boxes.length < 2) return false;
+    let cell = 1;
+    for (const box of boxes) cell = Math.max(cell, box.width + gap);
+    // The boxes seen so far, by grid cell: the last one in each, and from it the ones before
+    const lastIn = new Map<number, number>();
+    const before = new Int32Array(boxes.length);
+    for (let i = 0; i < boxes.length; i++) {
+        const box = boxes[i]!;
+        const own = Math.floor(box.x / cell) * CELL_ROW;
         const cy = Math.floor(box.y / cell);
-        for (let dx = -1; dx <= 1; dx++) {
-            for (let dy = -1; dy <= 1; dy++) {
-                for (const j of cells.get(`${cx + dx},${cy + dy}`) ?? []) {
+        for (let row = own - CELL_ROW; row <= own + CELL_ROW; row += CELL_ROW) {
+            for (let key = row + cy - 1; key <= row + cy + 1; key++) {
+                for (let j = lastIn.get(key) ?? -1; j >= 0; j = before[j]!) {
                     const other = boxes[j]!;
                     if (
                         Math.abs(box.x - other.x) <
                             (box.width + other.width) / 2 + gap &&
                         Math.abs(box.y - other.y) <
                             (box.height + other.height) / 2
-                    ) {
-                        crowded[i] = true;
-                        crowded[j] = true;
-                    }
+                    )
+                        return true;
                 }
             }
         }
-        const key = `${cx},${cy}`;
-        const bucket = cells.get(key);
-        if (bucket) bucket.push(i);
-        else cells.set(key, [i]);
-    });
-    return crowded;
+        before[i] = lastIn.get(own + cy) ?? -1;
+        lastIn.set(own + cy, i);
+    }
+    return false;
 }
 
 /** The sizes Auto tries, largest first, when labels crowd; the last is the smallest readable */
@@ -55,6 +56,6 @@ export function autoLabelScale(
     boxesAt: (scale: number) => readonly LabelBox[],
 ): number {
     for (const scale of AUTO_LABEL_SCALES)
-        if (!crowdedLabels(boxesAt(scale)).some(Boolean)) return scale;
+        if (!labelsTouch(boxesAt(scale))) return scale;
     return AUTO_LABEL_SCALES[AUTO_LABEL_SCALES.length - 1];
 }

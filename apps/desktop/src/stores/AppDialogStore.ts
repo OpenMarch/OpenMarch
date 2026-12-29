@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { useExportOptionsStore } from "@/components/exporting/exportOptionsStore";
-import { isWebBuild } from "@/utilities/webBuild";
 
 export type ExportTab =
     | "mobile"
@@ -12,6 +11,12 @@ export type ExportTab =
 interface AppDialogStore {
     exportOpen: boolean;
     exportTab: ExportTab;
+    /**
+     * Web only: tabs making files or with some to save (`useWebExport`), so leaving one keeps it
+     * and its options
+     */
+    keptTabs: Partial<Record<ExportTab, boolean>>;
+    setTabKept: (tab: ExportTab, kept: boolean) => void;
     setExportOpen: (open: boolean) => void;
     setExportTab: (tab: ExportTab) => void;
     openExport: (tab?: ExportTab) => void;
@@ -23,16 +28,16 @@ interface AppDialogStore {
  * export fills its tab's options just before opening it.
  */
 function resetLeftTab(from: ExportTab, to: ExportTab, open: boolean): void {
-    // The web build shows Mobile and Video only: any other tab shows as Video there
-    const shown = (tab: ExportTab) =>
-        isWebBuild && tab !== "mobile" ? "video" : tab;
-    if (open && shown(from) !== shown(to))
-        useExportOptionsStore.getState().resetTab(shown(from));
+    if (useAppDialogStore.getState().keptTabs[from]) return;
+    if (open && from !== to) useExportOptionsStore.getState().resetTab(from);
 }
 
 export const useAppDialogStore = create<AppDialogStore>((set, get) => ({
     exportOpen: false,
     exportTab: "mobile",
+    keptTabs: {},
+    setTabKept: (tab, kept) =>
+        set(({ keptTabs }) => ({ keptTabs: { ...keptTabs, [tab]: kept } })),
     setExportOpen: (exportOpen) => {
         set({ exportOpen });
         if (!exportOpen) useExportOptionsStore.getState().reset();

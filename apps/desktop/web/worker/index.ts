@@ -49,7 +49,8 @@ import { scrubAndCompact } from "@om-electron/database/reportCopy";
 import { claimStorage } from "./storage";
 import { STORAGE_NAMESPACE } from "../renderer/channel";
 import { hasUnsavedChanges } from "./saveState";
-import { isFullError, Library } from "./library";
+import { isFullError, Library, withSpareRoom } from "./library";
+import { drop3dFiles, dropped3dChannel } from "../offline/threeD";
 import { cleanName } from "@/utilities/webLibrary";
 import {
     WEB_CHANNELS,
@@ -157,6 +158,22 @@ function removeOtherShows(keep?: string) {
 }
 
 /* ========================= The library ========================= */
+
+/** The 3D View's files are a download away; a show isn't (ADR 0028) */
+async function dropStored3dFiles(): Promise<boolean> {
+    const scope = new URL(import.meta.env.BASE_URL, import.meta.url).href;
+    try {
+        const { locks } = navigator;
+        if (!(await drop3dFiles({ caches, scope, locks }))) return false;
+        const windows = new BroadcastChannel(dropped3dChannel(scope));
+        windows.postMessage(null);
+        windows.close();
+        return true;
+    } catch (error) {
+        console.warn("Couldn't give up the 3D View's files:", error);
+        return false;
+    }
+}
 
 /** The shows kept in browser storage; null in a memory-only tab. */
 let library: Library | null = null;
@@ -455,6 +472,8 @@ function registerNewShowHandlers() {
             draftPath = null;
             return -1;
         }
+        // The wizard writes into it from this same page
+        DatabaseServices.forceResumeSqlProxy();
         return { path: draftPath };
     });
     ipcMain.handle(
@@ -587,6 +606,7 @@ function registerWebHandlers() {
             name: string,
             force = false,
             backedUp = false,
+            pageStays = false,
         ) => {
             // The file takes the open show's place: store its changes first,
             // or refuse (unless the person chose to go on without them).
@@ -623,7 +643,15 @@ function registerWebHandlers() {
 
             const path = showPath(name);
             DatabaseServices.closePersistentConnection();
-            renameDatabase(incoming, path);
+            try {
+                renameDatabase(incoming, path);
+            } catch (error) {
+                console.error("Couldn't put the opened show in place:", error);
+                // Only half there, and no longer the open show if that had the same name, whose
+                // stored copy mustn't be replaced with it
+                deleteDatabase(path);
+                return restore(500);
+            }
             removeOtherShows(path);
             draftPath = null;
             status = DatabaseServices.setDbPath(path);
@@ -633,6 +661,12 @@ function registerWebHandlers() {
                 // says whether it was.
                 await storeNewShow(name, backedUp);
                 markDownloaded();
+                // The page still shows the previous show until it reloads, which ends this
+                // worker: a change it sends late, or the rest of one the switch cut off, would
+                // be saved in this one
+                if (pageStays) DatabaseServices.forceResumeSqlProxy();
+                else
+                    DatabaseServices.suspendSqlProxy("another show was opened");
             }
             return status;
         },
@@ -717,12 +751,17 @@ function registerWebHandlers() {
     ipcMain.handle(
         WEB_CHANNELS.insertAudio,
         async (_, data: ArrayBuffer, name: string) => {
-            if (!DatabaseServices.databaseIsReady())
-                return new DatabaseServices.LegacyDatabaseResponse(
+            const refuse = ({ messageKey }: { messageKey: string }) =>
+                new DatabaseServices.LegacyDatabaseResponse(
                     false,
                     undefined,
-                    new Error(WORKER_ERRORS.noFileOpen.messageKey),
+                    new Error(messageKey),
                 );
+            if (!DatabaseServices.databaseIsReady())
+                return refuse(WORKER_ERRORS.noFileOpen);
+            // Picked for the show this page still shows (see `openShow`)
+            if (DatabaseServices.isSqlProxySuspended())
+                return refuse(WORKER_ERRORS.musicForOtherShow);
             return DatabaseServices.insertAudioFile({
                 data,
                 path: name,
@@ -787,7 +826,9 @@ async function start() {
     const storage = await claimStorage(STORAGE_NAMESPACE);
     if (storage.storage === "opfs") {
         try {
-            library = await Library.open(storage.dir);
+            library = await Library.open(
+                withSpareRoom(storage.dir, dropStored3dFiles),
+            );
             // A newer build's library: kept as it is, and this tab works in
             // memory only.
             storageEnabled = !library.readOnly;

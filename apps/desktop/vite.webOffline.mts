@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { build as viteBuild, type Plugin } from "vite";
-import { BUILD_META_NAME, type AppBuild } from "./web/offline/protocol";
+import {
+    BUILD_META_NAME,
+    type AppBuild,
+    type AppFile,
+} from "./web/offline/protocol";
 
 /**
  * Offline use of the web editor (ADR 0028): gives each build an id, lists its files, and writes
@@ -12,10 +16,19 @@ import { BUILD_META_NAME, type AppBuild } from "./web/offline/protocol";
  * needs one or the other: a browser keeps using a service worker whose file is simply gone.
  */
 
-/** Files the editor starts without: the 3D View's models, videos and source maps */
+/**
+ * Files that load from the site: videos, source maps, and the Japanese, Chinese and Korean fonts
+ * for PDF exports, of which the page keeps what a show uses (`web/renderer/pdfFontStore.ts`)
+ */
 const isLeftOut = (file: string, sources: readonly string[]) =>
     !file.startsWith("assets/") ||
     /\.(map|mp4)$/.test(file) ||
+    sources.some((source) =>
+        /@fontsource\/noto-sans-(jp|sc|tc|kr)\//.test(source),
+    );
+
+/** The 3D View's models, animations and tables, stored after the editor */
+const isThreeD = (sources: readonly string[]) =>
     sources.some((source) => source.includes("src/view3d/assets/"));
 
 const BUILD_ID_PLACEHOLDER = "__OPENMARCH_BUILD_ID__";
@@ -78,16 +91,21 @@ export const offlineApp = ({
         // After Vite has added index.html and every asset
         order: "post",
         async handler(_options, bundle) {
-            const files: AppBuild["files"] = [];
+            const files: AppFile[] = [];
+            const threeD: AppFile[] = [];
             for (const [file, output] of Object.entries(bundle)) {
                 const sources =
                     output.type === "asset" ? output.originalFileNames : [];
                 if (isLeftOut(file, sources)) continue;
                 const content =
                     output.type === "asset" ? output.source : output.code;
-                files.push({ url: file, bytes: Buffer.byteLength(content) });
+                (isThreeD(sources) ? threeD : files).push({
+                    url: file,
+                    bytes: Buffer.byteLength(content),
+                });
             }
-            files.sort((a, b) => (a.url < b.url ? -1 : 1));
+            for (const list of [files, threeD])
+                list.sort((a, b) => (a.url < b.url ? -1 : 1));
 
             const page = bundle["index.html"];
             if (page?.type !== "asset") throw new Error("No index.html built");
@@ -112,13 +130,15 @@ export const offlineApp = ({
                           id,
                           version,
                           files,
+                          threeD,
                       })
                     : await bundleServiceWorker("retiredServiceWorker.ts"),
             });
             if (enabled) {
-                const bytes = files.reduce((sum, f) => sum + f.bytes, 0);
+                const size = (list: AppFile[]) =>
+                    `${list.length} files, ${(list.reduce((sum, f) => sum + f.bytes, 0) / 1e6).toFixed(1)} MB`;
                 this.info(
-                    `kept for offline use: ${files.length} files, ${(bytes / 1e6).toFixed(1)} MB (${id}, ${version})`,
+                    `kept for offline use: ${size(files)}, then for 3D ${size(threeD)} (${id}, ${version})`,
                 );
             }
         },

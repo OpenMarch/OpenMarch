@@ -172,7 +172,10 @@ export const readVersionedTimelineViewTables = (
         started: false,
         promise: withTimelineWriteLock(async () => {
             entry.started = true;
-            const tables = await readTimelineViewTables(database);
+            // Once more should it fail: nothing else reads them again until the next edit
+            const tables = await readTimelineViewTables(database).catch(() =>
+                readTimelineViewTables(database),
+            );
             const { version, resolver } = useTimelineResolverStore.getState();
             const read = {
                 version,
