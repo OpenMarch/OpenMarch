@@ -39,6 +39,11 @@ const MAX_NAME_BYTES = 255;
 /** Temp files older than this are treated as left by a crash. */
 const ORPHAN_AGE_MS = 60 * 60 * 1000;
 
+/** Windows opens no file whose path is this many characters or more, unless told to. */
+const WINDOWS_MAX_PATH = 260;
+/** What SQLite adds to a file's name for the file beside it that lets a write roll back. */
+const JOURNAL_SUFFIX = "-journal";
+
 const TEMP_PREFIX = ".openmarch-backup-";
 const TEMP_SUFFIX = ".tmp";
 const TEMP_PATTERN = /^\.openmarch-backup-[0-9a-f]{12}\.tmp$/;
@@ -55,6 +60,8 @@ export type BackupErrorCode =
     | "file-busy"
     /** The backup's file name would be too long for the file system. */
     | "name-too-long"
+    /** Windows: SQLite can't open the files the backup and conversion make beside the show. */
+    | "path-too-long"
     /** The file couldn't be read as an SQLite database. */
     | "source-unreadable"
     /** The copy was written but doesn't match the original. */
@@ -449,6 +456,35 @@ function publishBackup(
 }
 
 /**
+ * Whether SQLite can't open the files that converting `showPath` makes beside it: the backup's
+ * `tempPath`, and the show's journal. Their paths are longer than the show's own, so on Windows
+ * they can be too long when the show itself opens. Found by trying, with an empty file of that
+ * length, because Windows can be set to allow longer paths.
+ */
+function pathTooLongBeside(showPath: string, tempPath: string): boolean {
+    if (process.platform !== "win32") return false;
+    const needed = Math.max(
+        tempPath.length,
+        showPath.length + JOURNAL_SUFFIX.length,
+    );
+    if (needed < WINDOWS_MAX_PATH) return false;
+    const padding = "0".repeat(needed - tempPath.length);
+    const probe = `${tempPath.slice(0, -TEMP_SUFFIX.length)}${padding}${TEMP_SUFFIX}`;
+    try {
+        new DatabaseSync(probe).close();
+        return false;
+    } catch (e) {
+        return sqliteCodeOf(e) === 14; // CANTOPEN
+    } finally {
+        try {
+            fs.rmSync(probe, { force: true });
+        } catch {
+            // Best effort: it's empty.
+        }
+    }
+}
+
+/**
  * Backs up the show file at `filePath` next to it, before it is converted.
  *
  * - Never writes to the original's main file.
@@ -500,6 +536,17 @@ export function backupBeforeConversion(
             fs.unlinkSync(tempPath);
         } catch (e) {
             return classify(e, dir);
+        }
+
+        if (pathTooLongBeside(absolute, tempPath)) {
+            return fail(
+                "path-too-long",
+                `The path to your file is too long for Windows. OpenMarch makes other files next to it in "${dir}" while it converts, and their paths are longer still. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.`,
+                {
+                    messageKey: "convertShow.backupError.pathTooLong",
+                    messageParams: { folder: dir },
+                },
+            );
         }
 
         const snapshot = snapshotInto(absolute, tempPath, hooks);

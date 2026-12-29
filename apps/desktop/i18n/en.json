@@ -1023,6 +1023,7 @@
             "diskFull": "There isn't enough free disk space to back up your file in \"{folder}\". Your file was not changed. Free some space, then try again.",
             "busy": "Your file is in use by another program, so it can't be backed up right now. Your file was not changed. Close other programs that use it, then try again.",
             "nameTooLong": "The backup's file name is too long for the file system in \"{folder}\". Your file was not changed. Shorten the file's name, then try again.",
+            "pathTooLong": "The path to your file is too long for Windows. OpenMarch makes other files next to it in \"{folder}\" while it converts, and their paths are longer still. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.",
             "unreadable": "Your file isn't a readable OpenMarch file ({error}). Your file was not changed.",
             "unknown": "The backup could not be made: {error}. Your file was not changed.",
             "noFreeName": "No free name for a backup was found in \"{folder}\". Your file was not changed.",
