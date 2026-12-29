@@ -2,10 +2,10 @@
 /**
  * The first step of quitting or restarting for an update, while the window is still visible:
  * publishes the open show and releases its working copy (ADR 0018). A failed publish can ask the
- * person, and they can keep the app open instead.
+ * person, and they can keep the app open instead. Opening another show uses its thumbnail step
+ * (`updatePreview`) too.
  *
- * It has no Electron import: `electron/main/index.ts` passes in the window's part, so tests
- * drive it directly.
+ * `electron/main/index.ts` passes in the window's part, so tests drive it directly.
  */
 import { isSqlProxySuspended } from "../database/database.services";
 import type { WorkingCopySession } from "../database/workingCopy/WorkingCopySession";
@@ -77,8 +77,8 @@ export async function updatePreview(
 
 /** The thumbnail, or null when the renderer couldn't draw it in time. */
 async function drawPreview(deps: PreviewDeps): Promise<string | null> {
-    // The window still has the page of the show before this one, until it has reloaded: it would
-    // draw that show
+    // The window still has the page of the show before this one, until it has reloaded. Its reads
+    // are refused meanwhile, so it couldn't draw this show
     if (isSqlProxySuspended()) return null;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {

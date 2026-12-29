@@ -1797,10 +1797,11 @@ export async function finalizeNewShowDraft(
     }
 
     currentNewShowDraftPath = null;
+    // Before it opens, so a show it replaced doesn't leave its thumbnail when opening fails
+    addRecentFile(finalPath);
 
     const resCode = await setActiveDb(finalPath, false);
     if (resCode !== 200) return resCode;
-    addRecentFile(finalPath);
 
     return 200;
 }
