@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { describeDbTests, schema } from "@/test/base";
+import { updateMarchers } from "@/db-functions";
+import { performRedo, performUndo } from "@/db-functions/history";
 import {
     allMarcherRowsQueryOptions,
     marcherQueryByIdOptions,
@@ -196,5 +198,42 @@ describeDbTests("Edit Marcher", (it) => {
                     .all(),
             ).toEqual([{ name: "Sam", locked: true }]),
         );
+    });
+
+    it("with nothing changed, Update is no edit, so Redo still works", async ({
+        db,
+    }) => {
+        await db.insert(schema.marchers).values([
+            {
+                id: 1,
+                section: "Trumpet",
+                drill_prefix: "T",
+                drill_order: 1,
+            },
+        ]);
+        await updateMarchers({
+            db,
+            modifiedMarchers: [{ id: 1, name: "Sam" }],
+        });
+        await performUndo(db);
+        const client = new QueryClient();
+        await client.fetchQuery(marcherQueryByIdOptions(1));
+        await client.fetchQuery(allMarcherRowsQueryOptions());
+        render(
+            <QueryClientProvider client={client}>
+                <TolgeeProvider tolgee={tolgee} fallback="">
+                    <MarcherForm marcherIdToEdit={1} skipSidebarContent />
+                </TolgeeProvider>
+            </QueryClientProvider>,
+        );
+        const save = screen.getByTestId("create-marcher-button");
+        await waitFor(() => expect(save).toBeEnabled());
+        fireEvent.click(save);
+        // Selecting Update starts the write, if there is one, at once
+        expect(client.getMutationCache().getAll()).toEqual([]);
+        expect((await performRedo(db)).success).toBe(true);
+        expect(await db.query.marchers.findFirst()).toMatchObject({
+            name: "Sam",
+        });
     });
 });
