@@ -8,8 +8,8 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { TARGET_FPS, targetFpsFor } from "./qualityLadder";
 
-/** Well under the time a step up takes (`STEP_UP_AFTER_S`) */
-export const REFRESH_RATE_CHECK_MS = 5000;
+/** Under the time a step down takes (`FALLBACK_AFTER_S`), and well under a step up's */
+export const REFRESH_RATE_CHECK_MS = 2000;
 
 /** @param active - whether the ladder runs, so that something needs it */
 export function useTargetFps(active: boolean): RefObject<number> {
