@@ -194,6 +194,19 @@ describe.each(GRIDS)("rounding to %s", (_name, rounding) => {
         }
     });
 
+    it("draws a line for 3 as long to the left as to the right, all on it", () => {
+        const unit = env.rounding!.x!;
+        const lengths = [1, -1].map((way) => {
+            const from = at(3, 10);
+            const to = { x: from.x + way * unit * 3, y: from.y };
+            const p = drawLine(env, 3, from, to);
+            expectOnGrid(spotsOf(lineTool, p, 3), rounding);
+            return (p.points[1]!.x - p.points[0]!.x) * way;
+        });
+        expect(lengths[1]).toBeCloseTo(lengths[0]!, 6);
+        expect(lengths[0]! / unit).toBeCloseTo(4, 6);
+    });
+
     it("puts every marcher of a box on it, drawn, stretched and moved", () => {
         const p = drawBox(env, 24, at(1.3, 9.2), at(14.9, 20.4));
         expectOnGrid(spotsOf(boxTool, p, 24), rounding);

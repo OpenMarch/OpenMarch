@@ -26,6 +26,7 @@ import { expandStep } from "../frame/scale";
 import {
     backToGrid,
     breakTies,
+    TIE_PX,
     fieldAxisOf,
     followsRounding,
     gridUnit,
@@ -1865,8 +1866,8 @@ function onUnits(x: number, unit: number, zero = false, way = 1): number {
 /**
  * How a straight line of `gaps` gaps goes for its end to be about `d` from its start and every
  * marcher on the grid Coordinate Rounding sets: each way a whole number of grid spots a gap, either
- * way nought; the same number of the coarser spots both ways when `diagonal`. Null when both come
- * out nought.
+ * way nought; the same number of the coarser spots both ways when `diagonal`. Midway between two,
+ * the longer, so a line is as long drawn left as drawn right. Null when both come out nought.
  */
 function onSpacingGrid(
     d: XY,
@@ -1876,10 +1877,9 @@ function onSpacingGrid(
 ): XY | null {
     const unit = (axis: LineMeasured) =>
         gridUnit(env, diagonal ? null : axis) * gaps;
-    const v = {
-        x: onUnits(d.x, unit("x"), true) || 0,
-        y: onUnits(d.y, unit("y"), true) || 0,
-    };
+    const on = (x: number, u: number) =>
+        Math.sign(x) * Math.floor((Math.abs(x) + TIE_PX) / u + 0.5) * u || 0;
+    const v = { x: on(d.x, unit("x")), y: on(d.y, unit("y")) };
     return v.x === 0 && v.y === 0 ? null : v;
 }
 

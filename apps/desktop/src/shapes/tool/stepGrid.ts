@@ -118,7 +118,7 @@ export const isCleanSteps = (steps: number, unitSteps = 0.5): boolean =>
  * grid. Snapped coordinates are rounded to thousandths, which moves a quarter-step grid's spots by
  * up to half of one. Half steps, with no rounding, need no more than float noise.
  */
-const TIE_PX = 0.01;
+export const TIE_PX = 0.01;
 
 const isMidway = (d: number, env: GridEnv, axis: Axis): boolean =>
     Math.abs(Math.abs(d) - gridUnit(env, axis) / 2) <
