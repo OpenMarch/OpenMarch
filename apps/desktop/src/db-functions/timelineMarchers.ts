@@ -28,8 +28,9 @@ import {
  * - The homes start at a free spot found the way page mode found one (a column four steps in
  *   from the top left of the field, moved down two steps at a time until no marcher's home is
  *   there). Each section gets its own row, in the app's section order (family, then score), with
- *   its marchers side by side two steps apart; a row that already holds a marcher's home is
- *   skipped.
+ *   its marchers side by side two steps apart, and more rows when it doesn't fit across the
+ *   field (#1380). When that would run off the front, as on a small floor, the rows have no gap
+ *   between sections and go on to the far side. A row that already holds a marcher's home is skipped.
  *
  * **Delete.** The marcher's assignments are deleted explicitly before the marcher, children
  * first (C-1). Its own one-slot transitions are deleted with them and their timelines stay (UI-9
@@ -40,28 +41,45 @@ import {
 
 const DEFAULT_START = { x: 100, y: 100, spacing: 25 };
 
-/** The first free starting point for new marchers, and the other marchers' homes. */
+/**
+ * The first free starting point for new marchers, how many fit in a row from there (`perRow` keeps
+ * the same distance from both sides, `toEdge` goes on to the far side), the field's front, and the
+ * other marchers' homes.
+ */
 const findStartingPoint = async (
     tx: DbTransaction,
     excludeMarcherIds: readonly number[],
 ): Promise<{
     start: { x: number; y: number; spacing: number };
     stepY: number;
+    perRow: number;
+    toEdge: number;
+    front: number;
     homes: { x: number; y: number }[];
 }> => {
     const fieldPropertiesRow = await tx.query.field_properties.findFirst();
     let start = { ...DEFAULT_START };
     let stepY = DEFAULT_START.spacing;
+    let perRow = Infinity;
+    let toEdge = Infinity;
+    let front = Infinity;
     if (fieldPropertiesRow) {
-        const pixelsPerStep = new FieldProperties(
+        const { pixelsPerStep, width, height } = new FieldProperties(
             JSON.parse(fieldPropertiesRow.json_data),
-        ).pixelsPerStep;
+        );
         start = {
             x: 8 * pixelsPerStep,
             y: 8 * pixelsPerStep,
             spacing: 2 * pixelsPerStep,
         };
         stepY = 2 * pixelsPerStep;
+        front = height;
+        const fits = (length: number) =>
+            Math.max(1, Math.floor(length / start.spacing + 1e-6) + 1);
+        if (start.spacing > 0) {
+            perRow = fits(width - 2 * start.x);
+            toEdge = fits(width - start.x);
+        }
     } else {
         console.warn(
             "Field properties not found, using default starting point",
@@ -76,7 +94,7 @@ const findStartingPoint = async (
     const taken = new Set(homes.map((h) => `${h.x},${h.y}`));
     // A zero step size would never find a free row; stop at the first spot then
     while (stepY > 0 && taken.has(`${start.x},${start.y}`)) start.y += stepY;
-    return { start, stepY, homes };
+    return { start, stepY, perRow, toEdge, front, homes };
 };
 
 /** The new marchers grouped by section, in the app's section order; each group keeps its order. */
@@ -122,20 +140,35 @@ export const giveNewMarchersHomesInTransaction = async ({
     const result: TimelineMarcherAddResult = { homes: [] };
     if (marcherIds.length === 0) return result;
 
-    // One row per section from the first free starting spot, skipping rows that hold a home
-    const { start, stepY, homes } = await findStartingPoint(tx, marcherIds);
+    // A row per section, or as many as it fills, from the first free starting spot, skipping rows
+    // that hold a home
+    const { start, stepY, perRow, toEdge, front, homes } =
+        await findStartingPoint(tx, marcherIds);
     const rowIsFree = (y: number) =>
         !homes.some((other) => Math.abs(other.y - y) < 1);
-    let y = start.y;
-    for (const row of await rowsBySection(tx, marcherIds)) {
-        while (stepY > 0 && !rowIsFree(y)) y += stepY;
-        row.forEach((marcherId, i) => {
-            const home: XY = [start.x + i * start.spacing, y];
-            assertValid(validateHome(home), "marcher home");
-            assertValid(validateDestination(home), "destination");
-            result.homes.push({ marcherId, home });
-        });
-        y += stepY > 0 ? stepY : start.spacing;
+    const place = (groups: readonly number[][], inRow: number) => {
+        const placed: TimelineMarcherAddResult["homes"] = [];
+        let y = start.y;
+        for (const group of groups)
+            for (let first = 0; first < group.length; first += inRow) {
+                while (stepY > 0 && !rowIsFree(y)) y += stepY;
+                const row = group.slice(first, first + inRow);
+                for (const [i, marcherId] of row.entries())
+                    placed.push({
+                        marcherId,
+                        home: [start.x + i * start.spacing, y],
+                    });
+                y += stepY > 0 ? stepY : start.spacing;
+            }
+        return placed;
+    };
+    const sections = await rowsBySection(tx, marcherIds);
+    result.homes = place(sections, perRow);
+    if (result.homes.some(({ home }) => home[1] > front))
+        result.homes = place([sections.flat()], toEdge);
+    for (const { home } of result.homes) {
+        assertValid(validateHome(home), "marcher home");
+        assertValid(validateDestination(home), "destination");
     }
     await updateMarcherHomesInTransaction({
         tx,
