@@ -13,6 +13,11 @@ import type { FieldRect } from "./selectionArea";
  * dropping it. Out of the center the crosshair drags on its own; dragged back onto the center or
  * double-clicked, it's the center again.
  *
+ * A new selection's starts on the spot last picked on the pivot grid (#1314, `pivotStart.ts`), the
+ * center until one is; one set on the field is that selection's only. Where it started, the
+ * crosshair takes no plain press, as the center dot doesn't, and none on a marcher: only a
+ * $mod-drag from beside one moves it.
+ *
  * Where it's set is kept as an anchor, so it's worked out again from where the marchers are drawn
  * rather than left behind: one of the box's 9 points, or a marcher. Anywhere else it's a point on
  * the field, carried along when the editor drags the whole selection, and dropped when the page

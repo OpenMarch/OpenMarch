@@ -158,6 +158,7 @@ import {
     useFieldViewTurnActions,
     useFieldViewTurns,
 } from "@/field/fieldViewTurns";
+import { pivotStart } from "@/field/pivotStart";
 import { useFieldVenueAction } from "./venueUnderlay/useFieldVenueAction";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { KIT_FIELD_STYLE, kitFieldStyle } from "@/view3d/core/kits/fieldStyle";
@@ -698,6 +699,7 @@ function ThreeFieldView() {
                     isMac: isMacPlatform(),
                     // The touch pill's Fine, Equal, From center and Add
                     onScreen: onScreenToggles,
+                    pivotStart,
                     // #197: snapping, the Snap toggle and Lock X/Y, read as they are on each
                     // move; off, the Snap toggle frees a rotate handle too
                     // #585: and lands a dragged or resized selection on the field's lines

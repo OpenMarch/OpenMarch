@@ -5,16 +5,17 @@ import type { SelectionPivot } from "@/field/editor/fieldEditor";
 import { CHIP_CLASS, CHIP_PX } from "./HeldRolesChip";
 import { fieldToElement, useFieldViewStore } from "./fieldView";
 
-/** How long the pointer rests on the center dot before its hint shows, as a tooltip waits */
+/** How long the pointer rests on the pivot before its hint shows, as a tooltip waits */
 const REST_MS = 500;
 const OFFSET_X = 14;
 const OFFSET_Y = 12;
 
 /**
  * What the selection's pivot does, beside it, in the held-key chip's look: resting on the center
- * dot, that $mod-drag pulls it out (a plain drag there moves the group, so the gesture is
- * otherwise invisible); out of the center, that it drags and a double-click sends it back; while
- * picking it on the field, what the click does and that Escape cancels.
+ * dot, or on the crosshair where a new selection started it (#1314), that $mod-drag pulls it out (a
+ * plain drag there moves the group, so the gesture is otherwise invisible); on one set for this
+ * selection, that it drags and a double-click sends it back; while picking it on the field, what
+ * the click does and that Escape cancels.
  */
 export function PivotHint({ pivot }: { pivot: SelectionPivot | null }) {
     const view = useFieldViewStore();

@@ -8,6 +8,7 @@ import {
     DOUBLE_CLICK_MS,
     FieldEditor,
     type DropResult,
+    type FieldEditorOptions,
     type FieldEditorPorts,
     type FieldMode,
     type FieldOnScreen,
@@ -15,6 +16,7 @@ import {
     type FieldPointer,
 } from "../fieldEditor";
 import type { MarcherPosition, MoveTransform } from "../moveGesture";
+import type { BoxPointKey } from "../selectionPivot";
 import { ruledMove, type MoveRules } from "../moveRules";
 import { watchKeyListeners } from "@/shapes/__test__/keyListeners";
 import { useShapeEditorStore } from "@/shapes/frame/shapeEditorStore";
@@ -44,6 +46,8 @@ function setup({
     onScreen = undefined as FieldOnScreen | undefined,
     snap = undefined as FieldEditorPorts["snap"],
     snapOn = undefined as (() => boolean) | undefined,
+    pivotStart = undefined as FieldEditorOptions["pivotStart"],
+    zoom = 2,
 } = {}) {
     const clock = { now: 1000 };
     const state = {
@@ -70,7 +74,7 @@ function setup({
                 hidden.includes(id) ? 1 : 0,
             ),
         }),
-        zoom: () => 2,
+        zoom: () => zoom,
         canSelect: (id) => !dimmed.includes(id),
         isLocked: (id) => locked.includes(id),
         takePress,
@@ -98,6 +102,7 @@ function setup({
         now: () => clock.now,
         onScreen,
         snap: snapOn,
+        pivotStart,
     });
     return { editor, state, ports, clock };
 }
@@ -2819,6 +2824,198 @@ describe("FieldEditor a plain selection's pivot", () => {
         editor.setSelectionPivot("nw");
         editor.setMode(null);
         expect(editor.selectionPivot()?.own).toBe(false);
+    });
+});
+
+describe("FieldEditor the pivot a new selection starts on (#1314)", () => {
+    const ALL = [1, 2, 3, 4];
+    const CENTER = { x: 250, y: 100 };
+    const MOD = { ctrl: true };
+
+    /** An editor that remembers the last pivot grid spot, as the app does, starting on `key` */
+    function remembering(key: BoxPointKey = "c", selected = ALL) {
+        const memory = { key };
+        const made = setup({
+            selected: [],
+            pivotStart: {
+                get: () => memory.key,
+                set: (picked) => {
+                    memory.key = picked;
+                },
+            },
+        });
+        const select = (ids: readonly number[]) => {
+            made.state.selected = ids;
+            made.editor.selectionChanged();
+        };
+        select(selected);
+        return { ...made, memory, select };
+    }
+
+    it("starts a new selection on the last grid spot picked, until another is picked", () => {
+        const { editor, select } = remembering();
+        editor.setSelectionPivot("w");
+        select([2, 3]);
+        expect(editor.selectionPivot()).toEqual({
+            at: { x: 200, y: 100 },
+            own: true,
+            key: "w",
+        });
+        // Through a lone marcher, which has none, and an empty selection too
+        select([1]);
+        expect(editor.selectionPivot()).toBeNull();
+        select([]);
+        select([3, 4]);
+        expect(editor.selectionPivot()?.at).toEqual({ x: 300, y: 100 });
+        editor.setSelectionPivot("c");
+        select(ALL);
+        expect(editor.selectionPivot()).toEqual({
+            at: CENTER,
+            own: false,
+            key: "c",
+        });
+    });
+
+    it("turns a new selection around the spot shown, the one Flip reads too", () => {
+        const { editor, state } = remembering("w");
+        expect(editor.selectionPivotAnchor()).toEqual({
+            kind: "box",
+            key: "w",
+        });
+        editor.rotateSelection(90);
+        editor.endRotation();
+        expect(state.drops[0].positions).toEqual([
+            { id: 1, x: 100, y: 100 },
+            { id: 2, x: 100, y: 200 },
+            { id: 3, x: 100, y: 300 },
+            { id: 4, x: 100, y: 400 },
+        ]);
+    });
+
+    it("keeps a pivot picked or dragged on the field to its own selection", () => {
+        const { editor, memory, select } = remembering("w");
+        editor.startPickingPivot();
+        click(editor, 200, 100);
+        expect(editor.selectionPivot()?.at).toEqual({ x: 200, y: 100 });
+        select([2, 3, 4]);
+        expect(editor.selectionPivot()?.key).toBe("w");
+        // Dragged onto the box's right edge, a spot the grid has too
+        editor.startPickingPivot();
+        click(editor, 250, 200);
+        drag(editor, { x: 250, y: 200 }, { x: 400, y: 100 });
+        expect(editor.selectionPivot()?.at).toEqual({ x: 400, y: 100 });
+        expect(memory.key).toBe("w");
+        select(ALL);
+        expect(editor.selectionPivot()?.key).toBe("w");
+        // Dragged onto the center: the center for this selection, however often it's reported
+        editor.setSelectionPivot("w");
+        drag(editor, { x: 100, y: 100 }, CENTER);
+        editor.selectionChanged();
+        expect(editor.selectionPivot()?.key).toBe("c");
+        select([1, 2]);
+        expect(editor.selectionPivot()?.key).toBe("w");
+    });
+
+    it("goes back to the remembered spot when a page change drops a pivot on a free spot", () => {
+        const { editor } = remembering("w");
+        // As Flip leaves it
+        editor.pinSelectionPivot({ x: 100, y: 100 });
+        expect(editor.selectionPivot()?.key).toBeNull();
+        editor.pageChanged();
+        expect(editor.selectionPivot()?.key).toBe("w");
+    });
+
+    it("leaves a marcher under it every press, $mod's straight move too, and pulls out with $mod elsewhere", () => {
+        const { editor, state } = remembering("w");
+        // Marcher 1 stands on it: no hint offers the pivot, with $mod or without
+        for (const keys of [{}, MOD]) {
+            editor.pointerMove(at(100, 100, keys));
+            expect(editor.selectionPivot()?.hover).toBeUndefined();
+            expect(editor.cursor()).toBe("pointer");
+            editor.pointerDown(at(100, 100, keys));
+            editor.pointerMove(at(120, 130, keys));
+            expect(editor.activeGesture()).toBe("move");
+            editor.pointerCancel();
+        }
+        click(editor, 100, 100, MOD);
+        expect(state.selected).toEqual([1]);
+        // No marcher under it: $mod pulls it out, and a plain drag still moves the group
+        const open = remembering("n");
+        open.editor.pointerMove(at(250, 100));
+        expect(open.editor.selectionPivot()?.hover).toBe("center");
+        open.editor.pointerDown(at(250, 100));
+        open.editor.pointerMove(at(270, 120));
+        expect(open.editor.activeGesture()).toBe("move");
+        open.editor.pointerCancel();
+        open.editor.pointerMove(at(250, 100, MOD));
+        expect(open.editor.selectionPivot()?.hover).toBe("armed");
+        drag(open.editor, { x: 250, y: 100 }, { x: 300, y: 100 }, MOD);
+        expect(open.editor.selectionPivot()?.at).toEqual({ x: 300, y: 100 });
+        // Picked for this selection, it drags on its own, as ever
+        const picked = remembering("w");
+        picked.editor.setSelectionPivot("w");
+        drag(picked.editor, { x: 100, y: 100 }, { x: 300, y: 100 });
+        expect(picked.editor.selectionPivot()?.at).toEqual({ x: 300, y: 100 });
+    });
+
+    it("leaves a resize handle beside it its presses, with $mod too, and says so", () => {
+        // Zoomed out, the left handle at (90, 200) is 5 px from the pivot on the left side
+        const { editor, state } = setup({
+            zoom: 0.5,
+            positions: [100, 100, 400, 100, 100, 300, 400, 300],
+            pivotStart: { get: () => "w", set: () => {} },
+        });
+        state.selected = ALL;
+        editor.selectionChanged();
+        for (const keys of [{}, MOD]) {
+            editor.pointerMove(at(90, 200, keys));
+            expect(editor.hoveredHandle()).toBe("w");
+            expect(editor.selectionPivot()?.hover).toBeUndefined();
+            editor.pointerDown(at(90, 200, keys));
+            editor.pointerMove(at(60, 200, keys));
+            expect(editor.activeGesture()).toBe("scale");
+            editor.pointerCancel();
+        }
+        // Off the handle, $mod still pulls the pivot out
+        editor.pointerMove(at(110, 200, MOD));
+        expect(editor.selectionPivot()?.hover).toBe("armed");
+    });
+
+    it("isn't armed any more once $mod-drag has dropped it", () => {
+        const { editor } = remembering("n");
+        editor.pointerMove(at(250, 100, MOD));
+        expect(editor.selectionPivot()?.hover).toBe("armed");
+        editor.pointerDown(at(250, 100, MOD));
+        editor.pointerMove(at(250, 160, MOD));
+        editor.pointerMove(at(250, 200, MOD));
+        expect(editor.selectionPivot()?.hover).toBeUndefined();
+        editor.pointerUp(at(250, 200, MOD));
+        expect(editor.selectionPivot()).toMatchObject({
+            at: { x: 250, y: 200 },
+        });
+        expect(editor.selectionPivot()?.hover).not.toBe("armed");
+    });
+
+    it("still takes no plain press once a flip has pinned it", () => {
+        const { editor } = remembering("w");
+        editor.pinSelectionPivot({ x: 100, y: 100 });
+        editor.pointerDown(at(100, 100));
+        editor.pointerMove(at(120, 120));
+        expect(editor.activeGesture()).toBe("move");
+        // One picked for this selection does
+        const picked = remembering();
+        picked.editor.setSelectionPivot("w");
+        picked.editor.pinSelectionPivot({ x: 100, y: 100 });
+        picked.editor.pointerDown(at(100, 100));
+        picked.editor.pointerMove(at(120, 120));
+        expect(picked.editor.activeGesture()).toBe("pivot");
+    });
+
+    it("remembers nothing from a pick refused while a shape owns the selection", () => {
+        const { editor, memory } = remembering("w");
+        editor.setMode(fakeMode({ claims: () => false }).mode);
+        editor.setSelectionPivot("e");
+        expect(memory.key).toBe("w");
     });
 });
 

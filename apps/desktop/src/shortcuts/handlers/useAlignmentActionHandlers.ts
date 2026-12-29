@@ -12,10 +12,10 @@ import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 
 /**
- * What Flip mirrors the marchers at `pages` about: the selection's pivot when it was moved off the
- * center (the Arrange section's pivot grid, or dragged onto a marcher or a spot), worked out from
- * the positions being flipped; undefined for their own center. A marcher outside the selection
- * stays where the field draws it.
+ * What Flip mirrors the marchers at `pages` about: the selection's pivot when it's off the center
+ * (picked on the Arrange section's pivot grid, for this selection or an earlier one, or dragged
+ * onto a marcher or a spot), worked out from the positions being flipped; undefined for their own
+ * center. A marcher outside the selection stays where the field draws it.
  */
 function pivotOf(
     pages: readonly { marcher_id: number; x: number; y: number }[],
@@ -37,12 +37,14 @@ function pivotOf(
  * of everything selected, locked items included, as Flip always did (the command leaves locked
  * items out of what it moves, not out of the center). `pin` pins a pivot set on a cell of the
  * box to that spot once the flip has been written, so flipping again or undoing goes about the
- * same line rather than the far edge of the flipped box.
+ * same line rather than the far edge of the flipped box. It pins only the pivot flipped about: by
+ * then another selection or pivot may have been picked, or the page changed.
  */
-function flipAround(
+export function flipAround(
     pages: readonly { marcher_id: number; x: number; y: number }[],
 ): { around: { x: number; y: number } | undefined; pin: () => void } {
     const pivot = pivotOf(pages);
+    const flipped = activeFieldEditor()?.selectionPivotAnchor();
     const around =
         pivot ??
         (pages.length > 0 ? getCenterFromCoordinates([...pages]) : undefined);
@@ -50,7 +52,11 @@ function flipAround(
         around,
         pin: () => {
             const editor = activeFieldEditor();
-            if (pivot && editor?.selectionPivotAnchor()?.kind === "box")
+            if (
+                pivot &&
+                flipped?.kind === "box" &&
+                editor?.selectionPivotAnchor() === flipped
+            )
                 editor.pinSelectionPivot(pivot);
         },
     };
