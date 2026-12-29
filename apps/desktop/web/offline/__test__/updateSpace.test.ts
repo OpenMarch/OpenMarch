@@ -4,7 +4,12 @@ import { VERSION_INTERVAL_MS } from "@/utilities/webLibrary";
 import { MemoryDir } from "../../worker/dir";
 import { Library, withSpareRoom } from "../../worker/library";
 import { dropDownloads } from "../../worker/spareRoom";
-import { dropHalfUpdate, installBuild, storedResponse } from "../appCache";
+import {
+    dropHalfUpdate,
+    installBuild,
+    pruneOtherBuilds,
+    storedResponse,
+} from "../appCache";
 import { cacheNames, type AppBuild } from "../protocol";
 import { forgetFull, ROOM_FOR_SHOWS, UPDATE_FULL } from "../room";
 
@@ -268,12 +273,32 @@ describe("an update on a nearly full device", () => {
         await outcome(build("skipped", "a.js", "b.js", "old.js", "older.js"));
         served = "two";
         expect(await outcome(two)).toBe("stored");
+        const whole = ["a.js", "b.js", "c.js"].map(url);
+        expect(on.files()).toEqual(whole);
+        on.disk.limit = on.shows.used() + 10;
+        await shows.save(9);
+        expect(on.files()).toEqual(whole);
+        expect(await dropHalfUpdate(deps())).toBe(false);
+        expect(await page(one)).toBeDefined();
+        expect(await page(two)).toBeDefined();
+    });
+
+    it("stays whole beside a half-downloaded one, the only one a save takes", async () => {
+        await installBuild(deps(), one);
+        const shows = await library();
+        served = "two";
+        await installBuild(deps(), two);
+        served = "three";
+        fetch.mockImplementationOnce(
+            async () => new Response(new Uint8Array(FILE_BYTES)),
+        );
+        fetch.mockRejectedValueOnce(new TypeError("offline"));
+        await outcome(build("three", "b.js", "d.js", "e.js"));
+        expect(on.files()).toContain(url("d.js"));
         on.disk.limit = on.shows.used() + 10;
         await shows.save(9);
         expect(shows.versions()).toBe(3);
         expect(on.files()).toEqual(["a.js", "b.js", "c.js"].map(url));
-        expect(await dropHalfUpdate(deps())).toBe(false);
-        expect(await page(one)).toBeDefined();
         expect(await page(two)).toBeDefined();
     });
 
@@ -423,6 +448,107 @@ describe("an update on a nearly full device", () => {
         expect(listedAtPage).toBe(false);
         expect(on.files()).toEqual([url("a.js")]);
         expect(await dropHalfUpdate(deps())).toBe(false);
+    });
+
+    describe("when the editor is reopened", () => {
+        const three = build("three", "a.js", "b.js", "d.js");
+        const list = `${scope}?half-downloaded`;
+
+        beforeEach(async () => {
+            await installBuild(deps(), one);
+            served = "two";
+        });
+
+        it("goes on from the files it has", async () => {
+            await cutOff();
+            await pruneOtherBuilds(deps(), one);
+            expect(on.files()).toEqual(["a.js", "b.js"].map(url));
+            fetch.mockClear();
+            expect(await outcome(two)).toBe("stored");
+            expect(fetch.mock.calls.map(([address]) => address)).toEqual([
+                url("c.js"),
+                scope,
+            ]);
+            // Whole now, both keep every file
+            expect(await dropHalfUpdate(deps())).toBe(false);
+            expect(on.files()).toEqual(["a.js", "b.js", "c.js"].map(url));
+            expect(await page(one)).toBeDefined();
+            expect(await page(two)).toBeDefined();
+        });
+
+        it("still gives a save its room first", async () => {
+            const shows = await library();
+            await cutOff();
+            await pruneOtherBuilds(deps(), one);
+            on.disk.limit = on.shows.used() + 10;
+            await shows.save(9);
+            expect(shows.versions()).toBe(3);
+            expect(on.files()).toEqual([url("a.js")]);
+        });
+
+        it("loses the files its list can't name, and the list", async () => {
+            await cutOff();
+            const pages = await on.caches.open(cacheNames(scope).pages);
+            await pages.put(list, new Response("{"));
+            await pruneOtherBuilds(deps(), one);
+            expect(on.files()).toEqual([url("a.js")]);
+            expect(await pages.match(list)).toBeUndefined();
+            expect(await page(one)).toBeDefined();
+        });
+
+        it("gives up the files the next version doesn't need", async () => {
+            // Two files stored, of which `three` needs one
+            const skipped = build("skipped", "a.js", "b.js", "c.js", "e.js");
+            held.set(url("e.js"), Promise.reject(new TypeError("offline")));
+            expect(await outcome(skipped)).toBe("offline");
+            await pruneOtherBuilds(deps(), one);
+            expect(on.files()).toEqual(["a.js", "b.js", "c.js"].map(url));
+
+            served = "three";
+            held.set(url("d.js"), Promise.reject(new TypeError("offline")));
+            expect(await outcome(three)).toBe("offline");
+            await pruneOtherBuilds(deps(), one);
+            expect(on.files()).toEqual(["a.js", "b.js"].map(url));
+            expect(await dropHalfUpdate(deps())).toBe(true);
+            expect(on.files()).toEqual([url("a.js")]);
+        });
+
+        it("counts the room of the files it gives up", async () => {
+            await cutOff();
+            served = "four";
+            const quota = 1e9;
+            const others = quota - ROOM_FOR_SHOWS - 2 * FILE_BYTES;
+            storage = {
+                estimate: async () => ({
+                    quota,
+                    usage: others + on.files().length * FILE_BYTES,
+                }),
+            };
+            expect(await outcome(build("four", "a.js", "d.js"))).toBe("stored");
+            expect(on.files()).toEqual(["a.js", "d.js"].map(url));
+        });
+
+        it("never has a stored file no list names", async () => {
+            await cutOff();
+            served = "four";
+            const open = on.caches.open.bind(on.caches);
+            on.caches.open = async (name) => {
+                const cache = await open(name);
+                const put = cache.put.bind(cache);
+                cache.put = async (key, response) => {
+                    await put(key, response);
+                    // The browser stops here, once the new list is written
+                    if (key === list) throw new Error("stopped");
+                };
+                return cache;
+            };
+            const four = build("four", "a.js", "d.js");
+            expect(await outcome(four)).toBe("stopped");
+            const pages = await on.caches.open(cacheNames(scope).pages);
+            const listed = await (await pages.match(list))!.json();
+            for (const file of on.files())
+                expect([url("a.js"), ...listed]).toContain(file);
+        });
     });
 
     it("goes on past a damaged list, and removes nothing it might name", async () => {

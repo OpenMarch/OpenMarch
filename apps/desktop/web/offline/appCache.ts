@@ -57,7 +57,7 @@ interface StoreOptions {
 /**
  * Downloads the files of `wanted` this device doesn't have, then does `finish`. If it fails, the
  * files already downloaded are kept, so the next try goes on from there. If the device is full,
- * they are removed: the room is better left to the person's shows.
+ * this try's are removed: the room is better left to the person's shows.
  */
 export async function storeFiles(
     deps: AppCacheDeps,
@@ -128,13 +128,15 @@ type Stored = Pick<AppCacheDeps, "caches" | "scope">;
 /**
  * The files stored for a version that isn't whole yet, as a list of addresses beside the pages.
  * No whole version needs any of them. It's there from the start of a download, and stays after
- * one that failed.
+ * one that failed, until a version is whole or a save takes them. A try for another version gives
+ * up the files that one doesn't need, so there is never more than one version's worth.
  */
 const halfUpdate = async ({ caches, scope }: Stored) => {
     const pages = await caches.open(cacheNames(scope).pages);
     const key = `${scope}?half-downloaded`;
     return {
-        /** Empty for a damaged one: nothing is removed on a guess */
+        key,
+        /** Empty for a damaged one, so a save removes nothing on a guess */
         read: async (): Promise<string[] | undefined> => {
             const list = await pages.match(key);
             if (!list) return undefined;
@@ -164,8 +166,13 @@ export async function installBuild(
 ): Promise<void> {
     const { caches, fetch, scope, locks, storage, now = Date.now } = deps;
     const half = await halfUpdate(deps);
+    const needed = new Set(fileUrls(scope, build.files).map(({ url }) => url));
     // As one step, or files a show has removed in between would be missing from the list
     await locks.request(writing(scope), async () => {
+        const before = (await half.read()) ?? [];
+        // Before they leave the list, or a crash in between would leave files no one looks for
+        const files = await caches.open(cacheNames(scope).files);
+        for (const url of before) if (!needed.has(url)) await files.delete(url);
         const missing = await missingFiles(deps, "files", build.files);
         const bytes = missing.reduce((sum, file) => sum + file.bytes, 0);
         if (missing.length) {
@@ -176,9 +183,11 @@ export async function installBuild(
                     `No room for version ${build.id} beside the shows`,
                 );
         }
-        const before = (await half.read()) ?? [];
         await half.write([
-            ...new Set([...before, ...missing.map(({ url }) => url)]),
+            ...new Set([
+                ...before.filter((url) => needed.has(url)),
+                ...missing.map(({ url }) => url),
+            ]),
         ]);
     });
     await storeFiles(deps, "files", build.files, onProgress, {
@@ -198,11 +207,7 @@ export async function installBuild(
                 if (gone) throw new Error(`${gone.url} was removed meanwhile`);
                 // Off the list before the version is whole: a crash in between must not leave
                 // a whole one that can be taken apart
-                const needed = new Set(
-                    fileUrls(scope, build.files).map(({ url }) => url),
-                );
-                const left = listed.filter((url) => !needed.has(url));
-                await (left.length ? half.write(left) : half.remove());
+                await half.remove();
                 try {
                     await pages.put(pageKey(scope, build.id), page);
                 } catch (error) {
@@ -273,22 +278,29 @@ export function isAppRequest(
     return request.method === "GET" && request.url.startsWith(scope);
 }
 
-/** Removes the pages and files only other versions need */
+/**
+ * Removes the pages and files only other versions need, but for a half-downloaded one's files: its
+ * next try goes on from them. With a damaged list they go too, as nothing else would find them.
+ */
 export async function pruneOtherBuilds(
     { caches, scope }: Omit<AppCacheDeps, "fetch">,
     build: AppBuild,
 ): Promise<void> {
     const names = cacheNames(scope);
+    const half = await halfUpdate({ caches, scope });
+    const listed = (await half.read()) ?? [];
     for (const store of ["files", "threeD"] as const) {
-        const keep = new Set(
-            fileUrls(scope, build[store]).map(({ url }) => url),
-        );
+        const keep = new Set([
+            ...fileUrls(scope, build[store]).map(({ url }) => url),
+            ...(store === "files" ? listed : []),
+        ]);
         const files = await caches.open(names[store]);
         for (const request of await files.keys())
             if (!keep.has(request.url)) await files.delete(request);
     }
+    const keepPages = [pageKey(scope, build.id)];
+    if (listed.length) keepPages.push(half.key);
     const pages = await caches.open(names.pages);
     for (const request of await pages.keys())
-        if (request.url !== pageKey(scope, build.id))
-            await pages.delete(request);
+        if (!keepPages.includes(request.url)) await pages.delete(request);
 }
