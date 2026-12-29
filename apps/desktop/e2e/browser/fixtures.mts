@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { waitForField, waitForSettledField } from "./app.mjs";
+import { startRecorder } from "./recordUse.mjs";
 import { serveRenderer } from "./serveRenderer.mjs";
 
 const desktopDir = path.resolve(
@@ -57,6 +58,8 @@ type App = {
     /** Writes one committed state of the show file to `file`, in one step. */
     copyTo: (file: string) => Promise<void>;
     close: () => Promise<void>;
+    /** Writes down which of the app's code ran (`startRecorder`). Browser only. */
+    writeUse?: (testFile: string, testId: string) => Promise<void>;
     /** Main-process output, for diagnosing a failure. Electron only. */
     log?: () => string;
     /** Kills the app's GPU process, as a driver crash would. Electron only. */
@@ -99,6 +102,7 @@ async function openInBrowser(
     }, storage);
     if (initScript) await context.addInitScript(initScript);
 
+    const recorder = startRecorder();
     // On the context, not the page, so a second window (Settings, #418)
     // reaches the same show and the same served renderer
     await context.exposeFunction(
@@ -109,6 +113,7 @@ async function openInBrowser(
             // Electron
             if (channel === "settings:open") {
                 const settings = await context.newPage();
+                await recorder.record(settings);
                 await settings.goto(`${renderer.origin}/#settings`);
                 return { ok: true, value: undefined };
             }
@@ -136,10 +141,12 @@ async function openInBrowser(
     });
 
     const page = await context.newPage();
+    await recorder.record(page);
     await page.goto(renderer.origin);
     const reader = new DatabaseSync(databasePath, { readOnly: true });
     return {
         page,
+        writeUse: recorder.write,
         query: async <T,>(sql: string, ...params: SQLInputValue[]) =>
             reader.prepare(sql).all(...params) as T[],
         // VACUUM INTO reads one snapshot, so it copies only committed data.
@@ -516,7 +523,11 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
                     .catch(() => {});
             }
             closing = true;
-            await app.close();
+            try {
+                await app.writeUse?.(testInfo.file, testInfo.testId);
+            } finally {
+                await app.close();
+            }
         }
 
         const unexpected = pageErrors.filter(

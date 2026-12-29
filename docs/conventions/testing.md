@@ -13,6 +13,9 @@ The only exception to this is mocking React context providers when trying to ren
 
 ## Running tests
 
+`pnpm test:changed` runs the desktop tests a change needs, and `pnpm test:changed --list` says which
+those are; see [verification](verification.md#desktop-only-the-tests-a-change-needs).
+
 Since the is a monorepo, be sure to change directory to the package or app where you want to run tests.
 E.g. `pnpm --dir apps/desktop run test:focused <relative-test-file>`.
 

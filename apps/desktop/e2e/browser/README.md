@@ -9,6 +9,7 @@ pnpm run build:browser   # about 10 seconds; rerun after changing app code
 pnpm run e2e:browser     # all scenarios, four at a time
 pnpm run e2e:browser e2e/browser/tests/pages.spec.mts
 pnpm run e2e:browser:touch e2e/browser/tests/pages.spec.mts   # on a touch screen
+pnpm run test:changed --browser   # builds, then runs those a change can affect
 ```
 
 `e2e:browser:touch` runs the same scenarios on a touch screen (`hasTouch`, a

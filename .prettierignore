@@ -150,3 +150,6 @@ apps/website/src/content/docs/troubleshooting/**/*.mdx
 
 # Third-party glTF kept byte for byte (model import fixtures, fork #998)
 apps/desktop/src/showAssets/modelImport/__test__/fixtures/*.gltf
+
+# Written by test:changed:record, a line for each source file
+apps/desktop/scripts/test-changed/scenarioUse.json

@@ -13,6 +13,7 @@
 - Install with `pnpm install`. CI uses `pnpm install --no-frozen-lockfile` in PR checks.
 - Root shortcuts are Turbo filters: `pnpm desktop dev`, `pnpm site dev`, and `pnpm ui dev`.
 - Run `pnpm check:quick` for normal changes, and `pnpm check:full` before handoff when a change affects multiple packages or shared behavior.
+- Run `pnpm test:changed` while working on the desktop app: it runs only the unit tests and browser scenarios a change can affect. CI runs all of them.
 - Root PR checks run `pnpm format:check`, `pnpm lint`, and `pnpm spellcheck`; desktop/package changes also run `pnpm build`, `pnpm test`, desktop history tests, e2e, and Electron builds.
 - Many lint scripts run with `--fix`; use `pnpm format:check` when you need a non-mutating format check, and lint commands ending in `:check` for a non-mutating lint.
 
