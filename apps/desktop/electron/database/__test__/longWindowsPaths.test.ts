@@ -31,7 +31,7 @@ describe.runIf(process.platform === "win32")("long paths on Windows", () => {
 
     /** Whether this computer allows SQLite longer paths */
     const longPathsWork = () => {
-        const file = path.join(root, `${"p".repeat(262 - root.length)}`);
+        const file = path.join(root, "p".repeat(262 - root.length));
         try {
             new DatabaseSync(file).close();
             return true;
@@ -65,18 +65,22 @@ describe.runIf(process.platform === "win32")("long paths on Windows", () => {
         }
     };
 
-    it("converts a show whose neighbors' paths fit", async () => {
-        const folder = "f".repeat(200 - root.length - 1);
+    it("converts a show whose neighbors' paths just fit", async () => {
+        const folder = "f".repeat(216 - root.length - 1);
         const { result, version } = await convert(folder, "Show");
         expect(result.status).toBe("converted");
         expect(version).toBe(8);
     });
 
     it.each([
-        // The backup's temporary file is too long
-        ["a long folder", () => ["f".repeat(235 - root.length - 1), "Show"]],
+        // The journal of the backup's temporary file is too long
+        ["a long folder", () => ["f".repeat(217 - root.length - 1), "Show"]],
+        // The temporary file is too long itself
+        ["a longer folder", () => ["f".repeat(235 - root.length - 1), "Show"]],
+        // The finished backup is too long to open
+        ["a long name", () => [".", "s".repeat(245 - root.length - 6)]],
         // The show's own journal is too long
-        ["a long name", () => [".", "s".repeat(255 - root.length - 6)]],
+        ["a longer name", () => [".", "s".repeat(255 - root.length - 6)]],
     ])(
         "says the path is too long for %s, and leaves the show alone",
         async (_, where) => {

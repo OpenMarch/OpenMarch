@@ -46,7 +46,7 @@ const JOURNAL_SUFFIX = "-journal";
 
 const TEMP_PREFIX = ".openmarch-backup-";
 const TEMP_SUFFIX = ".tmp";
-const TEMP_PATTERN = /^\.openmarch-backup-[0-9a-f]{12}\.tmp$/;
+const TEMP_PATTERN = /^\.openmarch-backup-[0-9a-f]{12,}\.tmp$/;
 
 /** Why a backup failed. The UI can branch on this and show `message`. */
 export type BackupErrorCode =
@@ -456,16 +456,21 @@ function publishBackup(
 }
 
 /**
- * Whether SQLite can't open the files that converting `showPath` makes beside it: the backup's
- * `tempPath`, and the show's journal. Their paths are longer than the show's own, so on Windows
- * they can be too long when the show itself opens. Found by trying, with an empty file of that
- * length, because Windows can be set to allow longer paths.
+ * Whether SQLite can't open the files that converting `showPath` makes beside it: the backup
+ * at `backupPath`, and the journals of its `tempPath` and of the show. Their paths are longer
+ * than the show's own, so on Windows they can be too long when the show itself opens. Found by
+ * trying, with an empty file of that length, because Windows can be set to allow longer paths.
  */
-function pathTooLongBeside(showPath: string, tempPath: string): boolean {
+function pathTooLongBeside(
+    showPath: string,
+    tempPath: string,
+    backupPath: string,
+): boolean {
     if (process.platform !== "win32") return false;
     const needed = Math.max(
-        tempPath.length,
+        tempPath.length + JOURNAL_SUFFIX.length,
         showPath.length + JOURNAL_SUFFIX.length,
+        backupPath.length,
     );
     if (needed < WINDOWS_MAX_PATH) return false;
     const padding = "0".repeat(needed - tempPath.length);
@@ -538,10 +543,13 @@ export function backupBeforeConversion(
             return classify(e, dir);
         }
 
-        if (pathTooLongBeside(absolute, tempPath)) {
+        const { name, ext } = path.parse(absolute);
+        const backupPath =
+            requestedTarget ?? path.join(dir, backupName(name, ext, 1));
+        if (pathTooLongBeside(absolute, tempPath, backupPath)) {
             return fail(
                 "path-too-long",
-                `The path to your file is too long for Windows. OpenMarch makes other files next to it in "${dir}" while it converts, and their paths are longer still. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.`,
+                `Your file's path is too long to convert it on Windows. OpenMarch makes other files next to it in "${dir}", and their paths would be longer than Windows allows. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.`,
                 {
                     messageKey: "convertShow.backupError.pathTooLong",
                     messageParams: { folder: dir },
