@@ -14,6 +14,9 @@ import { updateMarcherHomesInTransaction } from "../marcherHome";
 import { updateTimelineAssignmentsInTransaction } from "../timelineAssignments";
 import { shiftTimelineInTransaction } from "../timelineCommands";
 import { updateTimelineSlotDestinationsInTransaction } from "../timelineTransitionsInTransaction";
+import { movePageFlagInTransaction } from "../pageFlags";
+import { withTimelinePageRipple } from "../timelineRipple";
+import { moveMarchersInRangeInTransaction } from "../timelineMoves";
 import { subscribeTimelineChanges } from "../timelineChanges";
 import { incrementHistoryGroupInTransaction } from "@/global/classes/History";
 
@@ -26,6 +29,9 @@ const oneAtATime = (db: DbConnection): DbConnection =>
     ) as unknown as DbConnection;
 
 const TABLES = [
+    "beats",
+    "pages",
+    "utility",
     "marchers",
     "timelines",
     "timeline_transitions",
@@ -232,6 +238,73 @@ describeDbTests("batched edit writes", (it) => {
             } finally {
                 prepare.mockRestore();
             }
+        });
+
+        it("for the page ripple: flags moved, refused, and pages taken away", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { marchers } = await rowsToEdit(db);
+            // Clips on a page's own beats and inside it, and Held marks that follow or go
+            const clip = (range: { start: number; end: number }, n: number) =>
+                transactionWithHistory(db, "clip", (tx) =>
+                    moveMarchersInRangeInTransaction({
+                        tx,
+                        range,
+                        moves: marchers
+                            .slice(0, n)
+                            .map((m, i) => ({ marcherId: m.id, x: i, y: 9 })),
+                    }),
+                );
+            await clip({ start: 19, end: 22 }, 2);
+            await clip({ start: 52, end: 56 }, 1);
+            await db.insert(schema.timeline_held_marks).values([
+                { marcher_id: marchers[0]!.id, start_beat: 60, end_beat: 64 },
+                { marcher_id: marchers[1]!.id, start_beat: 49, end_beat: 51 },
+                { marcher_id: marchers[2]!.id, start_beat: 49, end_beat: 56 },
+            ]);
+            const flag = (pageId: number, beat: number) => ({
+                [`flag ${pageId} to ${beat}`]: (tx: DbTransaction) =>
+                    movePageFlagInTransaction({ tx, pageId, beat }),
+            });
+            const edits: Record<
+                string,
+                (tx: DbTransaction) => Promise<unknown>
+            > = {
+                ...flag(1, 5),
+                ...flag(1, 12),
+                ...flag(2, 18),
+                ...flag(2, 23),
+                ...flag(3, 21),
+                ...flag(5, 45),
+                ...flag(6, 44),
+                ...flag(6, 51),
+                ...flag(6, 80),
+                ...flag(6, 120),
+                "a page taken away": (tx) =>
+                    withTimelinePageRipple(tx, () =>
+                        tx.delete(schema.pages).where(eq(schema.pages.id, 4)),
+                    ),
+                "counts taken away": (tx) =>
+                    withTimelinePageRipple(tx, () =>
+                        tx.run(
+                            sql`DELETE FROM beats WHERE id IN (10, 11, 12, 20, 21, 22, 50, 51, 62, 63) AND id NOT IN (SELECT start_beat FROM measures)`,
+                        ),
+                    ),
+            };
+            const refused: Record<string, string> = {};
+            for (const [name, edit] of Object.entries(edits)) {
+                const batched = await outcome(db, edit);
+                const looped = await outcome(oneAtATime(db), edit);
+                expect(batched, name).toEqual(looped);
+                const error = batched.result as { message?: string } | null;
+                if (error?.message) refused[name] = error.message;
+            }
+            // The last flag can't pass the clip after it
+            expect(Object.keys(refused)).toEqual([
+                "flag 6 to 80",
+                "flag 6 to 120",
+            ]);
         });
 
         it("for whole undoable edits, their undo and their redo", async ({

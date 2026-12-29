@@ -508,30 +508,37 @@ function Draw() {
             const context = probe ? gl.getContext() : null;
             context?.finish();
             const began = probe ? performance.now() : 0;
-            // The shadow map is this frame's: the scene's own draw used up its update
-            // (`DrawWhenNeeded` keeps `autoUpdate` off and asks for one when things move)
-            if (now.eyeWidthDeg !== null) {
-                // A Human eye camera fades in through its own lens, as it shows once in
-                parts.eye ??= createEyeDraw(gl);
-                setOverlay(
-                    material,
-                    drawThroughEye(
-                        gl,
-                        parts.eye,
-                        scene,
-                        incoming,
-                        now.eyeWidthDeg,
-                        width,
-                        height,
-                    ),
-                    false,
-                );
-            } else {
-                gl.setRenderTarget(target);
-                gl.clear();
-                gl.render(scene, incoming);
-                if (onScreen) quad.material = straight;
-                else setOverlay(material, target.texture, true);
+            // The incoming camera sees the crowd its own way, clear around its own seat
+            const crowd = useView3dSceneStore.getState().crowd;
+            crowd?.drawFor("incoming");
+            try {
+                // The shadow map is this frame's: the scene's own draw used up its update
+                // (`DrawWhenNeeded` keeps `autoUpdate` off and asks for one when things move)
+                if (now.eyeWidthDeg !== null) {
+                    // A Human eye camera fades in through its own lens, as it shows once in
+                    parts.eye ??= createEyeDraw(gl);
+                    setOverlay(
+                        material,
+                        drawThroughEye(
+                            gl,
+                            parts.eye,
+                            scene,
+                            incoming,
+                            now.eyeWidthDeg,
+                            width,
+                            height,
+                        ),
+                        false,
+                    );
+                } else {
+                    gl.setRenderTarget(target);
+                    gl.clear();
+                    gl.render(scene, incoming);
+                    if (onScreen) quad.material = straight;
+                    else setOverlay(material, target.texture, true);
+                }
+            } finally {
+                crowd?.drawFor("main");
             }
             if (probe && context) {
                 context.finish();

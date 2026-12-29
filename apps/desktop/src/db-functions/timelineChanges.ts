@@ -38,7 +38,34 @@ const CHANGE_TABLES: ReadonlySet<string> = new Set<ChangeTable>([
     "lanes",
 ]);
 
+/** How many `timeline_log_*` triggers a file has: insert, update and delete, per logged table. */
+export const TIMELINE_LOG_TRIGGERS = CHANGE_TABLES.size * 3;
+
 const listeners = new Set<TimelineChangeListener>();
+
+/** The batch drained from the log and not delivered yet. */
+let undelivered: ChangeBatch | null = null;
+/** Whether a drained batch may have committed without being delivered. */
+let missedBatch = false;
+
+/**
+ * Whether the listeners have had every batch drained from the change log. False from a drain until
+ * its batch is delivered, and for good when that never happens: the edit rolled back after its
+ * drain, or something between its commit and the delivery threw. State built from the batches may
+ * then be behind the tables until it is built from them again (`timelineTablesRead`).
+ */
+export function timelineBatchesDelivered(): boolean {
+    return undelivered === null && !missedBatch;
+}
+
+/**
+ * Says the listeners' state was just built from the tables, so batches missed before no longer
+ * matter. Call it only under the write lock the tables were read under.
+ */
+export function timelineTablesRead(): void {
+    undelivered = null;
+    missedBatch = false;
+}
 
 /**
  * Registers a listener for committed timeline changes.
@@ -76,6 +103,7 @@ export function emitTimelineChange(event: TimelineChangeEvent): void {
 /** Delivers a committed batch. A batch with no changes is not delivered. */
 export function notifyTimelineBatch(batch: ChangeBatch | undefined): void {
     if (!batch || batch.changes.length === 0) return;
+    if (batch === undelivered) undelivered = null;
     emitTimelineChange({ kind: "batch", batch });
 }
 
@@ -221,7 +249,7 @@ export function batchFromChangeLog(
             remaining === 0,
             `timeline_change_log still holds ${remaining} rows after a drain`,
         );
-    return {
+    const batch: ChangeBatch = {
         changes: rows.map((row) => {
             assert(
                 CHANGE_TABLES.has(row.tbl),
@@ -235,6 +263,9 @@ export function batchFromChangeLog(
             };
         }),
     };
+    if (undelivered !== null) missedBatch = true;
+    undelivered = batch;
+    return batch;
 }
 
 /**

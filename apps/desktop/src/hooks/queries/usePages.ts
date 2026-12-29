@@ -22,13 +22,14 @@ import {
     withTimelineWriteLock,
     NewPageArgs,
     ModifiedPageArgs,
+    getLatestUndoEntryToken,
     getPagesInOrder,
+    savePendingTyping,
     DatabasePageWithBeat,
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { toast } from "sonner";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
-import { getLatestUndoEntryToken } from "@/db-functions";
 import { undoIfStillLatest } from "./undoIfStillLatest";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toastDurations";
 import tolgee from "@/global/singletons/Tolgee";
@@ -249,6 +250,22 @@ export const updatePagesMutationOptions = (qc: QueryClient) => {
 };
 
 /**
+ * Follows a save of a page's notes (`updatePageNotes`), done once the pages have been read again
+ * too. It is given the running save, as a mutation starts its function only a moment later and an
+ * undo asked for meanwhile would come first. An undo holds the write lock until this is done
+ * (`onSavePendingTyping`), so it reads only the pages, which never takes the lock.
+ */
+export const pageNotesSaveMutationOptions = (qc: QueryClient) => {
+    return mutationOptions({
+        mutationFn: (save: Promise<void>) => save,
+        onSuccess: () => qc.invalidateQueries({ queryKey: pageKeys.all() }),
+        onError: (e) => {
+            conToastError(tolgee.t("pages.updateFailed"), e);
+        },
+    });
+};
+
+/**
  * The "page deleted" toast, with an Undo button that undoes that deletion
  * only: it runs Undo only while the deletion is still the latest history
  * entry (see getLatestUndoEntryToken), and otherwise says it can't.
@@ -263,7 +280,11 @@ export const pageDeletedToastOptions = (undoToken: string | null) => ({
                 (perform) =>
                     undoIfStillLatest({
                         token: undoToken,
-                        getLatestToken: () => getLatestUndoEntryToken(db),
+                        getLatestToken: async () => {
+                            // The undo would save it first, and take that back instead
+                            await savePendingTyping();
+                            return getLatestUndoEntryToken(db);
+                        },
                         undo: () => perform("undo"),
                         unavailable: () =>
                             toast.info(tolgee.t("pages.undoDeleteUnavailable")),
