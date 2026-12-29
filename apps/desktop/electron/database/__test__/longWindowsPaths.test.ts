@@ -82,8 +82,12 @@ describe.runIf(process.platform === "win32")("long paths on Windows", () => {
         ["a longer folder", () => ["f".repeat(235 - root.length - 1), "Show"]],
         // The finished backup would open, but not take any changes
         ["a long name", () => [".", "s".repeat(237 - root.length - 6)]],
-        // The show itself couldn't take any changes
-        ["a longer name", () => [".", "s".repeat(255 - root.length - 6)]],
+        // The show itself couldn't take any changes. Its backup could: file names are kept to 255
+        // bytes, so its name is cut
+        [
+            "a long Japanese name",
+            () => [".", "夏".repeat(255 - root.length - 6)],
+        ],
     ])(
         "says the path is too long for %s, and leaves the show alone",
         async (_, where) => {

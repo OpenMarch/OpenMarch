@@ -456,16 +456,20 @@ function publishBackup(
 }
 
 /**
- * Whether SQLite can't write to `tempPath` or the finished `backupPath`, which needs room for
- * a journal beside each. Both are longer than the show's own path, so on Windows they can be too
- * long when the show itself opens; the show's journal, for the conversion, is shorter than the
- * backup's. Found by trying, with an empty file of that length, because Windows can be set to
- * allow longer paths.
+ * Whether SQLite can't write to one of the files a conversion uses: the show, `tempPath` and the
+ * finished `backupPath`. Each needs room for a journal beside it, so on Windows its path can be
+ * too long when the show itself opens. Found by trying, with an empty file of that length,
+ * because Windows can be set to allow longer paths.
  */
-function backupPathTooLong(tempPath: string, backupPath: string): boolean {
+function pathTooLongToConvert(
+    showPath: string,
+    tempPath: string,
+    backupPath: string,
+): boolean {
     if (process.platform !== "win32") return false;
     const needed =
-        Math.max(tempPath.length, backupPath.length) + JOURNAL_SUFFIX.length;
+        Math.max(showPath.length, tempPath.length, backupPath.length) +
+        JOURNAL_SUFFIX.length;
     if (needed < WINDOWS_MAX_PATH) return false;
     const padding = "0".repeat(needed - tempPath.length);
     const probe = `${tempPath.slice(0, -TEMP_SUFFIX.length)}${padding}${TEMP_SUFFIX}`;
@@ -540,7 +544,7 @@ export function backupBeforeConversion(
         const { name, ext } = path.parse(absolute);
         const backupPath =
             requestedTarget ?? path.join(dir, backupName(name, ext, 1));
-        if (backupPathTooLong(tempPath, backupPath)) {
+        if (pathTooLongToConvert(absolute, tempPath, backupPath)) {
             return fail(
                 "path-too-long",
                 `Your file's path is too long to convert it on Windows. OpenMarch makes other files next to it in "${dir}", and their paths would be longer than Windows allows. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.`,
