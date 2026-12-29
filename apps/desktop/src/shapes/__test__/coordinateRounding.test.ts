@@ -174,6 +174,26 @@ describe.each(GRIDS)("rounding to %s", (_name, rounding) => {
         }
     });
 
+    it("puts a line's only marcher on it however short the line and whichever way it goes", () => {
+        const { x = STEP / 2, y = STEP / 2 } = env.rounding!;
+        for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [-1, -1],
+        ] as const) {
+            const from = at(3, 10);
+            const to = { x: from.x + dx * x!, y: from.y + dy * y! };
+            const p = drawLine(env, 1, from, to);
+            expectOnGrid(spotsOf(lineTool, p, 1), rounding);
+            const [a, b] = p.points;
+            // The way it was drawn, never flipped
+            const along = (b!.x - a!.x) * dx + (b!.y - a!.y) * dy;
+            expect(along).toBeGreaterThan(0);
+        }
+    });
+
     it("puts every marcher of a box on it, drawn, stretched and moved", () => {
         const p = drawBox(env, 24, at(1.3, 9.2), at(14.9, 20.4));
         expectOnGrid(spotsOf(boxTool, p, 24), rounding);

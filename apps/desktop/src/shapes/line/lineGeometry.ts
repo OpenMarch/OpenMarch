@@ -1893,15 +1893,33 @@ const partsFor = (n: number): number => (n === 1 ? 2 : n - 1);
 /**
  * Where a straight line drawn from `a` for `n` marchers ends, let go at `end`: with Coordinate
  * Rounding on, the nearest spot that puts every marcher on its grid, so the spacing is on it too;
- * `end` itself with rounding or snapping off, or for a line too short to space them that way.
+ * `end` itself with rounding or snapping off, or for a line too short to space them that way. A
+ * line for one marcher is never too short: it gets {@link shortestFor}.
  */
 function spacedEnd(a: XY, end: XY, n: number, env: ToolEnv): XY {
     if (n <= 0 || !followsRounding(env)) return end;
     const d = sub(end, a);
     const diagonal =
         env.constrain && Math.abs(Math.abs(d.x) - Math.abs(d.y)) < 1e-6;
-    const v = onSpacingGrid(d, partsFor(n), env, diagonal);
+    const v =
+        onSpacingGrid(d, partsFor(n), env, diagonal) ??
+        (n === 1 ? shortestFor(d, env, diagonal) : null);
     return v ? { x: a.x + v.x, y: a.y + v.y } : end;
+}
+
+/**
+ * The shortest line that puts its only marcher, in its middle, on the grid, going the way `d` does:
+ * along its longer way, or both ways when `diagonal`. Null for a line with no length.
+ */
+function shortestFor(d: XY, env: ToolEnv, diagonal: boolean): XY | null {
+    if (length(d) < 1e-9) return null;
+    const unit = (axis: LineMeasured) =>
+        gridUnit(env, diagonal ? null : axis) * partsFor(1);
+    const mostlyX = Math.abs(d.x) >= Math.abs(d.y);
+    return {
+        x: diagonal || mostlyX ? onUnits(d.x, unit("x")) : 0,
+        y: diagonal || !mostlyX ? onUnits(d.y, unit("y")) : 0,
+    };
 }
 
 /** `p` with point `index` at `at` */
