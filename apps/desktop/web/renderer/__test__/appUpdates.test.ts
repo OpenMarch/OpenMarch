@@ -44,6 +44,7 @@ function setup({
     });
     const container = Object.assign(new EventTarget(), {
         register: vi.fn(async () => registration),
+        getRegistration: async () => registration,
     });
     if (registration.waiting)
         registration.waiting.onActivate = () =>
@@ -60,6 +61,7 @@ function setup({
         channel: "stable",
         onState: () => {},
         prepareReload,
+        siteAnswers: async () => true,
         reload,
         store3d,
     });

@@ -37,6 +37,7 @@ import { useWebWelcomeStore } from "../../src/stores/WebWelcomeStore";
 import { storageKey, WEB_CHANNEL } from "./channel";
 import {
     createAppUpdates,
+    siteServesApp,
     registerUpdateHandlers,
     removeStoredApp,
     type AppUpdates,
@@ -105,7 +106,11 @@ function suppressBrowserContextMenu() {
  * translations have started (`showTranslatedNotice`).
  */
 function showNotice(text: string) {
+    // Said already, and still there
+    for (const shown of document.querySelectorAll<HTMLElement>("[data-notice]"))
+        if (shown.dataset.notice === text) return;
     const bar = document.createElement("div");
+    bar.dataset.notice = text;
     bar.setAttribute("role", "status");
     bar.style.cssText =
         "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:2147483000;" +
@@ -296,6 +301,11 @@ function createUpdates(): AppUpdates | null {
         channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
         onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
         prepareReload,
+        siteAnswers: async () => {
+            const answered = await siteServesApp(scope);
+            if (!answered) showTranslatedNotice("updates.toast.checkFailed");
+            return answered;
+        },
         reload: reloadPage,
         store3d: (files, onProgress) =>
             store3dFiles(

@@ -80,7 +80,8 @@ keeps a whole version of the app on the device, so the editor opens without a co
   use on a preview, put "offline" in the branch's name. That preview then updates as nightly does,
   with **Update now**.
 - **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
-  unregisters itself and the page removes the stored files.
+  unregisters itself and the page removes the stored files. Windows that are open then offer that
+  build as an update.
 - **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
   it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
   would stay on their stored version with no update offered. PR checks fail on a build without one.
