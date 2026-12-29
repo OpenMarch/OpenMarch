@@ -233,6 +233,27 @@ describe("an update on a nearly full device", () => {
         expect(await page(two)).toBeUndefined();
     });
 
+    it("isn't whole when a tab closed while a save took its files", async () => {
+        await installBuild(deps(), one);
+        served = "two";
+        let letGo!: () => void;
+        held.set(scope, new Promise((resolve) => (letGo = resolve)));
+        const ended = outcome(two);
+        await vi.waitFor(() =>
+            expect(fetch).toHaveBeenLastCalledWith(scope, expect.anything()),
+        );
+        await vi.waitFor(() => expect(on.files()).toHaveLength(3));
+        // The tab got as far as the files, not the list
+        const files = await on.caches.open(cacheNames(scope).files);
+        await files.delete(url("b.js"));
+        await files.delete(url("c.js"));
+        letGo();
+        expect(await ended).toMatch("was removed meanwhile");
+        expect(await page(two)).toBeUndefined();
+        expect(await outcome(two)).toBe("stored");
+        expect(on.files()).toEqual(["a.js", "b.js", "c.js"].map(url));
+    });
+
     it("stays whole once it waits, whatever a show needs", async () => {
         await installBuild(deps(), one);
         const shows = await library();
@@ -365,6 +386,16 @@ describe("an update on a nearly full device", () => {
 
         it("doesn't wait after a save that had none of it to remove", async () => {
             expect(await dropHalfUpdate(deps())).toBe(false);
+            expect(await outcome(two)).toBe("stored");
+        });
+
+        it("nor after one while only its page is missing", async () => {
+            served = "again";
+            const again = build("again", "a.js");
+            fetch.mockRejectedValueOnce(new TypeError("offline"));
+            expect(await outcome(again)).toBe("offline");
+            expect(await dropHalfUpdate(deps())).toBe(false);
+            served = "two";
             expect(await outcome(two)).toBe("stored");
         });
     });

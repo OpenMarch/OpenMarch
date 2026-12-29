@@ -193,6 +193,9 @@ export async function installBuild(
             await locks.request(writing(scope), async () => {
                 const listed = await half.read();
                 if (!listed) throw new Error("A show needed the room");
+                // A tab closed in the middle of taking them leaves the list
+                const [gone] = await missingFiles(deps, "files", build.files);
+                if (gone) throw new Error(`${gone.url} was removed meanwhile`);
                 // Off the list before the version is whole: a crash in between must not leave
                 // a whole one that can be taken apart
                 const needed = new Set(
@@ -228,7 +231,7 @@ export const dropHalfUpdate = (
     deps.locks.request(writing(deps.scope), async () => {
         const half = await halfUpdate(deps);
         const listed = await half.read();
-        if (!listed) return false;
+        if (!listed?.length) return false;
         const files = await deps.caches.open(cacheNames(deps.scope).files);
         const removed = await Promise.all(
             listed.map((url) => files.delete(url)),
