@@ -1,5 +1,5 @@
 import type React from "react";
-import { useMemo } from "react";
+import { cloneElement, useMemo, type ReactElement } from "react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { getButtonClassName, SegmentedTextSwitch } from "@openmarch/ui";
@@ -101,6 +101,12 @@ export function ClipboardCard({
     // Switching waits while the show plays: greyed, and the card's line says to pause
     const switchReason = useActionReason("pasteAsPositions");
     const switchOff = copied.type === "shape" && switchReason !== null;
+    // Not `disabled`, which would drop the keyboard focus out of the card as the show starts:
+    // the action refuses the press
+    const greyed = (item: ReactElement) =>
+        cloneElement(item as ReactElement<React.AriaAttributes>, {
+            "aria-disabled": switchOff || undefined,
+        });
     return (
         <section
             data-testid="clipboard-section"
@@ -149,6 +155,9 @@ export function ClipboardCard({
                     <SegmentedTextSwitch
                         ariaLabel={t("shapes.clipboard.pasteAs")}
                         testId="clipboard-paste-as"
+                        itemClassName={
+                            switchOff ? "cursor-not-allowed opacity-60" : ""
+                        }
                         selected={pasteAs}
                         // Through the action, as the palette's Paste as positions does
                         setSelected={(value) => {
@@ -159,13 +168,13 @@ export function ClipboardCard({
                             {
                                 value: "shape",
                                 label: t("shapes.clipboard.asShape"),
-                                disabled: switchOff,
+                                wrap: greyed,
                                 testId: "clipboard-paste-as-shape",
                             },
                             {
                                 value: "positions",
                                 label: t("shapes.clipboard.positions"),
-                                disabled: switchOff,
+                                wrap: greyed,
                                 testId: "clipboard-paste-as-positions",
                             },
                         ]}
@@ -205,17 +214,15 @@ export function ClipboardCard({
                 how many it takes (Clear is the chip's X). Room for two lines, so the buttons
                 above it don't move as the selection changes (sims, 2026-11-16) */}
             <div className="min-h-32">
-                {switchOff ? (
-                    <p
-                        role="status"
-                        className="text-sub text-text-subtitle"
-                        data-testid="clipboard-switch-reason"
-                    >
-                        {switchReason}
-                    </p>
-                ) : (
-                    <FitLine fit={fit} summary={summary} />
-                )}
+                {/* Always here, so a screen reader says the reason when it comes */}
+                <p
+                    role="status"
+                    className="text-sub text-text-subtitle"
+                    data-testid="clipboard-switch-reason"
+                >
+                    {switchOff && switchReason}
+                </p>
+                {!switchOff && <FitLine fit={fit} summary={summary} />}
             </div>
         </section>
     );

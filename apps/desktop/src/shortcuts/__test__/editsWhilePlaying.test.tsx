@@ -235,17 +235,18 @@ describeDbTests("edits while the show plays", (it) => {
         const positions = await screen.findByTestId(
             "clipboard-paste-as-positions",
         );
-        expect(positions).toBeEnabled();
-        expect(screen.queryByTestId("clipboard-switch-reason")).toBeNull();
+        const reason = screen.getByTestId("clipboard-switch-reason");
+        expect(positions).not.toHaveAttribute("aria-disabled");
+        expect(reason).toBeEmptyDOMElement();
+        positions.focus();
 
         act(() => {
             setIsPlaying(true);
         });
         // The card's switch is greyed, and says why
-        expect(positions).toBeDisabled();
-        expect(screen.getByTestId("clipboard-switch-reason")).toHaveTextContent(
-            "Pause to paste",
-        );
+        expect(positions).toHaveAttribute("aria-disabled", "true");
+        expect(positions).toHaveFocus();
+        expect(reason).toHaveTextContent("Pause to paste");
         fireEvent.click(positions);
         expect(isActionEnabled("pasteAsPositions")).toBe(false);
         expect(actionDisabledReason("pasteAsPositions")).toBe("Pause to paste");
@@ -256,7 +257,7 @@ describeDbTests("edits while the show plays", (it) => {
             setIsPlaying(false);
         });
         expect(isActionEnabled("pasteAsPositions")).toBe(true);
-        expect(positions).toBeEnabled();
-        expect(screen.queryByTestId("clipboard-switch-reason")).toBeNull();
+        expect(positions).not.toHaveAttribute("aria-disabled");
+        expect(reason).toBeEmptyDOMElement();
     });
 });
