@@ -20,6 +20,7 @@ import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { NothingToDo } from "./timelineErrors";
 import { beatsAfterDeletion } from "./cues";
+import { storedBeatIdInTransaction } from "./endlessCounts";
 import { nearestSurvivingBeatByTime } from "./itemBeatRemap";
 import { markCameraShotModelInTransaction } from "./timelineLanes";
 
@@ -170,17 +171,21 @@ async function asOneStep<T>(
 
 /**
  * Cuts to `cameraId` on `beatId`, making the show's camera sequence with its first cut. A cut
- * already on that beat changes camera instead. Returns the cut's id. Writes file version 25.
+ * already on that beat changes camera instead. A cut on an endless beat (`endlessIdOf`, set at the
+ * playhead past the stored counts) has the counts up to it stored first, in the same edit, as a cue
+ * does. Returns the cut's id. Writes file version 25.
  */
 export async function addCameraCutInTransaction({
     tx,
-    beatId,
+    beatId: at,
     cameraId,
 }: {
     tx: DbTransaction;
     beatId: number;
     cameraId: string;
 }): Promise<number> {
+    // First, so a second click made before the app has read the stored counts finds the first's cut
+    const beatId = await storedBeatIdInTransaction({ tx, beatId: at });
     let sequenceId = await laneSequenceId(tx);
     if (sequenceId === undefined) {
         const row = await tx
