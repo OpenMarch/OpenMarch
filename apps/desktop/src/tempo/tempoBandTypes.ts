@@ -89,7 +89,11 @@ export interface Editor {
     y: number;
     value: string;
     hint: string;
-    onCommit: (value: string) => void;
+    /**
+     * Enter. `typed` is whether the text was edited at all: a box that shows a rounded or shortened
+     * value must not write that back when it wasn't
+     */
+    onCommit: (value: string, typed: boolean) => void;
     /** The counts the edit changes, shown in the lanes while it's open */
     range?: CountRange;
     /** A second thing to edit from here instead (the whole tempo stretch) */
