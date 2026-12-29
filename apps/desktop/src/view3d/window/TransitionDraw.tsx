@@ -12,6 +12,12 @@
  *   animation, which every frame does once;
  * - it goes straight to the screen, without bloom or focus. A Human eye camera fades in through
  *   its own lens (a second post pass, `drawThroughEye`), so nothing changes when the fade ends.
+ *
+ * Nothing may change when the fade ends for a plain camera either. three hazes and tone maps in
+ * another order into a picture than onto the screen (there, haze goes over the finished colors;
+ * in a picture, into the light before tone mapping), which made far, dark things such as trees
+ * lighter until the fade ended. So a camera the screen will show straight is drawn into a picture
+ * three treats as the screen (`screenTarget`), and one the post pass will show, as that pass does.
  * Video export draws offline and can draw both pictures in full.
  *
  * Its frame runs after the post pass's (`PostFx.tsx`, priority 1); while none is mounted it draws
@@ -27,6 +33,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
     SRGBColorSpace,
+    type Material,
     type Object3D,
     type Texture,
     type WebGLRenderer,
@@ -37,9 +44,10 @@ import {
     PerspectiveCamera,
     PlaneGeometry,
     Scene,
+    ShaderMaterial,
     WebGLRenderTarget,
 } from "three";
-import { activePostPipeline, NO_BLOOM } from "./PostFx";
+import { activePostPipeline, NO_BLOOM, postBlooms } from "./PostFx";
 import { createPostPipeline, type PostPipeline } from "@/view3d/core/post";
 import {
     createSeatViewSource,
@@ -194,22 +202,71 @@ function incomingTarget(width: number, height: number): WebGLRenderTarget {
     });
 }
 
+/**
+ * The same for a camera the screen shows straight: finished colors, as three draws them onto the
+ * screen. `isXRRenderTarget` is how three knows a picture that stands in for the screen (a
+ * headset's); with the format spelled out, its colors are stored and read as they are.
+ */
+function screenTarget(width: number, height: number): WebGLRenderTarget {
+    const target = new WebGLRenderTarget(width, height, {
+        samples: 4,
+        colorSpace: SRGBColorSpace,
+        internalFormat: "RGBA8",
+    });
+    return Object.assign(target, { isXRRenderTarget: true });
+}
+
+/** Whether a camera, once on, is shown straight rather than through the post pass. */
+const shownStraight = (focuses: boolean) => !focuses && !postBlooms();
+
+/** Draws a `screenTarget` picture over the screen, its finished colors untouched. */
+function screenOverlay(): ShaderMaterial {
+    return new ShaderMaterial({
+        uniforms: { map: { value: null }, opacity: { value: 0 } },
+        vertexShader: /* glsl */ `
+varying vec2 vUv;
+void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+uniform sampler2D map;
+uniform float opacity;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = vec4(texture2D(map, vUv).rgb, opacity);
+}`,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+    });
+}
+
 function Draw() {
     const gl = useThree((s) => s.gl);
     const parts = useMemo(() => {
         const target = incomingTarget(1, 1);
+        const screen = screenTarget(1, 1);
+        const straight = screenOverlay();
+        straight.uniforms.map.value = screen.texture;
         const material = new MeshBasicMaterial({
             transparent: true,
             depthTest: false,
             depthWrite: false,
         });
-        const quad = new Mesh(new PlaneGeometry(2, 2), material);
+        const quad = new Mesh<PlaneGeometry, Material>(
+            new PlaneGeometry(2, 2),
+            material,
+        );
         quad.frustumCulled = false;
         const overlay = new Scene();
         overlay.add(quad);
         return {
             target,
             material,
+            screen,
+            straight,
             quad,
             overlay,
             flat: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
@@ -218,6 +275,7 @@ function Draw() {
             eye: null as EyeDraw | null,
             /** Overlay kinds to draw once, see-through, in the next frame (the warm-up's) */
             overlayWarm: [] as (readonly [Texture | null, boolean, boolean])[],
+            straightWarm: false,
         };
     }, []);
     // Draws each crossfade's incoming camera once, small, ahead of the first crossfade: the GPU
@@ -279,7 +337,13 @@ function Draw() {
                                   seatViewLook(kit?.seatView).hfovDeg,
                           )
                         : null;
-                return [{ camera, eyeWidthDeg }];
+                return [
+                    {
+                        camera,
+                        eyeWidthDeg,
+                        straight: shownStraight(!!seat?.focus),
+                    },
+                ];
             });
             const compileInto = async (
                 target: WebGLRenderTarget | null,
@@ -298,27 +362,41 @@ function Draw() {
                 await compileInto(
                     shot.eyeWidthDeg !== null
                         ? parts.eye!.pipeline.sceneTarget
-                        : parts.target,
+                        : shot.straight
+                          ? parts.screen
+                          : parts.target,
                     scene,
                     shot.camera,
                 );
             }
             // The overlay, as a fade draws it: a crossfade plain and through the lens, a dip's black
-            const { material } = parts;
+            const { material, quad } = parts;
+            const plain = shots.filter((shot) => shot.eyeWidthDeg === null);
+            const straight = plain.some((shot) => shot.straight);
             const overlays = () =>
                 [
-                    [parts.target.texture, true, shots.length > 0],
+                    [
+                        parts.target.texture,
+                        true,
+                        plain.some((shot) => !shot.straight),
+                    ],
                     [parts.eye?.picture.texture ?? null, false, !!parts.eye],
                     [null, false, dips],
                 ] as const;
             for (const [map, toneMapped, wanted] of overlays()) {
                 if (stopped || !wanted) continue;
                 setOverlay(material, map, toneMapped);
+                quad.material = material;
+                await compileInto(null, parts.overlay, parts.flat);
+            }
+            if (straight && !stopped) {
+                quad.material = parts.straight;
                 await compileInto(null, parts.overlay, parts.flat);
             }
             if (stopped) return;
             // Into pictures only: the screen is drawn in a frame (`overlayWarm` below)
             const small = incomingTarget(8, 8);
+            const smallScreen = screenTarget(8, 8);
             const drawingTo = gl.getRenderTarget();
             try {
                 for (const shot of shots) {
@@ -333,7 +411,7 @@ function Draw() {
                             height,
                         );
                     else {
-                        gl.setRenderTarget(small);
+                        gl.setRenderTarget(shot.straight ? smallScreen : small);
                         gl.clear();
                         gl.render(scene, shot.camera);
                     }
@@ -341,9 +419,11 @@ function Draw() {
             } finally {
                 gl.setRenderTarget(drawingTo);
                 small.dispose();
+                smallScreen.dispose();
             }
             // The overlay once per kind, see-through, in the next frame drawn
             parts.overlayWarm = overlays().filter(([, , wanted]) => wanted);
+            parts.straightWarm = straight;
             requestDraw(100);
         }
     }, [
@@ -361,6 +441,8 @@ function Draw() {
     useEffect(
         () => () => {
             parts.target.dispose();
+            parts.screen.dispose();
+            parts.straight.dispose();
             parts.eye?.dispose();
             parts.material.dispose();
             parts.quad.geometry.dispose();
@@ -382,23 +464,33 @@ function Draw() {
                 probe.push(performance.now() - began);
             }
         }
-        const { material, target, incoming } = parts;
-        if (parts.overlayWarm.length > 0) {
+        const { material, straight, quad, incoming } = parts;
+        if (parts.overlayWarm.length > 0 || parts.straightWarm) {
             const clears = gl.autoClear;
             gl.autoClear = false;
             gl.setRenderTarget(null);
             for (const [map, toneMapped] of parts.overlayWarm) {
                 setOverlay(material, map, toneMapped);
                 material.opacity = 0;
+                quad.material = material;
+                gl.render(parts.overlay, parts.flat);
+            }
+            if (parts.straightWarm) {
+                straight.uniforms.opacity.value = 0;
+                quad.material = straight;
                 gl.render(parts.overlay, parts.flat);
             }
             gl.autoClear = clears;
             parts.overlayWarm = [];
+            parts.straightWarm = false;
         }
         const now = pictureTransition();
         if (!now || now.amount <= 0) return;
+        quad.material = material;
         if (now.kind === "crossfade") {
             const [width, height] = incomingSize(gl);
+            const onScreen = shownStraight(now.focuses);
+            const target = onScreen ? parts.screen : parts.target;
             if (target.width !== width || target.height !== height)
                 target.setSize(width, height);
             const main = camera as PerspectiveCamera;
@@ -416,29 +508,37 @@ function Draw() {
             const context = probe ? gl.getContext() : null;
             context?.finish();
             const began = probe ? performance.now() : 0;
-            // The shadow map is this frame's: the scene's own draw used up its update
-            // (`DrawWhenNeeded` keeps `autoUpdate` off and asks for one when things move)
-            if (now.eyeWidthDeg !== null) {
-                // A Human eye camera fades in through its own lens, as it shows once in
-                parts.eye ??= createEyeDraw(gl);
-                setOverlay(
-                    material,
-                    drawThroughEye(
-                        gl,
-                        parts.eye,
-                        scene,
-                        incoming,
-                        now.eyeWidthDeg,
-                        width,
-                        height,
-                    ),
-                    false,
-                );
-            } else {
-                gl.setRenderTarget(target);
-                gl.clear();
-                gl.render(scene, incoming);
-                setOverlay(material, target.texture, true);
+            // The incoming camera sees the crowd its own way, clear around its own seat
+            const crowd = useView3dSceneStore.getState().crowd;
+            crowd?.drawFor("incoming");
+            try {
+                // The shadow map is this frame's: the scene's own draw used up its update
+                // (`DrawWhenNeeded` keeps `autoUpdate` off and asks for one when things move)
+                if (now.eyeWidthDeg !== null) {
+                    // A Human eye camera fades in through its own lens, as it shows once in
+                    parts.eye ??= createEyeDraw(gl);
+                    setOverlay(
+                        material,
+                        drawThroughEye(
+                            gl,
+                            parts.eye,
+                            scene,
+                            incoming,
+                            now.eyeWidthDeg,
+                            width,
+                            height,
+                        ),
+                        false,
+                    );
+                } else {
+                    gl.setRenderTarget(target);
+                    gl.clear();
+                    gl.render(scene, incoming);
+                    if (onScreen) quad.material = straight;
+                    else setOverlay(material, target.texture, true);
+                }
+            } finally {
+                crowd?.drawFor("main");
             }
             if (probe && context) {
                 context.finish();
@@ -447,6 +547,7 @@ function Draw() {
             gl.setRenderTarget(null);
         } else setOverlay(material, null, false);
         material.opacity = now.amount;
+        straight.uniforms.opacity.value = now.amount;
         const clears = gl.autoClear;
         gl.autoClear = false;
         gl.render(parts.overlay, parts.flat);

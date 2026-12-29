@@ -11,9 +11,18 @@ import {
     tagAppearanceByPageIdMapQueryOptions,
 } from "@/hooks/queries";
 import { buildMarcherAppearancesByPageId } from "./utils/exportAppearances";
-import { makeDrillChartFiles } from "./utils/drillChartFiles";
+import {
+    drillChartWorkerCount,
+    makeDrillChartFiles,
+} from "./utils/drillChartFiles";
+import { findExportCodeError } from "./utils/exportCodeError";
+import { loadExportFonts } from "./utils/exportFonts";
+import { useShowTexts } from "./useShowTexts";
+import { useWebExport } from "./useWebExport";
 import {
     buildCoordinateSheets,
+    coordinateSheetHeaders,
+    coordinateSheetTexts,
     coordinateSheetMarchers,
 } from "./utils/coordinateSheets";
 import {
@@ -50,9 +59,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { assert } from "@/utilities/utils";
 import {
-    generateDrillChartExportSVGs,
+    prepareDrillCharts,
+    type DrillCharts,
     getFieldImageForExport,
+    getFieldPropertiesImage,
 } from "./utils/svg-generator";
+import { convertFieldImageForPdf } from "./utils/fieldImageForPdf";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
 import { useMarcherAppearanceSteps } from "@/hooks/useMarcherAppearanceSteps";
 import { NoWebGLError } from "@/field/fieldQuality";
@@ -61,12 +73,11 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
-import { cameraLaneAvailable } from "@/cameraLane/available";
+import { useVenueCameraNames } from "@/cameraLane/useVenueCameraNames";
 import PictureChoice, {
-    FIELD_PICTURE,
+    availablePicture,
     QualityChoice,
     type Quality3d,
-    type VideoPicture,
 } from "./video/PictureChoice";
 import { exportVideo3d } from "./video/exportVideo3d";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
@@ -84,6 +95,7 @@ import {
     OverlayTimeline,
 } from "./video/videoOverlay";
 import OverlayPreview from "./video/OverlayPreview";
+import Picture3dPreview from "./video/Picture3dPreview";
 import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
@@ -111,6 +123,7 @@ import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MobileExportModalContents } from "@/components/mobile/MobileExportModal";
 import WebMobileUnavailable from "@/components/mobile/WebMobileUnavailable";
 import { isWebBuild } from "@/utilities/webBuild";
+import { WEB_CHANNELS } from "../../../web/protocol";
 import { isSignInEnabled } from "@/global/auth/constants";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { hasOpfs, isAppleTouchDevice } from "@/utilities/device";
@@ -150,6 +163,45 @@ function warnMarchersWithoutPositions(
     );
 }
 
+/**
+ * If an export stopped because the web build couldn't load its code, says so and returns true.
+ * After an update, only a reload can fix it.
+ */
+function toastExportCodeError(error: unknown): boolean {
+    const codeError = findExportCodeError(error);
+    if (!codeError) return false;
+    if (codeError.reason === "offline")
+        toast.error(tolgee.t("exportCoordinates.webOffline"));
+    else
+        toast.error(tolgee.t("exportCoordinates.webUpdated"), {
+            duration: ACTION_TOAST_DURATION_MS,
+            action: {
+                label: tolgee.t("titlebar.reload"),
+                onClick: () => window.location.reload(),
+            },
+        });
+    return true;
+}
+
+/** Says why the drill charts stopped. */
+function toastDrillChartsFailed(error: unknown) {
+    if (toastExportCodeError(error)) return;
+    toast.error(
+        tolgee.t("exportCoordinates.pdfExportFailed", {
+            error:
+                error instanceof Error
+                    ? error.message
+                    : tolgee.t("exportCoordinates.unknownError"),
+        }),
+    );
+}
+
+const startDrillChartExport = async () =>
+    window.electron.export.createExportDirectory(
+        await window.electron.getCurrentFilename(),
+        await convertFieldImageForPdf(await getFieldPropertiesImage()),
+    );
+
 const mobileExportScreenshotUrls = [2, 3, 4, 5].map(
     (index) => `https://assets.openmarch.com/desktop/mobile-wipe/${index}.webp`,
 );
@@ -188,12 +240,36 @@ function CoordinateSheetExport() {
     const [progress, setProgress] = useState(0);
     const [currentStep, setCurrentStep] = useState("");
     const isCancelled = useRef(false);
+    const { filesToSave, offerFiles, dropFiles, hasChanged, optionsLocked } =
+        useWebExport({
+            tab: "coordinate-sheets",
+            madeFrom: JSON.stringify([
+                isTerse,
+                includeMeasures,
+                useXY,
+                roundingDenominator,
+                organizeBySection,
+                quarterPages,
+                pages.map((page) => page.id),
+            ]),
+            isExporting: isLoading,
+            isCancelled,
+        });
+    // Closing the dialog also stops the PDFs still being made
+    useEffect(() => {
+        if (!isWebBuild) return;
+        return () => {
+            void window.electron.invoke(WEB_CHANNELS.cancelCoordinateSheets);
+        };
+    }, []);
+    const showTexts = useShowTexts();
     const t = tolgee.t;
 
     // eslint-disable-next-line max-lines-per-function
     const handleExport = useCallback(async () => {
         setIsLoading(true);
         setProgress(0);
+        dropFiles();
 
         // Fun marching band phrases that rotate during export
         const funPhrases = [
@@ -239,6 +315,12 @@ function CoordinateSheetExport() {
             isCancelled.current = false;
             startPhraseRotation();
             setProgress(5);
+
+            // The web fetches the export's code now, and stops here if it can't
+            if (isWebBuild)
+                await window.electron.invoke(
+                    WEB_CHANNELS.prepareCoordinateSheets,
+                );
 
             // Read positions first, before the pauses below: samples the resolver at each
             // page's end beat and checks that `pages` and `marchers` match that snapshot (P7.7)
@@ -289,32 +371,33 @@ function CoordinateSheetExport() {
                 t,
             });
 
+            // Nobody stands on any page: there's nothing to print
+            if (groupedSheets.length === 0)
+                throw new Error(t("exportCoordinates.noMarcherPages"));
+
+            const headers = coordinateSheetHeaders({ quarterPages, useXY }, t);
+            const showName = await window.electron.getCurrentFilename();
+            // Text Helvetica can't draw (other scripts) needs the Noto pieces
+            const fonts = await loadExportFonts(
+                coordinateSheetTexts(groupedSheets, headers, showName),
+                showTexts ?? [],
+            );
+
+            // Closed while the fonts were loading
+            if (isWebBuild && isCancelled.current)
+                throw new Error(t("exportCoordinates.cancelledByUser"));
+
             // Continue with fun phrases during PDF generation
             setProgress(85);
 
-            // Debug logging
-            console.debug("Sending to export service:", {
-                sheetCount: groupedSheets.length,
-                organizeBySection,
-                quarterPages,
-                firstSheetSample: groupedSheets[0]
-                    ? {
-                          name: groupedSheets[0].name,
-                          drillNumber: groupedSheets[0].drillNumber,
-                          section: groupedSheets[0].section,
-                          renderedPageLength:
-                              groupedSheets[0].renderedPage.length,
-                          renderedPagePreview:
-                              groupedSheets[0].renderedPage.substring(0, 200),
-                      }
-                    : null,
-            });
-
-            // Add some intermediate progress updates during PDF generation
             const pdfGenerationPromise = window.electron.export.pdf({
                 sheets: groupedSheets,
-                organizeBySection: organizeBySection,
-                quarterPages: quarterPages,
+                organizeBySection,
+                quarterPages,
+                includeMeasures,
+                headers,
+                showName,
+                fonts,
             });
 
             // Simulate smooth progress during PDF generation
@@ -327,9 +410,13 @@ function CoordinateSheetExport() {
                 });
             }, 100);
 
-            const result = await pdfGenerationPromise;
-            clearInterval(progressInterval);
+            const result = await pdfGenerationPromise.finally(() =>
+                clearInterval(progressInterval),
+            );
 
+            // Closed while the PDFs were made
+            if (isWebBuild && isCancelled.current)
+                throw new Error(t("exportCoordinates.cancelledByUser"));
             if (!result.success) {
                 if (result.cancelled) {
                     // User cancelled the export dialog - don't show error
@@ -338,12 +425,25 @@ function CoordinateSheetExport() {
                 throw new Error(result.error);
             }
 
+            // Pages added from the dialog aren't in the sheets
+            if (isWebBuild && hasChanged())
+                throw new Error(showChangedMessage());
+
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
             reportMilestone("export finished", {
                 kind: "coordinate_sheets",
                 marchers: sizeBucket(processedMarchers.length),
             });
+
+            // The web keeps the files until the person taps Save
+            if (isWebBuild) {
+                offerFiles({
+                    exportDir: result.path,
+                    count: result.files ?? 1,
+                });
+                return;
+            }
 
             toast.success(
                 t("exportCoordinates.coordinateSheetsExported", {
@@ -375,14 +475,15 @@ function CoordinateSheetExport() {
             if (!isCancelled.current)
                 reportMilestone("export failed", { kind: "coordinate_sheets" });
             setCurrentStep(t("exportCoordinates.exportFailed"));
-            toast.error(
-                t("exportCoordinates.exportFailedToast", {
-                    error:
-                        error instanceof Error
-                            ? error.message
-                            : t("exportCoordinates.unknownError"),
-                }),
-            );
+            if (!toastExportCodeError(error))
+                toast.error(
+                    t("exportCoordinates.exportFailedToast", {
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : t("exportCoordinates.unknownError"),
+                    }),
+                );
         } finally {
             stopPhraseRotation();
             // Keep the completed state visible for a moment before hiding
@@ -404,6 +505,10 @@ function CoordinateSheetExport() {
         isTerse,
         useXY,
         includeMeasures,
+        showTexts,
+        dropFiles,
+        offerFiles,
+        hasChanged,
     ]);
 
     return (
@@ -416,6 +521,7 @@ function CoordinateSheetExport() {
                     <Form.Control asChild>
                         <Checkbox
                             checked={includeMeasures}
+                            disabled={optionsLocked}
                             onCheckedChange={(checked: boolean) =>
                                 setIncludeMeasures(checked)
                             }
@@ -433,7 +539,7 @@ function CoordinateSheetExport() {
                     <Form.Control asChild>
                         <Checkbox
                             checked={isTerse || quarterPages}
-                            disabled={quarterPages}
+                            disabled={quarterPages || optionsLocked}
                             onCheckedChange={(checked: boolean) => {
                                 setIsTerse(checked);
                             }}
@@ -451,6 +557,7 @@ function CoordinateSheetExport() {
                     <Form.Control asChild>
                         <Checkbox
                             checked={useXY}
+                            disabled={optionsLocked}
                             onCheckedChange={(checked: boolean) =>
                                 setUseXY(checked)
                             }
@@ -468,6 +575,7 @@ function CoordinateSheetExport() {
                     <Form.Control asChild>
                         <Checkbox
                             checked={quarterPages}
+                            disabled={optionsLocked}
                             onCheckedChange={(checked: boolean) => {
                                 checked && setIsTerse(checked);
                                 setQuarterPages(checked);
@@ -486,6 +594,7 @@ function CoordinateSheetExport() {
                     <Form.Control asChild>
                         <Checkbox
                             checked={organizeBySection}
+                            disabled={optionsLocked}
                             onCheckedChange={(checked: boolean) =>
                                 setOrganizeBySection(checked)
                             }
@@ -513,6 +622,7 @@ function CoordinateSheetExport() {
                     </Form.Label>
                     <Select
                         value={roundingDenominator.toString()}
+                        disabled={optionsLocked}
                         onValueChange={(value: string) =>
                             setRoundingDenominator(
                                 parseInt(
@@ -585,6 +695,13 @@ function CoordinateSheetExport() {
                 </DialogClose>
             </div>
 
+            {filesToSave && (
+                <WebFinishedExport
+                    files={filesToSave}
+                    text={COORDINATE_SHEETS_TEXT}
+                />
+            )}
+
             {/* Progress Bar */}
             {isLoading && (
                 <div className="flex flex-col gap-8">
@@ -649,6 +766,7 @@ function DrillChartExport() {
             showItems.labels,
         ],
     );
+    const showTexts = useShowTexts();
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
@@ -727,19 +845,25 @@ function DrillChartExport() {
     const chartKind = individualCharts ? "individual" : "overview";
     const viewFrom = viewFromByKind[chartKind];
 
+    const { filesToSave, offerFiles, dropFiles, hasChanged, optionsLocked } =
+        useWebExport({
+            tab: "drill-charts",
+            madeFrom: JSON.stringify([
+                individualCharts,
+                includeNotesAppendix,
+                viewFrom,
+                pages.map((page) => page.id),
+            ]),
+            isExporting: isLoading,
+            isCancelled,
+        });
+
     /**
-     * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.
+     * Exports the charts as a PDF file for each marcher or a single overview PDF.
      * Throws when no PDF was made, with the reason as the message.
-     * @param svgPages - 2D array of SVG strings for each marcher.
-     * @param readableCoords - 2D array of readable coordinates for each marcher.
      */
-    const exportMarcherSVGs = useCallback(
-        async (
-            svgPages: string[][],
-            readableCoords: string[][],
-            exportName: string,
-            exportDir: string,
-        ) => {
+    const exportDrillCharts = useCallback(
+        async (charts: DrillCharts, exportName: string, exportDir: string) => {
             if (!marchersLoaded) {
                 throw new Error(t("exportCoordinates.marchersNotLoaded"));
             }
@@ -774,28 +898,51 @@ function DrillChartExport() {
                       }))
                 : [];
 
+            // Fonts for text Helvetica can't draw (Japanese, Chinese, Korean, Thai,
+            // Greek, Cyrillic, most of Central Europe), loaded once for the export
+            const fonts = await loadExportFonts(
+                [
+                    exportName,
+                    ...marchers.map((marcher) => marcher.drill_number),
+                    ...exportPages.flatMap((page) => [
+                        page.name,
+                        page.notes ?? "",
+                    ]),
+                    ...notesAppendixPages.map((entry) => entry.notes),
+                    ...charts.texts(),
+                ],
+                showTexts ?? [],
+            );
+
             // One PDF per marcher, or one combined "MAIN" chart. Throws when the combined
             // chart fails, at the first save error, or when no individual chart was made,
             // so the export shows as failed
+            let attempted = 0;
             return await makeDrillChartFiles({
-                count: individualCharts ? svgPages.length : 1,
+                count: charts.count,
+                // The web build draws several on workers at once; Electron's main process
+                // draws one at a time
+                concurrency: isWebBuild ? drillChartWorkerCount() : 1,
                 individualCharts,
                 // Index i is always marchers[i]. A marcher missing a position on some page
                 // has no pages here: skip its PDF rather than draw an incomplete one
                 skipReason: (marcher) => {
-                    if (svgPages[marcher].length > 0) return undefined;
+                    if (charts.isComplete(marcher)) return undefined;
                     console.warn(
                         `Drill charts: no positions for ${marchers[marcher]?.drill_number ?? ""} on every page; skipped`,
                     );
                     return t("exportCoordinates.marcherPositionsMissing");
                 },
-                makePdf: (marcher) =>
-                    window.electron.export.generateDocForMarcher({
-                        svgPages: svgPages[marcher],
+                makePdf: async (marcher) => {
+                    // Drawn here and let go once its PDF is made: a large show's charts don't
+                    // fit in the web editor's memory together
+                    const { svgPages, coords } = charts.draw(marcher);
+                    return await window.electron.export.generateDocForMarcher({
+                        svgPages,
                         drillNumber: individualCharts
                             ? marchers[marcher].drill_number
                             : "MAIN",
-                        marcherCoordinates: readableCoords[marcher],
+                        marcherCoordinates: coords,
                         pages: exportPages,
                         notesAppendixPages:
                             includeNotesAppendix && notesAppendixPages.length
@@ -804,9 +951,15 @@ function DrillChartExport() {
                         showName: exportName,
                         exportDir,
                         individualCharts,
-                    }),
+                        fonts,
+                    });
+                },
                 onAttempted: (marcher) => {
-                    setProgress(50 + (50 * marcher) / svgPages.length);
+                    attempted += 1;
+                    // Never move the bar back
+                    setProgress((prev) =>
+                        Math.max(prev, (100 * attempted) / charts.count),
+                    );
                     setCurrentStep(
                         t("exportCoordinates.generatingPDF", {
                             drillNumber:
@@ -835,6 +988,7 @@ function DrillChartExport() {
             marchers,
             marchersLoaded,
             pages,
+            showTexts,
             t,
         ],
     );
@@ -857,6 +1011,7 @@ function DrillChartExport() {
         isCancelled.current = false;
         setIsLoading(true);
         setProgress(0);
+        dropFiles();
 
         assert(marchersLoaded, t("exportCoordinates.marchersNotLoaded"));
         assert(
@@ -868,9 +1023,23 @@ function DrillChartExport() {
             t("exportCoordinates.sectionAppearancesNotLoaded"),
         );
 
-        // Generate the drill chart SVGs from the show data
-        let SVGs: string[][] = [];
-        let coords: string[][] | null = null;
+        // On the web this loads the export's code, so do it before the slow part. The desktop
+        // app asks for a folder here, which waits until the charts are ready
+        let started: Awaited<ReturnType<typeof startDrillChartExport>> | null =
+            null;
+        if (isWebBuild) {
+            try {
+                started = await startDrillChartExport();
+            } catch (error) {
+                toastDrillChartsFailed(error);
+                reportMilestone("export failed", { kind: "drill_charts" });
+                setIsLoading(false);
+                return;
+            }
+        }
+
+        // Read what the charts draw from the show
+        let charts: DrillCharts | null = null;
         try {
             // Samples the resolver at each page's end beat and checks that `pages` and
             // `marchers` match that snapshot (P7.7)
@@ -880,7 +1049,7 @@ function DrillChartExport() {
                 showChangedMessage: showChangedMessage(),
             });
             const backgroundImage = await getFieldImageForExport();
-            ({ SVGs, coords } = await generateDrillChartExportSVGs({
+            charts = await prepareDrillCharts({
                 fieldProperties,
                 marchers,
                 sortedPages: pages,
@@ -895,7 +1064,7 @@ function DrillChartExport() {
                 viewFrom,
                 offFieldAt,
                 items: chartItems,
-            }));
+            });
         } catch (error) {
             toast.error(
                 t("exportCoordinates.svgGenerationFailed", {
@@ -910,27 +1079,26 @@ function DrillChartExport() {
             isCancelled.current = true;
             setIsLoading(false);
         }
-        // Error occurred during SVG generation
-        if (isCancelled.current) return;
+        // It failed, or was cancelled meanwhile
+        if (!charts || isCancelled.current) return;
 
-        // SVG creation done, start exporting
         try {
             // Create export directory
             const { exportName, exportDir } =
-                await window.electron.export.createExportDirectory(
-                    await window.electron.getCurrentFilename(),
-                );
+                started ?? (await startDrillChartExport());
 
             // Create documents for each marcher with smooth progress
-            const exportPromise = exportMarcherSVGs(
-                SVGs,
-                coords ?? [],
+            const exportPromise = exportDrillCharts(
+                charts,
                 exportName,
                 exportDir,
             );
 
-            // Simulate smooth progress during final export phase
+            // Simulate smooth progress while the one overview PDF is made. Individual
+            // charts report real progress as each one finishes, and creeping ahead of
+            // that made the bar jump back
             const finalProgressInterval = setInterval(() => {
+                if (individualCharts) return;
                 setProgress((prev) => {
                     if (prev < 95) {
                         return prev + 0.5;
@@ -940,16 +1108,32 @@ function DrillChartExport() {
             }, 150);
 
             // Throws when no PDF was made, so reaching here means at least one was
+            let made: number;
             try {
-                await exportPromise;
+                made = await exportPromise;
             } finally {
                 clearInterval(finalProgressInterval);
+            }
+
+            if (isWebBuild) {
+                // Closed while the overview was drawn
+                if (isCancelled.current)
+                    throw new Error(t("exportCoordinates.cancelledByUser"));
+                // Pages added from the dialog aren't in the charts
+                if (hasChanged()) throw new Error(showChangedMessage());
             }
 
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
 
             reportMilestone("export finished", { kind: "drill_charts" });
+
+            // The web keeps the files until the person taps Save
+            if (isWebBuild) {
+                offerFiles({ exportDir, count: made });
+                return;
+            }
+
             toast.success(t("exportCoordinates.drillChartsExported"), {
                 duration: ACTION_TOAST_DURATION_MS,
                 action: {
@@ -961,14 +1145,7 @@ function DrillChartExport() {
         } catch (error) {
             if (!isCancelled.current)
                 reportMilestone("export failed", { kind: "drill_charts" });
-            toast.error(
-                t("exportCoordinates.pdfExportFailed", {
-                    error:
-                        error instanceof Error
-                            ? error.message
-                            : t("exportCoordinates.unknownError"),
-                }),
-            );
+            toastDrillChartsFailed(error);
             setCurrentStep(t("exportCoordinates.exportFailed"));
         } finally {
             // Keep the completed state visible for a moment before hiding
@@ -991,9 +1168,12 @@ function DrillChartExport() {
         uiSettings.halfLines,
         individualCharts,
         viewFrom,
+        dropFiles,
+        offerFiles,
+        hasChanged,
         offFieldAt,
         chartItems,
-        exportMarcherSVGs,
+        exportDrillCharts,
     ]);
 
     return (
@@ -1008,6 +1188,7 @@ function DrillChartExport() {
                         <Form.Control asChild>
                             <Checkbox
                                 checked={individualCharts}
+                                disabled={optionsLocked}
                                 onCheckedChange={(checked: boolean) =>
                                     setIndividualCharts(checked)
                                 }
@@ -1039,6 +1220,7 @@ function DrillChartExport() {
                         <Form.Control asChild>
                             <Checkbox
                                 checked={includeNotesAppendix}
+                                disabled={optionsLocked}
                                 onCheckedChange={(checked: boolean) =>
                                     setIncludeNotesAppendix(checked)
                                 }
@@ -1065,6 +1247,7 @@ function DrillChartExport() {
                 </div>
                 <ViewFromChoice
                     value={viewFrom}
+                    disabled={optionsLocked}
                     onChange={(next) => setDrillChartViewFrom(chartKind, next)}
                 />
             </Form.Root>
@@ -1163,6 +1346,13 @@ function DrillChartExport() {
                 </DialogClose>
             </div>
 
+            {filesToSave && (
+                <WebFinishedExport
+                    files={filesToSave}
+                    text={DRILL_CHARTS_TEXT}
+                />
+            )}
+
             {/* Progress Bar */}
             {isLoading && (
                 <div className="flex flex-col gap-8">
@@ -1249,8 +1439,22 @@ function VideoExport() {
     });
     const { theme } = useTheme();
     const queryClient = useQueryClient();
-    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
-    const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
+    // The 2D field, or the 3D View filmed (fork #1522)
+    const { cameras, failed: camerasFailed } = useVenueCameraNames(true);
+    const chosenPicture = useExportOptionsStore((s) => s.videoPicture);
+    const setPicture = useExportOptionsStore((s) => s.setVideoPicture);
+    const { data: cameraCuts } = useQuery(cameraCutsQueryOptions());
+    const picture = useMemo(
+        // Cameras that can't load can't be filmed either: the 2D field
+        () =>
+            availablePicture(
+                chosenPicture,
+                camerasFailed ? [] : cameras,
+                cameraCuts ?? null,
+            ),
+        [chosenPicture, cameras, camerasFailed, cameraCuts],
+    );
+    const camerasLoading = picture.kind === "camera" && cameras === null;
     const is3d = picture.kind !== "field";
     const [quality3d, setQuality3d] = useState<Quality3d>("full");
 
@@ -1499,13 +1703,11 @@ function VideoExport() {
         };
     }, [pages, measures]);
 
-    const { data: cameraCuts } = useQuery({
-        ...cameraCutsQueryOptions(),
-        enabled: is3d,
-    });
     const canExport3d =
         pages.length > 1 &&
         (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
+        // Until the cameras load, the one chosen before may be gone
+        !camerasLoading &&
         !noWebGL &&
         (!isWebBuild || encodingSupport.state === "ok");
     const canExport2d =
@@ -1719,13 +1921,12 @@ function VideoExport() {
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
-                {cameraLaneAvailable() && (
-                    <PictureChoice
-                        value={picture}
-                        onChange={setPicture}
-                        className="col-span-2"
-                    />
-                )}
+                <PictureChoice
+                    value={picture}
+                    cameras={cameras}
+                    onChange={setPicture}
+                    className="col-span-2"
+                />
                 {is3d && (
                     <QualityChoice
                         value={quality3d}
@@ -1790,37 +1991,40 @@ function VideoExport() {
                     </Select>
                 </Form.Field>
 
-                <Form.Field
-                    name="videoTheme"
-                    className="col-span-2 flex w-full items-center justify-between gap-12"
-                >
-                    <Form.Label className="text-body">
-                        <T keyName="exportCoordinates.videoBackground" />
-                    </Form.Label>
-                    <ToggleGroup.Root
-                        type="single"
-                        value={videoTheme}
-                        onValueChange={(value) => {
-                            if (value) setVideoTheme(value as VideoTheme);
-                        }}
-                        className="flex h-fit w-fit gap-8"
+                {/* A 3D picture has its own sky and grass */}
+                {!is3d && (
+                    <Form.Field
+                        name="videoTheme"
+                        className="col-span-2 flex w-full items-center justify-between gap-12"
                     >
-                        <ToggleGroup.Item
-                            value="light"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
+                        <Form.Label className="text-body">
+                            <T keyName="exportCoordinates.videoBackground" />
+                        </Form.Label>
+                        <ToggleGroup.Root
+                            type="single"
+                            value={videoTheme}
+                            onValueChange={(value) => {
+                                if (value) setVideoTheme(value as VideoTheme);
+                            }}
+                            className="flex h-fit w-fit gap-8"
                         >
-                            <SunIcon size={20} />
-                            <T keyName="settings.general.appearance.light" />
-                        </ToggleGroup.Item>
-                        <ToggleGroup.Item
-                            value="dark"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
-                        >
-                            <MoonIcon size={20} />
-                            <T keyName="settings.general.appearance.dark" />
-                        </ToggleGroup.Item>
-                    </ToggleGroup.Root>
-                </Form.Field>
+                            <ToggleGroup.Item
+                                value="light"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <SunIcon size={20} />
+                                <T keyName="settings.general.appearance.light" />
+                            </ToggleGroup.Item>
+                            <ToggleGroup.Item
+                                value="dark"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <MoonIcon size={20} />
+                                <T keyName="settings.general.appearance.dark" />
+                            </ToggleGroup.Item>
+                        </ToggleGroup.Root>
+                    </Form.Field>
+                )}
                 {!is3d && (
                     <ViewFromChoice
                         value={viewFrom}
@@ -1838,6 +2042,17 @@ function VideoExport() {
                     />
                 )}
             </Form.Root>
+
+            {is3d && canExport3d && (
+                <Picture3dPreview
+                    picture={picture}
+                    quality={quality3d}
+                    beats={beats}
+                    videoTheme={videoTheme}
+                    showVersion={resolverVersion}
+                    paused={isLoading}
+                />
+            )}
 
             {/* Overlay options; the 3D View's picture has none (fork #1522) */}
             {!is3d && (
@@ -2045,7 +2260,7 @@ function VideoExport() {
 
             {isWebBuild && <WebVideoNotes support={encodingSupport} />}
 
-            {!canExport && (
+            {!canExport && !camerasLoading && (
                 <div className="flex flex-col items-center justify-center gap-12 py-20">
                     <h4 className="text-h4">
                         <T keyName="exportCoordinates.exportNotAvailable" />
@@ -2248,6 +2463,98 @@ function WebFinishedVideo({
     );
 }
 
+/** What a finished-export card says, by its tolgee keys. */
+interface WebFinishedExportText {
+    ready: string;
+    readyZip: string;
+    save: string;
+    saved: string;
+    missing: string;
+}
+
+const DRILL_CHARTS_TEXT: WebFinishedExportText = {
+    ready: "exportCoordinates.drillChartsWebReady",
+    readyZip: "exportCoordinates.drillChartsWebReadyZip",
+    save: "exportCoordinates.drillChartsWebSave",
+    saved: "exportCoordinates.drillChartsWebSaved",
+    missing: "exportCoordinates.drillChartsWebMissing",
+};
+
+const COORDINATE_SHEETS_TEXT: WebFinishedExportText = {
+    ready: "exportCoordinates.coordinateSheetsWebReady",
+    readyZip: "exportCoordinates.coordinateSheetsWebReadyZip",
+    save: "exportCoordinates.coordinateSheetsWebSave",
+    saved: "exportCoordinates.coordinateSheetsWebSaved",
+    missing: "exportCoordinates.coordinateSheetsWebMissing",
+};
+
+/**
+ * Web only: finished drill charts or coordinate sheets and their Save button.
+ * Saving opens the share sheet on iPads (Save to Files, AirDrop, Mail) and
+ * downloads elsewhere; several PDFs come as one zip
+ * (web/renderer/drillChartExport.ts, web/renderer/coordinateSheetExport.ts).
+ */
+function WebFinishedExport({
+    files,
+    text,
+}: {
+    files: { exportDir: string; count: number };
+    text: WebFinishedExportText;
+}) {
+    const t = tolgee.t;
+    const [saving, setSaving] = useState(false);
+    // The card appears below the dialog's fold: bring Save into view, also on coming back to
+    // the tab
+    const exportTab = useAppDialogStore((s) => s.exportTab);
+    const cardRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        cardRef.current?.scrollIntoView({ block: "nearest" });
+    }, [exportTab]);
+    const save = () => {
+        setSaving(true);
+        // Called straight from the tap: the share sheet needs it
+        const delivered = window.electron.openExportDirectory(
+            files.exportDir,
+        ) as Promise<unknown>;
+        void delivered
+            .then((outcome) => {
+                if (outcome === "saved") toast.success(t(text.saved));
+                else if (outcome === "missing") toast.error(t(text.missing));
+            })
+            .catch((error: unknown) => {
+                console.error("Saving the PDFs failed:", error);
+                toast.error(t(text.missing));
+            })
+            .finally(() => setSaving(false));
+    };
+    return (
+        <div
+            ref={cardRef}
+            role="status"
+            className="border-stroke bg-fg-1 rounded-6 flex flex-col gap-12 border p-16"
+        >
+            <p className="text-body">
+                {files.count > 1
+                    ? t(text.readyZip, { count: files.count })
+                    : t(text.ready)}
+            </p>
+            {isAppleTouchDevice() && (
+                <p className="text-sub text-text/75">
+                    {t("exportCoordinates.drillChartsWebSaveHintApple")}
+                </p>
+            )}
+            <Button
+                type="button"
+                className="w-fit"
+                onClick={save}
+                disabled={saving}
+            >
+                {t(text.save)}
+            </Button>
+        </div>
+    );
+}
+
 function MobileExportOption({ onClick }: { onClick: () => void }) {
     return (
         <button
@@ -2289,25 +2596,39 @@ function MobileExportOption({ onClick }: { onClick: () => void }) {
     );
 }
 
+const WEB_EXPORT_TABS: ExportTab[] = [
+    "mobile",
+    "coordinate-sheets",
+    "drill-charts",
+    "video",
+];
+
 function ExportModalContents({
     onMobileExportClick,
 }: {
     onMobileExportClick: () => void;
 }) {
-    const { exportTab, setExportTab } = useAppDialogStore();
-    // The web build exports video and uploads to the mobile app; the rest
-    // needs Electron (printToPDF, file streams). Where the build can't sign
-    // in (examples, a branch's preview URL), the Mobile tab says so.
+    const { exportTab, setExportTab, keptTabs } = useAppDialogStore();
+    // The web build has every export desktop has. Where it can't sign in
+    // (examples, a branch's preview URL), the Mobile tab says so.
     if (isWebBuild)
         return (
             <Tabs
-                value={exportTab === "mobile" ? "mobile" : "video"}
+                value={
+                    WEB_EXPORT_TABS.includes(exportTab) ? exportTab : "video"
+                }
                 onValueChange={(tab) => setExportTab(tab as ExportTab)}
                 className="gap-12"
             >
                 <TabsList>
                     <TabItem value="mobile">
                         <T keyName="exportCoordinates.mobile" />
+                    </TabItem>
+                    <TabItem value="coordinate-sheets">
+                        <T keyName="exportCoordinates.coordinateSheets" />
+                    </TabItem>
+                    <TabItem value="drill-charts">
+                        <T keyName="exportCoordinates.drillCharts" />
                     </TabItem>
                     <TabItem value="video">
                         <T keyName="exportCoordinates.video" />
@@ -2319,6 +2640,22 @@ function ExportModalContents({
                     ) : (
                         <WebMobileUnavailable />
                     )}
+                </TabContent>
+                <TabContent
+                    value="coordinate-sheets"
+                    forceMount={keptTabs["coordinate-sheets"] || undefined}
+                    className="data-[state=inactive]:hidden"
+                >
+                    <MovesPastEndWarning />
+                    <CoordinateSheetExport />
+                </TabContent>
+                <TabContent
+                    value="drill-charts"
+                    forceMount={keptTabs["drill-charts"] || undefined}
+                    className="data-[state=inactive]:hidden"
+                >
+                    <MovesPastEndWarning />
+                    <DrillChartExport />
                 </TabContent>
                 <TabContent value="video">
                     <VideoExport />

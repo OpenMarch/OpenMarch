@@ -57,7 +57,7 @@ afterEach(() => {
 const stubElectron = () => {
     // The audio file comes over IPC, which the test bridge doesn't have; never answered here
     const electron = window.electron as unknown as Record<string, unknown>;
-    electron.getSelectedAudioFile = () => new Promise(() => {});
+    electron.getAudioFilesDetails = () => new Promise(() => {});
     electron.databaseIsReady = async () => true;
 };
 

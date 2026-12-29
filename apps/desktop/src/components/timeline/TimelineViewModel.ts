@@ -74,6 +74,16 @@ export interface TimelinePageFlagMove {
         pageId: string | number,
         beat: BeatPosition,
     ) => Promise<void> | void;
+    /**
+     * Moves page `pageId`'s flag one beat left or right of where the moves saved before it leave
+     * it, over beats it can't land on; does nothing at its limit. `landed` hears where that is
+     * once it's saved, before the pages show it. Settles as `commit` does.
+     */
+    readonly step: (
+        pageId: string | number,
+        by: -1 | 1,
+        landed: (beat: BeatPosition) => void,
+    ) => Promise<void> | void;
 }
 
 export interface TimelineMeasureMarker extends TimelineMarker {
@@ -131,6 +141,8 @@ export interface TimelineWaveform {
      * beat (the music ends); the beats after it have none.
      */
     readonly peaksByBeat: readonly (readonly number[])[];
+    /** The music is still being read: its lane keeps its place, empty, so nothing moves after */
+    readonly loading?: boolean;
 }
 
 /**
@@ -305,6 +317,8 @@ export interface TimelineInteractionProps {
     readonly appendAtPlayhead?: TimelineAppendAtPlayhead;
     /** The beats Fit fits (rule 7: where playback stops), in view beats; without it, every beat */
     readonly fitBeatCount?: number;
+    /** What Fit fits isn't known yet: the music is still being read, and may run past the counts */
+    readonly fitPending?: boolean;
     /** The scroller's width (rule 7) */
     readonly onViewportExtent?: (extent: TimelineViewportExtent) => void;
     /** Double-clicking a page box or clip opens (isolates) its range, in view beats here */

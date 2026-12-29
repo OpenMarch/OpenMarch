@@ -11,6 +11,7 @@ import { T } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { useQuery } from "@tanstack/react-query";
+import { compactMeasureFormat } from "./utils/coordinateSheets";
 
 const FullPageSheetColumnWidths = {
     pageNumber: "10%",
@@ -573,16 +574,6 @@ interface StaticQuarterMarcherSheetProps {
     quarterPageNumber: number;
     useXY: boolean;
     includeMeasures: boolean;
-}
-
-/**
- * Format measure as X-X (e.g. 12-14), max 11 chars.
- * Discards the counts: "1(3) - 3(2)" is "1-3", "1 - 5(2)" is "1-5".
- */
-function compactMeasureFormat(measureStr: string): string {
-    const [first, last] = measureStr.replace(/\(\d+\)/g, "").split(" - ");
-    if (last === undefined || last === first) return first!;
-    return `${first}-${last}`.slice(0, 11);
 }
 
 export function StaticQuarterMarcherSheet({

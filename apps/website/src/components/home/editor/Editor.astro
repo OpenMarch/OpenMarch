@@ -1,0 +1,106 @@
+---
+import { Button } from "@openmarch/ui";
+import { getImage, Image } from "astro:assets";
+import {
+    ShapesIcon,
+    PathIcon,
+    ClockCountdownIcon,
+    CubeIcon,
+} from "@phosphor-icons/react";
+
+import editorImage from "@/assets/editor/leaderpath.dark.png";
+import indoor from "@/assets/editor/3d/indoor.png";
+import outdoor from "@/assets/editor/3d/college.png";
+import { LogoOpenMarchMarcher } from "@/components/Logos.tsx";
+import Editor3DPreview from "./Editor3DPreview";
+
+// Editor3DPreview is a React island, so its pictures are resized here
+const [indoorPreview, outdoorPreview] = await Promise.all(
+    [indoor, outdoor].map((src) =>
+        getImage({ src, width: 2336, format: "webp", quality: 85 }),
+    ),
+);
+
+const features = [
+    {
+        icon: ShapesIcon,
+        title: "Build your own formations",
+        description:
+            "Draw a custom shape, then adjust how performers are spaced along it.",
+    },
+    {
+        icon: PathIcon,
+        title: "Draw the paths between sets",
+        description:
+            "Curve a path around a prop or guide an entire line with Follow the Leader.",
+    },
+    {
+        icon: ClockCountdownIcon,
+        title: "Set the timing for each section",
+        description:
+            "Use the Expert timeline to stagger entrances and overlap moves by a single count or a full phrase.",
+    },
+    {
+        icon: CubeIcon,
+        title: "Stage your own props",
+        description:
+            "Import custom 3D models and choreograph how they move with your performers.",
+    },
+];
+---
+
+<section class="flex w-full min-w-0 flex-col gap-8" id="editor">
+    <div
+        class="flex items-center justify-between gap-16 max-[640px]:flex-col max-[640px]:items-stretch"
+    >
+        <div class="flex items-center gap-12">
+            <LogoOpenMarchMarcher
+                className="text-accent shrink-0 max-[520px]:h-40 max-[520px]:w-auto"
+                width="24"
+                height="57"
+            />
+            <h1
+                class="text-text text-[3.5rem] leading-[115%] max-[970px]:text-h2 max-[600px]:text-h3"
+            >
+                OpenMarch Editor
+            </h1>
+        </div>
+        <a href="/editor" class="max-[640px]:w-full">
+            <Button
+                className="min-[641px]:h-72 min-[641px]:px-32 min-[641px]:text-[1.25rem] max-[640px]:w-full"
+                >Explore the Editor</Button
+            >
+        </a>
+    </div>
+    <div
+        class="grid grid-cols-[minmax(280px,0.8fr)_minmax(0,2fr)] gap-8 max-[850px]:grid-cols-1"
+    >
+        <div class="grid gap-8">
+            {
+                features.map(({ icon: Icon, title, description }) => (
+                    <article class="flex flex-col gap-6 rounded-6 border border-stroke bg-fg-1 p-16">
+                        <h2 class="flex items-center gap-8 text-h5">
+                            <Icon size={24} className="shrink-0 text-accent" />
+                            {title}
+                        </h2>
+                        <p class="text-body leading-relaxed text-text-subtitle">
+                            {description}
+                        </p>
+                    </article>
+                ))
+            }
+        </div>
+        <Image
+            src={editorImage}
+            alt="OpenMarch Editor with a marching formation and leader path"
+            format="webp"
+            quality={80}
+            class="h-full aspect-video min-h-0 w-full rounded-6 border border-stroke object-left object-cover"
+        />
+    </div>
+    <Editor3DPreview
+        client:load
+        indoorSrc={indoorPreview.src}
+        outdoorSrc={outdoorPreview.src}
+    />
+</section>
