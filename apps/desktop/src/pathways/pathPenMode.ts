@@ -15,6 +15,7 @@ import {
 } from "@openmarch/core";
 import { landPoint } from "@/shapes/line/lineGeometry";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import { rolesOf, type Roles } from "@/input/modifierRoles";
 import type { HonoredRoles } from "@/input/gestureChipStore";
 import { currentShapeField } from "@/shapes/field/shapeField";
@@ -828,7 +829,10 @@ class PathPenMode implements FieldMode {
         hold.refused = true;
         hold.d = null;
         setLaneEdit(null);
-        toast.error(tolgee.t(refusalKeys[reason]), { id: "path-adjust" });
+        toast.error(
+            tolgee.t(refusalKeys[reason]),
+            repeatableToast("path-adjust"),
+        );
     }
 
     move(pointer: FieldPointer): void {
