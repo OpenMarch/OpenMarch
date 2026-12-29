@@ -39,7 +39,8 @@ export interface BoxLeave {
  * - Some members moved off their spots: they leave, and their spots stay as holes. `leaves` lists
  *   them after the edit, for the toast that offers to fill the holes.
  * - Every member but the locked ones moved the same way: refused, naming who is locked, as moving
- *   the box itself is (#1282). The throw rolls the whole edit back.
+ *   the box itself is (#1282). `refuseWithLocked` checks it before the edit writes: a marcher sent
+ *   back to where the page starts has their move taken away, and never reaches `afterWrite`.
  *
  * A box placed in an earlier move and held to this moment is saved as a copy on this edit's move;
  * the earlier one stays as it was.
@@ -57,6 +58,8 @@ export function boxMembershipEdit({
     beat: number;
     positionOf: (marcherId: number) => XY | undefined;
 }): {
+    /** Throws when the edit moves all of a box but its locked members */
+    refuseWithLocked: (tx: DbTransaction) => Promise<void>;
     afterWrite: (
         tx: DbTransaction,
         timelineId: number | null,
@@ -68,47 +71,46 @@ export function boxMembershipEdit({
     const movedAll = new Map(
         moves.map((m) => [m.marcherId, { x: m.x, y: m.y }] as const),
     );
+    /** The boxes `marcherIds` are in at `beat`, before the edit */
+    const boxesOf = async (tx: DbTransaction, marcherIds: number[]) => {
+        const recipes = await readShapeRecipesOf({ db: tx, marcherIds });
+        if (recipes.length === 0) return [];
+        const ends = await readTimelineEndBeats(
+            tx,
+            recipes.flatMap((r) =>
+                r.timelineId === null ? [] : [r.timelineId],
+            ),
+        );
+        return boxesAt({
+            recipes,
+            endBeatOf: (id) => (id === null ? 0 : ends.get(id)),
+            beat,
+            positionOf,
+        });
+    };
     return {
         leaves,
+        async refuseWithLocked(tx) {
+            for (const box of await boxesOf(tx, [...movedAll.keys()])) {
+                const ids = box.recipe.members.map((m) => m.marcherId);
+                const locked = await lockedItemMarcherIdsInTransaction(tx, ids);
+                if (movesAllButLocked(box, movedAll, locked))
+                    await refuseLockedMembers(tx, ids);
+            }
+        },
         async afterWrite(tx, timelineId, written) {
             // Only the marchers whose positions went to this move: a drag inside a hold writes
             // the Held ones to the move arriving at it, and is called again for the rest
             const here = new Set(written);
             const moved = new Map([...movedAll].filter(([id]) => here.has(id)));
             if (moved.size === 0) return false;
-            const recipes = await readShapeRecipesOf({
-                db: tx,
-                marcherIds: [...moved.keys()],
-            });
-            if (recipes.length === 0) return false;
-            const ends = await readTimelineEndBeats(
-                tx,
-                recipes.flatMap((r) =>
-                    r.timelineId === null ? [] : [r.timelineId],
-                ),
-            );
-            const boxes = boxesAt({
-                recipes,
-                endBeatOf: (id) => (id === null ? 0 : ends.get(id)),
-                beat,
-                positionOf,
-            });
+            const boxes = await boxesOf(tx, [...moved.keys()]);
             let wrote = false;
             // A member dragged by hand keeps an order set by hand (pathways step 4g)
             const into = { tx, timelineId, keepOrderMarks: true };
             for (const box of boxes) {
                 const change = membershipAfter(box, moved);
                 if (change.type === "none") continue;
-                if (change.type === "leave") {
-                    const ids = box.recipe.members.map((m) => m.marcherId);
-                    const locked = await lockedItemMarcherIdsInTransaction(
-                        tx,
-                        ids,
-                    );
-                    // Everyone asked to move, whichever move their positions went to
-                    if (movesAllButLocked(box, movedAll, locked))
-                        await refuseLockedMembers(tx, ids);
-                }
                 const own = box.recipe.timelineId === timelineId;
                 const save = (
                     params: StoredParams,

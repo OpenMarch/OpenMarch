@@ -517,6 +517,39 @@ describeDbTests("a placed shape with a locked marcher in it (#1282)", (it) => {
             });
         });
 
+    it("isn't emptied by sending everyone else back to where the page starts", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE3);
+        await edit(shownAt(PAGE3.end), 4);
+        await settled();
+        const free = ids.filter((id) => id !== ids[1]);
+        for (const clearPage of [false, true]) {
+            if (clearPage)
+                await setLocked({
+                    db,
+                    marcherIds: [ids[1]!],
+                    locked: false,
+                });
+            await expectRefused(db, [ids[1]!], () =>
+                moveMarchersAndOfferFollowUp({
+                    database: db,
+                    target: { kind: "range", ...PAGE3 },
+                    clearPage,
+                    moves: free.map((marcherId) => {
+                        const [x, y] = resolver().positionAt(
+                            marcherId,
+                            PAGE3.start,
+                        );
+                        return { marcherId, x, y };
+                    }),
+                }).catch((e: unknown) => toastTimelineError(e)),
+            );
+        }
+    });
+
     it("refuses a change that moves nobody, and one with everyone locked", async ({
         db,
         marchersAndPages: _,
