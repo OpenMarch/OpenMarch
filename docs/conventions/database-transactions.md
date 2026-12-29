@@ -162,6 +162,11 @@ await withTimelineWriteLock(() =>
   function instead.
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
 - Never hold it while a person has a dialog open: no edit could save until they close it.
+- Text that is saved only once the typing pauses, as page notes are, registers its save with
+  `onSavePendingTyping()`. Undo and redo then save it first (`savePendingTyping()`), and so does the
+  desktop app before it closes the show, quits or opens another show. A show edited in place, without
+  a working copy, isn't asked when another one opens. An undo holds the lock while the save settles,
+  so the save has to ask for the lock before it returns and can't need it again after its write.
 
 #### When the page goes
 
@@ -170,9 +175,14 @@ of an edit, main rolls that edit back (`watchPage` in `database.services.ts`), a
 began it can cause that. It happens on `did-navigate`, not `did-start-navigation`: the old page still
 runs in between, and a navigation may come to nothing. Main also refuses statements and batches
 from a replaced page, and the rest of an edit whose show was closed under it, since they would save on
-their own or join the next page's edit. A
-reload or crash needs none of this in the web editor: its database is in a worker that ends with the
-page, and only finished edits are copied to browser storage.
+their own or join the next page's edit.
+
+In the web editor, a reload or crash needs none of this: its database is in a worker that ends with the
+page, and only finished edits are copied to browser storage. Opening another show does, because the old
+page runs until it reloads. The page waits for its open edit first (`betweenEdits` in
+`web/renderer/handlers.ts`), and once the other show is open the worker refuses all of the old page's
+SQL and audio calls. The new-show wizard writes its draft from the same page, so there the wait alone keeps
+earlier edits out.
 
 #### Audio files
 
