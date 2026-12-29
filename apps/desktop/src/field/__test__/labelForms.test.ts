@@ -11,6 +11,15 @@ describe("labels that touch", () => {
         expect(labelsTouch([box(0), box(200), box(224)])).toBe(true);
         expect(labelsTouch([box(0), box(200)])).toBe(false);
         expect(labelsTouch([box(0)])).toBe(false);
+        // Single-character labels, taller than they are wide, one above the other
+        const tall = (y: number): LabelBox => ({
+            x: 0,
+            y,
+            width: 7.7,
+            height: 14,
+        });
+        expect(labelsTouch([tall(9.6), tall(21.6)])).toBe(true);
+        expect(labelsTouch([tall(9.6), tall(23.6)])).toBe(false);
     });
 
     it("lets labels in different rows be", () => {
