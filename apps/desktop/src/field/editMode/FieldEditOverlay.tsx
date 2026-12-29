@@ -13,6 +13,7 @@ import {
     dragSteps,
     fieldScreenRect,
     fieldToSteps,
+    lineAt,
     lineKey,
     lineLabel,
     lineReadout,
@@ -264,6 +265,35 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
         };
     };
 
+    /* A line's strip can cover its neighbors, so the line is the nearest one to the pointer: within
+       a finger's reach for a finger, and close to it for a mouse or pen. The strips set the most a
+       press can reach: a finger's width in the touch layout, a mouse's in the other */
+    const pointerKind = useRef("mouse");
+    const lineUnder = (event: React.MouseEvent) =>
+        lineAt(
+            fp,
+            view,
+            local(event),
+            linePadPx(pointerKind.current === "touch"),
+        );
+    const onStripDown = (event: React.PointerEvent) => {
+        pointerKind.current = event.pointerType;
+        const line = lineUnder(event);
+        // Between two lines, a mouse or pen draws a box, as on the open field
+        if (line) onLineDown(event, line);
+        else onSurfaceDown(event);
+    };
+    const onStripHover = (event: React.PointerEvent) => {
+        // A press keeps the line it took lit
+        if (press.current) return;
+        pointerKind.current = event.pointerType;
+        const line = lineUnder(event);
+        const ref = line && toRef(line);
+        const current = fieldEditMode.get().hover;
+        if (ref && current ? !sameLine(ref, current) : ref !== current)
+            fieldEditMode.setHover(ref);
+    };
+
     const onMove = (event: React.PointerEvent) => {
         const at = local(event);
         // Where X and Y add a line: the pointer, while it's over the field
@@ -495,7 +525,7 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
                 )}
             </svg>
 
-            {/* Each line, to pick, drag or double-click */}
+            {/* Each line's strip, to pick, drag or double-click the line nearest the pointer */}
             {lines.map((c) => {
                 const at = lineScreen(fp, view, c);
                 const ref = toRef(c);
@@ -537,24 +567,27 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
                         data-field-line={lineKey(ref)}
                         className={clsx(
                             "absolute",
-                            c.axis === "x"
-                                ? "cursor-ew-resize"
-                                : "cursor-ns-resize",
+                            // The lit line's: the one a press here takes
+                            hover &&
+                                (hover.axis === "x"
+                                    ? "cursor-ew-resize"
+                                    : "cursor-ns-resize"),
                         )}
                         style={style}
-                        onPointerDown={(e) => onLineDown(e, c)}
-                        onPointerEnter={() => fieldEditMode.setHover(ref)}
-                        onPointerLeave={() =>
-                            fieldEditMode.get().hover &&
-                            sameLine(fieldEditMode.get().hover!, ref) &&
-                            fieldEditMode.setHover(null)
-                        }
-                        onDoubleClick={() => fieldEditMode.editPosition(ref)}
+                        onPointerDown={onStripDown}
+                        onPointerEnter={onStripHover}
+                        onPointerMove={onStripHover}
+                        onPointerLeave={() => fieldEditMode.setHover(null)}
+                        onDoubleClick={(e) => {
+                            const line = lineUnder(e);
+                            if (line) fieldEditMode.editPosition(toRef(line));
+                        }}
                         // Right-click only picks: a line's values are in the panel
                         onContextMenu={(e) => {
                             e.preventDefault();
-                            if (!isSelected(selection, ref))
-                                fieldEditMode.select([ref]);
+                            const line = lineUnder(e);
+                            if (line && !isSelected(selection, toRef(line)))
+                                fieldEditMode.select([toRef(line)]);
                         }}
                     />
                 );

@@ -148,6 +148,35 @@ export function linesInBox(
     });
 }
 
+/**
+ * The line a press at `point` (element px) takes: the nearest one within `pad` px that runs past
+ * the point, or null for none. Where two are as near, the Y line, which is drawn on top. The strips
+ * lines are pressed in can cover each other (yard lines in the touch layout, any two that cross),
+ * so the strip under the pointer doesn't say which line is meant.
+ */
+export function lineAt(
+    fp: FieldProperties,
+    view: Pick<FieldView, "zoom" | "panX" | "panY">,
+    point: { x: number; y: number },
+    pad: number,
+): Checkpoint | null {
+    const rect = fieldScreenRect(fp, view);
+    const alongX = point.y >= rect.top && point.y <= rect.bottom;
+    const alongY = point.x >= rect.left && point.x <= rect.right;
+    let nearest: Checkpoint | null = null;
+    let best = pad;
+    for (const line of allLines(fp)) {
+        if (!(line.axis === "x" ? alongX : alongY)) continue;
+        const distance = Math.abs(
+            point[line.axis] - lineScreen(fp, view, line),
+        );
+        if (distance > best) continue;
+        nearest = line;
+        best = distance;
+    }
+    return nearest;
+}
+
 /** How far apart a drag's positions are, in steps: whole steps, half with Fine */
 export const DRAG_SNAP_STEPS = 1;
 export const FINE_DRAG_SNAP_STEPS = 0.5;
@@ -179,7 +208,11 @@ export const TOUCH_RULER_PX = 44;
 /** How thick the rulers are in the current layout: desktop keeps its density, touch gets 44 px */
 export const rulerPx = (touch: boolean) => (touch ? TOUCH_RULER_PX : RULER_PX);
 
-/** Half the width of the strip a press takes a line in, in element px (44 px wide with a finger) */
+/**
+ * How far from a line a press still takes it, in element px: 44 px across for a finger, less for a
+ * mouse or pen. Also half the width of the strips drawn over the lines, a finger's in the touch
+ * layout.
+ */
 export const linePadPx = (touch: boolean) => (touch ? 22 : 5);
 
 /** Whether an element point is over an axis's ruler: where a drag deletes, or starts a new line */
