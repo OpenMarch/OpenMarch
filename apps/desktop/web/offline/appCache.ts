@@ -6,6 +6,15 @@
  * changed. The page is stored last: a version is whole once its page is there.
  */
 import { cacheNames, type AppBuild, type AppFile } from "./protocol";
+import {
+    forgetFull,
+    hasRoom,
+    noteFull,
+    saveWhileMarked,
+    UPDATE_FULL,
+    wasJustFull,
+    type RoomDeps,
+} from "./room";
 
 export interface AppCacheDeps {
     caches: CacheStorage;
@@ -114,23 +123,119 @@ export async function storeFiles(
     }
 }
 
-/** Downloads what the editor of `build` needs, then its page */
-export const installBuild = (
-    deps: AppCacheDeps,
+type Stored = Pick<AppCacheDeps, "caches" | "scope">;
+
+/**
+ * The files stored for a version that isn't whole yet, as a list of addresses beside the pages.
+ * No whole version needs any of them. It's there from the start of a download, and stays after
+ * one that failed.
+ */
+const halfUpdate = async ({ caches, scope }: Stored) => {
+    const pages = await caches.open(cacheNames(scope).pages);
+    const key = `${scope}?half-downloaded`;
+    return {
+        /** Empty for a damaged one: nothing is removed on a guess */
+        read: async (): Promise<string[] | undefined> => {
+            const list = await pages.match(key);
+            if (!list) return undefined;
+            const urls: unknown = await list.json().catch(() => []);
+            return Array.isArray(urls) &&
+                urls.every((url) => typeof url === "string")
+                ? urls
+                : [];
+        },
+        write: (urls: string[]) =>
+            pages.put(key, new Response(JSON.stringify(urls))),
+        remove: () => pages.delete(key),
+    };
+};
+
+/** Held while a file is written, and alone to change the list: never for a download */
+const writing = (scope: string) => `openmarch-app:${scope}:write`;
+
+/**
+ * Downloads what the editor of `build` needs, then its page, if there's room. Shows come first:
+ * `dropHalfUpdate` stops it. After that, or after filling the device, it waits (`UPDATE_FULL`).
+ */
+export async function installBuild(
+    deps: AppCacheDeps & RoomDeps,
     build: AppBuild,
     onProgress: (transferred: number, total: number) => void = () => {},
-): Promise<void> =>
-    storeFiles(deps, "files", build.files, onProgress, {
+): Promise<void> {
+    const { caches, fetch, scope, locks, storage, now = Date.now } = deps;
+    const half = await halfUpdate(deps);
+    // As one step, or files a show has removed in between would be missing from the list
+    await locks.request(writing(scope), async () => {
+        const missing = await missingFiles(deps, "files", build.files);
+        const bytes = missing.reduce((sum, file) => sum + file.bytes, 0);
+        if (missing.length) {
+            if (await wasJustFull(deps, UPDATE_FULL, now()))
+                throw new Error("The device was just full");
+            if (!(await hasRoom(storage, bytes)))
+                throw new Error(
+                    `No room for version ${build.id} beside the shows`,
+                );
+        }
+        const before = (await half.read()) ?? [];
+        await half.write([
+            ...new Set([...before, ...missing.map(({ url }) => url)]),
+        ]);
+    });
+    await storeFiles(deps, "files", build.files, onProgress, {
+        save: saveWhileMarked(locks, writing(scope), half.read),
         finish: async () => {
-            const { caches, fetch, scope } = deps;
             const page = await fetch(scope, { cache: "no-store" });
             // A deploy can land between the service worker and the page: a page of another
             // version names files this one doesn't have
             if (!page.ok || !(await page.clone().text()).includes(build.id))
                 throw new Error(`The site isn't serving version ${build.id}`);
             const pages = await caches.open(cacheNames(scope).pages);
-            await pages.put(pageKey(scope, build.id), page);
+            await locks.request(writing(scope), async () => {
+                const listed = await half.read();
+                if (!listed) throw new Error("A show needed the room");
+                // Off the list before the version is whole: a crash in between must not leave
+                // a whole one that can be taken apart
+                const needed = new Set(
+                    fileUrls(scope, build.files).map(({ url }) => url),
+                );
+                const left = listed.filter((url) => !needed.has(url));
+                await (left.length ? half.write(left) : half.remove());
+                try {
+                    await pages.put(pageKey(scope, build.id), page);
+                } catch (error) {
+                    // Off the list, no save would find them any more
+                    const files = await caches.open(cacheNames(scope).files);
+                    await Promise.all(listed.map((url) => files.delete(url)));
+                    throw error;
+                }
+                await forgetFull(deps, UPDATE_FULL).catch(() => {});
+            });
         },
+    }).catch(async (error) => {
+        if (isDeviceFull(error)) await noteFull(deps, UPDATE_FULL, now());
+        throw error;
+    });
+}
+
+/**
+ * Gives a half-downloaded version's room to a show that needs it, and stops its download if it's
+ * under way. Whole versions, the running one and an update that waits, keep all their files.
+ * Whether there was anything to give.
+ */
+export const dropHalfUpdate = (
+    deps: Stored & Pick<RoomDeps, "locks" | "now">,
+): Promise<boolean> =>
+    deps.locks.request(writing(deps.scope), async () => {
+        const half = await halfUpdate(deps);
+        const listed = await half.read();
+        if (!listed) return false;
+        const files = await deps.caches.open(cacheNames(deps.scope).files);
+        const removed = await Promise.all(
+            listed.map((url) => files.delete(url)),
+        );
+        await half.remove();
+        await noteFull(deps, UPDATE_FULL, (deps.now ?? Date.now)());
+        return removed.includes(true);
     });
 
 /**
