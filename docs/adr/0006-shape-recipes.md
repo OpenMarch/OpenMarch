@@ -647,6 +647,10 @@ adds no table and changes no recipe: a paste is an ordinary placement.
    copied marcher stood, in field units) and, when the selection was exactly one placed shape,
    `shape`: the recipe's `kind`, `kindVersion` and `params`, without `spots` or members. It never
    names a marcher. A stored value with another version, or that doesn't read, is ignored.
+   Since 2026-12-29 it also holds `centerFront`, where that field's 50 meets the front sideline, in
+   field units: places are counted in steps from there, so Paste exactly finds the same place on a
+   field with other end zones or depth. It's optional, so `version` stays 1: a picture without it is
+   counted from the field's corner, as before, and an older app ignores it.
 3. **Pasting opens the shape host's open shape** on the marchers selected, so Enter places it
    through `writePlacement` as one undo step and Escape discards it. A shape is laid out for the
    receiving count by its kind (`generate(params, n)`). A kind with `ToolKind.atCount` (box and
