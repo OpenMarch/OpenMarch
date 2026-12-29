@@ -1,4 +1,10 @@
-import { act, cleanup, waitFor } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeAll, expect, vi } from "vitest";
 import { describeDbTests } from "@/test/base";
 import {
@@ -17,6 +23,10 @@ import {
     runAction,
 } from "@/shortcuts/registry";
 import { setIsPlaying } from "@/stores/IsPlayingStore";
+import {
+    ClipboardCard,
+    useClipboardView,
+} from "@/shapes/clipboard/ClipboardCard";
 import {
     clearPicture,
     useCopiedPictureStore,
@@ -71,6 +81,12 @@ const PASTES = [
     "pasteFormationInPlace",
     "pasteMirrored",
 ] as const satisfies readonly ActionId[];
+
+/** The clipboard's card, opened */
+function OpenCard() {
+    const view = useClipboardView();
+    return view && <ClipboardCard view={view} onFold={() => {}} />;
+}
 
 /** A copied placed line of two marchers: what Paste as can switch */
 function copiedLine() {
@@ -198,7 +214,14 @@ describeDbTests("edits while the show plays", (it) => {
         const ids = marchersAndPages.expectedMarchers
             .slice(0, 2)
             .map((m) => m.id);
-        await setUpFeature(<EditorActionHandlers />, PAGE, ids);
+        await setUpFeature(
+            <>
+                <EditorActionHandlers />
+                <OpenCard />
+            </>,
+            PAGE,
+            ids,
+        );
         act(() => {
             useCopiedPictureStore.setState({
                 picture: copiedLine(),
@@ -209,9 +232,21 @@ describeDbTests("edits while the show plays", (it) => {
             expect(isActionEnabled("pasteAsPositions")).toBe(true),
         );
 
+        const positions = await screen.findByTestId(
+            "clipboard-paste-as-positions",
+        );
+        expect(positions).toBeEnabled();
+        expect(screen.queryByTestId("clipboard-switch-reason")).toBeNull();
+
         act(() => {
             setIsPlaying(true);
         });
+        // The card's switch is greyed, and says why
+        expect(positions).toBeDisabled();
+        expect(screen.getByTestId("clipboard-switch-reason")).toHaveTextContent(
+            "Pause to paste",
+        );
+        fireEvent.click(positions);
         expect(isActionEnabled("pasteAsPositions")).toBe(false);
         expect(actionDisabledReason("pasteAsPositions")).toBe("Pause to paste");
         expect(runAction("pasteAsPositions")).toBe(false);
@@ -221,5 +256,7 @@ describeDbTests("edits while the show plays", (it) => {
             setIsPlaying(false);
         });
         expect(isActionEnabled("pasteAsPositions")).toBe(true);
+        expect(positions).toBeEnabled();
+        expect(screen.queryByTestId("clipboard-switch-reason")).toBeNull();
     });
 });

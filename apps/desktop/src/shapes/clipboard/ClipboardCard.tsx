@@ -6,6 +6,7 @@ import { getButtonClassName, SegmentedTextSwitch } from "@openmarch/ui";
 import { CaretDownIcon, WarningIcon } from "@phosphor-icons/react";
 import ActionButton from "@/shortcuts/ActionButton";
 import { runAction } from "@/shortcuts/registry";
+import { useActionReason } from "@/shortcuts/useActionReason";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useQuery } from "@tanstack/react-query";
@@ -97,6 +98,9 @@ export function ClipboardCard({
     const { picture, pasteAs, copied, summary, fit, name, drawnCount } = view;
     // While a paste is open, its three ways are one switch with its own picked (owner 2026-11-25)
     const pasteMode = useOpenPasteMode();
+    // Switching waits while the show plays: greyed, and the card's line says to pause
+    const switchReason = useActionReason("pasteAsPositions");
+    const switchOff = copied.type === "shape" && switchReason !== null;
     return (
         <section
             data-testid="clipboard-section"
@@ -155,11 +159,13 @@ export function ClipboardCard({
                             {
                                 value: "shape",
                                 label: t("shapes.clipboard.asShape"),
+                                disabled: switchOff,
                                 testId: "clipboard-paste-as-shape",
                             },
                             {
                                 value: "positions",
                                 label: t("shapes.clipboard.positions"),
+                                disabled: switchOff,
                                 testId: "clipboard-paste-as-positions",
                             },
                         ]}
@@ -199,7 +205,17 @@ export function ClipboardCard({
                 how many it takes (Clear is the chip's X). Room for two lines, so the buttons
                 above it don't move as the selection changes (sims, 2026-11-16) */}
             <div className="min-h-32">
-                <FitLine fit={fit} summary={summary} />
+                {switchOff ? (
+                    <p
+                        role="status"
+                        className="text-sub text-text-subtitle"
+                        data-testid="clipboard-switch-reason"
+                    >
+                        {switchReason}
+                    </p>
+                ) : (
+                    <FitLine fit={fit} summary={summary} />
+                )}
             </div>
         </section>
     );

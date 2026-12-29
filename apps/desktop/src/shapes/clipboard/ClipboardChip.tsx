@@ -1,10 +1,4 @@
-import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-    useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -13,11 +7,7 @@ import { getButtonClassName } from "@openmarch/ui";
 import { Tip } from "@/components/ui/Tip";
 import ActionButton from "@/shortcuts/ActionButton";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
-import {
-    actionDisabledReason,
-    isActionEnabled,
-    subscribeToActionHandlers,
-} from "@/shortcuts/registry";
+import { useActionReason } from "@/shortcuts/useActionReason";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -474,15 +464,6 @@ function chipStatus(
                 text: t("shapes.clipboard.reasonSelectToPaste"),
             };
     }
-}
-
-/** Why `action` can't run now, or null when it can (or gives no reason) */
-function useActionReason(
-    action: Parameters<typeof isActionEnabled>[0],
-): string | null {
-    return useSyncExternalStore(subscribeToActionHandlers, () =>
-        isActionEnabled(action) ? null : (actionDisabledReason(action) ?? null),
-    );
 }
 
 /** True for a moment after each new copy; not for the copy already there when it mounts */
