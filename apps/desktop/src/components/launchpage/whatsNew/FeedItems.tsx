@@ -1,9 +1,21 @@
 import { useState } from "react";
 import clsx from "clsx";
-import { NewspaperIcon, PlayIcon, VideoIcon } from "@phosphor-icons/react";
+import {
+    InstagramLogoIcon,
+    NewspaperIcon,
+    PlayIcon,
+    VideoIcon,
+} from "@phosphor-icons/react";
 import { useTolgee } from "@tolgee/react";
 import { formatLocale } from "@/utilities/formatLocale";
-import { formatPublished, type FeedItem } from "@/startFeed/startFeed";
+import { formatPublished, isVideo, type FeedItem } from "@/startFeed/startFeed";
+
+const KIND_ICONS = {
+    video: VideoIcon,
+    short: VideoIcon,
+    post: NewspaperIcon,
+    instagram: InstagramLogoIcon,
+};
 
 const LINK_CLASS =
     "group rounded-6 focus-visible:outline-accent flex min-w-0 outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -19,7 +31,7 @@ function Picture({
     className?: string;
 }) {
     const [failed, setFailed] = useState(false);
-    const Icon = item.kind === "post" ? NewspaperIcon : VideoIcon;
+    const Icon = KIND_ICONS[item.kind];
     return (
         <span
             className={clsx(
@@ -37,7 +49,7 @@ function Picture({
             ) : (
                 <Icon size={24} className="text-text/40" />
             )}
-            {play && item.kind !== "post" && (
+            {play && isVideo(item) && (
                 <span className="bg-bg-1/75 text-text absolute right-6 bottom-6 flex size-28 items-center justify-center rounded-full">
                     <PlayIcon size={16} weight="fill" />
                 </span>

@@ -3,7 +3,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { getButtonClassName } from "@openmarch/ui";
 import { T, useTranslate } from "@tolgee/react";
 import clsx from "clsx";
-import type { FeedItem, StartFeed } from "@/startFeed/startFeed";
+import { isVideo, type FeedItem, type StartFeed } from "@/startFeed/startFeed";
 import { FeedRow } from "./FeedItems";
 
 const FILTERS = [
@@ -11,16 +11,16 @@ const FILTERS = [
     {
         id: "videos",
         labelKey: "launchpage.whatsNew.videos",
-        shows: (item: FeedItem) => item.kind !== "post",
+        shows: isVideo,
     },
     {
         id: "posts",
         labelKey: "launchpage.whatsNew.posts",
-        shows: (item: FeedItem) => item.kind === "post",
+        shows: (item: FeedItem) => !isVideo(item),
     },
 ] as const;
 
-/** Everything in the feed: videos, Shorts and blog posts. */
+/** Everything in the feed: videos, Shorts, and blog and Instagram posts. */
 export default function WhatsNewContent({
     feed,
 }: {

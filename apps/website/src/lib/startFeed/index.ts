@@ -1,9 +1,15 @@
 import { getCollection } from "astro:content";
 import { getImage } from "astro:assets";
 import type { ImageMetadata } from "astro";
-import choices from "@/data/start-page.json";
+import startPage from "@/data/start-page.json";
 import { getPayloadPosts, parsePayloadPostToListItem } from "@/lib/payload";
-import { buildFeed, type FeedItem, type StartFeed } from "./buildFeed";
+import {
+    buildFeed,
+    instagramItem,
+    type FeedItem,
+    type StartFeed,
+    type StartPageChoices,
+} from "./buildFeed";
 import {
     CHANNEL_FEED,
     TUTORIALS_FEED,
@@ -12,6 +18,11 @@ import {
 } from "./youtube";
 
 const SITE = "https://openmarch.com";
+const choices: StartPageChoices = startPage;
+const PICTURES = import.meta.glob<{ default: ImageMetadata }>(
+    "/src/assets/start-page/*.{jpg,jpeg,png,webp}",
+    { eager: true },
+);
 
 async function picture(
     src: ImageMetadata | string,
@@ -55,6 +66,18 @@ async function blogPosts(): Promise<FeedItem[]> {
     );
 }
 
+const instagramPosts = (): Promise<FeedItem[]> =>
+    Promise.all(
+        choices.instagram.map(async (post) => {
+            const file = PICTURES[`/src/assets/start-page/${post.image}`];
+            if (!file)
+                throw new Error(
+                    `start-page.json: no picture src/assets/start-page/${post.image}`,
+                );
+            return instagramItem(post, (await picture(file.default))!);
+        }),
+    );
+
 async function liveFeed(): Promise<StartFeed | null> {
     try {
         const response = await fetch(`${SITE}/start-feed.json`, {
@@ -67,16 +90,25 @@ async function liveFeed(): Promise<StartFeed | null> {
 }
 
 async function load(): Promise<StartFeed> {
-    const [channel, tutorials, posts, live] = await Promise.all([
+    const [channel, tutorials, posts, instagram, live] = await Promise.all([
         fetchYouTubeFeed(CHANNEL_FEED),
         fetchYouTubeFeed(TUTORIALS_FEED),
         blogPosts(),
+        instagramPosts(),
         liveFeed(),
     ]);
     if (!channel || !tutorials)
         console.warn("[start-feed] YouTube didn't answer; keeping its videos");
     return {
-        ...buildFeed({ site: SITE, channel, tutorials, posts, choices, live }),
+        ...buildFeed({
+            site: SITE,
+            channel,
+            tutorials,
+            posts,
+            instagram,
+            choices,
+            live,
+        }),
         youtube:
             channel && tutorials
                 ? youTubeStamp(channel, tutorials)

@@ -35,29 +35,6 @@ export default function LearnContent({
             )}
             <section className="flex flex-col gap-12">
                 <h3 className="text-h5">
-                    <T keyName="launchpage.learn.tutorials.title" />
-                </h3>
-                {tutorials.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-12 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1630px]:grid-cols-5">
-                        {tutorials.map((item) => (
-                            <FeedCard key={item.id} item={item} />
-                        ))}
-                    </div>
-                ) : (
-                    // No feed has ever loaded here
-                    <a
-                        href={TUTORIALS_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`${LINK_ROW_CLASS} border-stroke rounded-6 border`}
-                    >
-                        <YoutubeLogoIcon size={16} className="shrink-0" />
-                        <T keyName="launchpage.learn.tutorials.onYouTube" />
-                    </a>
-                )}
-            </section>
-            <section className="flex flex-col gap-12">
-                <h3 className="text-h5">
                     <T keyName="launchpage.learn.userGuide.title" />
                 </h3>
                 <ul className="border-stroke rounded-6 divide-stroke flex flex-col divide-y border">
@@ -86,6 +63,29 @@ export default function LearnContent({
                         </a>
                     </li>
                 </ul>
+            </section>
+            <section className="flex flex-col gap-12">
+                <h3 className="text-h5">
+                    <T keyName="launchpage.learn.tutorials.title" />
+                </h3>
+                {tutorials.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-12 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1630px]:grid-cols-5">
+                        {tutorials.map((item) => (
+                            <FeedCard key={item.id} item={item} />
+                        ))}
+                    </div>
+                ) : (
+                    // No feed has ever loaded here
+                    <a
+                        href={TUTORIALS_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${LINK_ROW_CLASS} border-stroke rounded-6 border`}
+                    >
+                        <YoutubeLogoIcon size={16} className="shrink-0" />
+                        <T keyName="launchpage.learn.tutorials.onYouTube" />
+                    </a>
+                )}
             </section>
             <TroubleshootingTips />
         </Tabs.Content>

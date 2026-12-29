@@ -24,6 +24,7 @@ const FEED = {
         item("new", "video", "Newest video", 25),
         item("short", "short", "A Short", 24),
         item("post", "post", "A blog post", 22),
+        item("photo", "instagram", "An Instagram post", 21),
     ],
     tutorials: [
         item("first", "video", "Start here", 23),
@@ -183,18 +184,26 @@ describe("What's New on the start page", () => {
         await user.click(screen.getByRole("button", { name: "Posts" }));
         expect(screen.queryByText("Newest video")).toBeNull();
         expect(screen.getByText("A blog post")).toBeInTheDocument();
+        expect(screen.getByText("An Instagram post")).toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Videos" }));
         expect(screen.getByText("A Short")).toBeInTheDocument();
         expect(screen.queryByText("A blog post")).toBeNull();
+        expect(screen.queryByText("An Instagram post")).toBeNull();
     });
 
-    it("lists tutorials and guide chapters under Learn", async () => {
+    it("lists guide chapters, then tutorials, under Learn", async () => {
         const user = userEvent.setup();
         renderLaunchPage();
         await screen.findByRole("complementary");
         await user.click(tab(/Learn/));
         expect(screen.getByText("Start here")).toBeInTheDocument();
         expect(screen.getByText("Version 0.1")).toBeInTheDocument();
+        expect(
+            screen
+                .getAllByRole("heading", { level: 3 })
+                .map((heading) => heading.textContent)
+                .slice(0, 2),
+        ).toEqual(["User guide", "Tutorials"]);
         expect(screen.getByRole("link", { name: "Shapes" })).toHaveAttribute(
             "href",
             "https://openmarch.com/guides/shapes/",

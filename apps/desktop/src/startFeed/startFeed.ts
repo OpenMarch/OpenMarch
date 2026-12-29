@@ -13,7 +13,7 @@ const httpsUrl = z.url({ protocol: /^https$/ });
 
 const feedItem = z.object({
     id: z.string(),
-    kind: z.enum(["video", "short", "post"]),
+    kind: z.enum(["video", "short", "post", "instagram"]),
     title: z.string().min(1),
     url: httpsUrl,
     image: httpsUrl.optional().catch(undefined),
@@ -23,6 +23,10 @@ const feedItem = z.object({
 });
 
 const guide = z.object({ title: z.string().min(1), url: httpsUrl });
+
+/** Plays on YouTube, unlike a blog or Instagram post */
+export const isVideo = ({ kind }: FeedItem) =>
+    kind === "video" || kind === "short";
 
 /** A list without the entries `schema` turns down */
 const listOf = <Schema extends z.ZodType>(schema: Schema) =>
