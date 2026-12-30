@@ -4,6 +4,7 @@
  * body: closed while they have the piece and flat while they don't, round
  * the piece and not through it, and nobody else's changed.
  */
+import { PLAYING_CLOSE } from "../handSet";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
@@ -371,5 +372,48 @@ describe("everyone else", () => {
         expect(guard.gloves).toBe(false);
         // the block bodies keep their box hands
         expect(build(flag, "low").hands).toBe(0);
+    });
+
+    it("closes the fingers of a performer who swaps a horn for a flag only while they hold the horn", () => {
+        const [trumpet, flag] = [
+            sectionUniform("Trumpet"),
+            sectionUniform("Color Guard"),
+        ];
+        const bake = bakeForBodies(
+            assets.bodies,
+            { attention: assets.clips.get("attention")! },
+            "left",
+            ["hold:trumpet:up", "hold:flag:up"].map(
+                (n) => hornRowSpec(n, skeleton)!,
+            ),
+        );
+        const body = { ...defaultPerformerBody(1), bodyType: BODY };
+        const bodies = new MarcherBodies(
+            assets.bodies,
+            bake,
+            [
+                { body, uniform: flag },
+                { body, uniform: trumpet, held: [trumpet, flag] },
+            ],
+            "high",
+        );
+        const hands = (bodies.group.children as THREE.InstancedMesh[]).find(
+            (m) => m.name === "view3d-hands",
+        )!;
+        const closed = (held: number) => {
+            bodies.setHeld(1, held);
+            bodies.writeFrame(
+                new Float32Array(4),
+                new Float32Array(2),
+                Uint8Array.from([1, 1]),
+                0,
+            );
+            expect(hands.count).toBe(2);
+            return [...hands.geometry.attributes.aClose.array];
+        };
+        expect(closed(0)).toEqual([0, PLAYING_CLOSE]);
+        expect(closed(1)).toEqual([0, 0]);
+        expect(closed(0)).toEqual([0, PLAYING_CLOSE]);
+        bodies.dispose();
     });
 });
