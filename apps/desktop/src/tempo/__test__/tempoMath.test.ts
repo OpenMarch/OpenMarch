@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    addsOwnMeasure,
     keepInPlaceLengths,
     MAX_COUNT_SECONDS,
     MIN_COUNT_SECONDS,
@@ -13,6 +14,23 @@ import {
 
 /** beat 0 plus n counts of `len` seconds */
 const even = (n: number, len = 0.5) => [0, ...Array<number>(n).fill(len)];
+
+describe("addsOwnMeasure", () => {
+    // 4/4 with 8 counts stored, then drawn past them
+    const show = {
+        measures: [1, 5, 9, 13].map((start) => ({ start })),
+        storedCount: 9,
+    };
+    it("on a measure line where the stored counts end, or past it", () => {
+        const own = [4, 5, 8, 9, 10, 13].filter((at) =>
+            addsOwnMeasure({ ...show, at }),
+        );
+        expect(own).toEqual([9, 13]);
+    });
+    it("a measure added before another always is, one count long too", () => {
+        expect(addsOwnMeasure({ ...show, at: 5, asMeasure: true })).toBe(true);
+    });
+});
 
 describe("retime", () => {
     it("re-times the edited counts and slides everything after", () => {

@@ -259,5 +259,28 @@ show's end pushes the playhead a count past it (UI-21), as it does elsewhere. Th
 three.js field follow playback on the count grid too, so marchers follow moves past the end there
 as well.
 
+### EC-18 A count added at the end is a measure of its own
+
+A count added in Edit music right after the last stored count would make the last measure longer
+than the meter, and every measure drawn after it would take that length (#1360). When the stored
+counts end on a measure line, the added count is a one-count measure instead, and the measures
+after it keep the meter. The same goes for a count added on any measure line drawn past the stored
+counts. The edit first stores the two measures drawn after the spot
+(`storeMeasuresAfterInTransaction`): `countContinuation` reads the meter from the last two measures,
+so with two whole ones there nothing added before them changes it. The file format needs nothing
+new.
+
+Counts added one after another, each after the one before, gather in that one measure (two counts,
+then three), as counts added anywhere else do. It can grow longer than the meter; a whole measure
+is **Add a measure before**. A count added inside a measure drawn past the stored counts, or in the
+part still drawn of a short last measure, goes into that measure. Counts added inside the stored
+counts go into their measure as before, so one added inside either of the last two stored measures
+still changes the meter after them: after a count added at 97 in 4/4, one added at 100 makes the
+next measures start at 98, 103, 108 and 113. A show saved with an added count already in its last
+measure (five counts of 4/4) keeps that meter too.
+
+In a show with no measures and fewer than four counts, a count edit first stores three measures of
+the 4/4 that Edit music draws, so the meter stays 4/4.
+
 EC-5 (measure line edits past the end) and EC-12 (the Align view) belonged to tempo lab features
 that aren't on `main`.

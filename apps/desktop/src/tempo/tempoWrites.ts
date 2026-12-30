@@ -20,7 +20,10 @@ import {
     withTimelinePageRipple,
 } from "@/db-functions/timelineRipple";
 import { FIRST_PAGE_ID, updateLastPageCounts } from "@/db-functions/page";
-import { ensureCountsInTransaction } from "@/db-functions/endlessCounts";
+import {
+    ensureCountsInTransaction,
+    storeMeasuresAfterInTransaction,
+} from "@/db-functions/endlessCounts";
 import { resizeTimelineInTransaction } from "@/db-functions/timelineResize";
 import {
     createMeasuresInTransaction,
@@ -50,8 +53,9 @@ export const DEFAULT_MEASURE_COUNTS = 4;
 
 /**
  * In a show with no measures stored, store the 4/4 measures tempo mode shows (from count 1, over
- * the stored counts), so a count or measure edit changes what was on screen. Does nothing when
- * any measure is stored.
+ * the stored counts), so a count or measure edit changes what was on screen. Fewer than four
+ * stored counts would read as a shorter meter (`countContinuation`), so whole measures are stored
+ * first. Does nothing when any measure is stored.
  */
 export async function ensureMeasuresInTransaction(
     tx: DbTransaction,
@@ -62,7 +66,15 @@ export async function ensureMeasuresInTransaction(
         .limit(1)
         .get();
     if (any) return;
-    const ids = await beatIdsInTransaction(tx);
+    let ids = await beatIdsInTransaction(tx);
+    if (ids.length > 1 && ids.length <= DEFAULT_MEASURE_COUNTS) {
+        // m. 1, and two after it that keep the meter when the edit makes m. 1 longer
+        await ensureCountsInTransaction({
+            tx,
+            through: 1 + 3 * DEFAULT_MEASURE_COUNTS,
+        });
+        ids = await beatIdsInTransaction(tx);
+    }
     const newItems = [];
     for (let s = 1; s < ids.length; s += DEFAULT_MEASURE_COUNTS)
         newItems.push({
@@ -509,7 +521,9 @@ export async function endMovesEarly({
 
 /**
  * Add `count` counts before spec beat `at`, each `duration` long. The moves after shift with the
- * music (the ripple); the move over the spot stretches (`adjust`) or holds (`keep`).
+ * music (the ripple); the move over the spot stretches (`adjust`) or holds (`keep`). They go into
+ * the measure before `at`, but where the show's stored counts end, on a measure line, they are a
+ * measure of their own.
  */
 export async function insertCounts({
     at,
@@ -535,6 +549,9 @@ export async function insertCounts({
     return await transactionWithHistory(db, "tempoInsertCounts", async (tx) => {
         await ensureCountsInTransaction({ tx, through: at });
         await ensureMeasuresInTransaction(tx);
+        // docs/timeline/endless-counts.md EC-18; the band asks `addsOwnMeasure`
+        const ownMeasure =
+            !measure && (await storeMeasuresAfterInTransaction({ tx, at }));
         // A count added right after a move's last count lengthens it too (the page before a page
         // boundary takes the count), so with `keep` that move holds as well
         const around = await movesAround(tx, at, { orEnding: true });
@@ -564,7 +581,8 @@ export async function insertCounts({
                     lastPageCounts: last.end - last.start + count,
                 });
         });
-        if (measure) await addMeasureBeforeInTransaction(tx, at, count);
+        if (measure || ownMeasure)
+            await addMeasureBeforeInTransaction(tx, at, count);
         await writeLengthsInTransaction(tx, respaced);
         const result: CountEditResult = { kept: 0, couldNotKeep: 0 };
         if (drill === "keep")
@@ -959,6 +977,8 @@ export async function deleteCounts({
     endEarly?: boolean;
 }): Promise<CountEditResult> {
     return await transactionWithHistory(db, "tempoDeleteCounts", async (tx) => {
+        // Before the counts too: storing some first would hide that the show has fewer than four
+        await ensureMeasuresInTransaction(tx);
         await ensureCountsInTransaction({ tx, through: to + 1 });
         await ensureMeasuresInTransaction(tx);
         const hidden = await hiddenSetsIn(tx, from, to);
