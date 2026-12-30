@@ -1,5 +1,6 @@
 /**
- * The picked Position cue's commands: planned from the last edit, and not made while the show plays
+ * The picked Position cue's commands: planned from the last edit, not made while the show plays,
+ * and no slower with every render that reads them.
  */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -22,6 +23,7 @@ import { compileShowCues } from "../showCues";
 import { useCueSelectionStore } from "../cueSelectionStore";
 import { useCueCommands } from "../useCueCommands";
 import type { EditorCues } from "../useShowCues";
+import { cueLeastLength } from "../position";
 
 const COUNTS = 48;
 const PEOPLE = 6;
@@ -49,6 +51,7 @@ const marchers = Array.from(
 let show: EditorCues;
 let playing = false;
 const written: CueEdit[] = [];
+let plans = 0;
 
 vi.mock("@/hooks/queries/useCues", async (original) => ({
     ...(await original<typeof import("@/hooks/queries/useCues")>()),
@@ -79,6 +82,20 @@ vi.mock("@/items/lockedItems", async (original) => {
 vi.mock("@/context/IsPlayingContext", () => ({
     useIsPlaying: () => ({ isPlaying: playing }),
 }));
+vi.mock("@/view3d/core/marchers/hornChannel", async (original) => {
+    const actual =
+        await original<typeof import("@/view3d/core/marchers/hornChannel")>();
+    return {
+        ...actual,
+        planHornChannel: (
+            ...args: Parameters<typeof actual.planHornChannel>
+        ) => {
+            plans += 1;
+            return actual.planHornChannel(...args);
+        },
+    };
+});
+
 const cue = (
     id: number,
     count: number,
@@ -128,6 +145,7 @@ beforeAll(async () => {
 beforeEach(() => {
     written.length = 0;
     playing = false;
+    plans = 0;
 });
 afterEach(cleanup);
 
@@ -194,5 +212,38 @@ describe("the picked Position cue's commands", () => {
         act(() => useCueSelectionStore.getState().pick(show.cues[0]!));
         await act(async () => commands.current.setChangeCounts(4));
         expect(written).toEqual([]);
+    });
+
+    it("plan each performer once for a figure's least length, however often it is asked", () => {
+        const flourish = cue(2, 12, "flourish", { length: 5 });
+        const cone = {
+            ...cue(3, 20, "x", { length: 5 }),
+            value: "builtin:flag.cone",
+        };
+        const flags = {
+            ...cue(9, 0, "x"),
+            type: "equipment",
+            value: "builtin:equipment.flag",
+        } as DatabaseCue;
+        for (const [cues, picked] of [
+            [[flourish], 2],
+            [[flags, cone], 3],
+        ] as const) {
+            plans = 0;
+            const commands = commandsOn([...cues], picked);
+            // as the action handlers read them, on every render
+            for (let render = 0; render < 3; render += 1) {
+                commands.current.leastLength();
+                commands.current.edited("add");
+                commands.current.addSkipped();
+                commands.current.endToPlayhead();
+                commands.current.naturalLength();
+            }
+            // and as a drag of its start edge does, count by count
+            const at = show.cues.find((c) => c.id === picked)!;
+            for (const beat of [111, 112, 113, 114])
+                cueLeastLength(show, at, beat);
+            expect(plans).toBeLessThanOrEqual(PEOPLE);
+        }
     });
 });

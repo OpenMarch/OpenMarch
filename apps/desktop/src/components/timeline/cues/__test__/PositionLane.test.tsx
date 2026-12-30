@@ -51,6 +51,19 @@ vi.mock("@/context/IsPlayingContext", async (original) => ({
     useIsPlaying: () => ({ isPlaying: playing, setIsPlaying: () => {} }),
 }));
 
+// How many times the show was compiled, to draw a drag's preview among others
+let compiles = 0;
+vi.mock("@/cues/showCues", async (original) => {
+    const actual = await original<typeof import("@/cues/showCues")>();
+    return {
+        ...actual,
+        compileShowCues: (...args: Parameters<typeof compileShowCues>) => {
+            compiles += 1;
+            return actual.compileShowCues(...args);
+        },
+    };
+});
+
 /**
  * Two rifles over 48 counts at 16 px a count. Beat ids are 100 + count; spec beat 0 is home, so
  * count c is spec beat c + 1.
@@ -285,6 +298,34 @@ describe("the Position lane (fork #1297)", () => {
         });
         expect(written).toHaveLength(1);
         expect(written[0].modifiedCues).toEqual([{ id: 2, length: 5 }]);
+    });
+
+    it("compiles the show once for a count the drag lands on, however many moves land there", async () => {
+        const { container } = renderLane([toss(2, 12, 6, 3)]);
+        await act(async () => {
+            fireEvent.pointerDown(endOf(container, 2), {
+                ...pointer,
+                clientX: 500,
+            });
+        });
+        const move = (x: number) =>
+            act(async () => {
+                fireEvent.pointerMove(window, { ...pointer, clientX: x });
+            });
+        compiles = 0;
+        for (const x of [515, 516, 517, 518, 519]) await move(x);
+        expect(compiles).toBe(1);
+        expect(bar(container, 2).style.width).toBe(`${4 * PPB - 1}px`);
+        await move(532);
+        expect(compiles).toBe(2);
+        expect(bar(container, 2).style.width).toBe(`${5 * PPB - 1}px`);
+        // back where it started: nothing to write, and the bar is drawn as it is
+        await move(500);
+        expect(bar(container, 2).style.width).toBe(`${3 * PPB - 1}px`);
+        await act(async () => {
+            fireEvent.pointerUp(window, { ...pointer, clientX: 500 });
+        });
+        expect(written).toEqual([]);
     });
 
     it("a cue's menu can't change its value, number or length while the show plays, and says why", async () => {

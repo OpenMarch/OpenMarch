@@ -721,8 +721,17 @@ export function EquipmentLaneView({
         const onMove = (ev: PointerEvent) => {
             if (ev.pointerId !== e.pointerId) return;
             if (!dragging && Math.abs(ev.clientX - startX) < slop) return;
+            const landed = resultAt(ev);
+            // Most moves land on the count the last one did: the preview is already drawn, and
+            // drawing it compiles the show
+            if (
+                dragging &&
+                landed.start === result.start &&
+                landed.length === result.length
+            )
+                return;
             dragging = true;
-            result = resultAt(ev);
+            result = landed;
             // Drawn from the same edit the drop writes, so the preview is what lands
             setDrag({ cueId, mode, edit: planned() });
         };

@@ -90,6 +90,12 @@ function rememberChoice(choice: EquipmentChoice) {
         setUiSettings({ ...uiSettings, recentEquipment: recent });
 }
 
+/** `make`, called once, when first asked: a render asks the same several times */
+function once<T extends object | null>(make: () => T): () => T {
+    let made: { value: T } | null = null;
+    return () => (made ??= { value: make() }).value;
+}
+
 export interface CueCommands {
     readonly show: EditorCues | null;
     /** The selected performers' ids, items left out: who Equipment cues reach. */
@@ -422,7 +428,7 @@ export function useCueCommands(): CueCommands {
             : null;
         const cue = picked ?? (onBeat.length === 1 ? onBeat[0] : null);
         /** Who Add selected would add: for a Position cue, only those its value fits there */
-        const addable = () =>
+        const addable = once(() =>
             cue && show
                 ? splitByFit({
                       compiled: show.compiled,
@@ -441,7 +447,8 @@ export function useCueCommands(): CueCommands {
                               under: show,
                           }),
                   })
-                : { fits: cue ? [...idsFor(cue)] : [], skipped: [] };
+                : { fits: cue ? [...idsFor(cue)] : [], skipped: [] },
+        );
         const edited = (edit: "add" | "remove") =>
             cue
                 ? editedPerformers(
@@ -455,7 +462,7 @@ export function useCueCommands(): CueCommands {
             show && target.type === "position"
                 ? cueLeastLength(show, target, target.beatId)
                 : 1;
-        const endToPlayhead = () => {
+        const endToPlayhead = once(() => {
             if (!cue || !show) return null;
             if (count === null) return { refused: "noCount" as const };
             // A Facing cue lasts until the next one; its turn leads into it (#993). So does a
@@ -473,18 +480,19 @@ export function useCueCommands(): CueCommands {
                     cue.type === "position" && isMomentaryOnly(cue.value),
                 minLength: leastOf(cue),
             });
-        };
+        });
         /** Where a toss's natural length is read from: the compiled show and its beats */
         const place: TossPlace | null =
             show && beats ? { ...show, beats } : null;
         /** The picked cue, when it's a Position cue, and its toss's natural length there */
         const positionCue = cue?.type === "position" ? cue : null;
-        const naturalLength = () =>
+        const naturalLength = once(() =>
             positionCue && place
                 ? cueNaturalLength(place, positionCue, {
                       beatId: positionCue.beatId,
                   })
-                : null;
+                : null,
+        );
         /**
          * What a change to the picked Position cue plans from: the show and the cue as the last
          * edit left them (`ahead`), and its natural length as another value or number. Null

@@ -252,20 +252,61 @@ function segmentsWithout(
     return out;
 }
 
+interface PlayedPlan {
+    readonly segments: readonly CueSegment[];
+    readonly events: readonly HornEvent[];
+}
+
+/** What is worked out of a compiled show with one of its cues left out */
+interface WithoutCue {
+    /** By performer and cue left out */
+    readonly plans: Map<string, PlayedPlan>;
+    /** `leastLengthFor`'s answers, by value, performer, count and cue left out */
+    readonly least: Map<string, number>;
+}
+const WITHOUT_CUE = new WeakMap<CompiledCues, WeakMap<object, WithoutCue>>();
+
+/**
+ * Kept per compile and the cues it is read with (`under`; the compile itself stands for none): a
+ * drag or a menu asks the same of every performer on a cue again and again, and each plan is
+ * the performer's whole show.
+ */
+function withoutCue(compiled: CompiledCues, under?: CuesUnder): WithoutCue {
+    let byCues = WITHOUT_CUE.get(compiled);
+    if (!byCues) WITHOUT_CUE.set(compiled, (byCues = new WeakMap()));
+    const cues = under?.cues ?? compiled;
+    let kept = byCues.get(cues);
+    if (!kept)
+        byCues.set(cues, (kept = { plans: new Map(), least: new Map() }));
+    return kept;
+}
+
 /** A performer's Position segments, as if cue `withoutCueId` weren't there, and what is played of them. */
 function planOf(
     compiled: CompiledCues,
     marcherId: number,
     withoutCueId?: number,
     under?: CuesUnder,
-): { segments: readonly CueSegment[]; events: readonly HornEvent[] } {
+): PlayedPlan {
     if (withoutCueId === undefined)
         return {
             segments: compiled.segments(marcherId, "position"),
             events: wholePlanOf(compiled, marcherId).events,
         };
-    const segments = segmentsWithout(compiled, marcherId, withoutCueId, under);
-    return { segments, events: planHornChannel(segments, PLAN_OPTIONS) };
+    const { plans } = withoutCue(compiled, under);
+    const key = `${marcherId}:${withoutCueId}`;
+    let plan = plans.get(key);
+    if (!plan) {
+        const segments = segmentsWithout(
+            compiled,
+            marcherId,
+            withoutCueId,
+            under,
+        );
+        plan = { segments, events: planHornChannel(segments, PLAN_OPTIONS) };
+        plans.set(key, plan);
+    }
+    return plan;
 }
 
 /**
@@ -523,16 +564,22 @@ export function leastLengthFor(
 ): number {
     const least = minLengthOf(valueId);
     if (!isFigure(valueId)) return least;
-    return (
-        wholeLengthAt(compiled, {
-            valueId,
-            marcherId,
-            count,
-            withoutCueId,
-            under,
-            atLeast: least,
-        }) ?? least
-    );
+    const { least: kept } = withoutCue(compiled, under);
+    const key = `${valueId}:${marcherId}:${count}:${withoutCueId}`;
+    let whole = kept.get(key);
+    if (whole === undefined) {
+        whole =
+            wholeLengthAt(compiled, {
+                valueId,
+                marcherId,
+                count,
+                withoutCueId,
+                under,
+                atLeast: least,
+            }) ?? least;
+        kept.set(key, whole);
+    }
+    return whole;
 }
 
 /** The longest cue a whole length is looked for at; past it the answer is the both-ends one */
