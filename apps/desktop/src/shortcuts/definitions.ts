@@ -362,6 +362,15 @@ export const POSITION_KEYS = [
     "sabre.flourish",
     "sabre.toss",
     "sabre.bladeToss",
+    "swing.down45",
+    "swing.up45",
+    "swing.side",
+    "swing.high",
+    "swing.circle",
+    "swing.reverseCircle",
+    "swing.lowSweep",
+    "swing.overTop",
+    "swing.toss",
 ] as const;
 export type PositionKey = (typeof POSITION_KEYS)[number];
 
@@ -377,6 +386,7 @@ export const POSITION_TOSS_MAX: Partial<Record<PositionKey, number>> = {
     "rifle.parallelToss": 3,
     "sabre.toss": 10,
     "sabre.bladeToss": 3,
+    "swing.toss": 2,
 };
 
 type PositionActionIdOf<K extends string> =

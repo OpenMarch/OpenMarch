@@ -5833,6 +5833,17 @@
                 "toss": "Hilt toss",
                 "bladeToss": "Blade toss",
                 "flourish": "Flourish"
+            },
+            "swing": {
+                "down45": "Down 45",
+                "up45": "Up 45",
+                "side": "Side",
+                "high": "High",
+                "circle": "Circle",
+                "reverseCircle": "Reverse circle",
+                "lowSweep": "Low sweep",
+                "overTop": "Over the top",
+                "toss": "Toss"
             }
         },
         "positionFull": {
@@ -5891,6 +5902,17 @@
                 "toss": "Sabre hilt toss",
                 "bladeToss": "Sabre blade toss",
                 "flourish": "Sabre flourish"
+            },
+            "swing": {
+                "down45": "Swing flag down 45",
+                "up45": "Swing flag up 45",
+                "side": "Swing flag side",
+                "high": "Swing flag high",
+                "circle": "Swing flag circle",
+                "reverseCircle": "Swing flag reverse circle",
+                "lowSweep": "Swing flag low sweep",
+                "overTop": "Swing flag over the top",
+                "toss": "Swing flag toss"
             }
         },
         "notice": {
@@ -5955,6 +5977,17 @@
                 "toss": "Hilt",
                 "bladeToss": "Blade",
                 "flourish": "Flourish"
+            },
+            "swing": {
+                "down45": "Down 45",
+                "up45": "Up 45",
+                "side": "Side",
+                "high": "High",
+                "circle": "Circle",
+                "reverseCircle": "Rev circ",
+                "lowSweep": "Low sweep",
+                "overTop": "Over top",
+                "toss": "Toss"
             }
         }
     },

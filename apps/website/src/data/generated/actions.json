@@ -4215,5 +4215,50 @@
         "label": "Position: Sabre blade toss",
         "category": "batchEdit",
         "bindings": []
+    },
+    "positionSwingDown45": {
+        "label": "Position: Swing flag down 45",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingUp45": {
+        "label": "Position: Swing flag up 45",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingSide": {
+        "label": "Position: Swing flag side",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingHigh": {
+        "label": "Position: Swing flag high",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingCircle": {
+        "label": "Position: Swing flag circle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingReverseCircle": {
+        "label": "Position: Swing flag reverse circle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingLowSweep": {
+        "label": "Position: Swing flag low sweep",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingOverTop": {
+        "label": "Position: Swing flag over the top",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSwingToss": {
+        "label": "Position: Swing flag toss",
+        "category": "batchEdit",
+        "bindings": []
     }
 }

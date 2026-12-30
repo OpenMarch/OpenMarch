@@ -469,6 +469,10 @@ const FIGURES: ReadonlySet<string> = new Set([
     "builtin:flag.flutter",
     "builtin:rifle.flourish",
     "builtin:sabre.flourish",
+    "builtin:swing.circle",
+    "builtin:swing.reverseCircle",
+    "builtin:swing.lowSweep",
+    "builtin:swing.overTop",
 ]);
 
 /** Whether a value is a figure (`FIGURES`): its cue is kept long enough to draw it once. */
