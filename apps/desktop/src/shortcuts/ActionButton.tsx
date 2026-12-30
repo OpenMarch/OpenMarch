@@ -78,6 +78,12 @@ export type ActionButtonProps =
         hint?: string;
         /** Called after the action runs, e.g. to close the menu the button sits in */
         onRun?: () => void;
+        /**
+         * For a refused key press of another action, the reason this button shows for it, when
+         * this button is what stopped it (Lock X for a sideways arrow); undefined for the rest.
+         * The button then lights up and shows that reason, as it does for its own refused keys.
+         */
+        explainsRefusal?: (id: ActionId) => string | undefined;
     };
 
 /**
@@ -96,6 +102,7 @@ export default function ActionButton({
     caption,
     hint,
     onRun,
+    explainsRefusal,
     children,
     className,
     disabled,
@@ -125,6 +132,10 @@ export default function ActionButton({
     // A key press for this action that can't run now: the button lights up and shows why for a
     // moment, instead of a toast (or nothing at all). Only a button with a reason to show does
     const [flash, setFlash] = useState(false);
+    // The reason a refused key of another action showed (`explainsRefusal`), while it shows
+    const [refusalReason, setRefusalReason] = useState<string>();
+    const explainsRef = useRef(explainsRefusal);
+    explainsRef.current = explainsRefusal;
     // What opened the reason: a press on the button (Escape is then the bubble's) or a refused
     // key (Escape still does what it does)
     const openedBy = useRef<"press" | "key">("press");
@@ -137,11 +148,15 @@ export default function ActionButton({
             if (timer !== null) clearTimeout(timer);
             timer = null;
             setFlash(false);
+            setRefusalReason(undefined);
         };
         const off = onRefusedPress((id) => {
-            if (id !== action || !reasonRef.current || !isShown(anchor))
+            const other = id === action ? undefined : explainsRef.current?.(id);
+            if ((id !== action || !reasonRef.current) && other === undefined)
                 return false;
+            if (!isShown(anchor)) return false;
             if (timer !== null) clearTimeout(timer);
+            setRefusalReason(other);
             openedBy.current = "key";
             setFlash(true);
             setHintOpen(true);
@@ -164,20 +179,22 @@ export default function ActionButton({
     // (cancel a tool) must not run under it. Listening in the capture phase, it's handled before
     // the shortcuts are. One a refused key opened just closes, and Escape goes on as usual
     useEffect(() => {
-        if (!hintOpen || !reason) return;
+        if (!hintOpen || !(reason || refusalReason)) return;
         const onKey = (event: KeyboardEvent) => {
             if (event.key !== "Escape") return;
             if (openedBy.current === "press") event.stopPropagation();
             setHintOpen(false);
             setFlash(false);
+            setRefusalReason(undefined);
         };
         window.addEventListener("keydown", onKey, true);
         return () => window.removeEventListener("keydown", onKey, true);
-    }, [hintOpen, reason]);
+    }, [hintOpen, reason, refusalReason]);
     // The light goes with the reason (a click elsewhere or a scroll closes it)
     const closeHint = useCallback(() => {
         setHintOpen(false);
         setFlash(false);
+        setRefusalReason(undefined);
     }, []);
     const openHint = () => {
         openedBy.current = "press";
@@ -308,9 +325,9 @@ export default function ActionButton({
                         <span>{hintLabel}</span>
                         {showShortcut && <Shortcut action={action} />}
                     </span>
-                    {(reason ?? hint) && (
+                    {(refusalReason ?? reason ?? hint) && (
                         <span className="text-sub text-text-subtitle block max-w-280">
-                            {reason ?? hint}
+                            {refusalReason ?? reason ?? hint}
                         </span>
                     )}
                 </span>

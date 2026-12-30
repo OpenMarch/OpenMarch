@@ -14,7 +14,7 @@ import type { FieldLines, ToolEnv } from "./toolKind";
 import { useLastLayoutStore } from "./lastLayout";
 import type { Roles } from "@/input/modifierRoles";
 import type { NudgeArgs } from "@/shortcuts/definitions";
-import { isSnapOn } from "@/stores/UiSettingsStore";
+import { isSnapOn, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     thresholdsFor,
     type PointerKind,
@@ -46,9 +46,15 @@ const fieldLinesOf = (fieldProperties: FieldProperties): FieldLines => {
     return lines;
 };
 
+/** The grid a snapping shape tool lands its anchor on, in steps */
+const SHAPE_GRID_STEPS = 0.5;
+
 /** Marchers drawn by the shape tool stand on half steps from where the drawn step grid starts */
 const HALF_STEP_ROUNDING = {
-    coordinateRounding: { nearestXSteps: 0.5, nearestYSteps: 0.5 },
+    coordinateRounding: {
+        nearestXSteps: SHAPE_GRID_STEPS,
+        nearestYSteps: SHAPE_GRID_STEPS,
+    },
 } as const;
 
 /** No role held: what a change from outside a drag (a menu, a button, a typed number) reads */
@@ -155,7 +161,8 @@ const NUDGE_DIRECTIONS = {
  * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
  * next line or half line, the first that one of `points` (the shape's corners and center, its
  * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
- * nudge's steps ({@link nudgeEnvFor}).
+ * nudge's steps ({@link nudgeEnvFor}), rounded up to the half steps a snapping shape lands on.
+ * With Lock X or Lock Y on, a shape standing off the grid isn't snapped onto it along that axis.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -164,7 +171,15 @@ export function shapeNudge(
     points: readonly XY[],
 ): { delta: XY; env: ToolEnv } {
     const { fieldProperties } = field;
-    const env = nudgeEnvFor(field, nudge);
+    const free = nudgeEnvFor(field, nudge);
+    const { lockX, lockY } = useUiSettingsStore.getState().uiSettings;
+    const env: ToolEnv = {
+        ...free,
+        gridSnap: (p) => {
+            const at = free.gridSnap(p);
+            return { x: lockX ? p.x : at.x, y: lockY ? p.y : at.y };
+        },
+    };
     const toLine = nudgeToNextLine(
         { ...nudge, snap: nudge.snap && isSnapOn() },
         rounding,
@@ -172,9 +187,20 @@ export function shapeNudge(
         roundingLinesOf(fieldProperties),
         fieldProperties.pixelsPerStep,
     );
-    const px =
-        (toLine ?? resolveNudgeDistance(nudge, rounding)) *
-        fieldProperties.pixelsPerStep;
+    // A shape that snaps lands on the half-step grid, so a snapping nudge moves whole half steps:
+    // a ¼ step would round back where it started one way and a whole half step the other
+    // (fork #1664), and ¾ would land 1 step one way and ½ the other
+    const distance = resolveNudgeDistance(nudge, rounding);
+    const steps =
+        toLine ??
+        (env.snap
+            ? Math.max(
+                  Math.ceil(distance / SHAPE_GRID_STEPS - 1e-9) *
+                      SHAPE_GRID_STEPS,
+                  SHAPE_GRID_STEPS,
+              )
+            : distance);
+    const px = steps * fieldProperties.pixelsPerStep;
     const d = NUDGE_DIRECTIONS[nudge.direction];
     return {
         delta: { x: d.x * px, y: d.y * px },

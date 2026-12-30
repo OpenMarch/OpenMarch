@@ -75,3 +75,45 @@ describe("shapeNudge", () => {
         expect(delta.x).toBe(STEP / 4);
     });
 });
+
+describe("shapeNudge with quarter-step rounding (fork #1664)", () => {
+    const quarter = { nearestXSteps: 0.25, nearestYSteps: 0.25 };
+
+    it.each(["left", "right", "up", "down"] as const)(
+        "moves a snapping shape a half step %s, the grid it lands on",
+        (direction) => {
+            const { delta, env } = shapeNudge(
+                field,
+                { ...plain, direction },
+                quarter,
+                [at(5, 10)],
+            );
+            expect(env.snap).toBe(true);
+            expect(Math.hypot(delta.x, delta.y) / STEP).toBeCloseTo(0.5);
+        },
+    );
+
+    it.each(["left", "right"] as const)(
+        "rounds a custom ¾ step up to a whole step %s, the same both ways",
+        (direction) => {
+            const { delta } = shapeNudge(
+                field,
+                { ...plain, direction },
+                { nearestXSteps: 0.75, nearestYSteps: 0.75 },
+                [at(5, 10)],
+            );
+            expect(Math.abs(delta.x) / STEP).toBeCloseTo(1);
+        },
+    );
+
+    it("leaves a nudge that doesn't snap at its own distance", () => {
+        useUiSettingsStore.getState().setSnap(false);
+        const { delta } = shapeNudge(
+            field,
+            { ...plain, direction: "left" },
+            quarter,
+            [at(5, 10)],
+        );
+        expect(delta.x / STEP).toBeCloseTo(-0.25);
+    });
+});

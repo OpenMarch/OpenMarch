@@ -12,6 +12,8 @@ import MarcherPositionsMenu from "@/components/toolbar/MarcherPositionsMenu";
 import { clsx } from "clsx";
 import CoordinateRoundingSettings from "@/components/field/CoordinateRoundingSettings";
 import { useTranslate } from "@tolgee/react";
+import { actionDisabledReason } from "@/shortcuts/registry";
+import type { ActionId } from "@/shortcuts/definitions";
 
 export default function AlignmentTab() {
     const { t } = useTranslate();
@@ -22,6 +24,14 @@ export default function AlignmentTab() {
             snap: s.uiSettings.snap,
         })),
     );
+    /**
+     * A lock button explains an arrow key its lock refused (fork #1663): the arrow's reason, when
+     * it's this lock's
+     */
+    const lockReason = (key: string) => (id: ActionId) => {
+        const lockText = t(key);
+        return actionDisabledReason(id) === lockText ? lockText : undefined;
+    };
     return (
         <div className="flex w-full flex-wrap gap-8">
             <CoordinateRoundingSettings />
@@ -31,6 +41,7 @@ export default function AlignmentTab() {
                 <ActionButton
                     toggleState={uiSettings.lockX ? "off" : "on"}
                     action="lockX"
+                    explainsRefusal={lockReason("actions.movement.lockedX")}
                     className={clsx(
                         "touch:min-h-44 flex items-center gap-6",
                         uiSettings.lockX ? "text-accent" : "text-text",
@@ -41,6 +52,7 @@ export default function AlignmentTab() {
                 <ActionButton
                     toggleState={uiSettings.lockY ? "off" : "on"}
                     action="lockY"
+                    explainsRefusal={lockReason("actions.movement.lockedY")}
                     className={`touch:min-h-44 flex items-center gap-6 ${uiSettings.lockY ? "text-accent" : "text-text"}`}
                 >
                     <ArrowsHorizontalIcon size={24} />
