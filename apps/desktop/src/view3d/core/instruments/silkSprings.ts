@@ -1039,7 +1039,7 @@ export class SilkSprings {
         }
         // (no side yet: the one it is on)
         const q = this.nodes * 9;
-        state.fill(0, q, q + 13);
+        state.fill(0, q);
         if (!cloth.arms) return;
         this.sideOf(cloth, reads, o, state);
     }
