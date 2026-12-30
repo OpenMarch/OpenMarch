@@ -38,7 +38,11 @@
  * round, what plays is the same row a loop further back (`workBehind`).
  */
 import type * as THREE from "three";
-import type { ArmHold, HornRowSpec } from "@/view3d/render/channelBake";
+import {
+    TRANSITION_FRAMES,
+    type ArmHold,
+    type HornRowSpec,
+} from "@/view3d/render/channelBake";
 import { SAMPLES_PER_COUNT } from "@/view3d/render/bakeLayout";
 import type { ChannelPlay } from "@/view3d/render/channelState";
 import {
@@ -56,14 +60,15 @@ import {
 import {
     moveSpan,
     prepCounts,
+    changeSample,
     rowBehind,
     rowLength,
-    sampleChange,
     sampleMove,
     type MoveContext,
 } from "@/view3d/core/guard/sample";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import { poseArms } from "./armPose";
+import { handShapes, handsOfHold, type HandSample } from "./handGrip";
 import { gripMatrix } from "./instrumentGeometry";
 
 /** The bake row of a hold (`holdId`). */
@@ -149,7 +154,11 @@ export function workBehind(event: HornEvent, count: number): number {
  */
 export function armHoldOf(skeleton: THREE.Skeleton, hold: Hold): ArmHold {
     const pose = poseArms(skeleton, hold);
-    return { local: pose.local, grip: gripMatrix(skeleton, pose, hold) };
+    return {
+        local: pose.local,
+        grip: gripMatrix(skeleton, pose, hold),
+        hands: handsOfHold(hold, pose),
+    };
 }
 
 /** The arm pose and right-hand grip of a hold, for the bake. */
@@ -231,7 +240,8 @@ export function hornPlay(
 
 /**
  * How far the move of `events[at]` holds its silk in the plane the pole
- * turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`), from
+ * turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`), and on
+ * to 2 where it opens out there too (`GuardMove.silkOpens`), from
  * the release on (a move that isn't thrown: from its start). Right
  * behind another such move it goes on from what that one held: the silk is
  * in its plane already. No event before `first` counts (another piece's).
@@ -243,11 +253,17 @@ export function silkInPlaneAt(
     first = 0,
 ): number {
     const { work, from } = events[at];
-    const over = work && guardMoveById(work.move)?.silkInPlane;
-    if (!over) return 0;
+    const move = work && guardMoveById(work.move);
+    const over = move?.silkInPlane;
+    if (!work || !over) return 0;
     const follows = at > first && events[at - 1].to >= from - 1e-6;
     const held = follows ? silkInPlaneAt(events, at - 1, from, first) : 0;
-    return Math.min(held + Math.max((count - work.release) / over, 0), 1);
+    const since = Math.max(count - work.release, 0);
+    if (!move.silkOpens) return Math.min(Math.min(held, 1) + since / over, 1);
+    const flat = Math.max(1 - held, 0) * over;
+    if (since < flat) return held + since / over;
+    const open = Math.max(held - 1, 0) + (since - flat) / move.silkOpens;
+    return 1 + Math.min(open, 1);
 }
 
 /**
@@ -291,20 +307,50 @@ const WORK_ROW = new RegExp(
     `^work:([A-Za-z]+):([A-Za-z]+${ID_PART}+):${REF}>${REF}:L${NUM}:h(-?[0-9]+)(?::n([0-9]+))?(?::p${NUM})?$`,
 );
 
-/** A row sampled from `hold`, a pose per point `u` (0 to 1) of the row. */
+/**
+ * A row sampled from `sample`, a pose per point `u` (0 to 1) of the row and
+ * which hands have the piece there. How a hand is shaped at a point depends
+ * on the points about it (`handShapes`), so the row's samples are all posed
+ * when the bake first asks for one past the start.
+ */
 function sampledRow(
     name: string,
     skeleton: THREE.Skeleton,
-    hold: (u: number) => Hold,
+    sample: (u: number) => Pick<HandSample, "hold" | "on">,
+    ends: readonly [from: Hold, to: Hold],
     frames?: number,
 ): HornRowSpec {
-    // the bake asks for the first sample first: pose it once
-    const first = armHoldOf(skeleton, hold(0));
+    const last = frames ?? TRANSITION_FRAMES;
+    let holds: ArmHold[] | null = null;
+    const all = () => {
+        const posed = Array.from({ length: last + 1 }, (_, i) => {
+            const { hold, on } = sample(i / last);
+            const pose = poseArms(skeleton, hold);
+            const grip = gripMatrix(skeleton, pose, hold);
+            return { hold, on, pose, grip };
+        });
+        // a position says more of its palms than a move's sample there
+        const hands = handShapes(
+            posed.map((p, i) => ({
+                ...p,
+                hold: i === 0 ? ends[0] : i === last ? ends[1] : p.hold,
+            })),
+        );
+        return posed.map(({ pose, grip }, i) => ({
+            local: pose.local,
+            grip,
+            hands: hands[i],
+        }));
+    };
+    const first = {
+        ...armHoldOf(skeleton, sample(0).hold),
+        hands: armHoldOf(skeleton, ends[0]).hands,
+    };
     return {
         name,
         from: first,
         frames,
-        at: (u) => (u === 0 ? first : armHoldOf(skeleton, hold(u))),
+        at: (u) => (u === 0 ? first : (holds ??= all())[Math.round(u * last)]),
     };
 }
 
@@ -338,8 +384,8 @@ function workRowSpec(
     return sampledRow(
         name,
         skeleton,
-        (u) =>
-            sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead).hold,
+        (u) => sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead),
+        [ctx.from, ctx.to],
         frames,
     );
 }
@@ -367,8 +413,11 @@ export function hornRowSpec(
         const family = change[1] as HoldFamily;
         const from = holdOf(family, change[2] as HoldRef);
         const to = holdOf(family, change[3] as HoldRef);
-        // `sampleChange` eases, so the row is sampled at an even pace
-        return sampledRow(name, skeleton, (u) => sampleChange(from, to, u));
+        // `changeSample` eases, so the row is sampled at an even pace
+        return sampledRow(name, skeleton, (u) => changeSample(from, to, u), [
+            from,
+            to,
+        ]);
     }
     const work = WORK_ROW.exec(name);
     return work ? workRowSpec(name, skeleton, work) : null;

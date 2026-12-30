@@ -20,7 +20,7 @@ import { STAND_Y } from "../performerData";
 export class WornSet {
     readonly mesh: THREE.InstancedMesh;
     /** Slots in instance order this frame. */
-    private drawn: number[] = [];
+    drawn: readonly number[] = [];
 
     /**
      * @param slots the slots that may wear it, in order

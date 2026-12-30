@@ -32,6 +32,7 @@ their circle, reverse circle, low sweep and over the top, and their toss
 | The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the family files                                 |
 | The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts` |
 | A toss's number and arc  | `core/guard/arc.ts` (`TOSS_PEAK`, `tossCounts`, `riseFor`)                                     |
+| The legs' part           | `core/guard/bodyWork.ts` (`bodyWorkOf`, `bodyWorkAt`)                                          |
 | A piece's cross-section  | `core/guard/section.ts`: which face of the piece a hand is on                                  |
 | The format's types       | `core/guard/move.ts` (`GuardMove`, `MoveKey`, `HandKey`)                                       |
 | The checks               | `core/guard/__test__/checkMove.ts` (`checkMove`, `checkChange`)                                |
@@ -447,6 +448,26 @@ chin lift and `neck` is how much of it turns at the base of the neck
 inside `air`. With tracking off and no head pose the performer looks
 ahead at the usual 15 degrees.
 
+A performer who stands still also works with their legs
+(`core/guard/bodyWork.ts`), so no move needs keys for it:
+
+- **A toss** softens the knees as the piece dips, pushes up through the
+  release and a little onto the balls of the feet, and gives again just
+  after the catch. How much goes by the seconds in the air: nothing under
+  0.45 s, all of it (hips 10 cm down) from 1.7 s, the catch four fifths of
+  the prep. In the air the legs stand still, since the piece moves with
+  the chest and its arc is its own. With another toss close behind the
+  catch there is less give, and none on the catch itself.
+- **A swing flag's figure** takes the weight from foot to foot with the
+  flag: the hips go up to 7.5 cm toward its side, the knees soft.
+- **Marching, on a podium or stepping off** there is none of it: the feet
+  are the drill's. It fades over the half count at either end of a hold.
+
+Both are Feet rows made at the bake from the standing clip
+(`marchers/bodyWorkClip.ts`), feet planted and the legs bent to reach them.
+What plays is a place in the row, a function of the count like the rest, and
+the silk reads the same past.
+
 ## Timing
 
 The owner's rulings of 2026-12-12 ([technique.md](../technique.md), "Color
@@ -833,7 +854,7 @@ it so in a comment on the move and with a dated line in
   down and one palm up, so the trip between them is the forearm's roll: the
   hand slides round the body's side of the wood a hand's thickness off it,
   fingers still across, and can't keep its palm on the wood all the way.
-  The hand mesh has no fingers to curl.
+  Its fingers open for the trip and close again on the other face.
 - **A position cued on the count of a catch changes after it**, over a snap,
   whatever transition its cue asked for: the compile leaves the planner no
   length for a transition the toss covered.

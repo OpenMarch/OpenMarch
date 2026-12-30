@@ -538,9 +538,14 @@ describe("hornPlay", () => {
     });
 });
 
-/** A point through a column-major matrix of 16 at `o` in `m`. */
-const through = (m: Float32Array, o: number, p: THREE.Vector3) =>
-    p.clone().applyMatrix4(new THREE.Matrix4().fromArray(m, o));
+/** A point through a column-major matrix of 16 at `o` in `m`, whose fourth row may hold a hand's shape. */
+const through = (m: Float32Array, o: number, p: THREE.Vector3) => {
+    const matrix = new THREE.Matrix4().fromArray(m, o);
+    const e = matrix.elements;
+    e[3] = e[7] = e[11] = 0;
+    e[15] = 1;
+    return p.clone().applyMatrix4(matrix);
+};
 
 describe("a work row composed onto a marching clip", () => {
     async function marching(names: string[]) {

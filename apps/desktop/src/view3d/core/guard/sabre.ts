@@ -388,8 +388,8 @@ const BLADE_TOSS_MOST = 3;
  * release. Heights are the first three of the rifle's table.
  *
  * A first take: the direction, the dip and the release height have no
- * written source. The thumb on the back edge can't be shown: the hand has
- * no fingers.
+ * written source. The thumb on the back edge isn't shown: the hand closes
+ * round the blade.
  */
 const BLADE_TOSS: GuardMove = {
     id: "sabre.bladeToss",
