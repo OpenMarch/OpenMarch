@@ -147,6 +147,7 @@ import {
     EMPTY,
     HEADER,
     LANE_HEADER_BUTTON_CLASS,
+    onPlaybackStart,
     PAD,
     ROW,
     ROW_NAME_GAP,
@@ -736,6 +737,7 @@ export function EquipmentLaneView({
             setDrag({ cueId, mode, edit: planned() });
         };
         const done = (commit: boolean) => {
+            stopListening();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
@@ -770,6 +772,7 @@ export function EquipmentLaneView({
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onCancel);
+        const stopListening = onPlaybackStart(() => done(false));
     };
 
     const nameMenu = useLaneNameMenu(kind);
@@ -1074,7 +1077,6 @@ function Piece({
     shortName?: string;
     /** The show's flag it hands out, whose picture goes before its name */
     picture: ShowFlag | undefined;
-    /** How wide the row's pinned name is: the bar's own name pins just past it */
     /** Where the row's name ends when the row is at its start: this bar's own name goes past it */
     nameInset: number;
     /** A short cue at the row's start, which the row's name starts after: its name isn't pushed */

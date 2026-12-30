@@ -10,6 +10,7 @@ import {
     type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { LanePiece } from "@/cues/equipmentLane";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
 
 export const HEADER = 20;
 export const ROW = 20;
@@ -25,6 +26,15 @@ export const EMPTY = 22;
 export const PAD = 4;
 /** A mouse press on a cue moves this far before it drags, as a move's clip does */
 export const DRAG_SLOP_PX = 3;
+
+/**
+ * Calls `cancel` when the show starts playing: nothing drags in the lanes while it does, and a
+ * drag under way would still write on its release. Call what it returns when the drag ends.
+ */
+export const onPlaybackStart = (cancel: () => void): (() => void) =>
+    useIsPlayingStore.subscribe((now, before) => {
+        if (now.isPlaying && !before.isPlaying) cancel();
+    });
 
 /** How long a finger holds still on a cue to open its menu. */
 const LONG_PRESS_MS = 500;

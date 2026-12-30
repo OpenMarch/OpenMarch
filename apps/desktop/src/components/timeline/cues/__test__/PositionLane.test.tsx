@@ -19,6 +19,7 @@ import { positionLane } from "@/cues/equipmentLane";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { publishCueCommands } from "@/cues/latestCueCommands";
 import type { CueCommands } from "@/cues/useCueCommands";
+import { setIsPlaying } from "@/stores/IsPlayingStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import {
     notifyActionHandlersChanged,
@@ -43,12 +44,6 @@ vi.mock("@/hooks/queries/useCues", async (original) => ({
             written.push(edit);
         },
     }),
-}));
-
-let playing = false;
-vi.mock("@/context/IsPlayingContext", async (original) => ({
-    ...(await original<typeof import("@/context/IsPlayingContext")>()),
-    useIsPlaying: () => ({ isPlaying: playing, setIsPlaying: () => {} }),
 }));
 
 // How many times the show was compiled, to draw a drag's preview among others
@@ -182,7 +177,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
     written.length = 0;
-    playing = false;
+    setIsPlaying(false);
     useCueSelectionStore.getState().pick(null);
     useTimelineSelectionStore.setState({ playheadBeat: 1 });
 });
@@ -328,8 +323,32 @@ describe("the Position lane (fork #1297)", () => {
         expect(written).toEqual([]);
     });
 
+    it("drops a drag the show starts playing in: no write, no preview, and no compile while it plays", async () => {
+        const { container } = renderLane([toss(2, 12, 6, 3)]);
+        await act(async () => {
+            fireEvent.pointerDown(endOf(container, 2), {
+                ...pointer,
+                clientX: 500,
+            });
+        });
+        const send = (type: "pointerMove" | "pointerUp", x: number) =>
+            act(async () => {
+                fireEvent[type](window, { ...pointer, clientX: x });
+            });
+        await send("pointerMove", 532);
+        expect(bar(container, 2).style.width).toBe(`${5 * PPB - 1}px`);
+        await act(async () => setIsPlaying(true));
+        expect(bar(container, 2).style.width).toBe(`${3 * PPB - 1}px`);
+        compiles = 0;
+        await send("pointerMove", 564);
+        await send("pointerUp", 564);
+        expect(compiles).toBe(0);
+        expect(written).toEqual([]);
+        expect(bar(container, 2).style.width).toBe(`${3 * PPB - 1}px`);
+    });
+
     it("a cue's menu can't change its value, number or length while the show plays, and says why", async () => {
-        playing = true;
+        setIsPlaying(true);
         const setCueValue = vi.fn();
         const setTossNumber = vi.fn();
         publishCueCommands({

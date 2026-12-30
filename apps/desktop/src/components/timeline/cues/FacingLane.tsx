@@ -160,6 +160,7 @@ import {
     PAD,
     ROW,
     useLongPressMenu,
+    onPlaybackStart,
 } from "./cueLaneParts";
 import { TurnPopover } from "./TurnPopover";
 import { MoveToCountPopover } from "./MoveToCountPopover";
@@ -606,6 +607,7 @@ export function FacingLaneView({
             setDrag({ cueIds, edit: planned, readout: next.readout });
         };
         const done = (commit: boolean) => {
+            stopListening();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
@@ -628,6 +630,7 @@ export function FacingLaneView({
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onCancel);
+        const stopListening = onPlaybackStart(() => done(false));
     };
 
     /**

@@ -19,6 +19,7 @@ import { compileShowCues } from "@/cues/showCues";
 import { facingLane } from "@/cues/facing";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { setIsPlaying } from "@/stores/IsPlayingStore";
 import {
     FacingLaneView,
     keyHitReach,
@@ -1380,4 +1381,48 @@ describe("Move to count from a diamond's menu (#1381 review)", () => {
                     document.activeElement?.getAttribute("data-testid"),
                 ).toBe("facing-move-input");
             });
+});
+
+/** Drags `handle` two counts later, starts the show, drags on and lets go */
+async function dragIntoPlayback(handle: () => HTMLElement, dx: number) {
+    const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+    const move = (type: "pointerMove" | "pointerUp", x: number) =>
+        act(async () => {
+            fireEvent[type](window, { ...pointer, clientX: x });
+        });
+    const drawn = () => {
+        const { left, width } = handle().style;
+        return `${left} ${width}`;
+    };
+    const before = drawn();
+    await act(async () => {
+        fireEvent.pointerDown(handle(), { ...pointer, clientX: 500 });
+    });
+    await move("pointerMove", 500 + dx);
+    expect(drawn()).not.toBe(before);
+    try {
+        await act(async () => setIsPlaying(true));
+        // back as it was: no half-drawn preview
+        expect(drawn()).toBe(before);
+        await move("pointerMove", 500 + 2 * dx);
+        expect(drawn()).toBe(before);
+        await move("pointerUp", 500 + 2 * dx);
+        expect(written).toEqual([]);
+        expect(drawn()).toBe(before);
+    } finally {
+        await act(async () => setIsPlaying(false));
+    }
+}
+
+describe("when the show starts playing during a drag", () => {
+    it("drops the drag: nothing is written and the cue is back where it was", async () => {
+        const { container } = renderLane([cue(1, 13, "back")]);
+        await dragIntoPlayback(
+            () =>
+                container.querySelector<HTMLElement>(
+                    '[data-testid="facing-lane-hold"]',
+                )!,
+            32,
+        );
+    });
 });
