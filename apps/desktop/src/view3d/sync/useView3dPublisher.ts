@@ -62,6 +62,8 @@ import { setSilkArtworkMutationOptions } from "@/hooks/queries/useSilkArtwork";
 import { silkArtworkImportSchema } from "@/view3d/core/silkArtwork";
 import { updateGroupLooksMutationOptions } from "@/hooks/queries/useGroupLooks";
 import { groupLooksChangeSchema } from "@/view3d/core/marchers/groupLooks";
+import { updatePeopleMutationOptions } from "@/hooks/queries/usePeople";
+import { peopleChangeSchema } from "@/view3d/core/marchers/person";
 import { setUniformPackMutationOptions } from "@/hooks/queries/useUniformPack";
 import { storeUniformPackRequest } from "./uniformPackRequest";
 import { pressAction, type ReleaseReason } from "@/shortcuts/registry";
@@ -214,6 +216,10 @@ export function useView3dPublisher() {
     // With history: how the show's groups wear their hair.
     const { mutate: updateGroupLooks } = useMutation(
         updateGroupLooksMutationOptions(queryClient),
+    );
+    // With history: a pick for any number of performers is one undo step.
+    const { mutate: updatePeople } = useMutation(
+        updatePeopleMutationOptions(queryClient),
     );
     // With history: dressing the band in an imported uniform is one undo step.
     const { mutateAsync: setUniformPack } = useMutation(
@@ -389,6 +395,16 @@ export function useView3dPublisher() {
                         );
                     return;
                 }
+                if (request?.people !== undefined) {
+                    const people = peopleChangeSchema.safeParse(request.people);
+                    if (people.success) updatePeople(people.data);
+                    else
+                        console.warn(
+                            "3D View: ignored an invalid change to performers' looks",
+                            people.error,
+                        );
+                    return;
+                }
                 if (request?.silkArtwork !== undefined) {
                     if (request.silkArtwork === null) {
                         setSilkArtwork(null);
@@ -452,6 +468,7 @@ export function useView3dPublisher() {
         setSilkArtwork,
         setUniformPack,
         updateGroupLooks,
+        updatePeople,
         setWindowOpen,
     ]);
 
