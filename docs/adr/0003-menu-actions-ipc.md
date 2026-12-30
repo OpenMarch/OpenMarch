@@ -101,7 +101,9 @@ text is maintained in that list": the list now holds only each item's default.
     only shows it, as for the renderer's items.
   - **Any other time** (the Settings or 3D View window in front, which run no registry for these
     actions, or no window at all on macOS): the menu registers the user's key for Open and New, so
-    main runs it, as it did for ⌘O and ⌘N before. Main follows `browser-window-focus` and
+    main runs it, as it did for ⌘O and ⌘N before. (With no window at all the item does nothing
+    when it runs, by key or by click, as before: opening and creating a show need the editor
+    window.) Main follows `browser-window-focus` and
     `browser-window-blur` and builds the menu again when the editor gains or loses focus. A key
     that can type text is never registered, so it works only in the editor window.
   - The renderer's own items and Save Now stay display-only in every state, as before.
