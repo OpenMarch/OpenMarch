@@ -8,7 +8,6 @@ import {
     giveAt,
     givePlace,
     standingShare,
-    SWAY_CLIP,
     swayAt,
     tossGives,
 } from "../bodyWork";

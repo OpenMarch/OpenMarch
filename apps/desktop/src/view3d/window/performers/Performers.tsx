@@ -205,9 +205,9 @@ import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
 import { useFlagArtworkAtlas } from "./marchers/flagArtworkAtlas";
-import { SilkMotion } from "./marchers/silkMotion";
+import { SilkMotion, silkFrameFor, silksWait } from "./marchers/silkMotion";
 import { SILK_BONES } from "./marchers/silkNets";
-import { silkCarriers } from "./marchers/silkSet";
+import { silkCarriers, type SilkMotionFrame } from "./marchers/silkSet";
 import { performersLoading } from "./performersLoading";
 import { hairSwingers } from "./marchers/hairSet";
 import {
@@ -1498,6 +1498,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 performance.now() - frameStart,
             );
         };
+        // a jump's silks are finished over the next few frames
+        let silks: SilkMotionFrame | null = null;
         if (moved) {
             // the marchers run a count ahead of the clock (`STEP_AHEAD`), so
             // they're placed from the drill a count later; closed, they stand
@@ -1578,12 +1580,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 motion?.writeHeads(headings, players);
                 // what the players' hands hold: mallets, sticks or nothing
                 marcherBodies.setGear(spots, players);
-                // a jump's silks are finished over the next few frames, but never a video's
-                const silks =
-                    silkMotion?.update(c, {
-                        closed,
-                        spread: !useView3dSceneStore.getState().exporting,
-                    }) ?? null;
+                silks = silkFrameFor(
+                    silkMotion,
+                    c,
+                    useView3dSceneStore.getState().exporting,
+                    closed,
+                );
                 withoutHidden(() =>
                     marcherBodies.writeFrame(
                         xz,
@@ -1644,7 +1646,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         frame.lastMs = ms;
         frame.closed = closed;
         // silks put off are drawn as they are before the window may rest
-        const silksLeft = moved && (marcherBodies?.silkSet?.left ?? 0) > 0;
+        const silksLeft = silksWait(silks, marcherBodies?.silkSet);
         dirtyRef.current = silksLeft;
         if (silksLeft) requestDraw(SILKS_WAKE_MS);
         // a followed performer's camera keeps up in this same frame

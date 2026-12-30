@@ -883,11 +883,16 @@ How it is built:
   As a drop spin stops, the cloth is carried about 30 degrees above its rest, the
   sleeve first and the fly last, and falls back into it in three quarters of a second.
 
-- **A jump is spread over a few frames** (`SILK_SPREAD`, `silkNets.ts`). A frame of the live
-  view replays a fixed number of steps, about 10 silks from nothing. The rest hang still
-  from their poles, and the view keeps drawing, paused or not, until each is exactly the
-  silk of its count. A silk with little to replay, as in play, is never put off. An export
-  works out every silk in every frame.
+- **A jump is spread over frames** (`SILK_SPREAD`, `silkNets.ts`): 5 for 40 flags, 12 for 100,
+  45 for 400. A frame of the live view replays a fixed number of steps, about 10 silks from
+  nothing, and the view keeps drawing, paused or not, until each is exactly the silk of its
+  count. Those that have waited longest go first, and a third of the steps is theirs however
+  much the others take, so every silk gets its turn even where the show outruns the frames. A
+  waiting silk keeps the shape it was last drawn in and goes along with its pole, so a paused
+  show whose silks are worked out again doesn't stir. Once its pole leans more than 45
+  degrees from where it was, or if it wasn't on screen, it hangs still instead. A silk with
+  little to replay, as in play, is never put off. An export works out every silk in every
+  frame.
 - **Cost**, main-thread time in the silks alone, on an M1 Pro in Node 24 with a made-up band
   whose flags spin, toss, cone, carve and flutter while they stand, march and turn (2026-12-30;
   each moment's best of 2 runs):
@@ -897,9 +902,9 @@ How it is built:
   | A frame of play at 60 fps, mean                                   | 1.0 ms   | 1.5 ms       | 2.7 ms       |
   | The same at `low`                                                 | 0.75 ms  | not measured | not measured |
   | A frame scrubbing back, mean                                      | 2.0 ms   | 3.0 ms       | 5.4 ms       |
-  | Longest frame after a jump                                        | 13 ms    | 15 ms        | 18 ms        |
-  | Frames until every silk is exact                                  | 5        | 7            | 11           |
-  | Longest frame when all are picked up at once, without guard moves | 12 ms    | 15 ms        | 21 ms        |
+  | Longest frame after a jump, without guard moves                   | 10 ms    | 11 ms        | 12 ms        |
+  | Frames until every silk is exact                                  | 5        | 7            | 12           |
+  | Longest frame when all are picked up at once, without guard moves | 10 ms    | 11 ms        | 14 ms        |
   | A whole jump in one frame, as an export's first, mean             | 42 ms    | 64 ms        | 115 ms       |
 
   40 pairs of swing flags, 80 silks, take 2.1 ms a frame of play.
@@ -925,9 +930,11 @@ How it is built:
   - At `low`, with fewer strips, a move into a slam or a pop passes its bar by up to 7
     degrees.
   - Cloth over the edge of a platform lies at the deck's height past the edge.
-  - For the few frames after a jump, or when many flags are picked up on one count, some
-    silks hang still from their poles and then take their place in the swing at once.
-  - With about 100 flags, a jump or a pickup on one count can still drop a frame.
+  - After a jump, in a fast scrub, or when many flags are picked up on one count, some silks
+    wait stiff or hanging on their poles and then take their place in the swing at once. A
+    waiting silk can lie in its performer or the ground for those frames.
+  - Where the show outruns the frames, silks catch up slowly after a jump: up to 5 s for 100
+    flags at 5 frames a second, and 3 s for 400 at 30.
 
 ### On the 2D field
 
