@@ -279,9 +279,11 @@ describeDbTests("camera lane cuts", (it) => {
                 await performRedo(db);
                 expect(await lane(db)).toEqual([[after.at(-1), "a"]]);
                 expect(await beatIds(db)).toEqual(after);
-                await performUndo(db);
-                await performUndo(db);
-                await expectNumberOfChanges.test(db, 0);
+                await performRedo(db);
+                await performRedo(db);
+                expect(await lane(db)).toEqual([[after.at(-1), "b"]]);
+                // Two cuts added and two moved, back and forth
+                await expectNumberOfChanges.test(db, 4);
             },
         );
     });
