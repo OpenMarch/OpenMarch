@@ -129,7 +129,13 @@ mat4 boneBeforeShift(int slot, int bone) {
   if (!hornOn) return bodyOn ? spBody * sampleBone(bone, b0, b1, bf) : feetBone(bone);
   if (bone == uProp && state(slot, 6).z > 0.0) return sampleBone(bone, h0, h1, hf);
   mat4 chest = bodyOn ? spBody * sampleBone(uAnchorHorn, b0, b1, bf) : feetBone(uAnchorHorn);
-  return chest * inverse(sampleBone(uAnchorHorn, h0, h1, hf)) * sampleBone(bone, h0, h1, hf);
+  mat4 b = sampleBone(bone, h0, h1, hf);
+  // the fourth row (a hand's shape) rides along beside the matrix, which multiplies without it
+  vec4 w = vec4(b[0].w, b[1].w, b[2].w, b[3].w);
+  b[0].w = 0.0; b[1].w = 0.0; b[2].w = 0.0; b[3].w = 1.0;
+  b = chest * inverse(sampleBone(uAnchorHorn, h0, h1, hf)) * b;
+  b[0].w = w.x; b[1].w = w.y; b[2].w = w.z; b[3].w = w.w;
+  return b;
 }
 // a bone by its channel, before any turn: off the Feet, moved by the upper shift
 mat4 channelBone(int slot, int bone) {

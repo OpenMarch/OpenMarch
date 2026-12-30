@@ -19,6 +19,9 @@
  * Every bone off the Feet then moves by the slot's upper shift (a
  * drummer's chest gliding over the march's sway, `channelState.ts`).
  *
+ * A Horn bone keeps its row's fourth matrix row whole through this: the
+ * hands' shapes are there (`bakeFormat.ts`).
+ *
  * Then the head turn (eyes front): the neck and head yawed from the chest
  * about a vertical line through the neck's base, the neck by
  * {@link NECK_SHARE} of it so the turn spreads up the neck. Then the leg
@@ -437,7 +440,17 @@ export function composeSlot(
         if (ch === CHANNEL_BODY || !horn) return bodyBone(bone, into);
         if (bone === setup.propBone && propInBody)
             return sample(bone, horn, into);
-        return mul4(S.spHorn, sample(bone, horn, S.t), into);
+        sample(bone, horn, S.t);
+        // the fourth row rides along beside the matrix, which multiplies without it
+        const [w0, w1, w2, w3] = [S.t[3], S.t[7], S.t[11], S.t[15]];
+        S.t[3] = S.t[7] = S.t[11] = 0;
+        S.t[15] = 1;
+        mul4(S.spHorn, S.t, into);
+        into[3] = w0;
+        into[7] = w1;
+        into[11] = w2;
+        into[15] = w3;
+        return into;
     };
     // the upper shift: everything above the Feet glides with it (a drummer's chest)
     const sx = st[o + 7 * 4 + 1],

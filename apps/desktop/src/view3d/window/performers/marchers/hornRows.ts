@@ -34,7 +34,11 @@
  * leaves from the position itself). Performers who toss alike share a row.
  */
 import type * as THREE from "three";
-import type { ArmHold, HornRowSpec } from "@/view3d/render/channelBake";
+import {
+    TRANSITION_FRAMES,
+    type ArmHold,
+    type HornRowSpec,
+} from "@/view3d/render/channelBake";
 import { SAMPLES_PER_COUNT } from "@/view3d/render/bakeLayout";
 import type { ChannelPlay } from "@/view3d/render/channelState";
 import {
@@ -52,12 +56,13 @@ import {
 import {
     moveSpan,
     prepCounts,
-    sampleChange,
+    changeSample,
     sampleMove,
     type MoveContext,
 } from "@/view3d/core/guard/sample";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import { poseArms } from "./armPose";
+import { handShapes, handsOfHold, type HandSample } from "./handGrip";
 import { gripMatrix } from "./instrumentGeometry";
 
 /** The bake row of a hold (`holdId`). */
@@ -133,7 +138,11 @@ const workRowOf = (family: HoldFamily, event: HornEvent) =>
  */
 export function armHoldOf(skeleton: THREE.Skeleton, hold: Hold): ArmHold {
     const pose = poseArms(skeleton, hold);
-    return { local: pose.local, grip: gripMatrix(skeleton, pose, hold) };
+    return {
+        local: pose.local,
+        grip: gripMatrix(skeleton, pose, hold),
+        hands: handsOfHold(hold, pose),
+    };
 }
 
 /** The arm pose and right-hand grip of a hold, for the bake. */
@@ -271,20 +280,40 @@ const WORK_ROW = new RegExp(
     `^work:([A-Za-z]+):([A-Za-z]+${ID_PART}+):${REF}>${REF}:L${NUM}:h(-?[0-9]+)(?::n([0-9]+))?(?::p${NUM})?$`,
 );
 
-/** A row sampled from `hold`, a pose per point `u` (0 to 1) of the row. */
+/**
+ * A row sampled from `sample`, a pose per point `u` (0 to 1) of the row and
+ * which hands have the piece there. How a hand is shaped at a point depends
+ * on the points about it (`handShapes`), so the row's samples are all posed
+ * when the bake first asks for one past the start.
+ */
 function sampledRow(
     name: string,
     skeleton: THREE.Skeleton,
-    hold: (u: number) => Hold,
+    sample: (u: number) => Pick<HandSample, "hold" | "on">,
     frames?: number,
 ): HornRowSpec {
-    // the bake asks for the first sample first: pose it once
-    const first = armHoldOf(skeleton, hold(0));
+    const last = frames ?? TRANSITION_FRAMES;
+    let holds: ArmHold[] | null = null;
+    const all = () => {
+        const posed = Array.from({ length: last + 1 }, (_, i) => {
+            const { hold, on } = sample(i / last);
+            const pose = poseArms(skeleton, hold);
+            const grip = gripMatrix(skeleton, pose, hold);
+            return { hold, on, pose, grip };
+        });
+        const hands = handShapes(posed);
+        return posed.map(({ pose, grip }, i) => ({
+            local: pose.local,
+            grip,
+            hands: hands[i],
+        }));
+    };
+    const first = armHoldOf(skeleton, sample(0).hold);
     return {
         name,
         from: first,
         frames,
-        at: (u) => (u === 0 ? first : armHoldOf(skeleton, hold(u))),
+        at: (u) => (u === 0 ? first : (holds ??= all())[Math.round(u * last)]),
     };
 }
 
@@ -318,8 +347,7 @@ function workRowSpec(
     return sampledRow(
         name,
         skeleton,
-        (u) =>
-            sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead).hold,
+        (u) => sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead),
         frames,
     );
 }
@@ -347,8 +375,8 @@ export function hornRowSpec(
         const family = change[1] as HoldFamily;
         const from = holdOf(family, change[2] as HoldRef);
         const to = holdOf(family, change[3] as HoldRef);
-        // `sampleChange` eases, so the row is sampled at an even pace
-        return sampledRow(name, skeleton, (u) => sampleChange(from, to, u));
+        // `changeSample` eases, so the row is sampled at an even pace
+        return sampledRow(name, skeleton, (u) => changeSample(from, to, u));
     }
     const work = WORK_ROW.exec(name);
     return work ? workRowSpec(name, skeleton, work) : null;
