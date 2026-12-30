@@ -81,6 +81,17 @@ export const SILK_SPRINGS = {
      */
     flat: 22,
     flattens: [1, 3],
+    /**
+     * A double time's silk opens out (`GuardMove.silkOpens`) from a turn of
+     * `fast`, rad/s: the air by the cloth goes round with it, or the fly's
+     * spring would hang so far back it lay folded over; and the cloth is
+     * too taut to stay folded: how far
+     * a fold opens for each radian the pole turns, and from what bend between two segments it starts
+     * to and does wholly (the cosine of it).
+     */
+    fast: [4, 7],
+    unfolds: 1.1,
+    folded: [0.7, 0],
     /** How much harder it is flung out then: 1 is twice as hard. */
     steady: 1,
     /**
@@ -215,7 +226,8 @@ const ARM = 12;
  * pole (3) and out to the fly's side (3) as the frame has them, not unit
  * length; the heading's cosine and sine; the performer's travel over the
  * ground (x, z), m/s; how far the pole's move holds the silk in the plane
- * it turns in, 0 to 1 (`GuardMove.silkInPlane`); then each arm's shoulder, elbow, wrist and hand (3
+ * it turns in, 0 to 1 (`GuardMove.silkInPlane`), and to 2 where it opens
+ * out there too (`GuardMove.silkOpens`); then each arm's shoulder, elbow, wrist and hand (3
  * each), the left's first. All in the performer's space as they faced then.
  */
 export const SILK_READ_FLOATS = ARMS + 2 * ARM;
@@ -1027,7 +1039,7 @@ export class SilkSprings {
         }
         // (no side yet: the one it is on)
         const q = this.nodes * 9;
-        state.fill(0, q, q + 13);
+        state.fill(0, q);
         if (!cloth.arms) return;
         this.sideOf(cloth, reads, o, state);
     }
@@ -1257,7 +1269,8 @@ export class SilkSprings {
         const aMz = aTz - mid * aYz;
         const stood = oP === oA ? Infinity : P.step;
         const feels = cloth.loose
-            ? P.inertia + (P.looseInertia - P.inertia) * to[oB + 13]
+            ? P.inertia +
+              (P.looseInertia - P.inertia) * Math.min(to[oB + 13], 1)
             : P.inertia;
         const span = feels / (P.gravity * 0.5 * (h + P.step));
         let gx =
@@ -1305,8 +1318,9 @@ export class SilkSprings {
         const Nx = Wx * wl;
         const Ny = Wy * wl;
         const Nz = Wz * wl;
+        const inPlane = Math.min(to[oB + 13], 1);
         let planar =
-            to[oB + 13] * ramp(P.flattens[0], P.flattens[1], Math.sqrt(W2));
+            inPlane * ramp(P.flattens[0], P.flattens[1], Math.sqrt(W2));
         const Mx = bTx - mid * bYx;
         const My = bTy - mid * bYy;
         const Mz = bTz - mid * bYz;
@@ -1318,7 +1332,7 @@ export class SilkSprings {
         const arms = cloth.arms === true && tall > 0;
         if (arms) this.freeHands(cloth, to, oB);
         const held =
-            1 - (arms ? to[oB + 13] * Math.min(this.free[0], this.free[1]) : 0);
+            1 - (arms ? inPlane * Math.min(this.free[0], this.free[1]) : 0);
         const lean = 1 - Yy * Yy;
         const climbs =
             lean > 1e-6
@@ -1350,7 +1364,7 @@ export class SilkSprings {
             cy -= cp * Yy;
             cz -= cp * Yz;
             const cl = Math.sqrt(cx * cx + cy * cy + cz * cz) + 1e-6;
-            const carried = to[oB + 13] * ramp(P.rollsAt[0], P.rollsAt[1], cl);
+            const carried = inPlane * ramp(P.rollsAt[0], P.rollsAt[1], cl);
             // and where the pole is slow, its weight: to the pole's low side
             const falls = P.rollsDown;
             const w = 1 - carried;
@@ -1373,7 +1387,7 @@ export class SilkSprings {
                 state[q + 1] * (Nz * Yx - Nx * Yz) +
                 state[q + 2] * (Nx * Yy - Ny * Yx);
             planar *= ramp(0, 0.7, -trails);
-            const on = to[oB + 13];
+            const on = inPlane;
             ownX += on * (state[q] - ownX);
             ownY += on * (state[q + 1] - ownY);
             ownZ += on * (state[q + 2] - ownZ);
@@ -1381,6 +1395,11 @@ export class SilkSprings {
         const flings = P.fling * (1 + planar * P.steady);
         const flingMost = P.flingMost * (1 + 0.5 * planar * P.steady);
         const stays = 1 - Math.exp(-h * P.flat * planar);
+        const turn = Math.sqrt(W2);
+        const taut =
+            planar *
+            Math.max(to[oB + 13] - 1, 0) *
+            ramp(P.fast[0], P.fast[1], turn);
         const { pulls } = this;
         // how much the travel has of the air there is, over its own square:
         // the pole's sweep stirs up the rest
@@ -1402,7 +1421,7 @@ export class SilkSprings {
             const x = bTx - down * bYx;
             const z = bTz - down * bYz;
             let side = cloth.loose
-                ? P.ownSide + (P.looseSide - P.ownSide) * to[oB + 13]
+                ? P.ownSide + (P.looseSide - P.ownSide) * inPlane
                 : P.ownSide;
             let out = 0;
             if (tall > 0) {
@@ -1430,7 +1449,7 @@ export class SilkSprings {
             pulls[r * 3 + 1] = py - leaves * Ny;
             pulls[r * 3 + 2] = pz - leaves * Nz;
         }
-        const swinging = cloth.loose ? to[oB + 13] : 0;
+        const swinging = cloth.loose ? inPlane : 0;
         for (let k = 0; k < segments; k++) {
             const K = segs[k];
             const rate = K.rate + swinging * (K.looseRate - K.rate);
@@ -1570,7 +1589,7 @@ export class SilkSprings {
                 const firm = (Math.min(pull * all, 1) / pull) * w2;
                 const Td = Tx * dx + Ty * dy + Tz * dz;
                 // (dying toward the spin, not toward still)
-                const goes = P.carried * (1 - dies);
+                const goes = (P.carried + taut * (1 - P.carried)) * (1 - dies);
                 let sx =
                     (state[i + 3] + firm * (Tx - Td * dx)) * dies +
                     goes * (Wy * dz - Wz * dy);
@@ -1580,8 +1599,13 @@ export class SilkSprings {
                 let sz =
                     (state[i + 5] + firm * (Tz - Td * dz)) * dies +
                     goes * (Wx * dy - Wy * dx);
+                // (in a fast spin the air by the cloth goes round with it)
+                const vsx = sx - taut * (Wy * dz - Wz * dy);
+                const vsy = sy - taut * (Wz * dx - Wx * dz);
+                const vsz = sz - taut * (Wx * dy - Wy * dx);
                 const slows =
-                    1 / (1 + (h * (sx * sx + sy * sy + sz * sz)) / P.drag);
+                    1 /
+                    (1 + (h * (vsx * vsx + vsy * vsy + vsz * vsz)) / P.drag);
                 sx *= slows;
                 sy *= slows;
                 sz *= slows;
@@ -1602,15 +1626,78 @@ export class SilkSprings {
                 ex *= el;
                 ey *= el;
                 ez *= el;
+                if (k > 0 && taut > 0) {
+                    // a fold opens, toward the segment before it
+                    const lx = before[b - 3];
+                    const ly = before[b - 2];
+                    const lz = before[b - 1];
+                    const c = ex * lx + ey * ly + ez * lz;
+                    const opens =
+                        h *
+                        P.unfolds *
+                        turn *
+                        taut *
+                        ramp(-P.folded[0], -P.folded[1], -c);
+                    if (opens > 0) {
+                        // by way of the outside of the spin, where it is flung
+                        const px = lx + ux / ul;
+                        const py = ly + uy / ul;
+                        const pz = lz + uz / ul;
+                        const pe = px * ex + py * ey + pz * ez;
+                        let tx = px - pe * ex;
+                        let ty = py - pe * ey;
+                        let tz = pz - pe * ez;
+                        const off = tx * Nx + ty * Ny + tz * Nz;
+                        tx -= off * Nx;
+                        ty -= off * Ny;
+                        tz -= off * Nz;
+                        const tl =
+                            1 / Math.sqrt(tx * tx + ty * ty + tz * tz + 0.01);
+                        tx *= tl;
+                        ty *= tl;
+                        tz *= tl;
+                        // (and what it was folding with is gone)
+                        const folds = Math.min(
+                            (sx - Wy * dz + Wz * dy) * tx +
+                                (sy - Wz * dx + Wx * dz) * ty +
+                                (sz - Wx * dy + Wy * dx) * tz,
+                            0,
+                        );
+                        const stops =
+                            folds * Math.min(opens / (h * P.unfolds * turn), 1);
+                        sx -= stops * tx;
+                        sy -= stops * ty;
+                        sz -= stops * tz;
+                        ex += opens * tx;
+                        ey += opens * ty;
+                        ez += opens * tz;
+                        el = 1 / Math.sqrt(ex * ex + ey * ey + ez * ez);
+                        ex *= el;
+                        ey *= el;
+                        ez *= el;
+                    }
+                }
                 // not along the pole: around it
                 const up = ex * Yx + ey * Yy + ez * Yz;
                 let ax = ex - up * Yx;
                 let ay = ey - up * Yy;
                 let az = ez - up * Yz;
                 const off = Math.sqrt(ax * ax + ay * ay + az * az);
-                if (off < K.narrow) {
+                let { narrow } = K;
+                if (k > 0 && taut > 0 && off < narrow) {
+                    // (held flat, it has no way round: where it lies folded
+                    // back over the segment before it, it unfolds straight past)
+                    const p = before[b - 3] * Yx;
+                    const pp = p + before[b - 2] * Yy + before[b - 1] * Yz;
+                    const over =
+                        ax * (before[b - 3] - pp * Yx) +
+                        ay * (before[b - 2] - pp * Yy) +
+                        az * (before[b - 1] - pp * Yz);
+                    if (over < 0) narrow *= 1 - taut;
+                }
+                if (off < narrow) {
                     // (toward the side it opens to, the nearer the pole it is)
-                    const lean = (K.narrow - off) / K.narrow;
+                    const lean = (narrow - off) / narrow;
                     ax += lean * lean * ox * 0.5;
                     ay += lean * lean * oy * 0.5;
                     az += lean * lean * oz * 0.5;
@@ -1624,10 +1711,10 @@ export class SilkSprings {
                     ay *= al;
                     az *= al;
                     const along =
-                        Math.sign(up) * Math.sqrt(1 - K.narrow * K.narrow);
-                    ex = K.narrow * ax + along * Yx;
-                    ey = K.narrow * ay + along * Yy;
-                    ez = K.narrow * az + along * Yz;
+                        Math.sign(up) * Math.sqrt(1 - narrow * narrow);
+                    ex = narrow * ax + along * Yx;
+                    ey = narrow * ay + along * Yy;
+                    ez = narrow * az + along * Yz;
                     // what it was closing on the pole with is gone
                     const into = (sx * Yx + sy * Yy + sz * Yz) * Math.sign(up);
                     if (into > 0) {

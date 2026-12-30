@@ -48,7 +48,7 @@ export interface SilkHistory {
     feetAt?(slot: number, count: number): FeetPlay | undefined;
     /** What its Horn/Equipment channel plays then, its piece now held all along: null for nothing of its own, undefined for what it plays now. */
     hornAt?(slot: number, count: number): ChannelPlay | null | undefined;
-    /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`), and to 2 where it opens out there (`silkOpens`). */
     inPlaneAt?(slot: number, count: number): number;
     /** Changes when the slot's past is another one: a piece picked up, a podium stepped onto. */
     key?(slot: number): number;

@@ -19,6 +19,7 @@ import {
     type WindowBakeOptions,
 } from "../marchers/useMarcherBodies";
 import { SILK_BONES } from "../marchers/silkNets";
+import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
 import { bakeJobData } from "../marchers/bakeClips";
 import type { MarcherFlats } from "../marchers/useMarcherFlats";
 import type { FlatsResources } from "../marchers/marcherBodies";
@@ -500,4 +501,20 @@ describe("ClipSet", () => {
             .filter((c) => !set.get(c.name));
         expect(missing).toEqual([]);
     });
+});
+
+it("bakes a guard's body work from the standing clip, bent", async () => {
+    const a = await assets();
+    const names = ["attention", BODY_WORK_CLIP, SWAY_CLIP];
+    const { layout } = bakeJobData(a, {
+        foot: "left",
+        namesKey: names.join(","),
+        hornKey: "",
+        rowsKey: null,
+        options: {},
+    });
+    // each its own row, through all it does and not one still pose
+    const at = names.map((n) => layout.rows[n]);
+    expect(new Set(at.map((r) => r.row)).size).toBe(3);
+    for (const r of at.slice(1)) expect(r.frames).toBeGreaterThan(8);
 });
