@@ -10,7 +10,7 @@
  *   every toss the same length, so the counts say nothing about them.
  * - Each group's toss lands by the rule every Position write follows (`planLibrarySet`).
  *
- * Pure, so the lane's drag, the commands and the tests read the same answers.
+ * Pure, so the commands and the tests read the same answers.
  */
 import { heldAt, type CompiledCues, type CueValue } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";

@@ -9,6 +9,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import { ROW, cueBlock } from "../cueRows.mjs";
 
 // What the selection's cues are and do, in Animate (docs/timeline/ui.md, UI-31): the Facing lane
 // is one row about the selection like the other cue lanes, the trash follows the Only/All switch,
@@ -30,11 +31,6 @@ const cuesOf = (show: Show, type: "equipment" | "facing" | "visible") =>
 
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
-/** A cue's bar in a lane's main row */
-const mainBar = (page: Page, lane: string, cueId: number) =>
-    page.locator(
-        `[data-testid="${lane}-lane-main"] [data-testid="${lane}-lane-cue"][data-cue-id="${cueId}"]`,
-    );
 /** The Facing lane's diamonds: the count each is on, and whether it is quiet */
 const diamonds = (page: Page) =>
     page
@@ -159,7 +155,13 @@ test("on Only the trash takes just the selection out of the cue, in one undo ste
     const before = await cuesOf(show, "equipment");
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await mainBar(page, "equipment", BAND_CUES.brassDown).click();
+    // The brass's cue has a block on the trumpets' own row
+    await cueBlock(
+        page,
+        "equipment",
+        BAND_CUES.brassDown,
+        ROW.section("Trumpet"),
+    ).click();
     await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
         "aria-checked",
         "true",
@@ -207,7 +209,13 @@ test("on All the trash deletes the cue for everyone in it", async ({
     const before = await cuesOf(show, "equipment");
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await mainBar(page, "equipment", BAND_CUES.brassDown).click();
+    // The brass's cue has a block on the trumpets' own row
+    await cueBlock(
+        page,
+        "equipment",
+        BAND_CUES.brassDown,
+        ROW.section("Trumpet"),
+    ).click();
     await page.getByTestId("cue-scope-all").click();
     const trash = page.getByTestId("cue-settings-delete");
     await expect(trash).toHaveAccessibleName("Delete this cue");
@@ -242,10 +250,14 @@ test("the readout says what the selected do at the playhead, and an entry picks 
     await does("visible").click();
     await expect(tab(page, "Visible")).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("cue-settings")).toBeVisible();
-    await expect(mainBar(page, "visible", BAND_CUES.guardOff)).toHaveAttribute(
-        "data-picked",
-        "true",
-    );
+    await expect(
+        cueBlock(
+            page,
+            "visible",
+            BAND_CUES.guardOff,
+            ROW.section("Color Guard"),
+        ),
+    ).toHaveAttribute("data-picked", "true");
 
     // Measure 7 is count 24: four of them hold sabres and the rest flags, and they all face
     // side 1

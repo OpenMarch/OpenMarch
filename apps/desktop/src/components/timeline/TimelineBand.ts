@@ -36,6 +36,13 @@ export interface TimelineBandGeometry {
      */
     viewportRef?: RefObject<HTMLElement | null>;
     /**
+     * An element over the timeline's pinned layers (the playhead, the flags, the selection's
+     * tint), in the surface's coordinates and cut off under the ruler, for something a lane
+     * shows that is not on the time axis: the cue lanes' exact-moves list (UI-39), which those
+     * lines would otherwise cross. Absent: the lane draws it in place.
+     */
+    overlay?: HTMLElement;
+    /**
      * Zooms the timeline to `pixelsPerBeat` (kept within its limits), keeping view beat `beat`
      * under the pointer at `clientX`. The playhead and the selection stay. Absent where the
      * timeline doesn't own its zoom.
@@ -66,6 +73,13 @@ export interface TimelineBand {
      */
     takesPresses?: boolean;
     render(geometry: TimelineBandGeometry): ReactNode;
+    /**
+     * Room the lanes need left of the first count, in px, for a column of row names that never
+     * covers what the rows draw (the cue lanes' consolidated rows, UI-39). The timeline widens
+     * the home page's column by it, so the ruler, the clips and the lanes stay lined up, and
+     * hands it back as part of `leadingInset`.
+     */
+    gutter?: number;
     /**
      * A control the timeline draws in its bottom-left corner, over the viewport, where it stays in
      * view however the timeline scrolls (the Lanes button). It takes no room in the band; lane

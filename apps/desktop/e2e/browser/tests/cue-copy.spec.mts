@@ -10,6 +10,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import { cueBlock, type ValueLane } from "../cueRows.mjs";
 
 // Making and changing many cues at once, in Animate (docs/timeline/ui.md, UI-32): Copy to
 // playhead writes the picked cue again at the playhead, Pick all like this picks every cue that
@@ -41,23 +42,22 @@ const GUARD = BAND.guard.join(",");
 
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
-/** A cue's bar in a lane: in its main row, or in the row of the part it was made for */
-const cueBar = (page: Page, lane: string, cueId: number) =>
-    page
-        .locator(
-            `[data-testid="${lane}-lane"] [data-testid="${lane}-lane-cue"][data-cue-id="${cueId}"]`,
-        )
-        .first();
+/** A cue's block in a lane: on the first row that draws it as a block of its own */
+const cueBar = (page: Page, lane: ValueLane, cueId: number) =>
+    cueBlock(page, lane, cueId);
 /** The ids of the cues a lane draws picked */
-const pickedBars = (page: Page, lane: string) =>
+const pickedBars = (page: Page, lane: ValueLane) =>
     page
-        .locator(
-            `[data-testid="${lane}-lane"] [data-testid="${lane}-lane-cue"][data-picked="true"]`,
-        )
-        .evaluateAll((bars) =>
+        .locator(`[data-testid="${lane}-lane-block"][data-picked="true"]`)
+        .evaluateAll((picked) =>
             [
                 ...new Set(
-                    bars.map((bar) => Number(bar.getAttribute("data-cue-id"))),
+                    picked.flatMap((block) =>
+                        (block.getAttribute("data-cue-ids") ?? "")
+                            .split(",")
+                            .filter(Boolean)
+                            .map(Number),
+                    ),
                 ),
             ].sort(),
         );

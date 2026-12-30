@@ -4,15 +4,25 @@ import {
     goTo,
     selectedDrillNumbers,
     showAnimate,
-    touchDrag,
+    tap,
     waitForIdle,
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, bandSeedSql } from "../bandSeed.mjs";
+import {
+    ROW,
+    blocks,
+    cueBlock,
+    list,
+    listLines,
+    pickInList,
+} from "../cueRows.mjs";
 
 // Repeat, in Animate's Position tab (docs/timeline/ui.md, UI-37): a toss or a spin written again
-// and again, back to back, in one gesture and one undo step. The copies stop before the next cue
-// any of their performers has in the lane and at the show's end.
+// and again, back to back, in one step and one undo step. The copies stop before the next cue
+// any of their performers has in the lane and at the show's end. It is run from the settings
+// line, the cue's menu, the palette or the typed box: the lane has no handle for it (UI-39),
+// and draws the run it made as one block that says how many.
 //
 // 48 performers in five sections and four pages of 16 counts (`bandSeed`). A cue on beat n
 // starts on count n - 1, and measure m starts on beat 4m - 3. The guard hold flags, with sabres
@@ -53,15 +63,15 @@ const settings = (page: Page) => page.getByTestId("cue-settings");
 const repeat = (page: Page) => page.getByTestId("cue-settings-repeat");
 const times = (page: Page) => page.getByTestId("cue-settings-times");
 const run = (page: Page) => page.getByTestId("cue-settings-repeat-run");
+/** The handle the lane had for Repeat before UI-39 */
 const handle = (page: Page) => page.getByTestId("position-lane-cue-repeat");
-const ghosts = (page: Page) => page.getByTestId("position-lane-repeat-ghost");
-const label = (page: Page) => page.getByTestId("position-lane-repeat-label");
-const bar = (page: Page, cueId: number) =>
-    page
-        .locator(
-            `[data-testid="position-lane"] [data-testid="position-lane-cue"][data-cue-id="${cueId}"]`,
-        )
-        .first();
+/** A cue's block: on the first row that draws it as a block of its own */
+const bar = (page: Page, cueId: number) => cueBlock(page, "position", cueId);
+/** The guard's row's blocks that stand for a run of the same thing: "×4" */
+const runs = (page: Page) =>
+    blocks(page, "position", ROW.section("Color Guard")).and(
+        page.locator('[data-kind="repeat"]'),
+    );
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
 
@@ -93,55 +103,24 @@ async function spinOnCount36(show: Show) {
         .toEqual([[37, "rifle.dropSpin", 2, GUARD]]);
     return (await positionCues(show))[0]!;
 }
-/**
- * Presses the picked cue's Repeat handle and drags it right by `counts` counts, without letting
- * go. A bar two counts long says how wide a count is.
- */
-async function dragHandle(page: Page, cueId: number, counts: number) {
-    const box = (await bar(page, cueId).boundingBox())!;
-    const perCount = box.width / 2;
-    const grip = (await handle(page).boundingBox())!;
-    const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(from.x + perCount * counts, from.y, { steps: 12 });
-}
-
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
     await showAnimate(show.page);
     await waitForIdle(show.page);
 });
 
-test("the handle past a picked spin writes a copy per outline, back to back, as one undo step", async ({
+test("a run written by Repeat is one block that says how many, and a click on it lists its cues", async ({
     show,
 }) => {
     const { page } = show;
     const spin = await spinOnCount36(show);
-    // The cue just made is picked, so its handle shows; a lasting position has none
-    await expect(handle(page)).toHaveCount(1);
-    await expect(handle(page)).toHaveAccessibleName(
-        "Drag to repeat it back to back",
-    );
-
-    // Past the middle of the third copy: three outlines, and the total and where it ends
-    await dragHandle(page, spin.id, 5.2);
-    await expect(ghosts(page)).toHaveCount(3);
-    await expect(label(page)).toHaveText("×4 · to Page 3 count 12");
-    // Nothing is written until it is let go, and Escape lets go of it unwritten
-    expect(await cues(show)).toHaveLength(1);
-    await page.keyboard.press("Escape");
-    await expect(ghosts(page)).toHaveCount(0);
-    await page.mouse.up();
-    await waitForIdle(page);
-    expect(await cues(show)).toHaveLength(1);
-    // Escape ended the drag, not the pick
+    // The cue just made is picked and is a block of its own. The lane has no handle to repeat
+    // it with: the settings line does
     await expect(bar(page, spin.id)).toHaveAttribute("data-picked", "true");
-
-    await dragHandle(page, spin.id, 5.2);
-    await expect(ghosts(page)).toHaveCount(3);
-    await page.screenshot({ path: test.info().outputPath("drag.png") });
-    await page.mouse.up();
+    await expect(handle(page)).toHaveCount(0);
+    await expect(runs(page)).toHaveCount(0);
+    await expect(times(page)).toHaveValue("4");
+    await run(page).click();
     await waitForIdle(page);
     await expect
         .poll(() => cues(show))
@@ -151,10 +130,30 @@ test("the handle past a picked spin writes a copy per outline, back to back, as 
             [41, "rifle.dropSpin", 2, GUARD],
             [43, "rifle.dropSpin", 2, GUARD],
         ]);
-    await expect(ghosts(page)).toHaveCount(0);
-    // The first stays the picked one, so it can be repeated further
-    await expect(bar(page, spin.id)).toHaveAttribute("data-picked", "true");
+
+    // Four alike, back to back, read as one block: what, how many times, and where
+    await expect(runs(page)).toHaveCount(1);
+    await expect(runs(page)).toHaveAccessibleName(
+        "Color Guard 16: Rifle drop spin, 4 times, every 2 counts. Page 3, counts 4–11. Click for the exact moves.",
+    );
+    await expect(bar(page, spin.id)).toHaveCount(0);
+    // The first stays the picked one, so it can be repeated further: the block says the picked
+    // cue is inside it
+    await expect(settings(page)).toBeVisible();
+    await expect(runs(page)).toHaveAttribute("data-picked", "within");
     await page.screenshot({ path: test.info().outputPath("repeated.png") });
+
+    // A click opens the list at the run: a line for each spin, and all four picked at once
+    await runs(page).click();
+    await expect(list(page, "position")).toBeVisible();
+    await expect(
+        listLines(page, "position").and(page.locator("[data-in-block]")),
+    ).toHaveCount(4);
+    const all = page.getByTestId("position-lane-list-pick-all");
+    await expect(all).toHaveText("Pick all 4 cues");
+    await page.screenshot({ path: test.info().outputPath("list.png") });
+    await all.click();
+    await expect(page.getByTestId("cue-settings-count")).toHaveText("4 cues");
 
     // All the copies are one undo step, and one redo
     await done(page);
@@ -188,11 +187,7 @@ test("copies stop before their next cue and at the show's end, and the settings 
     await times(page).fill("9");
     await times(page).blur();
     await expect(times(page)).toHaveValue("2");
-    // Dragged as far as the lane goes, the outlines stop there too
-    await dragHandle(page, spin.id, 30);
-    await expect(ghosts(page)).toHaveCount(1);
-    await expect(label(page)).toHaveText("×2 · to Page 3 count 8");
-    await page.mouse.up();
+    await run(page).click();
     await waitForIdle(page);
     await expect
         .poll(() => cues(show))
@@ -202,8 +197,7 @@ test("copies stop before their next cue and at the show's end, and the settings 
             [41, "rifle.present", null, GUARD],
         ]);
 
-    // Now the first has a spin right after it: no handle, and the control says why
-    await expect(handle(page)).toHaveCount(0);
+    // Now the first has a spin right after it: the control says why there is no room
     await expect(times(page)).toBeDisabled();
     await expect(run(page)).toHaveAttribute("aria-disabled", "true");
     await expect(run(page)).toHaveAccessibleDescription(
@@ -214,7 +208,6 @@ test("copies stop before their next cue and at the show's end, and the settings 
     await bar(page, present.id).click();
     await expect(settings(page)).toBeVisible();
     await expect(repeat(page)).toHaveCount(0);
-    await expect(handle(page)).toHaveCount(0);
     await done(page);
 
     // On the show's last four counts one more fits, and the end is what stops it
@@ -235,10 +228,12 @@ test("copies stop before their next cue and at the show's end, and the settings 
             [63, "rifle.dropSpin", 2, GUARD],
         ]);
     // The copy ends on the show's last count: nothing fits after it, and the reason is the end
-    const last = (await positionCues(show)).at(-1)!;
-    await bar(page, last.id).click();
-    await expect(bar(page, last.id)).toHaveAttribute("data-picked", "true");
-    await expect(handle(page)).toHaveCount(0);
+    // (the two are one block now, so the second is picked from the list the block opens: its
+    // line, on count 62)
+    await done(page);
+    await pickInList(page, "position", runs(page).last(), 62);
+    await expect(settings(page)).toHaveAttribute("data-editing", "true");
+    await expect(runs(page).last()).toHaveAttribute("data-picked", "within");
     await expect(run(page)).toHaveAccessibleDescription(
         "No room to repeat it: the show ends too soon after it",
     );
@@ -293,7 +288,7 @@ test("Repeat without a drag: the settings line, the cue's menu and the palette",
         .toEqual([37, 39, 41, 43, 45]);
 });
 
-test("only a toss or a spin repeats: equipment for some counts has no handle and no control", async ({
+test("only a toss or a spin repeats: equipment for some counts has no control", async ({
     show,
 }) => {
     const { page } = show;
@@ -307,7 +302,6 @@ test("only a toss or a spin repeats: equipment for some counts has no handle and
     // The cue made is picked, with its length in the settings line, and nothing to repeat it
     await expect(settings(page)).toBeVisible();
     await expect(repeat(page)).toHaveCount(0);
-    await expect(page.getByTestId("equipment-lane-cue-repeat")).toHaveCount(0);
     const before = await show.query("SELECT id FROM cues");
     await page.mouse.click(700, 450);
     await page.keyboard.press("ControlOrMeta+Shift+d");
@@ -436,7 +430,7 @@ test.describe("on a tablet", () => {
     // A touch screen, with the interface on Automatic: it lays out for touch
     test.use({ touchScreen: true });
 
-    test("the handle takes a finger, and the panel's Repeat control is a finger's size", async ({
+    test("the panel's Repeat control is a finger's size, and a tap on the run it made lists its cues", async ({
         show,
     }) => {
         const { page } = show;
@@ -451,7 +445,6 @@ test.describe("on a tablet", () => {
         await toMeasure(page, 10, 4);
         await chip(page, "rifleDropSpin").click();
         await waitForIdle(page);
-        const [spin] = await positionCues(show);
 
         // The number box and the button are a finger's size
         const box = (await times(page).boundingBox())!;
@@ -461,19 +454,23 @@ test.describe("on a tablet", () => {
             44,
         );
 
-        // A finger on the handle, dragged past the middle of the second copy
-        const bar2 = (await bar(page, spin!.id).boundingBox())!;
-        const perCount = bar2.width / 2;
-        const grip = (await handle(page).boundingBox())!;
-        const from = {
-            x: grip.x + grip.width / 2,
-            y: grip.y + grip.height / 2,
-        };
-        await touchDrag(page, from, { x: from.x + perCount * 3.4, y: from.y });
+        await times(page).fill("3");
+        await run(page).click();
         await waitForIdle(page);
         await expect
             .poll(async () => (await cues(show)).map((cue) => cue[0]))
             .toEqual([37, 39, 41]);
+        // The run is one block, and a tap on it opens the list of its three spins
+        await expect(runs(page)).toHaveCount(1);
+        await expect(runs(page)).toHaveAccessibleName(
+            "Color Guard 16: Rifle drop spin, 3 times, every 2 counts. Page 3, counts 4–9. Tap for the exact moves.",
+        );
+        const at = (await runs(page).boundingBox())!;
+        await tap(page, { x: at.x + at.width / 2, y: at.y + at.height / 2 });
+        await expect(list(page, "position")).toBeVisible();
+        await expect(
+            page.getByTestId("position-lane-list-pick-all"),
+        ).toHaveText("Pick all 3 cues");
         await page.screenshot({ path: test.info().outputPath("touch.png") });
     });
 });

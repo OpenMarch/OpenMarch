@@ -9,6 +9,7 @@ import {
     waitForSettledField,
     waitForIdle,
 } from "../app.mjs";
+import { cueBlock } from "../cueRows.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 // The Equipment lane (fork #992): a cue's bar has edges like a move's clip. Dragging the end edge
@@ -76,7 +77,7 @@ test("dragging a cue's end edge sets where it ends, and one undo puts it back", 
 }) => {
     const { page } = show;
     await waitForField(page);
-    const bar = page.getByTestId("equipment-lane-cue").first();
+    const bar = cueBlock(page, "equipment", 1);
     await expect(bar).toBeVisible();
     await waitForIdle(page);
     expect(await savedLength(show)).toBe(2);
@@ -110,7 +111,7 @@ const playheadX = async (page: Page) => {
 /** The cue's bar, one count's width, and a spot in its row on empty lane space */
 async function laneSpots(page: Page) {
     await waitForField(page);
-    const bar = page.getByTestId("equipment-lane-cue").first();
+    const bar = cueBlock(page, "equipment", 1);
     await expect(bar).toBeVisible();
     await waitForIdle(page);
     const box = (await bar.boundingBox())!;
@@ -198,16 +199,21 @@ test("Write shows the cues as one Cues row; a click on it shows Animate with the
     show,
 }) => {
     const { page } = show;
-    // In Animate: where the cue's bar starts, and a count's width
+    // In Animate: where the cue's bar starts, a count's width, and the show's first count
     const { box, perCount } = await laneSpots(page);
+    const start = await playheadX(page);
     await expect(page.getByTestId("cues-row")).toHaveCount(0);
 
     await showWorkspaceMode(page, "write");
     await expect(page.getByTestId("equipment-lane")).toHaveCount(0);
     await expect(page.getByTestId("timeline-lanes-button")).toHaveCount(0);
     const { mark, y } = await cuesRowSpots(page);
-    // The mark is on the cue's count, small, with nothing to read or drag
-    expect(Math.abs(mark.x - box.x)).toBeLessThanOrEqual(1);
+    // The mark is on the cue's count (two past the show's first, where the playhead is),
+    // small, with nothing to read or drag. Write's timeline has no names column, so it fits
+    // its counts to a wider view: a count there has its own width
+    expect((box.x - start) / perCount).toBeCloseTo(2, 1);
+    const writeCount = (mark.x - (await playheadX(page))) / 2;
+    expect(Math.abs(writeCount / perCount - 1)).toBeLessThan(0.2);
     expect(mark.width).toBeLessThanOrEqual(4);
     await page.screenshot({
         path: test.info().outputPath("cues-row.png"),
@@ -216,7 +222,7 @@ test("Write shows the cues as one Cues row; a click on it shows Animate with the
     // A click beside the mark lands on the cue's count
     await page.mouse.click(mark.x + mark.width + 3, y);
     await expectMode(page, "animate");
-    await expect(page.getByTestId("equipment-lane-cue").first()).toBeVisible();
+    await expect(cueBlock(page, "equipment", 1)).toBeVisible();
     await expect(page.getByTestId("cues-row")).toHaveCount(0);
     await expectPlayheadNear(page, box.x, NEAR);
     // Nothing is picked or changed by it
@@ -225,10 +231,10 @@ test("Write shows the cues as one Cues row; a click on it shows Animate with the
     // Away from every mark: the nearest whole count
     await showWorkspaceMode(page, "write");
     const again = await cuesRowSpots(page);
-    const x = again.mark.x + perCount * 9.3;
+    const x = again.mark.x + writeCount * 9.3;
     await page.mouse.click(x, again.y);
     await expectMode(page, "animate");
-    await expectPlayheadNear(page, again.mark.x + perCount * 9, NEAR);
+    await expectPlayheadNear(page, box.x + perCount * 9, NEAR);
 });
 
 test("a show with no cues has no Cues row", async ({ show }) => {
@@ -237,7 +243,7 @@ test("a show with no cues has no Cues row", async ({ show }) => {
     await expect(page.getByTestId("cues-row")).toBeVisible();
     // The show's only cue, deleted from its tab in Animate
     await showAnimateOn(page, "Equipment");
-    await page.getByTestId("equipment-lane-cue").first().click();
+    await cueBlock(page, "equipment", 1).click();
     await page.getByTestId("cue-settings-delete").click();
     await expect.poll(() => show.query("SELECT id FROM cues")).toHaveLength(0);
     await showWorkspaceMode(page, "write");
@@ -320,7 +326,7 @@ test("the Lanes button sits in the bottom-left corner, counts hidden lanes, stay
         return box.x + box.width;
     };
     // The lane's own name, and a part row's (the tab is open: the cue for T1 and T2 has a row)
-    for (const id of ["equipment-lane-header", "equipment-lane-part-name"]) {
+    for (const id of ["equipment-lane-header", "equipment-lane-row-name"]) {
         await expect
             .poll(async () => {
                 const contentLeft = await page
@@ -382,7 +388,7 @@ test("a finger's tap just off the Lanes button's tile opens the lanes list", asy
 });
 
 // On a tablet the lane's labels are drawn at their desktop size, so the lane's name stays in its own
-// row above the part rows' names, and a finger's press just off the eye button still hides the lane
+// row above the rows' names, and a finger's press just off the eye button still hides the lane
 test("on a tablet the lane's name keeps its row, and a tap just off its eye button hides the lane", async ({
     show,
 }) => {
@@ -391,11 +397,17 @@ test("on a tablet the lane's name keeps its row, and a tap just off its eye butt
     await waitForIdle(page);
     const stop = await emulateTouchScreen(page);
     try {
+        // The touch layout follows the screen a moment after it changes: a tap before then
+        // would be aimed at the mouse layout, where the eye has no room around it to press
+        await expect(page.locator("html")).toHaveAttribute(
+            "data-input",
+            "touch",
+        );
         const header = (await page
             .getByTestId("equipment-lane-header")
             .boundingBox())!;
         const rowName = (await page
-            .getByTestId("equipment-lane-part-name")
+            .getByTestId("equipment-lane-row-name")
             .first()
             .boundingBox())!;
         expect(header.height).toBeLessThan(44);

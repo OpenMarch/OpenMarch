@@ -8,6 +8,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, bandSeedSql } from "../bandSeed.mjs";
+import { cueBlock, type ValueLane } from "../cueRows.mjs";
 
 // Step entry, in Animate (docs/timeline/ui.md, UI-34): with the Step switch on, every entry
 // that adds a cue at the playhead moves the playhead on, by the counts typed or by 1, so a run
@@ -46,22 +47,29 @@ const typed = (page: Page) => page.getByTestId("cue-typed-box");
 const strip = (page: Page) => page.getByTestId("cue-adds-to");
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
-/** A cue's bar in a lane: in its main row, or in the row of the part it was made for */
-const cueBar = (page: Page, lane: string, cueId: number) =>
+/** A cue's block in a lane: on the first row that draws it as a block of its own */
+const cueBar = (page: Page, lane: ValueLane, cueId: number) =>
+    cueBlock(page, lane, cueId);
+/** The ids of the cues a lane draws picked: the Facing lane's bars, or another lane's blocks */
+const pickedBars = (page: Page, lane: ValueLane | "facing") =>
     page
         .locator(
-            `[data-testid="${lane}-lane"] [data-testid="${lane}-lane-cue"][data-cue-id="${cueId}"]`,
+            lane === "facing"
+                ? '[data-testid="facing-lane"] [data-picked="true"][data-cue-id]'
+                : `[data-testid="${lane}-lane-block"][data-picked="true"]`,
         )
-        .first();
-/** The ids of the cues a lane draws picked */
-const pickedBars = (page: Page, lane: string) =>
-    page
-        .locator(
-            `[data-testid="${lane}-lane"] [data-testid="${lane}-lane-cue"][data-picked="true"]`,
-        )
-        .evaluateAll((bars) => [
+        .evaluateAll((picked) => [
             ...new Set(
-                bars.map((bar) => Number(bar.getAttribute("data-cue-id"))),
+                picked.flatMap((block) =>
+                    (
+                        block.getAttribute("data-cue-ids") ??
+                        block.getAttribute("data-cue-id") ??
+                        ""
+                    )
+                        .split(",")
+                        .filter(Boolean)
+                        .map(Number),
+                ),
             ),
         ]);
 /** The cues made since `before`, as [beat, value, length or turn] */

@@ -4,16 +4,7 @@ import type { CueInput } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { compileShowCues } from "../showCues";
 import { facingLane, facingRowsFor } from "../facing";
-import {
-    cueHistory,
-    foldRows,
-    keyRow,
-    kindRows,
-    MAX_PART_ROWS,
-    partsOf,
-    type KindRows,
-    type RowGroup,
-} from "../kindRows";
+import { foldRows, keyRow, MAX_PART_ROWS, partsOf } from "../kindRows";
 
 /**
  * The densest show the cue lanes have to stay clear and fast for (docs/timeline/ui.md, UI-33):
@@ -27,13 +18,6 @@ function denseShow(performers: number, counts: number) {
     // Sections of 12, so a selection of 12 is one section
     const sectionOf = (id: number) => `Section ${Math.ceil(id / 12)}`;
     const marchers = ids.map((id) => ({ id, section: sectionOf(id) }));
-    const sections: RowGroup[] = [];
-    for (const id of ids) {
-        const name = sectionOf(id);
-        const last = sections[sections.length - 1];
-        if (last?.name === name) (last.ids as number[]).push(id);
-        else sections.push({ name, ids: [id] });
-    }
     const beats = [
         { id: 1, position: 0, duration: 0 },
         ...range(1, counts).map((count) => ({
@@ -73,7 +57,7 @@ function denseShow(performers: number, counts: number) {
             createdAt: "",
             updatedAt: "",
         }));
-    return { ids, marchers, sections, beats, inputs, stored };
+    return { ids, marchers, beats, inputs, stored };
 }
 
 const timed = <T>(run: () => T): { result: T; ms: number } => {
@@ -81,42 +65,6 @@ const timed = <T>(run: () => T): { result: T; ms: number } => {
     const result = run();
     return { result, ms: performance.now() - start };
 };
-
-/** The Equipment rows of a dense show, for nobody selected and for `selected` */
-function equipmentRows(performers: number, counts: number, selected: number) {
-    const show = denseShow(performers, counts);
-    const inputs = show.inputs("equipment");
-    const cues = show.stored(inputs);
-    const compiled = timed(() =>
-        compileShowCues(show.marchers, show.beats, inputs),
-    );
-    const history = timed(() =>
-        cueHistory({
-            type: "equipment",
-            compiled: compiled.result.compiled,
-            usual: compiled.result.usual,
-        }),
-    );
-    const rowsFor = (selectedIds: readonly number[]) =>
-        timed(() =>
-            kindRows({
-                type: "equipment",
-                cues,
-                history: history.result,
-                countOfBeat: compiled.result.countOfBeat,
-                selectedIds,
-                sections: show.sections,
-                tags: [],
-            }),
-        );
-    return {
-        cues: cues.length,
-        compileMs: compiled.ms,
-        historyMs: history.ms,
-        nobody: rowsFor([]),
-        some: rowsFor(show.ids.slice(0, selected)),
-    };
-}
 
 describe("foldRows: a lane never unfolds more than eight rows", () => {
     const rows = (n: number) =>
@@ -188,87 +136,7 @@ describe("partsOf: how a band's cues split who the row is about", () => {
     });
 });
 
-describe("the row model of a show with a cue for every performer on every count", () => {
-    /** What every size must give: checked on a small show, and again on the big one */
-    const check = (
-        rows: { nobody: KindRows; some: KindRows },
-        performers: number,
-        counts: number,
-        selected: number,
-    ) => {
-        // Nobody selected: no cue is everyone's, so each count is a mark for all its cues, and
-        // everyone is a part with a row of their own
-        expect(rows.nobody.selected).toBe(false);
-        expect(rows.nobody.subject).toHaveLength(performers);
-        expect(rows.nobody.main).toEqual([]);
-        expect(rows.nobody.marks).toHaveLength(counts);
-        expect(rows.nobody.marks[0]!.cueIds).toHaveLength(performers);
-        expect(rows.nobody.parts).toHaveLength(performers);
-        expect(
-            foldRows(rows.nobody.parts, (part) =>
-                part.pieces.map((piece) => piece.from),
-            ).more,
-        ).toMatchObject({ rows: performers - 7 });
-        // Some selected: a row for each of them, each with a bar on every count
-        expect(rows.some.selected).toBe(true);
-        expect(rows.some.subject).toHaveLength(selected);
-        expect(rows.some.marks).toHaveLength(counts);
-        expect(rows.some.marks[0]!.cueIds).toHaveLength(selected);
-        expect(rows.some.parts).toHaveLength(selected);
-        for (const part of rows.some.parts) {
-            expect(part.pieces).toHaveLength(counts);
-            // One count each, one after the other
-            const first = part.pieces[0]!;
-            expect(first.to - first.from).toBe(1);
-            expect(part.pieces.at(-1)!.from).toBe(first.from + counts - 1);
-        }
-        // The lane draws seven of them and sums up the rest
-        const { shown, more } = foldRows(rows.some.parts, (part) =>
-            part.pieces.map((piece) => piece.from),
-        );
-        expect(shown).toHaveLength(Math.min(selected, 7));
-        expect(more?.rows ?? 0).toBe(Math.max(0, selected - 7));
-        if (more) {
-            expect(more.changes).toHaveLength(counts);
-            expect(more.changes[0]!.cues).toBe(selected - 7);
-        }
-    };
-
-    it("is right for 48 performers over 64 counts", () => {
-        const rows = equipmentRows(48, 64, 12);
-        expect(rows.cues).toBe(48 * 64);
-        check(
-            { nobody: rows.nobody.result, some: rows.some.result },
-            48,
-            64,
-            12,
-        );
-    });
-
-    it("stays fast for 150 performers over 1,500 counts (225,000 cues)", () => {
-        // Half the counts first, to see that the time grows with the cues and no faster
-        const half = equipmentRows(150, 750, 12);
-        const full = equipmentRows(150, 1500, 12);
-        expect(full.cues).toBe(225_000);
-        check(
-            { nobody: full.nobody.result, some: full.some.result },
-            150,
-            1500,
-            12,
-        );
-        // No tight limit: machines differ. The times are printed for the record
-        const ms = (n: number) => `${n.toFixed(0)} ms`;
-        process.stdout.write(
-            [
-                "Equipment row model, 150 performers:",
-                `  112,500 cues: nobody selected ${ms(half.nobody.ms)}, 12 selected ${ms(half.some.ms)} (compile ${ms(half.compileMs)}, history ${ms(half.historyMs)})`,
-                `  225,000 cues: nobody selected ${ms(full.nobody.ms)}, 12 selected ${ms(full.some.ms)} (compile ${ms(full.compileMs)}, history ${ms(full.historyMs)})`,
-            ].join("\n") + "\n",
-        );
-        expect(full.nobody.ms).toBeLessThan(60_000);
-        expect(full.some.ms).toBeLessThan(60_000);
-    }, 300_000);
-
+describe("the Facing rows of a show with a cue for every performer on every count", () => {
     it("keeps the Facing lane's rows fast too (225,000 cues)", () => {
         const show = denseShow(150, 1500);
         const inputs = show.inputs("facing");

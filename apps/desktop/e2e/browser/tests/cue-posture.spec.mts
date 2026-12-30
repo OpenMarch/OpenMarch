@@ -8,6 +8,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import { cueBlock } from "../cueRows.mjs";
 
 // The Posture tab, in Animate (docs/timeline/ui.md, UI-36): the body's posture, which every
 // performer can take whatever they hold. Kneel changes over its own two counts unless told
@@ -53,12 +54,8 @@ const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
 const does = (page: Page) => page.getByTestId("selection-does-posture");
-const bar = (page: Page, cueId: number) =>
-    page
-        .locator(
-            `[data-testid="posture-lane"] [data-testid="posture-lane-cue"][data-cue-id="${cueId}"]`,
-        )
-        .first();
+/** A cue's block: on the first row that draws it as a block of its own */
+const bar = (page: Page, cueId: number) => cueBlock(page, "posture", cueId);
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
 
@@ -137,9 +134,11 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
     await expect(poseCounts(page)).toHaveValue("2");
     await expect(bar(page, kneel!.id)).toHaveAttribute("data-picked", "true");
     await expect(
-        page.locator(
-            `[data-testid="posture-lane-cue-lead"][data-cue-id="${kneel!.id}"]`,
-        ),
+        page
+            .locator(
+                `[data-testid="posture-lane-cue-lead"][data-cue-id="${kneel!.id}"]`,
+            )
+            .first(),
     ).toHaveAttribute("data-counts", "2");
     await expect(does(page)).toHaveText("Kneel");
     // The pointer off the chips, which preview what they would set

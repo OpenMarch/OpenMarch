@@ -10,12 +10,20 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import {
+    ROW,
+    blockTexts,
+    blocks,
+    cueBlock,
+    row as laneRow,
+} from "../cueRows.mjs";
 
-// The Toss tool, in Animate's Position tab (docs/timeline/ui.md, UI-38): a drag along the
-// selection's row in the Position lane, from the release count to the catch count, writes a toss
-// for everyone selected who holds a flag, a rifle or a sabre, each group its own toss, in one
-// undo step. Also the two fixes that came with it: Add selected reaches only who a Position cue
-// fits, and a typed lead-in stops where the cue before it ends.
+// The Toss tool, in Animate's Position tab (docs/timeline/ui.md, UI-38): while it is on, Enter
+// or Toss here writes a toss on the playhead's count for everyone selected who holds a flag, a
+// rifle or a sabre, each group its own toss, in one undo step. The lanes take no toss drag and
+// draw no arcs (UI-39): a toss is a block like any other move. Also the two fixes that came
+// with the tool: Add selected reaches only who a Position cue fits, and a typed lead-in stops
+// where the cue before it ends.
 //
 // 48 performers in five sections and four pages of 16 counts (`bandSeed`). A cue on beat n
 // starts on count n - 1, and measure m starts on beat 4m - 3. The guard hold flags, with sabres
@@ -70,27 +78,28 @@ const rotations = (page: Page) => page.getByTestId("cue-toss-rotations");
 const typed = (page: Page) => page.getByTestId("cue-typed-box");
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
+/** What the lane had for the tool's drag before UI-39: its row, and the arc being dragged */
 const row = (page: Page) => page.getByTestId("position-lane-toss-row");
 const preview = (page: Page) => page.getByTestId("position-lane-toss-preview");
-const label = (page: Page) => page.getByTestId("position-lane-toss-label");
-const bar = (page: Page, cueId: number) =>
-    page
-        .locator(
-            `[data-testid="position-lane"] [data-testid="position-lane-cue"][data-cue-id="${cueId}"]`,
-        )
-        .first();
+/** A cue's block: on the first row that draws it as a block of its own */
+const bar = (page: Page, cueId: number) => cueBlock(page, "position", cueId);
+/** The guard's own row in the Position lane */
+const GUARD_ROW = ROW.section("Color Guard");
 const pickedBars = (page: Page) =>
     page
-        .locator(
-            '[data-testid="position-lane"] [data-testid="position-lane-cue"][data-picked="true"]',
-        )
+        .locator('[data-testid="position-lane-block"][data-picked="true"]')
         .evaluateAll((all) => [
-            ...new Set(all.map((el) => Number(el.getAttribute("data-cue-id")))),
+            ...new Set(
+                all.flatMap((el) =>
+                    (el.getAttribute("data-cue-ids") ?? "")
+                        .split(",")
+                        .filter(Boolean)
+                        .map(Number),
+                ),
+            ),
         ]);
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
-/** The names of the rows unfolded under the Position lane's one row */
-const rowNames = (page: Page) => page.getByTestId("position-lane-part-name");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
 const longer = (page: Page) => page.getByTestId("cue-settings-counts-more");
 
@@ -129,25 +138,6 @@ async function selectFour(page: Page) {
     await page.getByTestId("cue-count-sabre").click();
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
 }
-/**
- * A press on the toss row `from` counts after the playhead, dragged to `to` counts after it and
- * not let go. The pointer is a little past each count, as a hand is.
- */
-async function pressRow(
-    page: Page,
-    perCount: number,
-    from: number,
-    to: number = from,
-) {
-    const at = await playheadX(page);
-    const box = (await row(page).boundingBox())!;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(at + from * perCount + 2, y);
-    await page.mouse.down();
-    if (to !== from)
-        await page.mouse.move(at + to * perCount + 2, y, { steps: 10 });
-}
-
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
     await showAnimate(show.page);
@@ -168,17 +158,24 @@ test("the Toss chip shows for who holds a flag, rifle or sabre, and is a mode li
     await pickWho(page, "Color Guard", 16);
     await expect(toss(page)).toHaveText("Toss");
     await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(row(page)).toHaveCount(0);
     const stepBox = (await step(page).boundingBox())!;
     const tossBox = (await toss(page).boundingBox())!;
     expect(tossBox.x).toBeGreaterThanOrEqual(stepBox.x + stepBox.width);
     expect(Math.abs(tossBox.y - stepBox.y)).toBeLessThan(2);
 
-    // On: pressed, the lane's row takes a drag, and the settings line has the tool's own
+    // On: pressed, and the settings line has the tool's own, Toss here among them. The lane
+    // gets no row to drag on (UI-39)
+    await toss(page).hover();
+    await expect(
+        page.getByRole("tooltip").filter({ hasText: "Toss here" }),
+    ).toContainText(
+        "While it's on, Enter or Toss here writes a toss at the playhead for everyone selected who can toss.",
+    );
     await toss(page).click();
     await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(row(page)).toBeVisible();
+    await expect(row(page)).toHaveCount(0);
     await expect(tossLine(page)).toBeVisible();
+    await expect(page.getByTestId("cue-toss-here")).toHaveText("Toss here");
     // Rifles have a double, so Rotations shows, on 1×
     await expect(rotations(page)).toBeVisible();
     await expect(page.getByTestId("cue-toss-rotations-1")).toHaveAttribute(
@@ -189,7 +186,6 @@ test("the Toss chip shows for who holds a flag, rifle or sabre, and is a mode li
     // Pressed again it is off
     await toss(page).click();
     await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(row(page)).toHaveCount(0);
     await expect(tossLine(page)).toHaveCount(0);
 
     // Its key turns it on, and Escape leaves it
@@ -214,7 +210,7 @@ test("the Toss chip shows for who holds a flag, rifle or sabre, and is a mode li
     await page.keyboard.press("Escape");
 });
 
-test("a drag from the release count to the catch count writes one toss, and a click one of its own counts", async ({
+test("the lane takes no toss drag: a drag along it scrubs as anywhere, and a toss is a block like any other move", async ({
     show,
 }) => {
     const { page } = show;
@@ -222,54 +218,48 @@ test("a drag from the release count to the catch count writes one toss, and a cl
     const perCount = await countWidth(page);
     await toMeasure(page, 10, 4);
     await toss(page).click();
-    await expect(row(page)).toBeVisible();
-
-    // Pressed on count 36 (count 4 of the page) and dragged three counts on
-    await pressRow(page, perCount, 0, 3);
-    await expect(preview(page)).toHaveAttribute("data-from", "36");
-    await expect(preview(page)).toHaveAttribute("data-to", "39");
-    await expect(label(page)).toHaveText("Release 4 · catch 7 · 3 counts");
-    await page.screenshot({ path: test.info().outputPath("drag.png") });
-    // The drag is the tool's: the playhead stays, and nothing is selected by a marquee
-    await expect(readout(page)).toContainText("ct 4/16");
-    await page.mouse.up();
+    // Enter writes a toss of the library's two counts on the playhead's count (count 4 of the
+    // page), and the tool stays on
+    await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
         .poll(() => cues(show))
-        .toEqual([[37, "rifle.toss1", 3, null, GUARD]]);
-    await expect(preview(page)).toHaveCount(0);
+        .toEqual([[37, "rifle.toss1", 2, null, GUARD]]);
+    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(16);
-    // The toss is the picked cue, drawn as an arc with its short name, and the tool stays on
+    // The toss is the picked cue: a block on the guard's row that says what it is, with an
+    // end to drag. No arc
     const [first] = await positionCues(show);
     await expect(bar(page, first!.id)).toHaveAttribute("data-picked", "true");
-    await expect(bar(page, first!.id)).toHaveAttribute("data-toss", "1×");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(readout(page)).toContainText("ct 4/16");
+    await expect(bar(page, first!.id)).toHaveAccessibleName(
+        "Color Guard 16: Rifle single toss. Page 3, counts 4–5",
+    );
+    await expect(
+        bar(page, first!.id).getByTestId("position-lane-cue-end"),
+    ).toHaveCount(1);
+    await expect(bar(page, first!.id).locator("svg")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("toss.png") });
 
-    // Dragged from the catch back to the release reads the same
-    await pressRow(page, perCount, 9, 6);
-    await expect(label(page)).toHaveText("Release 10 · catch 13 · 3 counts");
-    // Escape gives up the drag and keeps the tool
-    await page.keyboard.press("Escape");
+    // With the tool on, a drag along the guard's row writes nothing and shows no arc: it is
+    // the timeline's, and moves the playhead as a drag on any lane does
+    await expect(row(page)).toHaveCount(0);
+    const at = await playheadX(page);
+    const lane = (await laneRow(page, "position", GUARD_ROW).boundingBox())!;
+    const y = lane.y + lane.height / 2;
+    await page.mouse.move(at + 6 * perCount + 2, y);
+    await page.mouse.down();
+    await page.mouse.move(at + 9 * perCount + 2, y, { steps: 10 });
     await expect(preview(page)).toHaveCount(0);
     await page.mouse.up();
     await waitForIdle(page);
     expect(await cues(show)).toHaveLength(1);
+    await expect(readout(page)).not.toContainText("ct 4/16");
     await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
 
-    // A click with no drag is a toss of the library's two counts
-    await pressRow(page, perCount, 6);
-    await expect(preview(page)).toHaveAttribute("data-to", "44");
-    await page.mouse.up();
-    await waitForIdle(page);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([
-            [37, "rifle.toss1", 3, null, GUARD],
-            [43, "rifle.toss1", 2, null, GUARD],
-        ]);
-
     // Each toss is one undo step
+    await page.keyboard.press("Enter");
+    await waitForIdle(page);
+    await expect.poll(async () => (await cues(show)).length).toBe(2);
     await done(page);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => (await cues(show)).length).toBe(1);
@@ -277,12 +267,11 @@ test("a drag from the release count to the catch count writes one toss, and a cl
     await expect.poll(async () => (await cues(show)).length).toBe(0);
 });
 
-test("without a drag: Enter or Toss here tosses at the playhead, and with Step on it moves to the catch", async ({
+test("Enter or Toss here tosses at the playhead, and with Step on it moves to the catch", async ({
     show,
 }) => {
     const { page } = show;
     await pickWho(page, "Color Guard", 16);
-    const perCount = await countWidth(page);
     await toMeasure(page, 10, 4);
     await toss(page).click();
     // Rotations on 2×: the rifles' double toss, never read from how long it is
@@ -298,7 +287,9 @@ test("without a drag: Enter or Toss here tosses at the playhead, and with Step o
         .toEqual([[37, "rifle.toss2", 2, null, GUARD]]);
     await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
     const [double] = await positionCues(show);
-    await expect(bar(page, double!.id)).toHaveAttribute("data-toss", "2×");
+    await expect(bar(page, double!.id)).toHaveAccessibleName(
+        "Color Guard 16: Rifle double toss. Page 3, counts 4–5",
+    );
     await done(page);
 
     // The button says the same, for a tablet with no Enter
@@ -315,21 +306,20 @@ test("without a drag: Enter or Toss here tosses at the playhead, and with Step o
     await step(page).click();
     await expect(step(page)).toHaveAttribute("aria-pressed", "true");
     await toMeasure(page, 13, 16);
-    await pressRow(page, perCount, 0, 4);
-    await page.mouse.up();
+    await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
         .poll(async () => (await cues(show)).at(-1))
-        .toEqual([49, "rifle.toss1", 4, null, GUARD]);
-    await expect(readout(page)).toContainText("ct 4/16");
+        .toEqual([49, "rifle.toss1", 2, null, GUARD]);
+    await expect(readout(page)).toContainText("ct 2/16");
     await expect(settings(page)).toHaveCount(0);
     // So the next toss starts where this one was caught
     await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
         .poll(async () => (await cues(show)).at(-1))
-        .toEqual([53, "rifle.toss1", 2, null, GUARD]);
-    await expect(readout(page)).toContainText("ct 6/16");
+        .toEqual([51, "rifle.toss1", 2, null, GUARD]);
+    await expect(readout(page)).toContainText("ct 4/16");
 });
 
 test("a selection holding flags and rifles gets a toss each, in one undo step, typed too", async ({
@@ -344,16 +334,12 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
     await waitForIdle(page);
     await tab(page, "Position").click();
     await pickWho(page, "Color Guard", 16);
-    const perCount = await countWidth(page);
     await toMeasure(page, 4, 12);
     expect(await chipKeys(page)).toEqual(["family-flag", "family-rifle"]);
 
     await toss(page).click();
     await expect(rotations(page)).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("mixed.png") });
-    await pressRow(page, perCount, 0, 2);
-    await expect(label(page)).toHaveText("Release 12 · catch 14 · 2 counts");
-    await page.mouse.up();
+    await page.keyboard.press("Enter");
     await waitForIdle(page);
     // The flags their one toss, the rifles their single
     await expect
@@ -362,9 +348,14 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
             [13, "flag.toss1", 2, null, TWELVE],
             [13, "rifle.toss1", 2, null, FOUR],
         ]);
-    // Unfolded, each group's toss is on a row named by what they hold and how many they are,
-    // as the group's chip is: not two rows both called Hand-picked
-    await expect(rowNames(page)).toHaveText([/^Flag\s*12$/, /^Rifle\s*4$/]);
+    // The guard's row draws the two as two bands of one block, each saying whose it is
+    await expect
+        .poll(() => blockTexts(page, "position", GUARD_ROW))
+        .toEqual([
+            "Color Guard 16: G1–4: Rifle single toss. Page 1, counts 12–13",
+            "Color Guard 16: G5–16: Flag single toss. Page 1, counts 12–13",
+        ]);
+    await page.screenshot({ path: test.info().outputPath("mixed.png") });
     // Both are picked, so what comes next (a length, Repeat, the trash) is for the whole toss
     const both = (await positionCues(show)).map((cue) => cue.id);
     await expect
@@ -381,14 +372,13 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
             [15, "flag.toss1", 2, null, TWELVE],
             [15, "rifle.toss1", 2, null, FOUR],
         ]);
-    // Each group's tosses stay on its own row, however many there are
-    await expect(rowNames(page)).toHaveText([/^Flag\s*12$/, /^Rifle\s*4$/]);
-    await expect(
-        page
-            .getByTestId("position-lane-part")
-            .nth(1)
-            .getByTestId("position-lane-cue"),
-    ).toHaveCount(2);
+    // Twice back to back, the two groups together are one block that says how many times,
+    // and it holds the picked cues
+    const again = blocks(page, "position", GUARD_ROW);
+    await expect(again).toHaveCount(1);
+    await expect(again).toHaveAttribute("data-kind", "repeat");
+    await expect(again).toHaveAttribute("data-picked", "within");
+    await page.screenshot({ path: test.info().outputPath("mixed-twice.png") });
     // The repeat is one undo step, and so is the toss for both groups
     await done(page);
     await page.keyboard.press("ControlOrMeta+z");
@@ -398,8 +388,7 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
 
     // On 2× the rifles toss a double and the flags, who have none, their single
     await page.getByTestId("cue-toss-rotations-2").click();
-    await pressRow(page, perCount, 0);
-    await page.mouse.up();
+    await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
         .poll(() => cues(show))
@@ -439,10 +428,12 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
     await expect
         .poll(() => cues(show))
         .toEqual([[13, "rifle.toss2", 2, null, FOUR]]);
-    // The row's name selects its performers, as a section's row does
-    await expect(rowNames(page)).toHaveText([/^Rifle\s*4$/]);
-    await rowNames(page).first().click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
+    // On the guard's row it is a block of its own that says whose it is
+    await expect
+        .poll(() => blockTexts(page, "position", GUARD_ROW))
+        .toEqual([
+            "Color Guard 16: G1–4: Rifle double toss. Page 1, counts 12–13",
+        ]);
 });
 
 test("Add selected on a Position cue reaches only who its value fits, and says so when nobody does", async ({
@@ -527,14 +518,15 @@ test("a typed lead-in stops where the cue before it ends, and says it was shorte
     // The lane draws the two counts it has, and neither cue is flagged
     const present = (await positionCues(show)).at(-1)!;
     await expect(
-        page.locator(
-            `[data-testid="position-lane-cue-lead"][data-cue-id="${present.id}"]`,
-        ),
+        page
+            .locator(
+                `[data-testid="position-lane-cue-lead"][data-cue-id="${present.id}"]`,
+            )
+            .first(),
     ).toHaveAttribute("data-counts", "2");
+    await expect(blocks(page, "position")).not.toHaveCount(0);
     await expect(
-        page.locator(
-            '[data-testid="position-lane"] [data-testid="position-lane-cue"][data-flagged="true"]',
-        ),
+        page.locator('[data-testid="position-lane-block"][data-flagged]'),
     ).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("lead.png") });
 
@@ -653,10 +645,9 @@ test("a chip's own change is cut to the room it has, and a word typed alone says
         [38, "posture.neutral", null],
         [39, "posture.kneel", 2],
     ]);
+    await expect(blocks(page, "posture")).not.toHaveCount(0);
     await expect(
-        page.locator(
-            '[data-testid="posture-lane"] [data-testid="posture-lane-cue"][data-flagged="true"]',
-        ),
+        page.locator('[data-testid="posture-lane-block"][data-flagged]'),
     ).toHaveCount(0);
 });
 
@@ -664,7 +655,7 @@ test.describe("on a tablet", () => {
     // A touch screen, with the interface on Automatic: it lays out for touch
     test.use({ touchScreen: true });
 
-    test("the chip is a finger's size in the Position panel, and a finger's drag along the row writes a toss", async ({
+    test("the chip is a finger's size in the Position panel, Toss here tosses, and a tap on the toss picks it", async ({
         show,
     }) => {
         const { page } = show;
@@ -690,10 +681,28 @@ test.describe("on a tablet", () => {
         const here = (await page.getByTestId("cue-toss-here").boundingBox())!;
         expect(here.height).toBeGreaterThanOrEqual(44);
 
-        // A finger down six counts after the playhead and dragged three counts on. (On the
-        // playhead itself a finger takes the playhead, as everywhere on the timeline)
+        // Toss here does what Enter does, on the playhead's count
+        await page.getByTestId("cue-toss-here").click();
+        await waitForIdle(page);
+        await expect
+            .poll(() => cues(show))
+            .toEqual([[37, "rifle.toss1", 2, null, GUARD]]);
+        const [made] = await positionCues(show);
+        await expect(bar(page, made!.id)).toHaveAttribute(
+            "data-picked",
+            "true",
+        );
+        await page.screenshot({ path: test.info().outputPath("touch.png") });
+
+        // A finger's drag along the guard's row writes no toss (UI-39): the lane has no row
+        // for the tool
+        await expect(row(page)).toHaveCount(0);
         const at = await playheadX(page);
-        const lane = (await row(page).boundingBox())!;
+        const lane = (await laneRow(
+            page,
+            "position",
+            GUARD_ROW,
+        ).boundingBox())!;
         const y = lane.y + lane.height / 2;
         await touchDrag(
             page,
@@ -701,83 +710,21 @@ test.describe("on a tablet", () => {
             { x: at + 9 * perCount + 1, y },
         );
         await waitForIdle(page);
-        await expect
-            .poll(() => cues(show))
-            .toEqual([[43, "rifle.toss1", 3, null, GUARD]]);
-        // The finger's drag was the tool's: the playhead is where it was
-        await expect(readout(page)).toContainText("ct 4/16");
-        await page.screenshot({ path: test.info().outputPath("touch.png") });
+        expect(await cues(show)).toHaveLength(1);
 
-        // The row is thinner than a finger, so a finger just under it is still the row's: on
-        // bare lane there, eight px below the strip. The row is drawn no taller for it
-        expect(lane.height).toBe(24);
+        // Done, then a tap on the toss picks it again: its settings are back in the panel
         await done(page);
-        const under = lane.y + lane.height + 8;
-        await touchDrag(
-            page,
-            { x: at + 11 * perCount + 1, y: under },
-            { x: at + 13 * perCount + 1, y: under },
+        await expect(settings(page)).toHaveCount(0);
+        const block = (await bar(page, made!.id).boundingBox())!;
+        await tap(page, {
+            x: block.x + block.width / 2,
+            y: block.y + block.height / 2,
+        });
+        await expect(bar(page, made!.id)).toHaveAttribute(
+            "data-picked",
+            "true",
         );
-        await waitForIdle(page);
-        await expect
-            .poll(() => cues(show))
-            .toEqual([
-                [43, "rifle.toss1", 3, null, GUARD],
-                [48, "rifle.toss1", 2, null, GUARD],
-            ]);
-        await expect(readout(page)).toContainText("ct 4/16");
-        await done(page);
-        await page.keyboard.press("ControlOrMeta+z");
-        await expect.poll(async () => (await cues(show)).length).toBe(1);
-
-        // What is around the row keeps its own presses. A toss for four of the sixteen is on
-        // a row of its own under the strip, inside the strip's finger height: a finger on
-        // that bar picks it, and draws no toss over it
-        await toMeasure(page, 7, 8);
-        await page.getByTestId("cue-count-sabre").click();
-        await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
-        await toMeasure(page, 13, 16);
-        await page.getByTestId("cue-toss-here").click();
-        await waitForIdle(page);
-        await expect
-            .poll(() => cues(show))
-            .toEqual([
-                [43, "rifle.toss1", 3, null, GUARD],
-                [49, "rifle.toss1", 2, null, FOUR],
-            ]);
-        await done(page);
-        await tab(page, "Select").click();
-        await page
-            .getByTestId("toolbar-panel")
-            .getByRole("button", { name: /^Color Guard/ })
-            .first()
-            .click();
-        await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(16);
-        await tab(page, "Position").click();
-        await expect(rowNames(page)).toHaveText([/^Rifle\s*4$/]);
-        const four = page
-            .getByTestId("position-lane-part")
-            .getByTestId("position-lane-cue");
-        const strip = (await row(page).boundingBox())!;
-        const under4 = (await four.boundingBox())!;
-        expect(under4.y - (strip.y + strip.height)).toBeLessThan(6);
-        await tap(page, { x: under4.x + under4.width / 2, y: under4.y + 3 });
-        await expect(four).toHaveAttribute("data-picked", "true");
-        await waitForIdle(page);
-        expect((await cues(show)).length).toBe(2);
-        await done(page);
-        await page.keyboard.press("ControlOrMeta+z");
-        await expect.poll(async () => (await cues(show)).length).toBe(1);
-        await toMeasure(page, 10, 4);
-
-        // Toss here does what Enter does, on the playhead's count
-        await page.getByTestId("cue-toss-here").click();
-        await waitForIdle(page);
-        await expect
-            .poll(() => cues(show))
-            .toEqual([
-                [37, "rifle.toss1", 2, null, GUARD],
-                [43, "rifle.toss1", 3, null, GUARD],
-            ]);
+        await expect(settings(page)).toBeVisible();
+        expect(await cues(show)).toHaveLength(1);
     });
 });

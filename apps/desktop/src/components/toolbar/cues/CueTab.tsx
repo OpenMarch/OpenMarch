@@ -188,8 +188,9 @@ function StepToggle() {
 }
 
 /**
- * The Toss tool's switch (UI-38), beside Step in the Position tab: pressed while a drag along the
- * Position lane writes a toss. It runs the `cueTossTool` action, as the palette and its key do.
+ * The Toss tool's switch (UI-38, UI-39), beside Step in the Position tab: while pressed, the tab
+ * shows the tool's settings (Rotations and "Toss here") and Enter tosses at the playhead. It runs
+ * the `cueTossTool` action, as the palette and its key do. The lanes take no toss drag (UI-39).
  */
 function TossToggle() {
     const { t } = useTranslate();

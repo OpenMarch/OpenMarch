@@ -816,9 +816,12 @@ const TimelineSurface = memo(function TimelineSurface({
         [model.beatCount, model.pages],
     );
     const width = model.beatCount * pixelsPerBeat;
-    const initialPageWidth = model.pages.some((page) => page.isInitial)
-        ? TIMELINE_INITIAL_PAGE_WIDTH
-        : 0;
+    // The home page's column, and with it the room the lanes ask for left of the first count
+    // (their rows' names, `TimelineBand.gutter`)
+    const initialPageWidth =
+        (model.pages.some((page) => page.isInitial)
+            ? TIMELINE_INITIAL_PAGE_WIDTH
+            : 0) + (props.lanes?.gutter ?? 0);
     const surfaceWidth = width + initialPageWidth + TIMELINE_END_INSET;
     const showWaveform = model.waveform.peaksByBeat.some(
         (peaks) => peaks.length > 0,
@@ -960,6 +963,7 @@ const TimelineSurface = memo(function TimelineSurface({
     // start flag are grabbed above them, so a cue's edge under either line is still the cue's
     const lanesTakePresses = lanes?.takesPresses === true;
     const lanesScroll = useScrollTop(viewportRef, lanesTakePresses);
+    const [lanesOver, setLanesOver] = useState<HTMLDivElement | null>(null);
     const linesGrabHeight = bandFocus
         ? trackTop
         : lanesTakePresses
@@ -1395,6 +1399,7 @@ const TimelineSurface = memo(function TimelineSurface({
                                 : undefined,
                             viewportRef,
                             onZoom: laneZoom,
+                            overlay: lanesOver ?? undefined,
                         })}
                     </div>
                     {/* The clips dropping out of a page box (`useClipDrops`), over the pinned
@@ -1658,6 +1663,21 @@ const TimelineSurface = memo(function TimelineSurface({
                             />
                         )}
                     </div>
+                    {/* Over the pinned layers, for what a lane shows that is not on the time
+                        axis (`TimelineBandGeometry.overlay`). It scrolls with the tracks, so it
+                        is cut off where they pass under the ruler */}
+                    {lanes && (
+                        <div
+                            ref={setLanesOver}
+                            data-testid="timeline-lanes-over"
+                            className="pointer-events-none absolute inset-x-0 top-0 z-[2]"
+                            style={{
+                                height: surfaceHeight,
+                                // (the home page's column, left of count 0, is the lanes' too)
+                                clipPath: `inset(${lanesScroll + audioTop}px 0 0 ${-initialPageWidth}px)`,
+                            }}
+                        />
+                    )}
                 </div>
                 {rangeMenu.element}
             </div>

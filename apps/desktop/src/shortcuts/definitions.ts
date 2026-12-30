@@ -852,9 +852,10 @@ const STATIC_ACTIONS = {
             },
         ],
     },
-    // The Toss tool (UI-38), a mode like Step entry in Animate's Position tab: while it's on, a
-    // drag along the Position lane writes a toss from release to catch for everyone selected who
-    // can toss. T is free on the field (Tap tempo's T is the tempo editor's)
+    // The Toss tool (UI-38), a mode like Step entry in Animate's Position tab: while it's on, the
+    // tab shows its settings and Enter writes a toss on the playhead for everyone selected who can
+    // toss (the lanes take no toss drag, UI-39). T is free on the field (Tap tempo's T is the
+    // tempo editor's)
     cueTossTool: {
         labelKey: "actions.cues.tossTool",
         toggleOnKey: "actions.cues.tossToolOn",
@@ -865,7 +866,7 @@ const STATIC_ACTIONS = {
         defaultBindings: ["T"],
         ignoreRepeat: true,
     },
-    // A toss of its own counts on the playhead, without a drag: Enter while the tool is on
+    // A toss of its own counts on the playhead: Enter while the tool is on
     // (`TossToolKeys`), and the tool's button on a tablet. Unbound
     cueTossAtPlayhead: {
         labelKey: "actions.cues.tossAtPlayhead",

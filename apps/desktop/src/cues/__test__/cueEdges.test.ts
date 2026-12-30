@@ -10,7 +10,7 @@ import {
     turnStartDrag,
 } from "../cueEdges";
 import { compileShowCues } from "../showCues";
-import { cueHistory, kindRows } from "../kindRows";
+import { consolidateRow, kindHistory, rosterOf } from "../consolidate";
 
 /** A cue on beat 10; the row's next cue starts on beat 30. */
 const momentary = { start: 10, length: 8 };
@@ -259,46 +259,52 @@ describe("cue edges among the performers' other cues (#992 review)", () => {
                 duration: 0.5,
             })),
         ];
-        // The lane's one row, with the cues' own performers as who it is about
+        // The guard's row as the lane reads it: what they hold, and what they do over it
         const pieces = (cues: DatabaseCue[]) => {
             const show = compileShowCues(guard, beats, cues);
-            return kindRows({
-                type: "equipment",
-                cues,
-                history: cueHistory({
+            const row = consolidateRow(
+                { key: "guard", people: [1, 2] },
+                kindHistory({
                     type: "equipment",
                     compiled: show.compiled,
-                    usual: show.usual,
+                    ids: [1, 2],
                 }),
-                countOfBeat: show.countOfBeat,
-                selectedIds: [],
-                sections: [],
-                tags: [],
-            }).main.map((p) => [p.from, p.to, p.cueId]);
+                rosterOf(guard),
+            );
+            return {
+                held: row.held
+                    .filter((d) => d.cueIds.length > 0)
+                    .map((d) => [d.from, d.to, ...d.cueIds]),
+                moves: row.moves.map((d) => [d.from, d.to, ...d.cueIds]),
+            };
         };
-        // Scenario 1, Sabre lengthened to 6 counts: the rifle comes back after it
+        // Scenario 1, Sabre lengthened to 6 counts: a toss over the rifle, which they hold on
         const sabre = cueAt(2, 20, 4);
         const one = [cueAt(1, 10), sabre, cueAt(3, 60)];
         const longer = drag(one, sabre, "end", 2);
         expect(
             pieces([cueAt(1, 10), cueAt(2, 20, longer.length), cueAt(3, 60)]),
-        ).toEqual([
-            [10, 20, 1],
-            [20, 26, 2],
-            [26, 60, 1],
-            [60, 96, 3],
-        ]);
+        ).toEqual({
+            held: [
+                [10, 60, 1],
+                [60, 96, 3],
+            ],
+            moves: [[20, 26, 2]],
+        });
         // Scenario 3, Sabre's start dragged back: it keeps counts 10 to 59
         const lasting = cueAt(2, 10);
         const three = [cueAt(1, 5), lasting, cueAt(3, 60)];
         const earlier = drag(three, lasting, "start", -7);
         expect(
             pieces([cueAt(1, 5), cueAt(2, earlier.start), cueAt(3, 60)]),
-        ).toEqual([
-            [5, 6, 1],
-            [6, 60, 2],
-            [60, 96, 3],
-        ]);
+        ).toEqual({
+            held: [
+                [5, 6, 1],
+                [6, 60, 2],
+                [60, 96, 3],
+            ],
+            moves: [],
+        });
     });
 });
 

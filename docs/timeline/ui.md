@@ -1462,7 +1462,10 @@ from it. The spec still wins on the model; this file decides presentation.
   the show, so a band with many cues had many rows, most of them about people the user wasn't
   working on. Each of those lanes is now one row, about who is selected, and only the kind being
   worked on shows more. No schema, migration or file format change. The Facing lane joined the
-  rule in UI-31.
+  rule in UI-31. **Replaced in part by UI-39** for the Position, Posture, Equipment and
+  Visible lanes: "The one row", "How long a bar runs", "Only the kind being worked on
+  unfolds" and what "A bar is the cue" says of a part's name now describe only the Facing
+  lane. Names, the toolbar's line, Only | All and how Only is stored stand.
   - **Who a row is about.** The selected performers; with nobody selected, everyone who can
     take that kind of cue. The lane's name says so after a dot: "Equipment · Trumpet 12". With
     nobody selected it is the lane's name alone.
@@ -1531,9 +1534,10 @@ from it. The spec still wins on the model; this file decides presentation.
     (_lead default_). In a cue tab's panel the "Adds to" line takes a line of its own.
   - **Facing.** The Facing lane follows the same rule since UI-31, with diamonds for its one
     row. Its picked cue gets the Only / All switch in the toolbar.
-  - **How.** `cues/kindRows.ts` is the rule, pure: `cueHistory` turns a compile into each
-    performer's pieces once, and `kindRows` makes the main row, its marks and the part rows
-    for a selection. `cues/whoName.ts` is the naming rule (`useWhoNamer` gives it the show's
+  - **How.** `cues/kindRows.ts` was the rule, pure: `cueHistory` turns a compile into each
+    performer's pieces once, and `kindRows` made the main row, its marks and the part rows
+    for a selection (since UI-39 the file keeps `cueHistory` and what the Facing lane uses,
+    and `timeline/cues/CueLanes.tsx` draws the value lanes in place of `EquipmentLane.tsx`). `cues/whoName.ts` is the naming rule (`useWhoNamer` gives it the show's
     marchers and saved groups). `EquipmentLane.tsx` draws both lanes; `useCueTabOpen` says
     which one unfolds. The switch's choice is `scope` in `cueSelectionStore`, read by
     `useCueCommands` (`part`, `scope`); a split is `planCueRevalue` for a value and
@@ -1748,6 +1752,10 @@ from it. The spec still wins on the model; this file decides presentation.
   this." Three rules, the same in Equipment, Visible and Facing. A show with few cues draws
   and works exactly as before: nothing here applies until cues are too close, a name doesn't
   fit, or a kind has more than eight rows. No schema, migration or file format change.
+  **Replaced by UI-39 in the Position, Posture, Equipment and Visible lanes**, which have no
+  bands, no zoom-in click and no "+N more" row: a row there says what its people do however
+  many cues that is. What follows still describes the Facing lane, and "Only what is in view
+  is drawn" holds everywhere.
   - **The busy band.** Where a row's bars, marks or diamonds start too close together to tell
     apart or press, that stretch of the row is one band instead: a rounded strip in the row's
     place, drawn darker where more changes. Things with room are drawn as they always were,
@@ -2163,8 +2171,8 @@ from it. The spec still wins on the model; this file decides presentation.
     `cues/libraryValueName.ts` its words. `CueChoice` gained a library variant
     (`cueChoice.ts`); `whoHasWhat.ts` counts it and gives the pips (`posePipsAt`);
     `kindRows.ts` turns the compile's transition segments into a bar's lead-in.
-    `ToolbarTabStore.CUE_TABS` is the order everything follows. `EquipmentLane.tsx` draws the
-    lanes, `CueTab.tsx` the tabs, `CueSettings.tsx` (`PoseCounts`) and `CueValueSettings.tsx`
+    `ToolbarTabStore.CUE_TABS` is the order everything follows. `EquipmentLane.tsx` drew the
+    lanes (`CueLanes.tsx` since UI-39), `CueTab.tsx` the tabs, `CueSettings.tsx` (`PoseCounts`) and `CueValueSettings.tsx`
     the settings line. `cue-position.spec.mts` and `cue-posture.spec.mts` hold it to these
     rules.
 
@@ -2185,8 +2193,9 @@ from it. The spec still wins on the model; this file decides presentation.
     or not at all (_lead default_).
   - **Who.** The rule Copy to playhead has (UI-32): on Only, the selected part of a cue made
     for more; on All, everyone in it.
-  - **In the lane.** A small round handle with the repeat icon sits just past the picked
-    bar's right end, where one more fits; it isn't the bar's end, which still drags the
+  - **In the lane** (_removed by UI-39_: a repeat is now drawn as one block, "×4", and
+    written from the settings line, the menu, the command or "x4"). A small round handle
+    with the repeat icon sat just past the picked bar's right end, where one more fits; it isn't the bar's end, which still drags the
     length. Dragged right, each copy shows as a dashed outline once the pointer passes its
     middle, never more than fit, with a label over them: "×4 · to Page 3 count 12" (the total,
     this one counted, and where the last one ends). Letting go writes them all as one undo
@@ -2212,15 +2221,19 @@ from it. The spec still wins on the model; this file decides presentation.
     Step on or off: the cue stays picked, so it can be repeated further (_lead default_).
   - **How.** `cues/cueRepeat.ts` is the rule (`repeatRoom`, `planCueRepeat`,
     `planCuesRepeat`), pure and unit-tested; `useCueCommands` (`repeatRoom`, `repeat`,
-    `planEntry`, `enterTyped`) and the `cueRepeat` action call it; `EquipmentLane.tsx` draws
-    the handle and the outlines, `CueSettings.tsx` (`Repeat`) the control, `cueText.ts` reads
+    `planEntry`, `enterTyped`) and the `cueRepeat` action call it; `EquipmentLane.tsx` drew
+    the handle and the outlines (gone with UI-39), `CueSettings.tsx` (`Repeat`) the control, `cueText.ts` reads
     "x4". `cue-repeat.spec.mts` holds it to these rules.
 
 - **UI-38: The Toss tool, and tosses as arcs (project owner, 2026-12-26).** From the same
   request as UI-37. A toss is two moments, the release and the catch, and the lane is where
   both can be pointed at: with the **Toss** tool on, a drag along the Position lane from the
   release count to the catch count writes the toss. The design details are _lead defaults_.
-  No schema, migration, file format or core type change.
+  No schema, migration, file format or core type change. **Replaced in part by UI-39**: "The
+  drag", "The lane shows while the tool is on", "A toss draws as an arc", "Rows by what is
+  held" and the drag half of "Tablet" are gone. The chip, Rotations, "After a toss",
+  "Without dragging" (Enter and Toss here), "Typed" and "Add selected reaches who the cue
+  fits" stand: the tool is now what arms Enter and shows Rotations and Toss here.
   - **The chip.** **Toss** sits beside Step in the Position tab, with an arc icon, while
     someone the tab is about holds a flag, a rifle or a sabre on the playhead's count (and
     for as long as the tool is on). It is a mode as Step is: pressed while on, pressed again
@@ -2292,11 +2305,159 @@ from it. The spec still wins on the model; this file decides presentation.
     unit-tested, with `isTossValue` and `leadRoom` in `cues/libraryCues.ts`;
     `cues/cueTossStore.ts` holds the mode and `cues/TossToolKeys.ts` its Enter and Escape;
     `useCueCommands` (`tossGroups`, `tossAt`, `addable`) and the `cueTossTool`,
-    `cueTossAtPlayhead` and `cueTossDouble` actions call them; `EquipmentLane.tsx` takes the
-    drag and draws the arcs (`TossArc`), `CueTab.tsx` the chip and its settings. The rows by
-    what is held are `kindRows`' `byHeld` with `sharedCarry` (`cues/libraryCues.ts`); the
+    `cueTossAtPlayhead` and `cueTossDouble` actions call them; `EquipmentLane.tsx` took the
+    drag and drew the arcs (`TossArc`), `CueTab.tsx` the chip and its settings. The rows by
+    what is held were `kindRows`' `byHeld` with `sharedCarry` (`cues/libraryCues.ts`); the
     settings line's limit is `CueCommands.leadRoom`. `cue-toss.spec.mts` holds it to these
     rules.
+
+- **UI-39: A cue lane is fixed rows about people, each the shortest true description (project
+  owner, 2026-12-30).** Owner: "right now we just put +41 when we have people selected and that
+  isn't good enough ... we need to be able to see what is happening", and, for a show of 250
+  with thousands of cues, rows that are "readable and understandable but not overwhelming",
+  with "a way to see a specific section or specific people's exact moves and cues throughout".
+  The Position, Posture, Equipment and Visible lanes are drawn again from the start; the
+  Facing lane is as it was (UI-31, UI-33). The rows no longer follow the cues (a row per set
+  of performers a cue was made for): they are about people, the same rows in every lane, and
+  each row draws the shortest description that is still true of its people, "the way you'd
+  say it out loud". This replaces the rows of UI-30, the bands and the eight-row cap of UI-33
+  in these four lanes, the rows by what is held of UI-38, and the lane halves of UI-37 and
+  UI-38; each says so where it applies. The details are _lead defaults_ from a mockup the
+  owner approved. No schema, migration, file format, IPC or core type change: everything here
+  is worked out from the compiled cues for display.
+  - **The rows.** The lane whose tab is open shows a row per **family** (Woodwind, Brass,
+    Battery, Color Guard, in the app's order), each with an arrow that opens it into a row per
+    **section**; a family with one section in the show is that section's row. Under them a
+    **Groups** row opens into a row per saved group. There is never a row per person, never a
+    row made for a cue, no "+N more" and no cap: a show of 250 in 13 sections is 4 family rows
+    and Groups, and at most 13 section rows and the saved groups more. A row's name has its
+    head count ("Brass 112"). Whoever takes no cue of the lane's kind is left out, and with
+    them any row left empty.
+  - **Open and closed.** The families start open while the family and section rows together
+    are ten or fewer (`OPEN_ROWS_MAX`), so a small band starts as its sections and a big one
+    as its families. Groups starts closed. What the user opens or closes is remembered for the
+    session (`CueRowsStore`), the same in every lane, and not saved.
+  - **The selection.** While performers are selected a **Selected** row is pinned above the
+    others ("Selected 3"), about exactly them. When the selection is exactly one of the rows
+    shown, that row is marked instead (its name in the accent color) and there is no pinned
+    row; if it is out of sight in a scrolled lane the rows scroll to it. A row that holds some
+    of the selection says how many, quietly, after its name: a small dot and "3". A click on a
+    row's name opens the exact-moves list about it (below); the arrow opens and closes it,
+    and so does the name of a row that is open, which draws nothing of its own.
+  - **A lane whose tab isn't open is one row**: the selected performers if any are, else
+    everyone. With performers selected the lane's name is followed by a dot and how many of
+    them the row is about, with their name as its tooltip.
+  - **The names have a column of their own.** In Animate, while a value lane shows, the
+    timeline keeps 104 px left of the first count (`TimelineBand.gutter`, `NAMES_WIDTH`) for
+    the rows' names, so a name never covers a block and the shortening rules of UI-31 aren't
+    needed here. Write has no such column, so the same count is 104 px further left there.
+  - **More rows than fit scroll inside the lane.** The rows area shows three rows (26 px
+    each) in a short window, one more for every 60 px of window height past 700, and eight at
+    most (`rowsRoom`), so the field keeps its room; past that the rows scroll by the wheel, a
+    drag on the names, or the bar at the right. Only the rows in sight are drawn.
+  - **What a row draws: two layers.** What its people **hold** (a lasting value: an
+    instrument's position, a posture, what they carry, hidden) is underneath and pale; what
+    they **do** (a toss, a spin: a cue with a length) is on top, solid and set in 3 px. The
+    kind's own default draws nothing, so a row of people at rest is empty.
+  - **The shortest true description**, in this order, for each stretch of the row:
+    - **Everyone together**: one block with the value's name ("Sticks in").
+    - **All but a few**: the block, with the few as a thin strip along its bottom ("Sticks
+      in, all but S3 (Sticks down)"; where that doesn't fit, "Sticks in · all but 1", so the
+      exception is never dropped before the name is).
+    - **Two or three groups**: stacked bands, each saying who ("T1–6 · Horns up").
+    - **A ripple** (the same move, each person or group a fixed number of counts after the
+      last): one slanted block with a mark at each step ("Toss ripple"; said in full "Toss,
+      passed down the line every 2 counts"). A ripple of moves is a thin slanted streak, so it
+      sits on a faint tint its whole length.
+    - **A phrase ripple** (a canon: the same run of moves passed along): slanted, showing the
+      phrase's moves in their colors.
+    - **A repeat** (the same move back to back): the move once, on a tint as long as the
+      repeats, with a mark at each start and "×4".
+    - **Parts**: up to three (`MAX_PART_BANDS`) stacked, each its own description in
+      miniature ("3 parts").
+    - **Many**: more than that is one striped block that says how many ("12 different
+      parts"). Opening the row's family, or the list, is how to see them.
+  - **Marks.** A cue that sends a row's people back to the default is a small outlined mark
+    on its count ("Back to Horns up"), and a cue that changes nothing for the row (it sets
+    what they already hold) is a thin mark on its count, so both can still be seen and
+    picked. There is no mark under a move: the move is drawn over that count and takes its
+    clicks, and the list has the cue.
+  - **One wording.** A block's label, its tooltip, its accessible name, the list's lines and
+    the list's header all come from one pure function (`describe` in `cues/rows/words.ts`),
+    through the app's translations. The label is drawn whole or not at all, with shorter
+    forms where the full one doesn't fit ("Toss ripple", "Ripple", nothing). A held block
+    with moves drawn over it has its label in the clear stretches between them, never under
+    one, and at most one for each 240 px of the lane (`LABEL_EVERY`), so a long block still
+    says what it is wherever the view is. On a bright solid block (yellow, green) the label is
+    dark in the dark theme too (`LANE_SOLID`). The tooltip and
+    accessible name always say it all, with whose row and where: "Snare 6: Sticks in, passed
+    down the line every count. Page 2, counts 1–6." A block that lasts to the end of the show
+    reads "From Page 1 count 8 on", or "The whole show". Counts read as the timeline's own
+    readout says them.
+  - **Home.** The kind's default is named only where it has to be (a cue's mark, the few in
+    "all but", a group among groups): "Back to" and the default's name, or "Back to their
+    usual" where their defaults differ (each section's own carry).
+  - **Only what is in view is drawn**, as in UI-33. Blocks too narrow to tell apart at the
+    zoom (three or more under 5 px) are one striped block with how many.
+  - **Nothing is worked out for the playhead.** A lane consolidates when the cues, the
+    roster, the selection or its open rows change, and after an edit only the rows holding
+    someone whose cues changed; playing and moving the playhead consolidate nothing and draw
+    no row again.
+  - **The whole-show map.** Above the open lane's rows: one line per row shown (3 px, and
+    thinner where the rows would make the map taller than 4 px for each row of room), one cell
+    per page, in the accent color, stronger where more happens (together, in groups, a
+    ripple or many parts). It always spans the whole show, whatever the zoom. A box marks the
+    counts the timeline has in view and a tick the playhead. A click or a drag on the map
+    moves the view there; it never moves the playhead.
+  - **The exact-moves list.** The open lane's header has a **Rows | List** switch. The list
+    takes the place of the map and the rows, across the timeline's width and over its
+    playhead line, until Rows is chosen again: one line per move, under a heading per page
+    ("Page 12"), each with its counts, what it is and who does it. It is two rows taller than
+    the rows it replaces. It opens about the whole row from the row's name, and from a ripple, a
+    phrase ripple, a repeat, parts or many, scrolled to that block, with a header saying what
+    the block is and where, and **Pick all N cues**, which picks the cues behind it.
+    - A repeat is one line per time. A ripple, a phrase ripple or many parts is one line for
+      the whole, then each move it is made of, set in under it. The step that ends a held
+      ripple (the last people joining, which the block after it owns) is listed under the
+      ripple too, and "Pick all" counts its cue.
+    - A **find box** takes a drill number, a run ("F1-6"), a section or a saved group, from
+      anywhere in the show; people outside the row are listed as their own. A click on a
+      line's who narrows the list to them. The list stays on the same count while who it is
+      about changes. Narrowed to some of a block's people, the header drops the block's words
+      and "Pick all", which spoke for all of them; when the find box names no one the list
+      says so and keeps the title it had.
+    - **One person's list** covers all five kinds, each line saying which.
+    - A click on a line moves the playhead to its count and picks its cue. **Select them**
+      selects who the list is about.
+    - The lines are virtualized: a list of thousands draws the few in sight.
+  - **Clicking a block.** A block that is one cue, or cues made together for everyone in it,
+    picks as a cue's bar always did: the toolbar's settings line, the cue's menu, Only | All
+    (UI-30), stepping with `,` and `.`, drag to move and the edges to change a length or a
+    lead-in are all as before. Any other block opens the list at itself, and its tooltip says
+    so ("Click for the exact moves"). A double-click on any block opens the list. A block
+    that holds the picked cue without being it shows a ring.
+  - **What went with the old rows.** Rows per cue's performers, "Hand-picked" rows, quiet
+    bars and marks under the one row (UI-30); busy bands, their zoom-in click and the "+N
+    more" row in these four lanes (UI-33; Facing keeps its own); Repeat's handle beside the
+    picked bar (UI-37: Times, the Repeat button, Repeat cue… and "x4" stay); the Toss tool's
+    drag along the lane, its dashed arc, tosses drawn as arcs and the rows by what is held
+    (UI-38: the chip, Rotations, Toss here, Enter and "toss" stay, and the lane no longer
+    shows just because the tool is on).
+  - **Tablet.** The same rows, map and list. The arrows, the names, the eye, the switch and
+    the scroll bar have 44 px to press; the list's lines are 44 px tall; a tap on a block
+    does what a click does; a mark for a cue that changes nothing takes a press 18 px either
+    side. The list is reached by the switch and by a tap on a row's name, never only by a
+    double tap.
+  - **How.** `cues/consolidate/` is the rule for what a row says (`kindHistory`,
+    `createConsolidator`, `consolidateRow`, `exactMoves`, `mapLevels`), pure and unit-tested;
+    `cues/rows/` is the rows themselves (`rowTree.ts`), the wording (`words.ts`), the map's
+    pages (`map.ts`), the list's lines (`list.ts`) and the hook that keeps a kind's history
+    (`useKindHistory.ts`). `stores/CueRowsStore.ts` holds what is open and each lane's view.
+    `timeline/cues/CueLanes.tsx` draws the four lanes, with `rows/RowBlocks.tsx` (a row's
+    blocks), `rows/RowsMap.tsx`, `rows/MovesList.tsx`, `rows/useCueDrag.ts` (move, length and
+    lead-in drags) and `rows/labelFit.ts`. `cues/kindRows.ts` keeps only what the Facing lane
+    uses. `cue-rows.spec.mts`, `cue-dense.spec.mts` and `cue-big.spec.mts` hold it to these
+    rules on a band of 48, on 6,144 cues and on a show of 250.
 
 ## Mapping the spec onto the view model
 

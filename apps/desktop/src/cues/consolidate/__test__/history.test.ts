@@ -61,6 +61,7 @@ function historyOf(
     cues: readonly CueInput[],
     previous?: KindHistory,
     hints = false,
+    home?: string,
 ): KindHistory {
     const { compiled, countOfBeat } = compileShowCues(MARCHERS, BEATS, cues);
     const starts = new Map(cues.map((c) => [c.id, countOfBeat.get(c.beatId)!]));
@@ -69,6 +70,7 @@ function historyOf(
         compiled,
         ids: EVERYONE,
         previous,
+        home,
         ...(hints && { cueStart: (id: number) => starts.get(id) }),
     });
 }
@@ -199,6 +201,31 @@ describe("history from the compile", () => {
             ROSTER,
         );
         expect(row.held.map((d) => d.kind)).toEqual(["all", "all", "groups"]);
+    });
+
+    it("reads a cue for the kind's one default as going home, for someone the compile never shows there", () => {
+        // The guard is off the field from the show's first count, and comes on at 8
+        const off = cue("visible", 0, "visible.off", GUARD);
+        const on = cue("visible", 8, "visible.on", GUARD);
+        // Nothing says what the guard's default is: on the field is a value like any other
+        const unknown = historyOf("visible", [off, on]);
+        expect(held(unknown, 7)).toEqual([
+            [0, 8, "builtin:visible.off", 0, off.id],
+            [8, 64, "builtin:visible.on", 0, on.id],
+        ]);
+        // Told that on the field is everyone's default, coming on is going home
+        const history = historyOf(
+            "visible",
+            [off, on],
+            undefined,
+            false,
+            "builtin:visible.on",
+        );
+        expect(held(history, 7)).toEqual([
+            [0, 8, "builtin:visible.off", 0, off.id],
+            [8, 64, DEFAULT_KEY, 0, on.id],
+        ]);
+        expect(held(history, 1)).toEqual([[0, 64, DEFAULT_KEY, 0]]);
     });
 
     it("says people's different defaults as one thing held: their own", () => {

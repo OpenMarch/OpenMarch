@@ -9,7 +9,8 @@
  * - A lasting cue that sets the person's own default (horns up again, "their own instrument") is
  *   them going home: it is the default, with the cue that sent them there. A person is known to
  *   have a default only where the compile shows one, so someone under a cue from count 0 to the
- *   end has none to go back to.
+ *   end has none to go back to, unless the kind has one default for everyone (`home`: on the
+ *   field for Visible).
  * - A value that shows only while standing still (a kneel) is still the person's cue while they
  *   travel, so the default that stands in for it there is read as the cue.
  * - A momentary cue covers what is held under it. A held change that lands under one is put on
@@ -77,12 +78,13 @@ export function personHistory(
     segments: readonly CueSegment[],
     cueStart?: CueStart,
     shared: SharedCues = newShared(),
+    home?: string,
 ): PersonHistory {
     // Which layer each cue is in, read off its own segments
     const { whats, moving } = shared;
     let counts = 0;
     /** The person's own defaults, as value and settings */
-    let homes: Set<string> | null = null;
+    let homes: Set<string> | null = home === undefined ? null : new Set([home]);
     for (const seg of segments) {
         if (seg.to > counts) counts = seg.to;
         if (seg.kind === "default" && seg.hiddenCueId === undefined)
@@ -250,6 +252,7 @@ export function kindHistory({
     ids,
     previous,
     cueStart,
+    home,
 }: {
     type: CueType;
     compiled: CompiledCues;
@@ -257,6 +260,11 @@ export function kindHistory({
     ids: Iterable<number>;
     previous?: KindHistory;
     cueStart?: CueStart;
+    /**
+     * The value that is everyone's default in this kind, where it has one (on the field for
+     * Visible): a cue that sets it sends them home, even someone the compile never shows there.
+     */
+    home?: string;
 }): KindHistory {
     const shared = newShared();
     const all = [...ids];
@@ -277,6 +285,7 @@ export function kindHistory({
             compiled.segments(id, type),
             cueStart,
             shared,
+            home,
         );
         const before = previous?.get(id);
         history.set(

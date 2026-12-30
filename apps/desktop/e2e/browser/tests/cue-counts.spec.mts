@@ -14,9 +14,11 @@ import {
     BAND,
     BRASS,
     EVERYONE,
+    BAND_CUES,
     bandSeedSql,
     denseSeedSql,
 } from "../bandSeed.mjs";
+import { ROW, cueBlock } from "../cueRows.mjs";
 
 // Who has what on a count (docs/timeline/ui.md, UI-35). A cue tab's chips are the lanes' legend:
 // each value the lanes draw in a color has a dot of that color. While the people the tab is
@@ -341,22 +343,21 @@ test.describe("in a show with a few cues", () => {
         // On the first count a cue has everyone hold nothing: nothing to tell apart
         await expect(counts(page)).toHaveCount(0);
 
-        // The dot is the bar's own color: measure 7 has the guard's flags and sabres as bars
+        // The dot is the block's own color: on measure 7 four of the guard have sabres, a block
+        // of its own on their row. (A move is drawn in the full color; what is held under it
+        // is paler, and their own flags draw nothing)
         await pickWho(page, "Color Guard", 16);
         await goTo(page, "m7");
         const background = (locator: Locator) =>
             locator.evaluate((el) => getComputedStyle(el).backgroundColor);
-        for (const tone of ["flag", "sabre"] as const) {
-            const bar = page
-                .locator(
-                    `[data-testid="equipment-lane-cue"][data-holds="${tone}"]:not([data-quiet])`,
-                )
-                .first();
-            await expect(bar).toBeVisible();
-            expect(await background(dot(tone)), tone).toBe(
-                await background(bar),
-            );
-        }
+        const sabres = cueBlock(
+            page,
+            "equipment",
+            BAND_CUES.sabresA,
+            ROW.section("Color Guard"),
+        );
+        await expect(sabres).toBeVisible();
+        expect(await background(dot("sabre"))).toBe(await background(sabres));
 
         // Twelve of the guard hold flags there and four hold sabres
         await expect

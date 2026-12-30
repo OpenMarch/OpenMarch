@@ -8,6 +8,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import { ROW, blocks, cueBlock } from "../cueRows.mjs";
 
 // The Position tab, in Animate (docs/timeline/ui.md, UI-36): how performers hold what they hold.
 // Its choices come from the cue library, in groups by what is held, and a choice is written only
@@ -67,16 +68,10 @@ const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
 const does = (page: Page) => page.getByTestId("selection-does-position");
-const bars = (page: Page) =>
-    page.locator(
-        '[data-testid="position-lane"] [data-testid="position-lane-cue"]',
-    );
-const bar = (page: Page, cueId: number) =>
-    page
-        .locator(
-            `[data-testid="position-lane"] [data-testid="position-lane-cue"][data-cue-id="${cueId}"]`,
-        )
-        .first();
+/** Every block the Position lane draws */
+const bars = (page: Page) => blocks(page, "position");
+/** A cue's block: on the first row that draws it as a block of its own */
+const bar = (page: Page, cueId: number) => cueBlock(page, "position", cueId);
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
 
@@ -235,13 +230,17 @@ test("a mixed selection has a chip per thing held, and a choice is written only 
     // The lane has both: the toss for its counts, and Horns down from here on
     await expect(bars(page)).not.toHaveCount(0);
     const [toss, down] = await positionCues(show);
-    await expect(bar(page, toss!.id)).toHaveAttribute(
-        "data-value",
-        "builtin:flag.toss1",
+    // (each block says who, what and where: the twelve with flags on the guard's row)
+    await expect(
+        cueBlock(page, "position", toss!.id, ROW.section("Color Guard")),
+    ).toHaveAccessibleName(
+        "Color Guard 16: G5–16: Flag single toss. Page 2, counts 8–9",
     );
-    await expect(bar(page, down!.id)).toHaveAttribute(
-        "data-value",
-        "builtin:horn.down",
+    await expect(
+        cueBlock(page, "position", down!.id, ROW.family("Brass")),
+    ).toHaveAccessibleName(
+        // (as far as count 40, where the soloists put their horns away)
+        "Brass 26: Horns down. Page 2 count 12 to Page 3 count 7",
     );
     await page.screenshot({ path: test.info().outputPath("mixed.png") });
 
@@ -290,9 +289,12 @@ test("a lasting position changes over the counts set, and its lane bar shows the
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "horn.down", null, 3, ids(BRASS)]]);
-    const lead = page.locator(
-        `[data-testid="position-lane-cue-lead"][data-cue-id="${cue!.id}"]`,
-    );
+    // (the brass's cue is on their family's row and on each section's: the first is enough)
+    const lead = page
+        .locator(
+            `[data-testid="position-lane-cue-lead"][data-cue-id="${cue!.id}"]`,
+        )
+        .first();
     await expect(lead).toHaveAttribute("data-counts", "2");
     // It has no end to drag: it lasts until their next position
     await expect(

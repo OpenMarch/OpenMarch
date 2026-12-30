@@ -9,7 +9,7 @@
  * - Each lands by the rule every cue write follows (`planCueCopy`, so `landOn`), and they are
  *   plain, separate cues afterwards.
  *
- * Pure, so the lane's drag, the settings line, the typed box and the tests read the same answers.
+ * Pure, so the settings line, the typed box and the tests read the same answers.
  */
 import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";

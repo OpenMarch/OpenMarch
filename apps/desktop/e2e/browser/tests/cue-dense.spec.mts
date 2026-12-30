@@ -1,6 +1,7 @@
 import { test, expect } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
+    clickMarcher,
     emulateTouchScreen,
     selectedDrillNumbers,
     showAnimateOn,
@@ -8,30 +9,43 @@ import {
     waitForIdle,
     waitForSettledField,
 } from "../app.mjs";
-import { BAND_COUNTS, EVERYONE, denseSeedSql } from "../bandSeed.mjs";
+import { BAND_COUNTS, denseSeedSql } from "../bandSeed.mjs";
+import {
+    ROW,
+    blockTexts,
+    blocks,
+    cueBlock,
+    list,
+    listLines,
+    row,
+    rowNames,
+    showRows,
+} from "../cueRows.mjs";
 
-// The cue lanes with more cues than fit (docs/timeline/ui.md, UI-33). Where a row's bars, marks
-// or diamonds start too close together to draw, that stretch is one busy band, which says how
-// many changes it holds and zooms the timeline in when clicked. A lane unfolds eight rows at
-// most (the eighth sums up the rest), draws only what is in view, and shows a name only where
-// the whole name fits.
+// The cue lanes with more cues than fit (docs/timeline/ui.md, UI-39; the Facing lane, UI-33). A
+// value lane's rows are always the band's families, sections and saved groups: where a row's
+// people each do their own thing it is one block that says how many parts there are, and a
+// click on it lists every one of their cues. Nothing is cut to "+N more", and only what is in
+// view is drawn. The Facing lane keeps its busy bands, which zoom in when clicked.
 //
 // The busiest show there is (`denseSeedSql`): 48 performers over 64 counts, each with an
 // Equipment cue and a Facing cue of their own on every count. 6,144 cues.
 test.use({ seedSql: denseSeedSql() });
 
-/** The most an unfolded lane is tall, in px: its one row, eight part rows and its padding */
-const EQUIPMENT_MAX = 24 + 8 * 20 + 4;
+/**
+ * The most an open value lane is tall, in px: its name, its map of the show and eight rows.
+ * More rows than that scroll inside it
+ */
+const EQUIPMENT_MAX = 20 + 28 + 8 * 26 + 6;
 /** The same for Facing: its name, its diamonds, eight rows and its padding */
 const FACING_MAX = 20 + 20 + 8 * 20 + 4;
 /**
- * The most elements a lane draws in this show at this window: seven part rows of 64 bars with
- * their handles and names, drawn at once only because the whole show fits the window. Before
- * UI-33 the Equipment lane alone drew over 18,000.
+ * The most elements the Equipment lane draws in this show: seven rows of one block each, their
+ * names, and the map. Before UI-33 the lane drew over 18,000, and before UI-39 up to 4,500.
  */
-const LANE_MAX_ELEMENTS = 4500;
-/** The tallest the whole timeline is with a lane unfolded, in px */
-const TIMELINE_MAX = 460;
+const LANE_MAX_ELEMENTS = 300;
+/** The tallest the whole timeline is with a lane open, in px */
+const TIMELINE_MAX = 520;
 
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
@@ -80,33 +94,50 @@ const namedBars = (page: Page, bar: string, name: string) =>
         [bar, name] as const,
     );
 
+const BAND_ROWS = [
+    "Brass26",
+    "Trumpet12",
+    "Mellophone8",
+    "Tuba6",
+    "Snare6",
+    "Color Guard16",
+    "Groups2",
+];
+/** T1's Equipment cue on count 30: cue `n` is T1's on count `n - 1` */
+const T1_COUNT_30 = 31;
+
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
     await showAnimateOn(show.page, "Equipment");
     await waitForIdle(show.page);
 });
 
-test("with nobody selected each lane's row is one busy band, and a lane unfolds eight rows at most", async ({
+test("with nobody selected each row is one block that says how many parts it has, and no row is summed up", async ({
     show,
 }) => {
     const { page } = show;
-    // Animate opens on Equipment. Every count has 48 cues, each for one performer: no bar is
-    // everyone's, so the row is its marks, and 64 marks of 48 cues each are one band
-    const marks = page.getByTestId("equipment-lane-marks-band");
-    await expect(marks).toHaveCount(1);
-    await expect(marks).toHaveAttribute("data-changes", String(BAND_COUNTS));
-    await expect(marks).toHaveAttribute(
-        "data-cues",
-        String(BAND_COUNTS * EVERYONE.length),
-    );
+    // Animate opens on Equipment: the same rows a quiet show has. Every count has 48 cues,
+    // each for one performer, so no row has anything to say of everyone in it: each is one
+    // block for the whole show, which says how many parts there are and opens their cues
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+    await expect(blocks(page, "equipment")).toHaveCount(6);
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.section("Trumpet")))
+        .toEqual([
+            "Trumpet 12: 4 different parts. The whole show. Click for the exact moves.",
+        ]);
+    const many = blocks(page, "equipment", ROW.section("Trumpet"));
+    await expect(many).toHaveAttribute("data-kind", "many");
+    await expect(many).toHaveText("4 different parts");
+    // Nothing stands for rows that aren't shown
     await expect(
-        page.getByTestId("equipment-lane-marks-band-label"),
-    ).toHaveText("64 changes · Each of 48 differs");
-    await expect(marks).toHaveAttribute(
-        "aria-label",
-        /^64 changes, .+ to .+\. Each of 48 differs\. Click to zoom in\.$/,
-    );
-    // The Facing lane's diamonds, each a stack of 48, are one band too
+        lane(page, "equipment").locator(
+            '[data-testid$="-more-rows"], [data-testid$="-more"]',
+        ),
+    ).toHaveCount(0);
+    await expect(lane(page, "equipment").getByText(/^\+\d+/)).toHaveCount(0);
+
+    // The Facing lane's diamonds, each a stack of 48, are one band (UI-33)
     const keys = page.getByTestId("facing-lane-keys-band");
     await expect(keys).toHaveCount(1);
     await expect(keys).toHaveAttribute("data-changes", String(BAND_COUNTS));
@@ -114,33 +145,6 @@ test("with nobody selected each lane's row is one busy band, and a lane unfolds 
         "64 changes · Each of 48 differs",
     );
     await expect(page.getByTestId("facing-lane-key")).toHaveCount(0);
-
-    // 48 parts: seven rows, and one that sums up the other 41. Each row's cues are all one
-    // performer's, so it is named for them
-    await expect(page.getByTestId("equipment-lane-part")).toHaveCount(7);
-    await expect(page.getByTestId("equipment-lane-part-name")).toHaveText([
-        "T1",
-        "T2",
-        "T3",
-        "T4",
-        "T5",
-        "T6",
-        "T7",
-    ]);
-    const more = page.getByTestId("equipment-lane-more-rows");
-    await expect(more).toHaveCount(1);
-    await expect(more).toHaveAttribute("data-rows", "41");
-    const moreName = page.getByTestId("equipment-lane-more-rows-name");
-    await expect(moreName).toHaveText("+41 more");
-    // The rest's cues, all 41 on every count, are a band of their own in it
-    await expect(more.getByTestId("equipment-lane-band-label")).toHaveText(
-        "64 changes",
-    );
-    await moreName.hover();
-    await expect(
-        page.getByRole("tooltip").filter({ hasText: "more parts" }),
-    ).toHaveText("41 more parts. Select fewer performers to see each.");
-    await page.mouse.move(0, 0);
 
     // The lanes stay small and the timeline leaves the field its room
     expect(await heightOf(page, "equipment-lane")).toBeLessThanOrEqual(
@@ -154,20 +158,18 @@ test("with nobody selected each lane's row is one busy band, and a lane unfolds 
     await page.screenshot({ path: test.info().outputPath("everyone.png") });
 });
 
-test("a selection's rows fold the same way; selecting fewer performers shows each part", async ({
+test("a selection changes no row; one performer's Selected row has each of their cues to pick", async ({
     show,
 }) => {
     const { page } = show;
     await pickWho(page, "Trumpet", 12);
-    // Twelve trumpets, each with cues of their own: seven rows and "+5 more"
-    await expect(page.getByTestId("equipment-lane-part")).toHaveCount(7);
-    await expect(page.getByTestId("equipment-lane-more-rows-name")).toHaveText(
-        "+5 more",
-    );
+    // Twelve trumpets, each with cues of their own: still their one row, marked as the selection
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
     await expect(
-        page.getByTestId("equipment-lane-marks-band-label"),
-    ).toHaveText("64 changes · Each of 12 differs");
-    // Facing unfolds the same way: each trumpet's row is one band, with no diamond or handle
+        row(page, "equipment", ROW.section("Trumpet")),
+    ).toHaveAttribute("data-selection", "exact");
+    await expect(blocks(page, "equipment")).toHaveCount(6);
+    // Facing unfolds its own way (UI-33): each trumpet's row is one band, with no diamond or handle
     await tab(page, "Facing").click();
     await expect(page.getByTestId("facing-lane-row")).toHaveCount(7);
     await expect(page.getByTestId("facing-lane-more-rows-name")).toHaveText(
@@ -197,73 +199,101 @@ test("a selection's rows fold the same way; selecting fewer performers shows eac
         .poll(() => namedBars(page, "facing-lane-hold", "facing-lane-label"))
         .toBeGreaterThan(20);
 
-    // Six tubas fit: a row each, and no row for the rest
+    // Six tubas: a Facing row each, and their one Equipment row
     await pickWho(page, "Tuba", 6);
     await expect(page.getByTestId("facing-lane-row")).toHaveCount(6);
     await expect(page.getByTestId("facing-lane-more-rows")).toHaveCount(0);
     await tab(page, "Equipment").click();
-    await expect(page.getByTestId("equipment-lane-part")).toHaveCount(6);
-    await expect(page.getByTestId("equipment-lane-more-rows")).toHaveCount(0);
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+    await expect(row(page, "equipment", ROW.section("Tuba"))).toHaveAttribute(
+        "data-selection",
+        "exact",
+    );
+
+    // One performer alone is no row: a Selected row, where each of their cues in view is a
+    // block of its own to pick
+    await clickMarcher(page, "T1");
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1"]);
+    await expect
+        .poll(() => rowNames(page, "equipment"))
+        .toEqual(["Selected1", ...BAND_ROWS]);
+    const own = cueBlock(page, "equipment", T1_COUNT_30, ROW.selected);
+    await own.click();
+    await expect(own).toHaveAttribute("data-picked", "true");
+    await expect(page.getByTestId("cue-settings")).toBeVisible();
+    // Their section's row holds the picked cue, and says so with a ring
+    await expect(
+        blocks(page, "equipment", ROW.section("Trumpet")),
+    ).toHaveAttribute("data-picked", "within");
+    expect(await elementsIn(page, "equipment")).toBeLessThan(900);
 });
 
-test("a click on a band zooms in around the count clicked until its cues are bars with names, and changes nothing else", async ({
+test("a click on a row's block lists its people's cues, a few at a time; the find box narrows it and a line picks its cue", async ({
     show,
 }) => {
     const { page } = show;
-    // A window the zoomed show is wider than, to see that only what is in view is drawn
     await page.setViewportSize({ width: 1100, height: 900 });
     await waitForIdle(page);
-    await pickWho(page, "Trumpet", 12);
     const readout = page.getByTestId("timeline-readout");
-    const bars = page.getByTestId("equipment-lane-cue");
-    const band = page.getByTestId("equipment-lane-marks-band");
-    await expect(band).toHaveCount(1);
-    // The trumpets' own bars have room to be bars, but none for a name: none shows a piece of one
-    await expect(bars).toHaveCount(7 * BAND_COUNTS);
-    await expect(page.getByTestId("equipment-lane-cue-name")).toHaveCount(0);
-
-    // Pick T1's cue on count 30: it is one of the cues in the band of marks, which marks it
-    const cueId = 31;
-    const bar = page.locator(
-        `[data-testid="equipment-lane-cue"][data-cue-id="${cueId}"]`,
-    );
-    await bar.click();
-    await expect(bar).toHaveAttribute("data-picked", "true");
-    await expect(
-        page.getByTestId("equipment-lane-marks-band-picked"),
-    ).toHaveCount(1);
     const before = await readout.textContent();
 
-    // Right-click does nothing: a band has no menu
-    await band.click({ button: "right", position: { x: 300, y: 8 } });
+    // Right-click does nothing: a block of many cues has no menu
+    const many = blocks(page, "equipment", ROW.section("Trumpet"));
+    await many.click({ button: "right" });
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(band).toHaveCount(1);
+    await expect(list(page, "equipment")).toHaveCount(0);
 
-    // Click the band over the picked bar
-    const at = (await bar.boundingBox())!;
-    const x = at.x + at.width / 2;
-    const bandBox = (await band.boundingBox())!;
-    await page.mouse.click(x, bandBox.y + bandBox.height / 2);
-    // Zoomed in, each mark has room: the band is gone, and the bars carry their names
-    await expect(band).toHaveCount(0);
-    await expect
-        .poll(() =>
-            namedBars(page, "equipment-lane-cue", "equipment-lane-cue-value"),
-        )
-        .toBeGreaterThan(20);
-    // The count that was clicked is still under the pointer
-    const after = (await bar.boundingBox())!;
-    expect(after.width).toBeGreaterThan(40);
-    expect(after.x).toBeLessThanOrEqual(x);
-    expect(after.x + after.width).toBeGreaterThanOrEqual(x);
-    // The playhead, the selection and the picked cue are as they were
+    // A click opens the exact moves in the rows' place: every trumpet's cue, by page
+    await many.click();
+    await expect(list(page, "equipment")).toBeVisible();
+    await expect(page.getByTestId("equipment-lane-rows")).toHaveCount(0);
+    await expect(page.getByTestId("equipment-lane-list-title")).toHaveText(
+        "Exact moves · Trumpet 12",
+    );
+    await expect(page.getByTestId("equipment-lane-list-pick-all")).toHaveText(
+        "Pick all 768 cues",
+    );
+    await expect(
+        page.getByTestId("equipment-lane-list-page").first(),
+    ).toHaveText("Start of the show");
+    // 768 cues, and only the lines in view are in the page
+    expect(await listLines(page, "equipment").count()).toBeLessThan(60);
+    expect(await elementsIn(page, "equipment")).toBeLessThan(900);
+    // Opening it moved nothing
     expect(await readout.textContent()).toBe(before);
-    expect(await selectedDrillNumbers(page)).toHaveLength(12);
-    await expect(bar).toHaveAttribute("data-picked", "true");
-    // Only what is in view is drawn: fewer bars than before, though each is wider
-    expect(await bars.count()).toBeLessThan(7 * BAND_COUNTS);
-    expect(await elementsIn(page, "equipment")).toBeLessThan(LANE_MAX_ELEMENTS);
-    await page.screenshot({ path: test.info().outputPath("zoomed.png") });
+    await page.screenshot({ path: test.info().outputPath("list.png") });
+
+    // The find box narrows it to one performer
+    await page.getByTestId("equipment-lane-list-find").fill("T1");
+    await expect(page.getByTestId("equipment-lane-list-title")).toHaveText(
+        "Exact moves · T1",
+    );
+    // T1's cue on count 30: its line moves the playhead there and picks the cue
+    const mine = page.locator(
+        '[data-testid="equipment-lane-list-line"][data-kind="equipment"][data-from="30"]',
+    );
+    const lines = page.getByTestId("equipment-lane-list-lines");
+    await expect
+        .poll(async () => {
+            if ((await mine.count()) === 0)
+                await lines.evaluate((el) => (el.scrollTop += 150));
+            return mine.count();
+        })
+        .toBe(1);
+    await mine.getByTestId("equipment-lane-list-line-go").click();
+    await expect(page.getByTestId("cue-settings")).toBeVisible();
+    await expect.poll(() => readout.textContent()).not.toBe(before);
+    await expect(readout).toContainText("ct 14/16");
+
+    // Back at the rows, the block that holds the picked cue says so
+    await showRows(page, "equipment");
+    await expect(list(page, "equipment")).toHaveCount(0);
+    await expect(
+        blocks(page, "equipment", ROW.section("Trumpet")),
+    ).toHaveAttribute("data-picked", "within");
+    await expect(
+        blocks(page, "equipment", ROW.section("Tuba")),
+    ).not.toHaveAttribute("data-picked");
 });
 
 test("Enter on a band zooms in, and the diamonds it held can be stepped along", async ({
@@ -283,12 +313,12 @@ test("Enter on a band zooms in, and the diamonds it held can be stepped along", 
     ).toHaveAttribute("data-layers", "3");
 });
 
-test("Previous change and Next change step through every change inside a band", async ({
+test("Previous change and Next change step through every change inside a block", async ({
     show,
 }) => {
     const { page } = show;
     const readout = page.getByTestId("timeline-readout");
-    await expect(page.getByTestId("equipment-lane-marks-band")).toHaveCount(1);
+    await expect(blocks(page, "equipment")).toHaveCount(6);
     // Every count is a change: each press is one count on
     const seen: string[] = [(await readout.textContent()) ?? ""];
     for (let step = 0; step < 4; step++) {
@@ -301,11 +331,11 @@ test("Previous change and Next change step through every change inside a band", 
     expect(new Set(seen).size).toBe(5);
     await page.keyboard.press(",");
     await expect.poll(() => readout.textContent()).toBe(seen[3]);
-    // The band is still one band: stepping moved the playhead, not the zoom
-    await expect(page.getByTestId("equipment-lane-marks-band")).toHaveCount(1);
+    // The rows are as they were: stepping moved the playhead, and nothing else
+    await expect(blocks(page, "equipment")).toHaveCount(6);
 });
 
-test("on a touch screen things need a finger's room: rows of bars are bands, and a tap zooms in", async ({
+test("on a touch screen a tap on a row's block lists its cues, on lines a finger's height", async ({
     show,
 }) => {
     const { page } = show;
@@ -315,31 +345,19 @@ test("on a touch screen things need a finger's room: rows of bars are bands, and
     // The reloaded app opens Animate on Position; the rows are the Equipment tab's
     await showAnimateOn(page, "Equipment");
     await waitForIdle(page);
-    // A bar a count wide is too little for a finger here: each performer's row is one band, and
-    // says whose it is, as each of its bars would
-    const rowBands = page
-        .getByTestId("equipment-lane-part")
-        .getByTestId("equipment-lane-band");
-    await expect(rowBands).toHaveCount(7);
-    await expect(
-        page
-            .getByTestId("equipment-lane-part")
-            .first()
-            .getByTestId("equipment-lane-band-label"),
-    ).toHaveText("64 changes");
-    await expect(rowBands.first()).toHaveAttribute(
-        "aria-label",
-        /^64 changes, .+\. Tap to zoom in\.$/,
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+    const many = blocks(page, "equipment", ROW.section("Trumpet"));
+    await expect(many).toHaveAccessibleName(
+        "Trumpet 12: 4 different parts. The whole show. Tap for the exact moves.",
     );
-    await expect(page.getByTestId("equipment-lane-cue")).toHaveCount(0);
-    const box = (await rowBands.first().boundingBox())!;
+    const box = (await many.boundingBox())!;
     await tap(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-    await expect(rowBands).toHaveCount(0);
-    await expect
-        .poll(() =>
-            namedBars(page, "equipment-lane-cue", "equipment-lane-cue-value"),
-        )
-        .toBeGreaterThan(10);
+    await expect(list(page, "equipment")).toBeVisible();
+    const line = (await listLines(page, "equipment").first().boundingBox())!;
+    expect(line.height).toBeGreaterThanOrEqual(44);
+    // A tap on a line picks its cue
+    await tap(page, { x: line.x + 80, y: line.y + line.height / 2 });
+    await expect(page.getByTestId("cue-settings")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("touch.png") });
     await stop();
 });

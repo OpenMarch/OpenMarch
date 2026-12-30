@@ -101,7 +101,7 @@ import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { useBasicLocksStore } from "@/timeline/basicLocks";
 import { useBasicPoints } from "./useBasicPoints";
 import type Page from "@/global/classes/Page";
-import { useEquipmentLaneBand } from "./cues/EquipmentLane";
+import { useCueLanesBand } from "./cues/CueLanes";
 import { useCuesRowBand } from "./cues/CuesRow";
 import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { MovesHiddenStrip, MovesLaneHeader } from "./cues/MovesLaneHeader";
@@ -235,7 +235,7 @@ export default function TimelineModePanel() {
     // The cue lanes under the drill rows (ADR 0015 D-7), hidden until shown: Animate's. Write
     // shows the Cues row in their place, one mark per cue (UI-28)
     const animate = useIsAnimateMode();
-    const equipmentLane = useEquipmentLaneBand();
+    const equipmentLane = useCueLanesBand();
     const cuesRow = useCuesRowBand();
     const cueLanes = animate ? equipmentLane : cuesRow;
     // Moves is a lane too (fork #992): hidden, the move tracks fold into a "Moves hidden" strip

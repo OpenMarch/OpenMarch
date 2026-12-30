@@ -47,3 +47,45 @@ export const LANE_TONES: Readonly<Record<LaneTone, ToneFill>> = {
 export const LANE_FILL = Object.fromEntries(
     Object.entries(LANE_TONES).map(([tone, { fill }]) => [tone, fill]),
 ) as Readonly<Record<LaneTone, string>>;
+
+/**
+ * Each tone drawn pale: what a row's people hold, under the solid blocks of what they do
+ * (docs/timeline/ui.md, UI-39). The same color as `LANE_TONES`, at about a third of its strength.
+ */
+export const LANE_PALE: Readonly<Record<LaneTone, string>> = {
+    flag: "bg-accent/20",
+    rifle: "bg-yellow/25",
+    sabre: "bg-green/25",
+    winds: "bg-text/8",
+    battery: "bg-red/12",
+    none: "bg-text/5",
+    on: "bg-green/15",
+    off: "bg-text/5 bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_srgb,currentColor_12%,transparent)_4px_8px)]",
+    pose0: "bg-text/8",
+    pose1: "bg-accent/20",
+    pose2: "bg-yellow/25",
+    pose3: "bg-green/25",
+    pose4: "bg-red/15",
+    pose5: "bg-text/15",
+};
+
+/** The tones bright enough in the dark theme that a label on them has to be dark to be read */
+const BRIGHT: ReadonlySet<ToneColor> = new Set<ToneColor>(["yellow", "green"]);
+
+/**
+ * Each tone as a solid block that carries a label: what a row's people do (UI-39). `LANE_FILL`
+ * with the label's color where the theme's own text color can't be read on it: the dark
+ * theme's yellow and green are light, so a label on them is dark.
+ */
+export const LANE_SOLID = Object.fromEntries(
+    Object.entries(LANE_TONES).map(([tone, { fill, color, alpha }]) => [
+        tone,
+        BRIGHT.has(color) && alpha >= 0.5
+            ? `${fill} dark:text-text-invert`
+            : fill,
+    ]),
+) as Readonly<Record<LaneTone, string>>;
+
+/** Many parts, or cues too close to tell apart: stripes of no color of their own */
+export const LANE_STRIPES =
+    "bg-text/8 bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_srgb,currentColor_22%,transparent)_4px_8px)]";

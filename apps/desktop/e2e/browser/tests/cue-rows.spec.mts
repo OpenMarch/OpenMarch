@@ -1,17 +1,30 @@
 import { test, expect, type Show } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
+    clickMarcher,
     emulateTouchScreen,
     selectedDrillNumbers,
     showAnimateOn,
+    tap,
     waitForIdle,
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
+import {
+    ROW,
+    blockTexts,
+    blocks,
+    cueBlock,
+    row,
+    rowNames,
+    rows,
+} from "../cueRows.mjs";
 
-// The cue lanes with many performers and many cues (docs/timeline/ui.md, UI-30): each kind is one
-// row about the selection, the kind whose tab is open unfolds a row per part, and a change to a cue
-// made for more than the selection says who it's for.
+// The cue lanes with many performers and many cues (docs/timeline/ui.md, UI-39): the lane whose
+// tab is open has a row for each family, section and saved group, always the same rows, and each
+// row says what its people hold and do in the shortest words that are still true. The other
+// lanes are one row. A change to a cue made for more than the selection says who it's for
+// (UI-30).
 //
 // 48 performers in five sections, the saved groups Brass and Soloists, and 15 cues (`bandSeed`).
 test.use({ seedSql: bandSeedSql() });
@@ -36,15 +49,27 @@ const RIFLE = "builtin:equipment.rifle";
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
 const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
-/** A cue's bar in a lane's main row */
-const mainBar = (page: Page, lane: string, cueId: number) =>
-    page.locator(
-        `[data-testid="${lane}-lane-main"] [data-testid="${lane}-lane-cue"][data-cue-id="${cueId}"]`,
+/** The brass's cue as the trumpets' row draws it */
+const brassOnTrumpets = (page: Page) =>
+    cueBlock(page, "equipment", BAND_CUES.brassDown, ROW.section("Trumpet"));
+/** The rows a lane shows, by their keys */
+const rowKeys = (page: Page, lane: "equipment" | "visible") =>
+    rows(page, lane).evaluateAll((all) =>
+        all.map((el) => el.getAttribute("data-row-key")),
     );
-const parts = (page: Page, lane: string) =>
-    page.getByTestId(`${lane}-lane-part`);
-const partNames = (page: Page, lane: string) =>
-    page.getByTestId(`${lane}-lane-part-name`).allTextContents();
+/**
+ * Nothing in the four value lanes stands for rows that aren't shown. (The Facing lane has rows
+ * of its own, UI-31.)
+ */
+const expectNoMore = async (page: Page) => {
+    for (const lane of ["equipment", "visible", "position", "posture"]) {
+        const all = page.getByTestId(`${lane}-lane`);
+        await expect(
+            all.locator('[data-testid$="-more-rows"], [data-testid$="-more"]'),
+        ).toHaveCount(0);
+        await expect(all.getByText(/^\+\d+/)).toHaveCount(0);
+    }
+};
 
 /** Picks a group in the who panel */
 async function pickWho(page: Page, name: string) {
@@ -61,93 +86,298 @@ test.beforeEach(async ({ show }) => {
     await waitForIdle(show.page);
 });
 
-test("a cue made for more than the selection is quiet and says whose it is; the selection's own is not", async ({
+const BAND_ROWS = [
+    "Brass26",
+    "Trumpet12",
+    "Mellophone8",
+    "Tuba6",
+    "Snare6",
+    "Color Guard16",
+    "Groups2",
+];
+
+test("the open lane's rows are the families, sections and saved groups, whoever is selected; the other lanes are one row", async ({
     show,
 }) => {
     const { page } = show;
-    await pickWho(page, "Trumpet");
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-
-    // The row says who it is about
-    await expect(page.getByTestId("equipment-lane-who")).toHaveText(
-        "Trumpet12",
-    );
-    // The brass's cue reaches the trumpets: drawn quiet, with the group's name
-    const brass = mainBar(page, "equipment", BAND_CUES.brassDown);
-    await expect(brass).toHaveAttribute("data-quiet", "true");
-    await expect(brass.getByTestId("equipment-lane-cue-owner")).toHaveText(
-        "Brass",
-    );
-    // Their own cue is drawn as a cue always was, with no name: it's theirs
-    const own = mainBar(page, "equipment", BAND_CUES.trumpetsDown);
-    await expect(own).toBeVisible();
-    await expect(own).not.toHaveAttribute("data-quiet", "true");
-    await expect(own.getByTestId("equipment-lane-cue-owner")).toHaveCount(0);
-    // The soloists' cue reaches one trumpet: a mark on its count, and no bar in the row
-    await expect(page.getByTestId("equipment-lane-marks")).toHaveAttribute(
-        "data-counts",
-        "40",
-    );
-    await expect(
-        mainBar(page, "equipment", BAND_CUES.soloistsDown),
-    ).toHaveCount(0);
-    // The guard's cues aren't about the trumpets at all
-    await expect(mainBar(page, "equipment", BAND_CUES.guardFlags)).toHaveCount(
-        0,
-    );
-    await page.screenshot({ path: test.info().outputPath("quiet.png") });
-
-    // The toolbar says what a choice will do: add a cue for them here
-    await expect(page.getByTestId("cue-adds-to")).toHaveText(
-        "Adds to Trumpet 12",
-    );
-});
-
-test("only the kind whose tab is open unfolds its part rows; the others stay one row", async ({
-    show,
-}) => {
-    const { page } = show;
-    // Animate opens on Equipment: a row per section and saved group with a cue of its own, then
-    // the cues for performers picked by hand, packed into as few rows as they fit
+    // Animate opens on Equipment: the brass (a family) open to its sections, the sections that
+    // are a family alone, and the saved groups folded into one row. Each says how many it holds
     await expect(tab(page, "Equipment")).toHaveAttribute(
         "aria-selected",
         "true",
     );
-    await expect
-        .poll(() => partNames(page, "equipment"))
-        .toEqual([
-            "Trumpet12",
-            "Color Guard16",
-            "Brass26",
-            "Soloists2",
-            "Hand-picked",
-            "Hand-picked",
-        ]);
-    // Visible is one row, and says how many more it has
-    await expect(parts(page, "visible")).toHaveCount(0);
-    await expect(page.getByTestId("visible-lane-more")).toHaveText("+3");
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+    await expectNoMore(page);
+    // Visible is one row about everyone
+    await expect(rows(page, "visible")).toHaveCount(0);
+    await expect(page.getByTestId("visible-lane-main")).toHaveAttribute(
+        "data-row-key",
+        ROW.band,
+    );
     const closed = (await page.getByTestId("visible-lane").boundingBox())!;
 
-    // A click on a lane's name opens its tab, which unfolds it and folds the other
+    // A family's rows fold away and come back
+    const brass = row(page, "equipment", ROW.family("Brass"));
+    await expect(brass).toHaveAttribute("data-open", "true");
+    await brass.getByTestId("equipment-lane-row-toggle").click();
+    await expect(brass).toHaveAttribute("data-open", "false");
+    await expect
+        .poll(() => rowNames(page, "equipment"))
+        .toEqual(["Brass26", "Snare6", "Color Guard16", "Groups2"]);
+    // And the saved groups' row opens into a row for each
+    const groups = row(page, "equipment", ROW.groups);
+    await expect(groups).toHaveAttribute("data-open", "false");
+    await groups.getByTestId("equipment-lane-row-toggle").click();
+    await expect
+        .poll(() => rowNames(page, "equipment"))
+        .toEqual([
+            "Brass26",
+            "Snare6",
+            "Color Guard16",
+            "Groups2",
+            "Brass26",
+            "Soloists2",
+        ]);
+    // With the brass open again there are nine rows, more than the lane shows at once: the
+    // rows scroll inside the lane, which stays the height it was, and the timeline doesn't move
+    await brass.getByTestId("equipment-lane-row-toggle").click();
+    const area = page.getByTestId("equipment-lane-rows");
+    await expect(area).toHaveAttribute("data-rows", "9");
+    await expect(page.getByTestId("equipment-lane-rows-scroll")).toBeVisible();
+    const soloists = page
+        .getByTestId("equipment-lane-row-name")
+        .filter({ hasText: "Soloists" });
+    await expect(soloists).toHaveCount(0);
+    const tall = (await area.boundingBox())!;
+    const timelineAt = () =>
+        page.getByTestId("timeline-viewport").evaluate((v) => v.scrollTop);
+    const before = await timelineAt();
+    await page.mouse.move(tall.x + tall.width / 2, tall.y + tall.height / 2);
+    await page.mouse.wheel(0, 200);
+    await expect(soloists).toBeVisible();
+    expect((await area.boundingBox())!.height).toBe(tall.height);
+    expect(await timelineAt()).toBe(before);
+    await page.screenshot({ path: test.info().outputPath("rows.png") });
+    await groups.getByTestId("equipment-lane-row-toggle").click();
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+
+    // The selection changes no row: the trumpets' own row is marked, and the family holding
+    // them says so quietly
+    await pickWho(page, "Trumpet");
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
+    await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+    await expect(
+        row(page, "equipment", ROW.section("Trumpet")),
+    ).toHaveAttribute("data-selection", "exact");
+    await expect(brass).toHaveAttribute("data-selection", "some");
+    await expect(
+        row(page, "equipment", ROW.section("Tuba")),
+    ).not.toHaveAttribute("data-selection");
+    await expect(row(page, "equipment", ROW.selected)).toHaveCount(0);
+    // A lane that is one row is about the selection, and says how many
+    await expect(page.getByTestId("visible-lane-main")).toHaveAttribute(
+        "data-row-key",
+        ROW.selected,
+    );
+    await expect(page.getByTestId("visible-lane-who")).toHaveText("12");
+
+    // A click on a lane's name opens its tab: its rows are the same ones, open as they were
+    // left, and Equipment is one row
+    await brass.getByTestId("equipment-lane-row-toggle").click();
     await page.getByTestId("visible-lane-name").click();
     await expect(tab(page, "Visible")).toHaveAttribute("aria-selected", "true");
+    // (with the brass folded, the trumpets' own row isn't shown: the selection has a row of
+    // its own, pinned first)
     await expect
-        .poll(() => partNames(page, "visible"))
-        .toEqual(["Snare6", "Color Guard16", "Soloists2"]);
-    await expect(page.getByTestId("visible-lane-more")).toHaveCount(0);
-    await expect(parts(page, "equipment")).toHaveCount(0);
-    await expect(page.getByTestId("equipment-lane-more")).toHaveText("+6");
+        .poll(() => rowNames(page, "visible"))
+        .toEqual([
+            "Selected12",
+            "Brass26",
+            "Snare6",
+            "Color Guard16",
+            "Groups2",
+        ]);
+    await expect(rows(page, "equipment")).toHaveCount(0);
+    await expect(page.getByTestId("equipment-lane-main")).toHaveAttribute(
+        "data-row-key",
+        ROW.selected,
+    );
+    await expectNoMore(page);
     const open = (await page.getByTestId("visible-lane").boundingBox())!;
     expect(open.height).toBeGreaterThan(closed.height);
-    await page.screenshot({ path: test.info().outputPath("unfolded.png") });
+    await page.screenshot({ path: test.info().outputPath("visible.png") });
+});
 
-    // A part's bar is the real cue: a click picks it, and its settings are in the tab
-    await page
-        .locator(
-            `[data-testid="visible-lane-part"] [data-cue-id="${BAND_CUES.snaresOff}"]`,
-        )
+test("a row says what its people hold and do: everyone, all but a few, a group, and back to their usual", async ({
+    show,
+}) => {
+    const { page } = show;
+    // The trumpets: nothing in their hands with everyone, then with the brass, then T1 alone
+    // (a soloist), then all twelve
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.section("Trumpet")))
+        .toEqual([
+            "Trumpet 12: T1: Nothing. Page 3, counts 8–15",
+            "Trumpet 12: Nothing. From Page 3 count 16 on",
+            "Trumpet 12: Nothing. Start to Page 1 count 3",
+            "Trumpet 12: Nothing. Page 2, counts 4–11",
+        ]);
+    // The family's row says the same of more people: the soloists by their group's name
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
+        .toEqual([
+            "Brass 26: Soloists: Nothing. Page 3, counts 8–15",
+            "Brass 26: M1, T1–12: Nothing. From Page 3 count 16 on",
+            "Brass 26: Nothing. Start to Page 1 count 3",
+            "Brass 26: Nothing. Page 2, counts 4–11",
+        ]);
+    // The guard: flags again is going back to what they hold anyway, said quietly (no name on
+    // the block); the sabres are two groups, each by its drill numbers
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.section("Color Guard")))
+        .toEqual([
+            "Color Guard 16: Back to Flag. Page 1 count 8 to Page 2 count 15",
+            "Color Guard 16: Rifle. From Page 2 count 16 on",
+            "Color Guard 16: Nothing. Start to Page 1 count 3",
+            "Color Guard 16: G1–4: Sabre. Page 2, counts 8–15",
+            "Color Guard 16: G5–6, G9: Sabre. Page 2 count 12 to Page 3 count 3",
+        ]);
+    const home = cueBlock(
+        page,
+        "equipment",
+        BAND_CUES.guardFlags,
+        ROW.section("Color Guard"),
+    );
+    await expect(home).toHaveText("");
+    await expect(
+        cueBlock(
+            page,
+            "equipment",
+            BAND_CUES.sabresA,
+            ROW.section("Color Guard"),
+        ),
+    ).toHaveText("G1–4 · Sabre");
+    // What lasts is drawn under what ends
+    await expect(home).toHaveAttribute("data-layer", "held");
+    await expect(brassOnTrumpets(page)).toHaveAttribute("data-layer", "moves");
+    // The snares only ever put theirs down with everyone
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.section("Snare")))
+        .toEqual(["Snare 6: Nothing. Start to Page 1 count 3"]);
+
+    // Visible, one row about everyone: who is off the field, and from where. The guard coming
+    // on is them back as they always are, so it says nothing of them after
+    await expect
+        .poll(() => blockTexts(page, "visible", ROW.band))
+        .toEqual([
+            "Everyone 48: Color Guard: Hidden. Start to Page 1 count 7",
+            "Everyone 48: Back to Visible. Page 1 count 8 to Page 3 count 15",
+            "Everyone 48: Snare: Hidden. Page 3 count 16 to Page 4 count 7",
+            "Everyone 48: M1, S1–6, T1: Hidden. From Page 4 count 8 on",
+        ]);
+    // Every block says it in a tooltip too
+    await expect(brassOnTrumpets(page)).toHaveAttribute(
+        "title",
+        "Trumpet 12: Nothing. Page 2, counts 4–11",
+    );
+});
+
+test("a selection that is no row of its own gets a Selected row, pinned first", async ({
+    show,
+}) => {
+    const { page } = show;
+    // T1 and T2, picked on the field: no row is those two
+    await clickMarcher(page, "T1");
+    await clickMarcher(page, "T2", { add: true });
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(2);
+    await expect
+        .poll(() => rowNames(page, "equipment"))
+        .toEqual(["Selected2", ...BAND_ROWS]);
+    await expect.poll(() => rowKeys(page, "equipment")).toContain(ROW.selected);
+    // It says what the two of them do, as any row does
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.selected))
+        .toEqual([
+            "Selected 2: T1: Nothing. Page 3, counts 8–15",
+            "Selected 2: Nothing. From Page 3 count 16 on",
+            "Selected 2: Nothing. Start to Page 1 count 3",
+            "Selected 2: Nothing. Page 2, counts 4–11",
+        ]);
+    // The rows holding them say so, and none is marked as the selection
+    await expect(
+        row(page, "equipment", ROW.section("Trumpet")),
+    ).toHaveAttribute("data-selection", "some");
+    await expect(
+        page.locator(
+            '[data-testid="equipment-lane-row"][data-selection="exact"]',
+        ),
+    ).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("selected.png") });
+
+    // The soloists are a saved group, whose row is folded away: a Selected row still. Open
+    // the groups and the soloists' own row is the selection
+    await pickWho(page, "Soloists");
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(2);
+    await expect(row(page, "equipment", ROW.selected)).toHaveCount(1);
+    await row(page, "equipment", ROW.groups)
+        .getByTestId("equipment-lane-row-toggle")
         .click();
+    await expect(row(page, "equipment", ROW.selected)).toHaveCount(0);
+    // It is the ninth row, below what the lane shows: the rows scroll to it
+    const own = page.locator(
+        '[data-testid="equipment-lane-row"][data-selection="exact"]',
+    );
+    await expect(own.getByTestId("equipment-lane-row-name")).toHaveText(
+        "Soloists2",
+    );
+    await expect(own).toBeInViewport();
+
+    // The toolbar says what a choice will do: add a cue for them here
+    await expect(page.getByTestId("cue-adds-to")).toHaveText(
+        "Adds to Soloists 2",
+    );
+});
+
+test("a click on a block that is one cue picks it: its settings are in the tab, and the block is marked on every row", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expect(page.getByTestId("cue-settings")).toHaveCount(0);
+    await brassOnTrumpets(page).click();
     await expect(page.getByTestId("cue-settings")).toBeVisible();
+    // The brass's cue is on each brass row, and picked on each
+    await expect(
+        page.locator(
+            `[data-testid="equipment-lane-block"][data-cue-ids="${BAND_CUES.brassDown}"][data-picked="true"]`,
+        ),
+    ).toHaveCount(4);
+    await expect(
+        blocks(page, "equipment").and(page.locator("[data-picked]")),
+    ).toHaveCount(4);
+    // Another block picks another cue
+    await cueBlock(
+        page,
+        "equipment",
+        BAND_CUES.sabresA,
+        ROW.section("Color Guard"),
+    ).click();
+    await expect(
+        page.locator(
+            '[data-testid="equipment-lane-block"][data-picked="true"]',
+        ),
+    ).toHaveAttribute("data-cue-ids", String(BAND_CUES.sabresA));
+    // In another lane too
+    await page.getByTestId("visible-lane-name").click();
+    await cueBlock(
+        page,
+        "visible",
+        BAND_CUES.snaresOff,
+        ROW.section("Snare"),
+    ).click();
+    await expect(page.getByTestId("cue-settings")).toBeVisible();
+    await expect(
+        cueBlock(page, "visible", BAND_CUES.snaresOff, ROW.section("Snare")),
+    ).toHaveAttribute("data-picked", "true");
 });
 
 test("on a tablet, a tap on a lane's name opens its tab in place of Select", async ({
@@ -159,13 +389,24 @@ test("on a tablet, a tap on a lane's name opens its tab in place of Select", asy
         await expect(page.locator("#inspector-dock")).toBeVisible();
         await waitForSettledField(page);
         await tab(page, "Select").click();
-        await expect(parts(page, "equipment")).toHaveCount(0);
+        await expect(rows(page, "equipment")).toHaveCount(0);
         await page.getByTestId("equipment-lane-name").click();
         await expect(tab(page, "Equipment")).toHaveAttribute(
             "aria-selected",
             "true",
         );
-        await expect(parts(page, "equipment")).toHaveCount(6);
+        await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
+        // A row's name and its fold are a finger's reach
+        const brass = row(page, "equipment", ROW.family("Brass"));
+        const fold = (await brass
+            .getByTestId("equipment-lane-row-toggle")
+            .boundingBox())!;
+        // Just off the arrow, as a finger lands
+        await tap(page, {
+            x: fold.x + fold.width / 2,
+            y: fold.y + fold.height + 3,
+        });
+        await expect(brass).toHaveAttribute("data-open", "false");
     } finally {
         await stop();
     }
@@ -178,7 +419,7 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
     const before = await equipmentCues(show);
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await mainBar(page, "equipment", BAND_CUES.brassDown).click();
+    await brassOnTrumpets(page).click();
 
     // The picked cue was made for the brass: the switch says who a change is for, on Only
     const scope = page.getByTestId("cue-scope");
@@ -220,10 +461,20 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
     const made = (await equipmentCues(show)).find(
         (c) => c.beat_id === 21 && c.value === RIFLE,
     )!;
-    await expect(mainBar(page, "equipment", made.id)).not.toHaveAttribute(
-        "data-quiet",
-        "true",
+    // Their row says it of all of them, and the brass's row of them alone
+    const own = cueBlock(page, "equipment", made.id, ROW.section("Trumpet"));
+    await expect(own).toHaveAttribute("data-picked", "true");
+    await expect(own).toHaveAccessibleName(
+        "Trumpet 12: Rifle. Page 2, counts 4–11",
     );
+    await expect
+        .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
+        .toEqual(
+            expect.arrayContaining([
+                "Brass 26: Trumpet: Rifle. Page 2, counts 4–11",
+                "Brass 26: Mellophone and Tuba: Nothing. Page 2, counts 4–11",
+            ]),
+        );
 
     // One undo puts the brass's cue back whole
     await waitForIdle(page);
@@ -235,7 +486,7 @@ test("All changes the cue for everyone it was made for", async ({ show }) => {
     const { page } = show;
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await mainBar(page, "equipment", BAND_CUES.brassDown).click();
+    await brassOnTrumpets(page).click();
     await page.getByTestId("cue-scope-all").click();
     await expect(page.getByTestId("cue-scope-all")).toHaveAttribute(
         "aria-checked",
