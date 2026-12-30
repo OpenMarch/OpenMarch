@@ -13,20 +13,20 @@ import type Page from "@/global/classes/Page";
  */
 
 // Marcher 4 is hidden from beat 8 (page 2's flag) on
-const steps = vi.hoisted(
-    () =>
-        new Map([
-            [
-                4,
-                {
-                    beats: [0, 8],
-                    stacks: [[{ visible: true }], [{ visible: false }]],
-                },
-            ],
-        ]),
-);
+const appearance = vi.hoisted(() => {
+    const initial = new Map([
+        [
+            4,
+            {
+                beats: [0, 8],
+                stacks: [[{ visible: true }], [{ visible: false }]],
+            },
+        ],
+    ]);
+    return { initial, steps: initial };
+});
 vi.mock("@/hooks/useMarcherAppearanceSteps", () => ({
-    useMarcherAppearanceSteps: () => steps,
+    useMarcherAppearanceSteps: () => appearance.steps,
 }));
 vi.mock("@/global/database/db", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -34,7 +34,7 @@ vi.mock("@/global/database/db", async (importOriginal) => ({
 }));
 
 const { SelectedMarchersProvider } = await import("../SelectedMarchersContext");
-const { getSelectedMarchers, setSelectedMarchers } =
+const { getSelectedMarchers, setSelectedMarchers, useSelectedMarchersStore } =
     await import("@/stores/SelectedMarchersStore");
 const { putSelectedPage, useSelectedPageStore } =
     await import("@/stores/SelectedPageStore");
@@ -77,6 +77,7 @@ const renderProvider = () => {
             </SelectedMarchersProvider>
         </QueryClientProvider>,
     );
+    return qc;
 };
 
 const selectedIds = () => getSelectedMarchers().map((m) => m.id);
@@ -123,5 +124,66 @@ describe("SelectedMarchersProvider hidden marchers", () => {
             setSelectedMarchers([marchers[0]!, marchers[3]!]);
         });
         expect(selectedIds()).toEqual([1]);
+    });
+});
+
+describe("SelectedMarchersProvider when the marcher list changes", () => {
+    beforeEach(() => {
+        putSelectedPage(page(1));
+        playheadAt(0);
+        setSelectedMarchers([]);
+    });
+    afterEach(() => {
+        cleanup();
+        putSelectedPage(null);
+        appearance.steps = appearance.initial;
+    });
+
+    const renamed = (id: number) => ({ id, name: `New ${id}` }) as Marcher;
+
+    /** The provider with marchers 3, 1 and 2 selected, in that order */
+    const selectThree = () => {
+        const qc = renderProvider();
+        act(() => {
+            setSelectedMarchers([marchers[2]!, marchers[0]!, marchers[1]!]);
+        });
+        // React Query tells its readers on a later tick
+        const readAs = (rows: Marcher[]) =>
+            act(async () => {
+                qc.setQueryData(marcherKeys.rowsIncludingItems(), rows);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+        return { readAs };
+    };
+
+    it("takes the new rows in the selection's order, in one write", async () => {
+        const { readAs } = selectThree();
+        const writes = vi.fn();
+        const unsubscribe = useSelectedMarchersStore.subscribe(writes);
+        const rows = [1, 2, 3, 4].map(renamed);
+        await readAs(rows);
+        unsubscribe();
+
+        expect(getSelectedMarchers()).toEqual([rows[2], rows[0], rows[1]]);
+        expect(writes).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops a deleted marcher", async () => {
+        const { readAs } = selectThree();
+        await readAs([renamed(2), renamed(3), renamed(4)]);
+        expect(getSelectedMarchers()).toEqual([renamed(3), renamed(2)]);
+    });
+
+    it("keeps the new rows when the same change hides another selected marcher", async () => {
+        const { readAs } = selectThree();
+        act(() => {
+            setSelectedMarchers([marchers[1]!, marchers[0]!]);
+        });
+        // As an edit that moves marcher 2 into a hidden section: rows and steps in one render
+        appearance.steps = new Map([
+            [2, { beats: [0], stacks: [[{ visible: false }]] }],
+        ]);
+        await readAs([1, 2, 3, 4].map(renamed));
+        expect(getSelectedMarchers()).toEqual([renamed(1)]);
     });
 });

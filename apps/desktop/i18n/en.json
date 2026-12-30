@@ -1936,7 +1936,8 @@
         "deleteWarningNoShortcut": "You are about to delete these marchers: {marchers}. This can be undone.",
         "drillOrder": "Drill Number",
         "drillOrderError": {
-            "exists": "This drill number already exists"
+            "exists": "This drill number already exists",
+            "range": "Enter a whole number from 1 to 9999"
         },
         "drillPrefix": "Drill Prefix",
         "editMarcher": "Edit Marcher",
@@ -2688,6 +2689,10 @@
         "general.updates.ready": "OpenMarch {version} is ready. It installs the next time you quit, or now from the update button in the title bar.",
         "general.updates.readyUpdateNowOnly": "OpenMarch {version} is ready. Install it from the update button in the title bar. Your computer asks for your password.",
         "general.updates.failed": "The update didn't work. You have OpenMarch {version}.",
+        "general.updates.readyWeb": "OpenMarch {version} is ready. It installs once every OpenMarch window is closed, or now from the update button in the title bar.",
+        "general.offlineUse": "Offline use",
+        "general.offlineUse.downloading": "Downloading: {percent}%",
+        "general.offlineUse.ready": "Ready, except 3D models.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
@@ -4387,6 +4392,14 @@
         "alignmentTabShort": "Align",
         "pathsTab": "Paths"
     },
+    "offline": {
+        "pill": {
+            "downloading": "Downloading for offline use: {percent}%",
+            "ready": "Ready offline, except 3D models",
+            "failed": "Not available offline"
+        },
+        "failedBody": "OpenMarch couldn't download for offline use. It still works online."
+    },
     "updates": {
         "pill": {
             "available": "Update available",
@@ -4402,6 +4415,7 @@
             "downloadingBody": "{transferred} of {total} MB, {speed} MB/s",
             "downloadingStarting": "Starting the download…",
             "readyBody": "Update now closes your show, installs the update and opens OpenMarch and your show again. Your work is already saved.",
+            "readyBodyWeb": "Update now reloads OpenMarch and opens your show again. Your work is already saved.",
             "moveBody": "macOS can only update OpenMarch in your Applications folder. Move it there, and OpenMarch opens again from Applications.",
             "errorBody": "The update couldn't download. Try again, or download the installer and run it yourself.",
             "installFailedBody": "OpenMarch {version} didn't install. Download the installer and run it yourself."
