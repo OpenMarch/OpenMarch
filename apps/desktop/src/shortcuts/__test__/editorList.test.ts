@@ -112,6 +112,8 @@ describe("row families", () => {
         expect(members("setEquipment")).toContain("equipmentNone");
         // The Equipment icons choices are settings of the field, not equipment to hold
         expect(members("setEquipment")).not.toContain("equipmentIconsOff");
+        expect(members("setPosition")).toContain("positionRifleToss");
+        expect(members("setPosition")).toContain("positionHornUp");
         expect(members("selectHolding")).toContain("selectHoldingRifle");
     });
 
@@ -132,7 +134,7 @@ describe("row families", () => {
         }
     });
 
-    it("takes the equipment rows from the catalog: every Equipment and Select-holding action, and no other", () => {
+    it("takes the equipment rows from the catalog: every Equipment, Position and Select-holding action, and no other", () => {
         const members = new Set(
             ROW_FAMILIES.flatMap((family) =>
                 family.id === "nudgeSizes" ? [] : family.members,
@@ -141,6 +143,7 @@ describe("row families", () => {
         const generated = ACTION_IDS.filter(
             (id) =>
                 id.startsWith("selectHolding") ||
+                /^position[A-Z]/.test(id) ||
                 (id.startsWith("equipment") &&
                     getActionDefinition(id).category === "batchEdit"),
         );
@@ -178,6 +181,7 @@ describe("foldFamilies", () => {
         expect(equipment.rows).toHaveLength(equipment.family.members.length);
         expect(ids(equipment.rows)).toContain("equipmentRifle");
         expect(outside(items)).not.toContain("equipmentRifle");
+        expect(outside(items)).not.toContain("positionRifleToss");
         expect(outside(items)).not.toContain("moveSelectedMarchersUpFine");
         // The plain arrows aren't in the family
         expect(outside(items)).toContain("moveSelectedMarchersUp");

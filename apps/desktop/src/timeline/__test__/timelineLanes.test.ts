@@ -21,6 +21,7 @@ describe("timeline lanes in use (#992)", () => {
         ).toEqual({
             moves: { inShow: true, shown: true },
             equipment: { inShow: false, shown: false },
+            position: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -35,6 +36,7 @@ describe("timeline lanes in use (#992)", () => {
         ).toEqual({
             moves: { inShow: false, shown: false },
             equipment: { inShow: true, shown: true },
+            position: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -55,6 +57,7 @@ describe("timeline lanes in use (#992)", () => {
         expect(byId(hidden)).toEqual({
             moves: { inShow: true, shown: false },
             equipment: { inShow: true, shown: false },
+            position: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -83,7 +86,8 @@ describe("the Lanes menu (#992)", () => {
         expect(
             model.add.map((f) => [f.familyKey, f.lanes.map((s) => s.lane.id)]),
         ).toEqual([
-            ["cues.laneFamily.equipment", ["equipment"]],
+            // Position is how equipment is held: the same family (ADR 0015 D-3)
+            ["cues.laneFamily.equipment", ["equipment", "position"]],
             ["cues.laneFamily.facing", ["facing"]],
             ["cues.laneFamily.visible", ["visible"]],
         ]);
@@ -95,6 +99,7 @@ describe("the Lanes menu (#992)", () => {
                 saved: {},
                 cueCounts: counts([
                     ["equipment", 1],
+                    ["position", 4],
                     ["facing", 2],
                     ["visible", 1],
                 ]),
@@ -106,6 +111,7 @@ describe("the Lanes menu (#992)", () => {
         expect(model.inShow.map((s) => s.lane.id)).toEqual([
             "moves",
             "equipment",
+            "position",
             "facing",
             "visible",
         ]);
@@ -121,8 +127,9 @@ describe("the Lanes menu (#992)", () => {
         });
         const equip = lanesMenuModel(states, "EQUIP", nameOf);
         expect(equip.inShow).toEqual([]);
+        // by a lane's name or its family's: Position is in the Equipment family
         expect(equip.add.flatMap((f) => f.lanes.map((s) => s.lane.id))).toEqual(
-            ["equipment"],
+            ["equipment", "position"],
         );
         const moves = lanesMenuModel(states, "mov", nameOf);
         expect(moves.inShow.map((s) => s.lane.id)).toEqual(["moves"]);

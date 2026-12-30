@@ -93,6 +93,7 @@ import {
     PAD,
     ROW,
     useLongPressMenu,
+    onPlaybackStart,
 } from "./cueLaneParts";
 
 /** Each transition's name. */
@@ -294,13 +295,14 @@ export function CamerasLaneView({
                     ),
                 ),
             );
-        const onUp = () => {
+        const done = (commit: boolean) => {
+            stopListening();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
             setLengthDrag(null);
             useDirectorModeStore.getState().setPreview(null);
-            if (counts !== start)
+            if (commit && counts !== start)
                 run({
                     kind: "setTransition",
                     cutId: bar.cutId,
@@ -308,9 +310,11 @@ export function CamerasLaneView({
                     counts,
                 });
         };
+        const onUp = () => done(true);
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onUp);
+        const stopListening = onPlaybackStart(() => done(false));
     };
 
     /**
@@ -405,6 +409,7 @@ export function CamerasLaneView({
             });
         };
         const done = (commit: boolean) => {
+            stopListening();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
@@ -432,6 +437,7 @@ export function CamerasLaneView({
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onCancel);
+        const stopListening = onPlaybackStart(() => done(false));
     };
 
     /** Where a cut is, for its menu's heading: its camera, then its page and count */

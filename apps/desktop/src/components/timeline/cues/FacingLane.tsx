@@ -156,9 +156,11 @@ import {
     DRAG_SLOP_PX,
     EMPTY,
     HEADER,
+    LANE_HEADER_BUTTON_CLASS,
     PAD,
     ROW,
     useLongPressMenu,
+    onPlaybackStart,
 } from "./cueLaneParts";
 import { TurnPopover } from "./TurnPopover";
 import { MoveToCountPopover } from "./MoveToCountPopover";
@@ -605,6 +607,7 @@ export function FacingLaneView({
             setDrag({ cueIds, edit: planned, readout: next.readout });
         };
         const done = (commit: boolean) => {
+            stopListening();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
@@ -627,6 +630,7 @@ export function FacingLaneView({
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onCancel);
+        const stopListening = onPlaybackStart(() => done(false));
     };
 
     /**
@@ -1185,7 +1189,7 @@ export function FacingLaneView({
                     data-testid="facing-lane-hide"
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
+                    className={LANE_HEADER_BUTTON_CLASS}
                     onClick={() => runAction("toggleFacingLane")}
                 >
                     <EyeSlashIcon size={12} />

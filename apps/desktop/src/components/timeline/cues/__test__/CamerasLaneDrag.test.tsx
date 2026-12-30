@@ -14,6 +14,8 @@ import tolgee from "@/global/singletons/Tolgee";
 import type { CameraCut } from "@/db-functions/cameraCuts";
 import type { CameraCutEdit } from "@/hooks/queries/useCameraCuts";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { useDirectorModeStore } from "@/cameraLane/directorModeStore";
+import { setIsPlaying } from "@/stores/IsPlayingStore";
 import type { TimelineBeatRange } from "../../TimelineViewModel";
 import { CamerasLaneView } from "../CamerasLane";
 
@@ -297,5 +299,76 @@ describe("the Cameras lane (#1519)", () => {
             fireEvent.keyDown(edge, { key: "a" });
         });
         expect(written).toHaveLength(before);
+    });
+});
+
+/** Drags `handle` two counts later, starts the show, drags on and lets go */
+async function dragIntoPlayback(handle: () => HTMLElement, dx: number) {
+    const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+    const move = (type: "pointerMove" | "pointerUp", x: number) =>
+        act(async () => {
+            fireEvent[type](window, { ...pointer, clientX: x });
+        });
+    const drawn = () => {
+        const { left, width } = handle().style;
+        return `${left} ${width}`;
+    };
+    const before = drawn();
+    await act(async () => {
+        fireEvent.pointerDown(handle(), { ...pointer, clientX: 500 });
+    });
+    await move("pointerMove", 500 + dx);
+    expect(drawn()).not.toBe(before);
+    try {
+        await act(async () => setIsPlaying(true));
+        // back as it was: no half-drawn preview
+        expect(drawn()).toBe(before);
+        await move("pointerMove", 500 + 2 * dx);
+        expect(drawn()).toBe(before);
+        await move("pointerUp", 500 + 2 * dx);
+        expect(written).toEqual([]);
+        expect(drawn()).toBe(before);
+    } finally {
+        await act(async () => setIsPlaying(false));
+    }
+}
+
+describe("when the show starts playing during a drag", () => {
+    it("drops a cut's drag: nothing is written and the bar is back where it was", async () => {
+        const { container } = renderLane([cut(1, 12, "pressBox")]);
+        await dragIntoPlayback(() => bar(container, 1) as HTMLElement, 32);
+    });
+
+    it("drops a transition's length drag the same way", async () => {
+        const { container } = renderLane([
+            cut(1, 4, "pressBox"),
+            {
+                ...cut(2, 12, "view-1"),
+                transition: "smooth",
+                transitionCounts: 2,
+            },
+        ]);
+        const edge = container.querySelector<HTMLElement>(
+            '[data-testid="cameras-lane-transition-edge"]',
+        )!;
+        const length = () => edge.getAttribute("aria-valuenow");
+        const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+        const send = (type: "pointerMove" | "pointerUp", x: number) =>
+            act(async () => {
+                fireEvent[type](window, { ...pointer, clientX: x });
+            });
+        await act(async () => {
+            fireEvent.pointerDown(edge, { ...pointer, clientX: 500 });
+        });
+        await send("pointerMove", 500 + 2 * PPB);
+        expect(length()).toBe("4");
+        try {
+            await act(async () => setIsPlaying(true));
+            expect(useDirectorModeStore.getState().preview).toBeNull();
+            await send("pointerUp", 500 + 2 * PPB);
+            expect(written).toEqual([]);
+        } finally {
+            await act(async () => setIsPlaying(false));
+        }
     });
 });
