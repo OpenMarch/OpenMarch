@@ -1,11 +1,16 @@
 ---
 title: Change the venue and uniforms
-description: Choose the stadium, championship stadium or arena, gym, lighting, crowd, uniforms and horns the 3D View shows for your show.
+description: Choose the stadium, championship stadium or arena, gym, lighting, crowd, uniforms, horns and hair the 3D View shows for your show.
 type: how-to
 covers:
   - apps/desktop/src/view3d/window/overlay/SettingsPanel.tsx
   - apps/desktop/src/view3d/window/overlay/VenueControls.tsx
   - apps/desktop/src/view3d/core/venueSettings.ts
+  - apps/desktop/src/view3d/window/overlay/HairControls.tsx
+  - apps/desktop/src/view3d/window/overlay/LookDefaults.tsx
+  - apps/desktop/src/view3d/window/lookDefaults.ts
+  - apps/desktop/src/view3d/core/marchers/hair/choice.ts
+  - apps/desktop/src/view3d/core/marchers/groupLooks.ts
   - apps/desktop/src/view3d/core/field/regulation.ts
   - apps/desktop/src/view3d/core/kits/index.ts
   - apps/desktop/src/view3d/core/kits/fixedField.ts
@@ -138,6 +143,27 @@ The color guard's flags are the 6-foot flag's plain rectangle, in the guard unif
 <Ui k="view3d.settings.brassFinish" /> chooses how every brass horn looks: <Ui k="view3d.brassFinish.brass" /> (gold) or <Ui k="view3d.brassFinish.silver" />. Woodwinds keep their own: flutes and piccolos stay silver and saxophones gold.
 
 <Ui k="view3d.settings.tuba" /> chooses what the tuba section carries: a <Ui k="view3d.tuba.contra" /> held on the shoulder, or a <Ui k="view3d.tuba.sousaphone" /> worn around the body. Sousaphone players wear a beret instead of the uniform's hat, so the bell has room.
+
+## Choose how hair is worn
+
+Marchers without a hat show their hair: the color guard, the front ensemble, and the band when its uniform has no hat. <Ui k="view3d.hair.group.guard" /> and <Ui k="view3d.hair.group.frontEnsemble" /> each have four choices:
+
+- <Ui k="view3d.hair.choice.varied" />: everyone has a style of their own.
+- <Ui k="view3d.hair.choice.up" />: long hair goes up in a bun or a puff.
+- <Ui k="view3d.hair.choice.down" />: long hair hangs loose.
+- <Ui k="view3d.hair.choice.one" />: everyone in the group wears the style you choose from the list.
+
+Short hair stays short with <Ui k="view3d.hair.choice.up" plain /> and <Ui k="view3d.hair.choice.down" plain />. Everyone keeps their own hair color, and hair stays the same for the whole show.
+
+<Media
+  id="3d-hair-settings"
+  alt="The end of the Performers tab: Guard hair set to Down, Front ensemble hair set to One style with Low bun in the list under it, a note under each saying what it does, and the button Use these looks for new shows."
+  maxWidth={360}
+/>
+
+## Start new shows with these looks
+
+To use the same uniforms, horns and hair in your next show, select <Ui k="view3d.lookDefaults.use" /> at the bottom of the <Ui k="view3d.settings.tabs.performers" plain /> tab. Every show you make on this computer from then on starts with them, and you can still change them there. Shows you already have stay as they are. <Ui k="view3d.lookDefaults.stop" /> goes back to OpenMarch's own looks for new shows.
 
 ## Related
 

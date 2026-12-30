@@ -4,7 +4,7 @@
  * split from the third by a rule:
  *
  * - Venue and Performers, saved with the show: the venue, its lighting, the
- *   crowd and the end zones; the uniforms, brass, tubas and flag silks. Every
+ *   crowd and the end zones; the uniforms, brass, tubas, flag silks and hair. Every
  *   change goes to the editor, which saves it with undo.
  * - Preferences, saved on this computer only (ADR 0010 D-5): opening the 3D
  *   View with a show (also in Settings › General), quality, resolution, the
@@ -38,6 +38,8 @@ import ControlSchemePicker from "../camera/ControlSchemePicker";
 import { ColorField, Segmented } from "./Panel";
 import { DirectionChangeStatus } from "./DirectionChangeProgress";
 import { KITS_WITH_OWN_FIELD } from "@/view3d/core/venueSettings";
+import { HairPicker, useHairGroups } from "./HairControls";
+import { LookDefaults } from "./LookDefaults";
 import { UniformTemplateControls } from "./UniformTemplateControls";
 import { UniformImportControls } from "./UniformImportControls";
 import { UniformItemsControls } from "./UniformItemsControls";
@@ -219,6 +221,8 @@ export function SettingsPanel({
                     <Row label={t("view3d.settings.guardUniforms")} stacked>
                         <GuardUniformPicker />
                     </Row>
+                    <HairRows />
+                    <LookDefaults />
                 </TabContent>
                 <TabContent
                     value="preferences"
@@ -301,6 +305,16 @@ function Row({
             {children}
         </div>
     );
+}
+
+/** How each group with hair to see wears it. */
+function HairRows() {
+    const { t } = useTranslate();
+    return useHairGroups().map((group) => (
+        <Row key={group} label={t(`view3d.hair.group.${group}`)} stacked>
+            <HairPicker group={group} />
+        </Row>
+    ));
 }
 
 function CrowdRows() {
