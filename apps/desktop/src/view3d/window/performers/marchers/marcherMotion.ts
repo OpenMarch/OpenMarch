@@ -56,8 +56,18 @@ import {
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
+import {
+    bodyWorkAt,
+    hasBodyWork,
+    isStanding,
+    standingShare,
+    type BodyWork,
+    type BodyWorkClip,
+} from "@/view3d/core/guard/bodyWork";
 import { hornPlay, silkInPlaneAt } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
+import type { ChannelRow } from "@/view3d/render/bakeLayout";
+import { bodyWorkPlay } from "./bodyWorkClip";
 import { feetPlayOf, upperBodySway } from "./upperBodySway";
 import type { LiveSiteIndex, SiteRef } from "./liveSites";
 
@@ -70,6 +80,8 @@ import type { LiveSiteIndex, SiteRef } from "./liveSites";
 export interface HornSlot {
     family: HoldFamily | null;
     events: readonly (HornEvent | HeldHornEvent)[];
+    /** What the legs do about its moves while it stands still (`bodyWorkOf`); none leaves them standing. */
+    legs?: BodyWork;
 }
 
 export interface ShowPlans {
@@ -484,6 +496,8 @@ export class MarcherMotion {
     private readonly cursor: Int32Array;
     /** Per slot: 1 while it holds the playing pose, as last told to the bodies (`markPlaying`). */
     private readonly playingNow: Uint8Array;
+    /** Per slot: 1 while its Feet play body work rather than its event's own clip. */
+    private readonly giving: Uint8Array;
     private readonly hornCursor: Int32Array;
     private readonly out = { x: 0, z: 0 };
     private readonly shift: [number, number, number] = [0, 0, 0];
@@ -539,6 +553,13 @@ export class MarcherMotion {
         private readonly steady: readonly boolean[] = [],
         /** The show's direction changes and the pool they're built into; none plays every swap. */
         private readonly live: MotionLive | null = null,
+        /**
+         * Per slot: the Feet row of each kind of guard body work, for its
+         * height class. None given, everyone stands through their moves.
+         */
+        private readonly bodyWork: Partial<
+            Record<BodyWorkClip, readonly string[]>
+        > = {},
     ) {
         this.plans = [...base];
         this.chosen = base.map((p) =>
@@ -547,6 +568,7 @@ export class MarcherMotion {
         this.switched = base.map(() => []);
         this.cursor = new Int32Array(base.length).fill(-1);
         this.playingNow = new Uint8Array(base.length);
+        this.giving = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
     }
 
@@ -690,6 +712,41 @@ export class MarcherMotion {
         this.bodies.setClip(slot, play);
     }
 
+    /**
+     * What slot `slot`'s Feet play at plan count `planC` for its moves
+     * (`bodyWork.ts`), standing in event `index`: null while they ask
+     * nothing of the legs, or it isn't standing still, or the row isn't
+     * baked.
+     */
+    private legsAt(
+        slot: number,
+        plan: MarcherPlan,
+        index: number,
+        planC: number,
+    ): (FeetPlay & { row: ChannelRow }) | null {
+        const legs = this.horns[slot]?.legs;
+        if (!legs || !hasBodyWork(legs)) return null;
+        const { events } = plan;
+        const stands = (e: MarcherPlan["events"][number] | undefined) =>
+            !!e && e.kind === "rest" && isStanding(e.clip);
+        if (!stands(events[index])) return null;
+        const { kind, at } = bodyWorkAt(legs, planC - STEP_AHEAD);
+        if (at === 0) return null;
+        let first = index;
+        while (stands(events[first - 1])) first--;
+        let next = index + 1;
+        while (stands(events[next])) next++;
+        const share = standingShare(
+            planC,
+            // standing since the show began: nothing to come to rest from
+            first === 0 ? -Infinity : events[first].count,
+            events[next]?.count ?? Infinity,
+        );
+        const row = this.bodies.bake.rows[this.bodyWork[kind]?.[slot] ?? ""];
+        if (!row || share === 0) return null;
+        return bodyWorkPlay(row, at * share);
+    }
+
     /** Glides slot `slot`'s upper body at plan clock `planCount`, if it glides at all. */
     private glide(slot: number, plan: MarcherPlan | null, planCount: number) {
         if (!this.steady[slot]) return;
@@ -752,9 +809,16 @@ export class MarcherMotion {
             }
             const index = eventIndexAt(plan, planCount, this.cursor[i]);
             const podium = !!onPodium && !!onPodium[i] && this.holdPodium(i);
+            const work = podium ? null : this.legsAt(i, plan, index, planCount);
+            const wasGiving = this.giving[i] === 1;
+            this.giving[i] = work ? 1 : 0;
             if (podium) {
                 // stands in the podium stance; placed and turned below
+            } else if (work) {
+                this.bodies.setClip(i, work);
+                this.cursor[i] = index;
             } else if (
+                wasGiving ||
                 index !== this.cursor[i] ||
                 plan.events[index].kind === "crossfade" ||
                 plan.events[index].handoff
@@ -819,9 +883,18 @@ export class MarcherMotion {
             this.markPlaying(i, playing);
             if (playing) continue;
             if (onPodium && onPodium[i] && this.holdPodium(i)) continue;
+            const planC = count + STEP_AHEAD;
+            const work = this.legsAt(i, plan, eventIndexAt(plan, planC), planC);
+            const wasGiving = this.giving[i] === 1;
+            this.giving[i] = work ? 1 : 0;
+            if (work) {
+                this.bodies.setClip(i, work);
+                this.cursor[i] = CLOSED;
+                continue;
+            }
             const row = rows[this.attention[i]];
             if (!row) continue; // not baked yet: keeps its last clip
-            if (this.cursor[i] !== CLOSED)
+            if (this.cursor[i] !== CLOSED || wasGiving)
                 this.bodies.setClip(i, {
                     row,
                     row2: null,
@@ -961,13 +1034,16 @@ export class MarcherMotion {
         if (at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION)
             return undefined;
         const c = count + STEP_AHEAD;
+        const index = eventIndexAt(plan, c);
         return (
+            this.legsAt(slot, plan, index, c) ??
             feetPlayOf(
-                plan.events[eventIndexAt(plan, c)],
+                plan.events[index],
                 this.bodies.bake.rows,
                 c,
                 STEP_AHEAD,
-            ) ?? undefined
+            ) ??
+            undefined
         );
     }
 

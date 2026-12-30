@@ -5,6 +5,11 @@
  * bakes and plays the rows a show would.
  */
 import {
+    bodyWorkOf,
+    NO_BODY_WORK,
+    type BodyWork,
+} from "@/view3d/core/guard/bodyWork";
+import {
     CUE_ALIAS_SETTINGS,
     currentCueValueId,
     type CueSegment,
@@ -262,6 +267,8 @@ export interface ScrubPlan {
      * again, with `again`), named as the piece names them.
      */
     events: HornEvent[];
+    /** What the legs do about its moves, for a performer who stands (`bodyWorkOf`). */
+    legs: BodyWork;
     /** The first and last count the page scrubs, from the first click. */
     start: number;
     end: number;
@@ -485,6 +492,7 @@ function movePlan(
         kind: "move",
         piece: s.piece,
         events,
+        legs: bodyWorkOf(events, s.piece, () => secondsPerCount),
         start,
         end,
         move,
@@ -518,6 +526,7 @@ export function planOf(s: PlanInput): ScrubPlan {
     const base = {
         piece: s.piece,
         move: null,
+        legs: NO_BODY_WORK,
         sample: () => null,
         toss: null,
         peak: null,

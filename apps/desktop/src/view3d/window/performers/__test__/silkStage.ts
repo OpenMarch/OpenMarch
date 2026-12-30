@@ -29,6 +29,13 @@ import {
 } from "@/view3d/core/marchers/equipmentSpans";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import type { HoldRef } from "@/view3d/core/guard";
+import {
+    BODY_WORK_CLIP,
+    bodyWorkOf,
+    SWAY_CLIP,
+} from "@/view3d/core/guard/bodyWork";
+import { cloneRig } from "@/view3d/render/instanced-marchers.js";
+import { bodyWorkClip } from "../marchers/bodyWorkClip";
 import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
 import type { ChannelPlay } from "@/view3d/render/channelState";
 import type { HornRowSpec } from "@/view3d/render/channelBake";
@@ -277,6 +284,20 @@ export class SilkStage {
             clips[n] = clip;
         }
         const skeleton = assets.body.mesh.skeleton;
+        const legs = bodyWorkOf(events, family, (k) =>
+            secondsPerCount(clock, k),
+        );
+        const legRows = {
+            [BODY_WORK_CLIP]: [clipName(BODY_WORK_CLIP, assets.height)],
+            [SWAY_CLIP]: [clipName(SWAY_CLIP, assets.height)],
+        };
+        for (const kind of [BODY_WORK_CLIP, SWAY_CLIP] as const)
+            clips[legRows[kind][0]] = bodyWorkClip(
+                clips[attention],
+                cloneRig(THREE, assets.body.scene),
+                legRows[kind][0],
+                kind,
+            );
         this.armsAt = silkArmsOf(skeleton, 1.758);
         const horn: HornRowSpec[] = hornRowsOf(events, family).map(
             (n) => hornRowSpec(n, skeleton)!,
@@ -343,7 +364,7 @@ export class SilkStage {
                 propInBody: true,
             });
         }
-        const slot: HornSlot = { family, events };
+        const slot: HornSlot = { family, events, legs };
         this.motion = new MarcherMotion(
             [plan],
             manifest,
@@ -359,6 +380,7 @@ export class SilkStage {
                 has: (row) => this.pool?.pool.has(row) ?? false,
                 version: () => this.pool?.pool.version ?? 0,
             },
+            legRows,
         );
         const plans = {
             plans: [plan],

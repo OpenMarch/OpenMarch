@@ -709,6 +709,11 @@ per height class, loaded only for a show with percussion.
   pair's two swing the same way side by side. The 6 ft
   flag's positions and moves don't fit a swing flag. Details and what is for
   the owner to look at: [guard/swing.md](guard/swing.md).
+- **The legs work too** (first take, 2026-12-30, for the owner to look at):
+  a guard who stands bends their knees into a toss, deeper the higher it
+  goes, and again at the catch; under a swing flag the weight goes from foot to
+  foot. The upper body stays upright. Not while marching, and the lowest
+  tosses are all arms. [guard/README.md](guard/README.md), "Body work".
 - Flag and Color Guard sections carry the 6 ft flag and Rifle sections the
   rifle. The 3D window's Guard equipment preview puts any one piece in
   every guard section's hands, to see the others; it is never saved, starts

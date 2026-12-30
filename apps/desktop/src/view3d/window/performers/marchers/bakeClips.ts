@@ -3,7 +3,8 @@
  * bodies' rig. Kept apart from `marcherBodies.ts` (meshes, materials) so the
  * motion worker (`motion.worker.ts`) bakes with this same code.
  */
-import type * as THREE from "three";
+import * as THREE from "three";
+import { cloneRig } from "@/view3d/render/instanced-marchers.js";
 import {
     bakeChannelData,
     bakeChannels,
@@ -17,7 +18,9 @@ import type { BodyType } from "@/view3d/core/marchers/looks";
 import { PIT_PLAYING } from "@/view3d/core/instruments/holds";
 import { plainRow } from "@/view3d/core/marchers/planner";
 import { playingSource } from "@/view3d/core/pit/pitPlayers";
+import { bodyWorkSource } from "@/view3d/core/guard/bodyWork";
 import { holdClip, poseArms, type ArmPose } from "./armPose";
+import { bodyWorkClip } from "./bodyWorkClip";
 import type { MarcherAssets } from "./clipSet";
 import { hornRowSpec } from "./hornRows";
 import type { LoadedBody } from "./marcherAssets";
@@ -152,6 +155,16 @@ export function bakeJobData(
             if (!clip) throw new Error(`3D View: clip ${legs} isn't loaded`);
             playingPose ??= poseArms(skeleton, PIT_PLAYING);
             clips[n] = holdClip(clip, playingPose, n);
+            continue;
+        }
+        // a guard's body work is attention's legs, bent
+        const work = bodyWorkSource(n);
+        if (work !== null) {
+            const clip = assets.clips.get(work.standing);
+            if (!clip)
+                throw new Error(`3D View: clip ${work.standing} isn't loaded`);
+            const rig = cloneRig(THREE, first.scene);
+            clips[n] = bodyWorkClip(clip, rig, n, work.kind);
             continue;
         }
         // a prep or right-foot row bakes from its base clip

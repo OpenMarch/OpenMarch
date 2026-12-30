@@ -89,6 +89,7 @@ import {
     buildCountClock,
     countAt,
     msAtCount,
+    secondsPerCount as countSeconds,
 } from "@/view3d/core/marchers/countClock";
 import { plannedClips, planRows } from "@/view3d/core/marchers/planner";
 import { POOL_BYTES } from "@/view3d/render/livePool";
@@ -122,6 +123,11 @@ import {
     writePerformerLifts,
     writePerformerPodiumStands,
 } from "../props/performerLift";
+import {
+    BODY_WORK_CLIP,
+    bodyWorkOf,
+    SWAY_CLIP,
+} from "@/view3d/core/guard/bodyWork";
 import { PLAYING_CLIP, writePlayers } from "@/view3d/core/pit/pitPlayers";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
@@ -625,6 +631,36 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
         return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
     }, [showPlans, silkKey, clock]);
+    // Each carrier's Horn/Equipment channel: its poses over the show.
+    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
+        if (!marcherLooks || !performerLooks) return null;
+        return marcherLooks.map((look, i) => {
+            const carry = look.uniform.options.carry;
+            const over = performerLooks[i];
+            if (!carry && over.dresses.length === 1) return null;
+            const family = carry?.family ?? null;
+            // what its legs do about its moves while it stands
+            const legs = bodyWorkOf(over.poses, family, (k) =>
+                countSeconds(clock, k),
+            );
+            return { family, events: over.poses, legs };
+        });
+    }, [marcherLooks, performerLooks, clock]);
+    // The body work rows someone's legs play, for their height class
+    const bodyWorkKey = useMemo(() => {
+        const out = new Set<string>();
+        hornSlots?.forEach((h, i) => {
+            if (!h?.legs || !marcherLooks) return;
+            const c = assetsFull ? marcherLooks[i].body.heightClass : 1;
+            if (h.legs.gives.length) out.add(clipName(BODY_WORK_CLIP, c));
+            if (h.legs.sways.length) out.add(clipName(SWAY_CLIP, c));
+        });
+        return [...out].sort().join(",");
+    }, [hornSlots, marcherLooks, assetsFull]);
+    const bodyWorkRows = useMemo(
+        () => (bodyWorkKey ? bodyWorkKey.split(",") : []),
+        [bodyWorkKey],
+    );
     const clipNames = useMemo(() => {
         const names = plannedClips(
             (showPlans?.plans ?? []).filter((p) => p !== null),
@@ -634,12 +670,13 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             names.add(clipName(PLAYING_CLIP, h));
             names.add(clipName(PODIUM_CLIP, h));
         }
+        for (const r of bodyWorkRows) names.add(r);
         // a right-foot move's rows are baked from their mirrored partners
         return clipsToLoad([...names], "left");
-    }, [showPlans, activeHeightClasses]);
+    }, [showPlans, activeHeightClasses, bodyWorkRows]);
     // Only the Feet rows some marcher plays: its planned clips, and
     // attention, the pit's playing pose and the podium stance for its height
-    // class.
+    // class, and the body work rows.
     const bakeRows = useMemo(() => {
         if (!marcherLooks) return undefined;
         const out = new Set<string>();
@@ -652,18 +689,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             if (!plan) return;
             for (const r of planRows(plan)) out.add(r);
         });
+        for (const r of bodyWorkRows) out.add(r);
         return [...out];
-    }, [marcherLooks, showPlans, assetsFull]);
-    // Each carrier's Horn/Equipment channel: its poses over the show.
-    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
-        if (!marcherLooks || !performerLooks) return null;
-        return marcherLooks.map((look, i) => {
-            const carry = look.uniform.options.carry;
-            const over = performerLooks[i];
-            if (!carry && over.dresses.length === 1) return null;
-            return { family: carry?.family ?? null, events: over.poses };
-        });
-    }, [marcherLooks, performerLooks]);
+    }, [marcherLooks, showPlans, assetsFull, bodyWorkRows]);
     const hornRows = useMemo(() => {
         const out = new Set<string>();
         for (const h of hornSlots ?? [])
@@ -1046,6 +1074,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                       failed: (row) => liveScheduler.failed.has(row),
                   }
                 : null,
+            {
+                [BODY_WORK_CLIP]: rowsOf(BODY_WORK_CLIP),
+                [SWAY_CLIP]: rowsOf(SWAY_CLIP),
+            },
         );
     }, [marcherBodies, played, livePool, liveScheduler]);
     motionRef.current = motion;
