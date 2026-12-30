@@ -11,6 +11,7 @@ import {
 import {
     editTrailPoints,
     followTrail,
+    redrawChangesLineUp,
     redrawnLineUpAt,
     redrawTrail,
     removeTrail,
@@ -1681,13 +1682,46 @@ async function save(
 }
 
 /**
+ * A stored trail drawn again by a click on its end spot, with nothing placed on the way (#1400):
+ * the straight trail the drawing shows, when that takes the line round a corner the stored one
+ * cuts (AP-T2, R-9″). Null when it wouldn't, or for any other drawing.
+ */
+async function straightRedraw(
+    session: PathSession,
+): Promise<readonly PathPoint[] | null> {
+    const { target, follow } = session;
+    const { trail, routeId } = target;
+    if (!trail || routeId === null || follow) return null;
+    usePathPenStore.setState({ saving: true });
+    try {
+        const changes = await withTimelineWriteLock(() =>
+            redrawChangesLineUp(db, routeId),
+        );
+        if (!changes) return null;
+    } catch (error) {
+        toastTimelineError(
+            error,
+            tolgee.t("pathways.errors.save", "Couldn't save the path"),
+        );
+        return null;
+    } finally {
+        usePathPenStore.setState({ saving: false });
+    }
+    // A trail its line ends along has its end as its last point (R-13″)
+    return trail.along ? [{ at: target.to }] : [];
+}
+
+/**
  * Enter, a double-click or a click on the last point: the path drawn so far becomes the marcher's
- * (AP-R1). With no point placed it's the same as Escape, as a Line with too few points is. The
- * path is left shown and closed, read again once the timeline has it (`usePathPen`).
+ * (AP-R1). With no point placed it's the same as Escape, as a Line with too few points is, except
+ * where `straightRedraw` says otherwise. The path is left shown and closed, read again once the
+ * timeline has it (`usePathPen`).
  */
 export async function finishDrawing(
     /** Ripple in: the marcher whose spot the finish was on (RP-4) */
     enter: number | null = null,
+    /** The finish was a click on the last point or the end spot */
+    onSpot = false,
 ): Promise<void> {
     const { session } = usePathPenStore.getState();
     if (!session || session.phase !== "drawing") return;
@@ -1696,9 +1730,24 @@ export async function finishDrawing(
         !!session.follow &&
         session.follow.grabbed !== null &&
         intoEndSpots(session.follow);
-    if (session.points.length === 0 && !straightIn) {
-        closePath();
-        return;
+    let { points } = session;
+    if (points.length === 0 && !straightIn) {
+        // The second click of a double-click on the end spot, while the first is looked at
+        if (usePathPenStore.getState().saving) return;
+        const straight = onSpot ? await straightRedraw(session) : null;
+        const now = usePathPenStore.getState().session;
+        // Cancelled, or another drawing, while it was looked at
+        if (
+            now?.phase !== "drawing" ||
+            now.points.length > 0 ||
+            now.target.routeId !== session.target.routeId
+        )
+            return;
+        if (!straight) {
+            closePath();
+            return;
+        }
+        points = straight;
     }
     // Ripple in finished with no end named (Enter, Finish, a double-click): the entrance the
     // drawing shows now, the pointer counted as it's shown, so what's written is what's seen
@@ -1707,7 +1756,7 @@ export async function finishDrawing(
         enter === null && session.follow && ripplesIn(session.follow)
             ? (rippleDrawnPlanOf(session)?.entrance ?? null)
             : enter;
-    const ok = await save(session.points, false, shown);
+    const ok = await save(points, false, shown);
     // A trail dragged out (step 4b): the stored trail is read again and shown as any trail is
     if (ok && session.follow) {
         usePathPenStore.setState((state) => ({
@@ -1720,6 +1769,7 @@ export async function finishDrawing(
         usePathPenStore.setState((state) => ({
             session: {
                 ...session,
+                points,
                 replaced: undefined,
                 phase: "closed",
                 pointer: null,

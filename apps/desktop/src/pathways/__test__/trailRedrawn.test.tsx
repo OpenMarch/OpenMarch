@@ -9,6 +9,11 @@ import type Marcher from "@/global/classes/Marcher";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { performRedo, performUndo } from "@/db-functions/history";
 import { dragTrail } from "@/db-functions/timelineTrailDrag";
+import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
+import { editTrailPoints, removeTrail } from "@/db-functions/timelineTrails";
+import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
+import type { FieldPointer } from "@/field/editor/fieldEditor";
+import { setShapeField } from "@/shapes/field/shapeField";
 import { runAction } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import {
@@ -26,6 +31,7 @@ import {
     usePathPenStore,
 } from "../pathPenStore";
 import { usePathPenActions } from "../usePathPen";
+import { pathPenMode } from "../pathPenMode";
 
 keepFixturesInPageMode("its tests convert the show themselves");
 
@@ -50,6 +56,23 @@ const versionOf = async (db: DbConnection) =>
         .from(sql`pragma_user_version`)
         .get())!.version;
 
+const ZOOM = 2;
+const pointer = ([x, y]: XY): FieldPointer => ({
+    field: { x, y },
+    screen: { x: x * ZOOM, y: y * ZOOM },
+    button: 0,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    kind: "mouse",
+});
+/** A click on the field while drawing, through the pen's own press and release */
+const clickField = (spot: XY, double = false) => {
+    pathPenMode.press(pointer(spot), { isMac: false });
+    pathPenMode.release(pointer(spot), { double, ownFirst: true });
+};
+
 const setUp = async (
     db: DbConnection,
     wrapper: (p: { children: React.ReactNode }) => React.JSX.Element,
@@ -73,7 +96,7 @@ const setUp = async (
             step,
             ends: "trail",
         });
-    await drag(FIRST, [corner, turned]);
+    const first = await drag(FIRST, [corner, turned]);
     await timelineResolverSettled();
     const { transitionId, routeId } = await drag(SECOND, [on]);
     const T = schema.timeline_transitions;
@@ -88,6 +111,13 @@ const setUp = async (
     await timelineResolverSettled();
     act(() => {
         useTimelineSelectionStore.setState({ playheadBeat: 25 });
+    });
+    setShapeField({
+        fieldProperties: () =>
+            FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+        zoom: () => ZOOM,
+        marchers: () => [],
+        drawn: () => new Map(),
     });
     const hook = renderHook(
         () => {
@@ -117,6 +147,21 @@ const setUp = async (
             .get();
         return (JSON.parse(row!.path_params!) as PathParams).lineUp;
     };
+    const route = async () => {
+        const R = schema.timeline_routes;
+        const row = await db.select().from(R).where(eq(R.id, routeId)).get();
+        return JSON.parse(row!.geometry) as {
+            from: XY;
+            to: XY;
+            points: { at: XY }[];
+        };
+    };
+    const undoSteps = async () =>
+        new Set(
+            (await db.select().from(schema.history_undo).all()).map(
+                (row) => row.history_group,
+            ),
+        ).size;
     /** How far anyone gets from the way on page 3: along to the corner, then across */
     const worst = async () => {
         await timelineResolverSettled();
@@ -136,12 +181,13 @@ const setUp = async (
         expect(session()!.follow ?? null).toBeNull();
     };
     const lineUp = [spots(17)[0], corner, turned];
-    return { on, turned, lineUp, kept, worst, drawAgain };
+    return { on, turned, lineUp, kept, worst, drawAgain, route, undoSteps, step, first, routeId }; // prettier-ignore
 };
 
 afterEach(() => {
     cleanup();
     act(() => clearPath());
+    setShapeField(null);
     stopTimelineResolver();
 });
 
@@ -177,6 +223,124 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         await act(async () => {
             expect((await performRedo(db)).success).toBe(true);
         });
+        expect(await kept()).toEqual(lineUp);
+        expect(await worst()).toBeLessThan(1e-6);
+    });
+
+    it("a click on its end spot with nothing placed keeps the corner too, once", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, lineUp, kept, worst, drawAgain, route, undoSteps } =
+            await setUp(db, wrapper);
+        const ends = spots(33);
+        const before = await worst();
+        const drawn = await route();
+        const steps = await undoSteps();
+
+        // Enter with nothing placed is still Escape
+        await drawAgain();
+        await act(async () => finishDrawing());
+        expect(session()!.phase).toBe("closed");
+        expect(await kept()).toBeUndefined();
+        expect(await undoSteps()).toBe(steps);
+
+        // The second click of a double-click doesn't take it back
+        await drawAgain();
+        act(() => {
+            clickField(on);
+            clickField(on, true);
+        });
+        await waitFor(async () => expect(await kept()).toEqual(lineUp));
+        await waitFor(() => expect(session()!.phase).toBe("closed"));
+        expect(await versionOf(db)).toBe(28);
+        expect(await worst()).toBeLessThan(1e-6);
+        expect(spots(33)).toEqual(ends);
+        const again = await route();
+        expect([again.from, again.to, again.points.map((q) => q.at)]).toEqual([
+            drawn.from,
+            drawn.to,
+            drawn.points.map((q) => q.at),
+        ]);
+        expect(await undoSteps()).toBe(steps + 1);
+
+        // Nothing left to change: no edit
+        await drawAgain();
+        act(() => clickField(on));
+        await waitFor(() => expect(session()!.phase).toBe("closed"));
+        expect(await undoSteps()).toBe(steps + 1);
+
+        await act(async () => {
+            expect((await performUndo(db)).success).toBe(true);
+        });
+        expect(await kept()).toBeUndefined();
+        expect(await worst()).toBeCloseTo(before, 9);
+    });
+
+    it("a trail with a point on the way becomes the straight one that click draws", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, lineUp, kept, worst, drawAgain, route, step, routeId } =
+            await setUp(db, wrapper); // prettier-ignore
+        const aside: XY = [on[0] + 2 * step, (on[1] + turned[1]) / 2];
+        await act(async () =>
+            editTrailPoints({
+                db,
+                routeId,
+                points: [{ at: aside }, { at: on }],
+            }),
+        );
+        expect(await worst()).toBeGreaterThan(1);
+        await waitFor(() => expect(session()!.points).toHaveLength(2));
+        await drawAgain();
+        act(() => clickField(on));
+        await waitFor(async () => expect(await kept()).toEqual(lineUp));
+        expect((await route()).points.map((q) => q.at)).toEqual([on]);
+        expect(await worst()).toBeLessThan(1e-6);
+    });
+
+    it("keeps a corner it has when the earlier trail is gone or a marcher has moved", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, lineUp, kept, worst, drawAgain, step, first } = await setUp(
+            db,
+            wrapper,
+        );
+        const redraw = async () => {
+            await drawAgain();
+            act(() => addPoint({ x: on[0], y: on[1] }));
+            await act(async () => finishDrawing());
+            await timelineResolverSettled();
+        };
+        await redraw();
+        expect(await kept()).toEqual(lineUp);
+
+        // Marcher 4, beside the corner, a quarter step off the line and back
+        const at4 = spots(17)[3]!;
+        const nudge = (by: number) =>
+            act(async () => {
+                await moveMarchersInTarget({
+                    db,
+                    target: { kind: "range", ...FIRST },
+                    moves: [{ marcherId: 4, x: at4[0] + by, y: at4[1] }],
+                });
+                await timelineResolverSettled();
+            });
+        await nudge(0.25 * step);
+        await redraw();
+        expect(await kept()).toEqual(lineUp);
+        await nudge(0);
+        expect(await worst()).toBeLessThan(1e-6);
+
+        await act(async () => {
+            await removeTrail({ db, routeId: first.routeId });
+        });
+        await redraw();
         expect(await kept()).toEqual(lineUp);
         expect(await worst()).toBeLessThan(1e-6);
     });

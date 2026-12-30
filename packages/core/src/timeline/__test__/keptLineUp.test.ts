@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { createOracle } from "../oracle";
 import { createCachedResolver } from "../resolver";
-import { lineUpToKeep } from "../keptLineUp";
+import { lineUpToKeep, readLineUp } from "../keptLineUp";
 import { trailCornerCounts } from "../trailCorners";
 import { walkedPath, walkedPathPointAt } from "../walkedPath";
 import type {
@@ -203,6 +203,38 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         db.transitions[1]!.points![0] = [16, 3];
         expect(keptIn(db)).toBeNull();
         expect(keptIn(show(HOMES, [FIRST]), [1, 3, 2, 4, 5])).toBeNull();
+    });
+
+    it("is sure only when the earlier trail says it all", () => {
+        const read = (db: TimelineSnapshot, line = LINE) =>
+            readLineUp(db, createCachedResolver(structuredClone(db)), line, 16);
+        const unsure = { lineUp: null, sure: false };
+        expect(read(show(HOMES, [FIRST]))).toEqual({
+            lineUp: KEPT,
+            sure: true,
+        });
+        const straight: Leg = { trail: [[18, 0]], spots: after(10) };
+        expect(read(show(HOMES, [straight]))).toEqual({
+            lineUp: null,
+            sure: true,
+        });
+        // the trail was removed: they walk straight to the same spots
+        const removed = show(HOMES, [FIRST]);
+        Object.assign(removed.transitions[1]!, {
+            style: "direct",
+            params: null,
+            route: null,
+        });
+        expect(read(removed)).toEqual(unsure);
+        // the marcher before the corner, a unit off the line; then the last one, away from it
+        const beside = show(HOMES, [FIRST]);
+        beside.transitions[1]!.points![1] = [18, 1];
+        expect(read(beside)).toEqual(unsure);
+        const away = show(HOMES, [FIRST]);
+        away.transitions[1]!.points![4] = [20, 5];
+        expect(read(away)).toMatchObject({ sure: true });
+        expect(read(away).lineUp).toContainEqual([19, 0]);
+        expect(read(show(HOMES, [FIRST]), [1, 3, 2, 4, 5])).toEqual(unsure);
     });
 
     it("keeps the corner with a marcher left out, not a walk back along a snake's arm", () => {

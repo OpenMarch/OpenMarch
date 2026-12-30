@@ -89,8 +89,8 @@
  * - 28: a trail that keeps a corner of an earlier one (ADR 0030, #1400): `path_params.lineUp` on a
  *   follow-the-leader move. A build that doesn't know it refuses the show's trail as invalid, or
  *   would walk the line across the corner and off the end spots stored round it, so a file is
- *   written as 28 with its first one (`followTrailInTransaction`). A trail with no corner to keep
- *   doesn't raise it, and the number is not lowered when the last one goes.
+ *   written as 28 with its first one, when a trail is drawn (`followTrailInTransaction`) or drawn
+ *   again (`redrawTrailInTransaction`). A trail with no corner to keep doesn't raise it, and the number is not lowered when the last one goes.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { recoverParkedFloorInTransaction } from "./parkedFloor";

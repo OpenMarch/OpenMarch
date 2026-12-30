@@ -111,13 +111,27 @@ function withoutStraight(points: readonly XY[]): XY[] {
  * trail in this order, so most trails store nothing. A marcher on a corner, or within
  * `LINE_UP_TOLERANCE` of it, already takes the line round it.
  */
-export function lineUpToKeep(
+export const lineUpToKeep = (
     host: TimelineSnapshot,
     resolver: Reads,
     line: readonly number[],
     beat: Beat,
-): XY[] | null {
-    if (line.length < 2) return null;
+): XY[] | null => readLineUp(host, resolver, line, beat).lineUp;
+
+/**
+ * `lineUpToKeep`, and whether it is `sure`: that the last trail that brought `line` there says it
+ * all. It isn't when no trail can say (it was removed, someone has moved since, or they stand in
+ * another order) or when someone off that trail stands next to one of its corners. A trail drawn
+ * again keeps the line it stores then.
+ */
+export function readLineUp(
+    host: TimelineSnapshot,
+    resolver: Reads,
+    line: readonly number[],
+    beat: Beat,
+): { lineUp: XY[] | null; sure: boolean } {
+    const unknown = { lineUp: null, sure: false };
+    if (line.length < 2) return unknown;
     const spots = line.map((m) => resolver.positionAt(m, beat));
     const earlier = Object.values(host.transitions)
         .filter((t) => t.style === "follow_the_leader" && t.end <= beat + 1e-9)
@@ -139,34 +153,35 @@ export function lineUpToKeep(
         if (stood[0]!.place!.q > stood[1]!.place!.q) stood.reverse();
         const points: XY[] = [stood[0]!.at];
         let kept = 0;
+        let sure = true;
         for (let i = 1; i < stood.length; i++) {
             const a = stood[i - 1]!;
             const b = stood[i]!;
             const pa = a.place!;
             const pb = b.place!;
             // another order than the trail's: they stand in some other line now
-            if (pb.q <= pa.q) return null;
-            const corners =
-                pa.onWay && pb.onWay
-                    ? way.corners.filter(
-                          (c) =>
-                              c.d > pa.d + LINE_UP_TOLERANCE &&
-                              c.d < pb.d - LINE_UP_TOLERANCE,
-                      )
-                    : [];
+            if (pb.q <= pa.q) return unknown;
+            const onWay = pa.onWay && pb.onWay;
+            // off the way, a corner right where someone would stand along it counts too
+            const reach = onWay ? LINE_UP_TOLERANCE : -LINE_UP_TOLERANCE;
+            const between = way.corners.filter(
+                (c) => c.d > pa.d + reach && c.d < pb.d - reach,
+            );
+            if (!onWay && between.length > 0) sure = false;
+            const corners = onWay ? between : [];
             if (
                 corners.length > 0 &&
                 pb.q - pa.q > 1 &&
                 pb.d - pa.d > SKIP_DETOUR * dist(a.at, b.at)
             )
-                return null;
+                return unknown;
             kept += corners.length;
             points.push(...corners.map((c) => c.at), b.at);
         }
-        if (kept === 0) return null;
+        if (kept === 0) return { lineUp: null, sure };
         // a slight corner close to its marchers may be straight enough to store nothing
         const simple = withoutStraight(points);
-        return simple.length > 2 ? simple : null;
+        return { lineUp: simple.length > 2 ? simple : null, sure };
     }
-    return null;
+    return unknown;
 }

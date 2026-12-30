@@ -21,6 +21,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
     createResolver,
     lineUpToKeep,
+    readLineUp,
     validatePathParams,
     validateRouteGeometry,
     type PathParams,
@@ -291,7 +292,9 @@ export async function keptLineUpAt(
 
 /**
  * What trail `routeId` keeps when it's drawn again (R-9″): the corners its line stands round now,
- * whatever is stored. The pen's drawing and the write (`redrawTrailInTransaction`) both ask this.
+ * or what is stored when the earlier trail can't say for sure (it was removed, or someone beside a
+ * corner has moved off it), so drawing again never loses a corner that way. The pen's drawing and
+ * the write (`redrawTrailInTransaction`) both ask this.
  */
 export async function redrawnLineUpAt(
     db: DbConnection | DbTransaction,
@@ -308,13 +311,35 @@ export async function redrawnLineUpAt(
     const resolver = createResolver(snapshot);
     // Who walks it: a member taken over at the move's start doesn't stand in the line
     const { members } = resolver.ftlEntry(transition.id);
-    if (members.length < 2) return paramsOf(transition).lineUp ?? null;
-    return lineUpToKeep(snapshot, resolver, members, transition.start_beat);
+    const { lineUp, sure } = readLineUp(
+        snapshot,
+        resolver,
+        members,
+        transition.start_beat,
+    );
+    return sure ? lineUp : (paramsOf(transition).lineUp ?? lineUp);
 }
+
+/**
+ * Whether drawing trail `routeId` again would change the corners it keeps (R-9″): what makes a
+ * finish on its end spot with nothing drawn worth writing.
+ */
+export async function redrawChangesLineUp(
+    db: DbConnection | DbTransaction,
+    routeId: number,
+): Promise<boolean> {
+    const stored = paramsOf(await trailTransition(db, routeId)).lineUp;
+    return !sameLineUp(stored, await redrawnLineUpAt(db, routeId));
+}
+
+const sameLineUp = (
+    a: PathParams["lineUp"] | null,
+    b: PathParams["lineUp"] | null,
+) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The follow-the-leader transition that carries trail `routeId`, or a refusal. */
 async function trailTransition(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     routeId: number,
 ): Promise<TransitionDbRow> {
     const T = schema.timeline_transitions;
@@ -681,7 +706,7 @@ export async function redrawTrailInTransaction({
     const transition = await trailTransition(tx, routeId);
     const { lineUp: before, ...rest } = paramsOf(transition);
     const lineUp = await redrawnLineUpAt(tx, routeId);
-    if (JSON.stringify(before ?? null) === JSON.stringify(lineUp)) return;
+    if (sameLineUp(before, lineUp)) return;
     await mapDbErrors(async () => {
         await tx
             .update(T)

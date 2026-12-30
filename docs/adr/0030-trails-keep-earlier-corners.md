@@ -1,6 +1,6 @@
 # 0030: A trail keeps the corner an earlier trail left in the line
 
-- Status: accepted
+- Status: proposed (the file version waits for the owner)
 - Date: 2026-12-29
 
 ## Context
@@ -23,6 +23,12 @@ again later from an earlier move without moving marchers in saved shows.
   whole line to where it stands, in the order it walked. From trail, Keep end spots and Ripple in all
   use it. Drawing a stored trail again, with Follow or the pen, reads it afresh. An edit to a stored
   trail's points (a point dragged, added or deleted) doesn't: the line it starts along stays as stored.
+- **Drawing again never loses a corner for want of an answer** (`readLineUp`). When the earlier trail
+  was removed, the marchers have moved off it, or one beside a corner has, the stored line stays. It
+  goes only when the earlier trail is there and leaves no corner between them now.
+- **A click on a stored trail's end spot, with nothing placed, is a redraw when it changes the kept
+  corners.** It saves the straight trail the drawing shows. When it would change none, it closes the
+  drawing and writes nothing, as Enter with nothing placed always does.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
   stand along the stored line, within a quarter of a field unit (about 0.02 steps). A member nudged
   off it is joined straight, as before. Removing a marcher, reversing the trail or closing up slots
@@ -43,8 +49,10 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
 - OpenMarch 0.2.2 and older can't open a show once it has a trail that keeps a corner. Undo takes the
   corner back out but leaves the file's version, as it does for every other version.
 - Nudging a marcher beside the corner on the earlier page brings the cut back between those two. On
-  the reported show, 0.25 steps off the line put followers up to 0.75 steps off the path, against 0.47
-  with no corner kept at all. Drawing the later trail again doesn't help while they stand off the line.
+  the reported show, with the two marchers beside the corner each 0.25 steps off in both directions,
+  followers get up to 0.75 steps from the path, the same as with no corner kept. In the six nudges
+  measured it was never worse than without the kept corner. Drawing the later trail again doesn't
+  help while they stand off the line; putting them back does.
 - Curves are still walked marcher to marcher: only corners are kept.
 - A bent line placed with the shape tools has no trail behind it, so a trail out of it still goes
   straight from marcher to marcher.
@@ -56,5 +64,6 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
 - `apps/desktop/src/db-functions/__test__/timelineKeptCorner.test.ts`: what each ending writes, undo,
   redraw, Reverse, and an edit to the earlier trail.
 - `apps/desktop/src/pathways/__test__/trailRedrawn.test.tsx`: a stored trail drawn again through the
-  Follow command and the pen's save, undo and redo, Escape, and a point edit that leaves it alone.
+  Follow command and the pen's save, a click on its end spot, undo and redo, Escape, a point edit that
+  leaves it alone, and a redraw after the earlier trail is removed or a marcher beside the corner moves.
 - `apps/desktop/e2e/browser/tests/follow-corner.spec.mts`: the two trails drawn in the app.

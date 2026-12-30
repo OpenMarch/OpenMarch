@@ -880,7 +880,10 @@ class PathPenMode implements FieldMode {
             }
             // Pressed on the last point or the end spot and moved a little: still a finish
             if (p.moved && p.landed === null) {
-                void finishDrawing(enterAt(s, pointer.field, envOf(roles)));
+                void finishDrawing(
+                    enterAt(s, pointer.field, envOf(roles)),
+                    true,
+                );
                 return;
             }
             this.releaseDrawing(s, pointer, click, roles);
@@ -1008,7 +1011,7 @@ class PathPenMode implements FieldMode {
         this.clickAdded = null;
         // On the last point (a Line's last point), or on the end spot the path goes to
         if (onFinishSpot(s, pointer.field, env)) {
-            void finishDrawing(enterAt(s, pointer.field, env));
+            void finishDrawing(enterAt(s, pointer.field, env), true);
             return;
         }
         const at = landCorner(shapeOf(s), pointer.field, env);

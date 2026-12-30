@@ -196,7 +196,7 @@ export type {
     ExactPathsOptions,
 } from "./exactPathConvert";
 
-export { lineUpToKeep } from "./keptLineUp";
+export { lineUpToKeep, readLineUp } from "./keptLineUp";
 
 /** The uncached reference oracle (spec section 8), for tests and debug checks only. */
 export function createTimelineOracleForTesting(host: TimelineSnapshot): Oracle {
