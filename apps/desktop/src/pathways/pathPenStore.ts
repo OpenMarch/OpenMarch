@@ -129,6 +129,8 @@ export interface PathSession {
      * `target` then starts along the line it would be saved with (R-9″, `readRedrawnLineUp`).
      */
     readonly replaced?: PathTarget;
+    /** Which drawing this is, so a finish that waited doesn't end the next one (`startDrawing`) */
+    readonly drawing?: number;
     /** The lane picked on the open group path, and which of its keys if one (step 3b, decision C) */
     readonly lane?: {
         readonly marcherId: number;
@@ -642,6 +644,9 @@ async function readRedrawnLineUp(target: PathTarget): Promise<void> {
     );
 }
 
+/** Drawings started so far (`PathSession.drawing`) */
+let drawings = 0;
+
 /**
  * Starts drawing a new path for `target` (the old one stays until Enter replaces it). `object`:
  * drawing the selected path again, which stays the selection. `byRoute`: drawing the selected or
@@ -664,6 +669,7 @@ export function startDrawing(
             dragging: null,
             object,
             byRoute,
+            drawing: ++drawings,
         },
     });
     void readRedrawnLineUp(target);
@@ -693,6 +699,7 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             ...session,
             target,
             replaced: undefined,
+            drawing: ++drawings,
             drill,
             // A new point's id is given on save; a stored trail's or path's ids aren't these
             points: session.points.map(({ at, tension }) => ({
@@ -1681,40 +1688,54 @@ async function save(
     }
 }
 
+/** A drawing of a stored trail with the pen (AP-T2), not the Follow tool's own drag */
+const redrawnTrail = ({ phase, target, follow }: PathSession) =>
+    phase === "drawing" && !follow && target.routeId !== null
+        ? (target.trail ?? null)
+        : null;
+
 /**
- * A stored trail drawn again by a click on its end spot, with nothing placed on the way (#1400):
- * the straight trail the drawing shows, when that takes the line round a corner the stored one
- * cuts (AP-T2, R-9″). Null when it wouldn't, or for any other drawing.
+ * Whether a stored trail drawn again by a click on its end spot, with nothing placed on the way,
+ * is saved as the straight trail the drawing shows (#1400): when that takes the line round other
+ * corners than the stored one does (AP-T2, R-9″). False for any other drawing.
  */
-async function straightRedraw(
-    session: PathSession,
-): Promise<readonly PathPoint[] | null> {
-    const { target, follow } = session;
-    const { trail, routeId } = target;
-    if (!trail || routeId === null || follow) return null;
+async function straightRedraws(session: PathSession): Promise<boolean> {
+    const { routeId } = session.target;
+    if (routeId === null || !redrawnTrail(session)) return false;
     usePathPenStore.setState({ saving: true });
     try {
-        const changes = await withTimelineWriteLock(() =>
+        return await withTimelineWriteLock(() =>
             redrawChangesLineUp(db, routeId),
         );
-        if (!changes) return null;
     } catch (error) {
         toastTimelineError(
             error,
             tolgee.t("pathways.errors.save", "Couldn't save the path"),
         );
-        return null;
+        return false;
     } finally {
         usePathPenStore.setState({ saving: false });
     }
-    // A trail its line ends along has its end as its last point (R-13″)
-    return trail.along ? [{ at: target.to }] : [];
+}
+
+/**
+ * The points a drawing is saved with. A stored trail its line ends along stops at its last point
+ * (R-13″), so drawn again it gets its end spot as that point: the drawing shows the leg there.
+ */
+function pointsToSave(session: PathSession): readonly PathPoint[] {
+    const { points, target } = session;
+    const last = points.at(-1)?.at;
+    const { to } = target;
+    return redrawnTrail(session)?.along &&
+        !(last?.x === to.x && last.y === to.y)
+        ? [...points, { at: to }]
+        : points;
 }
 
 /**
  * Enter, a double-click or a click on the last point: the path drawn so far becomes the marcher's
  * (AP-R1). With no point placed it's the same as Escape, as a Line with too few points is, except
- * where `straightRedraw` says otherwise. The path is left shown and closed, read again once the
+ * where `straightRedraws` says otherwise. The path is left shown and closed, read again once the
  * timeline has it (`usePathPen`).
  */
 export async function finishDrawing(
@@ -1723,32 +1744,30 @@ export async function finishDrawing(
     /** The finish was a click on the last point or the end spot */
     onSpot = false,
 ): Promise<void> {
-    const { session } = usePathPenStore.getState();
-    if (!session || session.phase !== "drawing") return;
+    const { session, saving } = usePathPenStore.getState();
+    // Not while the last finish is looked at or saved: the second click of a double-click
+    if (!session || session.phase !== "drawing" || saving) return;
     // Into end spots (Keep end spots, Ripple in) the trail may run straight in (RP-6)
     const straightIn =
         !!session.follow &&
         session.follow.grabbed !== null &&
         intoEndSpots(session.follow);
-    let { points } = session;
-    if (points.length === 0 && !straightIn) {
-        // The second click of a double-click on the end spot, while the first is looked at
-        if (usePathPenStore.getState().saving) return;
-        const straight = onSpot ? await straightRedraw(session) : null;
+    if (session.points.length === 0 && !straightIn) {
+        const redraws = onSpot && (await straightRedraws(session));
         const now = usePathPenStore.getState().session;
-        // Cancelled, or another drawing, while it was looked at
+        // Cancelled, drawn on or another drawing (even of this trail) while it was looked at
         if (
             now?.phase !== "drawing" ||
-            now.points.length > 0 ||
-            now.target.routeId !== session.target.routeId
+            now.drawing !== session.drawing ||
+            now.points.length > 0
         )
             return;
-        if (!straight) {
+        if (!redraws) {
             closePath();
             return;
         }
-        points = straight;
     }
+    const points = pointsToSave(session);
     // Ripple in finished with no end named (Enter, Finish, a double-click): the entrance the
     // drawing shows now, the pointer counted as it's shown, so what's written is what's seen
     // (RP-4, step 9 review)

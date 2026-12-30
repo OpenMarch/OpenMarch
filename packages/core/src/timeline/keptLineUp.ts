@@ -10,6 +10,7 @@ import {
     ftlDestination,
     ftlDestPath,
     LINE_UP_TOLERANCE,
+    lineUpThrough,
     makeAlongTrail,
     makeTrail,
 } from "./geom";
@@ -80,6 +81,16 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
     };
 }
 
+/**
+ * Whether the way turns back along itself at `p` (within 10° of a half turn): the spots after it
+ * are then on both arms at once, and which one a marcher stands on can't be told
+ */
+function turnsBack(a: XY | undefined, p: XY, b: XY | undefined): boolean {
+    if (!a || !b) return false;
+    const ahead = (b[0] - p[0]) * (p[0] - a[0]) + (b[1] - p[1]) * (p[1] - a[1]);
+    return ahead < -Math.cos(Math.PI / 18) * dist(a, p) * dist(p, b);
+}
+
 /** `points` without those that lie on the straight line through their neighbours */
 function withoutStraight(points: readonly XY[]): XY[] {
     const out: XY[] = [];
@@ -121,10 +132,9 @@ export const lineUpToKeep = (
 /**
  * `lineUpToKeep`, and whether it is `sure`: that the last trail that brought `line` there says it
  * all. It isn't when no trail can say (it was removed, someone has moved since, or they stand in
- * another order) or when someone off that trail stands next to one of its corners. A trail drawn
- * again keeps the line it stores then.
+ * another order) or when someone off that trail stands next to one of its corners.
  */
-export function readLineUp(
+function readLineUp(
     host: TimelineSnapshot,
     resolver: Reads,
     line: readonly number[],
@@ -176,7 +186,10 @@ export function readLineUp(
             )
                 return unknown;
             kept += corners.length;
-            points.push(...corners.map((c) => c.at), b.at);
+            const leg = [a.at, ...corners.map((c) => c.at), b.at];
+            if (leg.some((p, j) => turnsBack(leg[j - 1], p, leg[j + 1])))
+                return unknown;
+            points.push(...leg.slice(1));
         }
         if (kept === 0) return { lineUp: null, sure };
         // a slight corner close to its marchers may be straight enough to store nothing
@@ -184,4 +197,37 @@ export function readLineUp(
         return { lineUp: simple.length > 2 ? simple : null, sure };
     }
     return unknown;
+}
+
+/**
+ * What a trail that stores `stored` keeps when it's drawn again: the line read afresh. When that
+ * isn't sure, the stored one stays unless the fresh one takes the line, where it stands now, round
+ * more corners, so drawing again never loses a corner that can still be kept.
+ */
+export function lineUpToRedraw(
+    host: TimelineSnapshot,
+    resolver: Reads,
+    line: readonly number[],
+    beat: Beat,
+    stored: readonly XY[] | null,
+): XY[] | null {
+    const { lineUp, sure } = readLineUp(host, resolver, line, beat);
+    if (sure || !stored) return lineUp;
+    const spots = line.map((m) => resolver.positionAt(m, beat));
+    const corners = (kept: readonly XY[] | null) =>
+        lineUpThrough(spots, kept).points.length;
+    return corners(lineUp) > corners(stored) ? lineUp : [...stored];
+}
+
+/** Whether a line standing at `spots` walks the same way with `a` kept as with `b` */
+export function sameLineUpWalk(
+    spots: readonly XY[],
+    a: readonly XY[] | null,
+    b: readonly XY[] | null,
+): boolean {
+    const p = lineUpThrough(spots, a).points;
+    const q = lineUpThrough(spots, b).points;
+    return (
+        p.length === q.length && p.every((v, i) => dist(v, q[i]!) <= STRAIGHT)
+    );
 }

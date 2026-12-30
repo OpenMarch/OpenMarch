@@ -23,12 +23,13 @@ again later from an earlier move without moving marchers in saved shows.
   whole line to where it stands, in the order it walked. From trail, Keep end spots and Ripple in all
   use it. Drawing a stored trail again, with Follow or the pen, reads it afresh. An edit to a stored
   trail's points (a point dragged, added or deleted) doesn't: the line it starts along stays as stored.
-- **Drawing again never loses a corner for want of an answer** (`readLineUp`). When the earlier trail
-  was removed, the marchers have moved off it, or one beside a corner has, the stored line stays. It
-  goes only when the earlier trail is there and leaves no corner between them now.
-- **A click on a stored trail's end spot, with nothing placed, is a redraw when it changes the kept
-  corners.** It saves the straight trail the drawing shows. When it would change none, it closes the
-  drawing and writes nothing, as Enter with nothing placed always does.
+- **Drawing again doesn't lose a corner for want of an answer** (`lineUpToRedraw`). When the earlier
+  trail was removed, the marchers have moved off it, or one beside a corner has, the stored line stays,
+  unless the line read afresh takes them round more corners from where they stand now.
+- **A click on a stored trail's end spot, with nothing placed, is a redraw when it takes the line round
+  other corners** than it walks now. It saves the straight trail the drawing shows. Otherwise it closes
+  the drawing and writes nothing, as Enter with nothing placed always does.
+- **A way that turns straight back along itself keeps nothing**: a spot on it is on both arms at once.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
   stand along the stored line, within a quarter of a field unit (about 0.02 steps). A member nudged
   off it is joined straight, as before. Removing a marcher, reversing the trail or closing up slots

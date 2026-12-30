@@ -7,7 +7,11 @@ import { keepFixturesInPageMode } from "@/test/timelineMode";
 import { convertPagesToTimeline } from "@/test/convertPages";
 import type Marcher from "@/global/classes/Marcher";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { performRedo, performUndo } from "@/db-functions/history";
+import {
+    performRedo,
+    performUndo,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import { dragTrail } from "@/db-functions/timelineTrailDrag";
 import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import { editTrailPoints, removeTrail } from "@/db-functions/timelineTrails";
@@ -28,6 +32,7 @@ import {
     closePath,
     commitPoints,
     finishDrawing,
+    startDrawing,
     usePathPenStore,
 } from "../pathPenStore";
 import { usePathPenActions } from "../usePathPen";
@@ -300,6 +305,93 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         await waitFor(async () => expect(await kept()).toEqual(lineUp));
         expect((await route()).points.map((q) => q.at)).toEqual([on]);
         expect(await worst()).toBeLessThan(1e-6);
+    });
+
+    it("that click writes nothing when the line walks the same corner, also with its tail moved", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, lineUp, kept, drawAgain, route, undoSteps, step, routeId } =
+            await setUp(db, wrapper); // prettier-ignore
+        const aside: XY = [on[0] + 2 * step, (on[1] + turned[1]) / 2];
+        await drawAgain();
+        // Clicked in the app: the leg the drawing shows to the end spot is saved too
+        act(() => clickField(aside));
+        const placed = session()!.points.map((q): XY => [q.at.x, q.at.y]);
+        expect(placed).toHaveLength(1);
+        act(() => clickField(on));
+        await waitFor(async () => expect(await kept()).toEqual(lineUp));
+        await waitFor(() => expect(session()!.phase).toBe("closed"));
+        const bent = await route();
+        expect(bent.points.map((q) => q.at)).toEqual([...placed, on]);
+        expect(bent.to).toEqual(on);
+
+        const tail = spots(17)[0]!;
+        await act(async () => {
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...FIRST },
+                moves: [{ marcherId: 1, x: tail[0] - step, y: tail[1] }],
+            });
+            await timelineResolverSettled();
+        });
+        const steps = await undoSteps();
+        await drawAgain();
+        act(() => clickField(on));
+        await waitFor(() => expect(session()!.phase).toBe("closed"));
+        expect(await route()).toEqual(bent);
+        expect(await undoSteps()).toBe(steps);
+    });
+
+    it("a click that waits for another edit ends only its own drawing, and loses no points", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, kept, drawAgain, undoSteps, step } = await setUp(
+            db,
+            wrapper,
+        );
+        const steps = await undoSteps();
+        /** Clicks the end spot while an edit is being written, does `then`, and lets it finish */
+        const clickWhileBusy = async (then: () => void) => {
+            // The line it starts along has been read, so the click's look is what waits
+            await waitFor(() => expect(session()!.replaced).toBeDefined());
+            let done = () => {};
+            const writing = new Promise<void>((resolve) => (done = resolve));
+            const busy = withTimelineWriteLock(() => writing);
+            act(() => clickField(on));
+            act(then);
+            await act(async () => {
+                done();
+                await busy;
+                await waitFor(() =>
+                    expect(usePathPenStore.getState().saving).toBe(false),
+                );
+            });
+        };
+
+        // Escape, then the same trail drawn again
+        await drawAgain();
+        await clickWhileBusy(() => {
+            const { target } = session()!;
+            closePath();
+            startDrawing(target, "M6");
+        });
+        expect(session()!.phase).toBe("drawing");
+        expect(await kept()).toBeUndefined();
+        act(() => closePath());
+
+        // A point placed and Enter: the drawing goes on
+        await drawAgain();
+        await clickWhileBusy(() => {
+            addPoint({ x: on[0] + step, y: (on[1] + turned[1]) / 2 });
+            void finishDrawing();
+        });
+        expect(session()).toMatchObject({ phase: "drawing" });
+        expect(session()!.points).toHaveLength(1);
+        expect(await undoSteps()).toBe(steps);
     });
 
     it("keeps a corner it has when the earlier trail is gone or a marcher has moved", async ({

@@ -21,7 +21,8 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
     createResolver,
     lineUpToKeep,
-    readLineUp,
+    lineUpToRedraw,
+    sameLineUpWalk,
     validatePathParams,
     validateRouteGeometry,
     type PathParams,
@@ -290,52 +291,47 @@ export async function keptLineUpAt(
     return lineUpToKeep(snapshot, createResolver(snapshot), line, beat);
 }
 
-/**
- * What trail `routeId` keeps when it's drawn again (R-9″): the corners its line stands round now,
- * or what is stored when the earlier trail can't say for sure (it was removed, or someone beside a
- * corner has moved off it), so drawing again never loses a corner that way. The pen's drawing and
- * the write (`redrawTrailInTransaction`) both ask this.
- */
-export async function redrawnLineUpAt(
+/** What trail `routeId` stores and would keep drawn again, and where its line starts */
+async function readRedraw(
     db: DbConnection | DbTransaction,
     routeId: number,
-): Promise<XY[] | null> {
-    const T = schema.timeline_transitions;
-    const transition = await db
-        .select()
-        .from(T)
-        .where(and(eq(T.route_id, routeId), eq(T.path_style, FTL)))
-        .get();
-    if (!transition) return null;
+): Promise<{ stored: XY[] | null; lineUp: XY[] | null; spots: XY[] }> {
+    const transition = await trailTransition(db, routeId);
+    const stored = paramsOf(transition).lineUp ?? null;
     const { snapshot } = await readTimelineTables(db);
     const resolver = createResolver(snapshot);
+    const beat = transition.start_beat;
     // Who walks it: a member taken over at the move's start doesn't stand in the line
     const { members } = resolver.ftlEntry(transition.id);
-    const { lineUp, sure } = readLineUp(
-        snapshot,
-        resolver,
-        members,
-        transition.start_beat,
-    );
-    return sure ? lineUp : (paramsOf(transition).lineUp ?? lineUp);
+    return {
+        stored,
+        lineUp: lineUpToRedraw(snapshot, resolver, members, beat, stored),
+        spots: members.map((m) => resolver.positionAt(m, beat)),
+    };
 }
 
 /**
- * Whether drawing trail `routeId` again would change the corners it keeps (R-9″): what makes a
- * finish on its end spot with nothing drawn worth writing.
+ * What trail `routeId` keeps when it's drawn again (R-9″): the corners its line stands round now,
+ * or what is stored when the earlier trail can't say for sure (it was removed, or someone beside a
+ * corner has moved off it) and would keep no more. The pen's drawing and the write
+ * (`redrawTrailInTransaction`) both ask this.
+ */
+export const redrawnLineUpAt = async (
+    db: DbConnection | DbTransaction,
+    routeId: number,
+): Promise<XY[] | null> => (await readRedraw(db, routeId)).lineUp;
+
+/**
+ * Whether drawing trail `routeId` again would take its line round other corners (R-9″): what makes
+ * a finish on its end spot with nothing drawn worth writing.
  */
 export async function redrawChangesLineUp(
     db: DbConnection | DbTransaction,
     routeId: number,
 ): Promise<boolean> {
-    const stored = paramsOf(await trailTransition(db, routeId)).lineUp;
-    return !sameLineUp(stored, await redrawnLineUpAt(db, routeId));
+    const { stored, lineUp, spots } = await readRedraw(db, routeId);
+    return !sameLineUpWalk(spots, stored, lineUp);
 }
-
-const sameLineUp = (
-    a: PathParams["lineUp"] | null,
-    b: PathParams["lineUp"] | null,
-) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The follow-the-leader transition that carries trail `routeId`, or a refusal. */
 async function trailTransition(
@@ -706,7 +702,7 @@ export async function redrawTrailInTransaction({
     const transition = await trailTransition(tx, routeId);
     const { lineUp: before, ...rest } = paramsOf(transition);
     const lineUp = await redrawnLineUpAt(tx, routeId);
-    if (sameLineUp(before, lineUp)) return;
+    if (JSON.stringify(before ?? null) === JSON.stringify(lineUp)) return;
     await mapDbErrors(async () => {
         await tx
             .update(T)

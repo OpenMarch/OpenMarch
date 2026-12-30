@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { createOracle } from "../oracle";
 import { createCachedResolver } from "../resolver";
-import { lineUpToKeep, readLineUp } from "../keptLineUp";
+import { lineUpToKeep, lineUpToRedraw } from "../keptLineUp";
 import { trailCornerCounts } from "../trailCorners";
 import { walkedPath, walkedPathPointAt } from "../walkedPath";
 import type {
@@ -205,36 +205,23 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(keptIn(show(HOMES, [FIRST]), [1, 3, 2, 4, 5])).toBeNull();
     });
 
-    it("is sure only when the earlier trail says it all", () => {
-        const read = (db: TimelineSnapshot, line = LINE) =>
-            readLineUp(db, createCachedResolver(structuredClone(db)), line, 16);
-        const unsure = { lineUp: null, sure: false };
-        expect(read(show(HOMES, [FIRST]))).toEqual({
-            lineUp: KEPT,
-            sure: true,
-        });
-        const straight: Leg = { trail: [[18, 0]], spots: after(10) };
-        expect(read(show(HOMES, [straight]))).toEqual({
-            lineUp: null,
-            sure: true,
-        });
-        // the trail was removed: they walk straight to the same spots
-        const removed = show(HOMES, [FIRST]);
-        Object.assign(removed.transitions[1]!, {
-            style: "direct",
-            params: null,
-            route: null,
-        });
-        expect(read(removed)).toEqual(unsure);
-        // the marcher before the corner, a unit off the line; then the last one, away from it
-        const beside = show(HOMES, [FIRST]);
-        beside.transitions[1]!.points![1] = [18, 1];
-        expect(read(beside)).toEqual(unsure);
-        const away = show(HOMES, [FIRST]);
-        away.transitions[1]!.points![4] = [20, 5];
-        expect(read(away)).toMatchObject({ sure: true });
-        expect(read(away).lineUp).toContainEqual([19, 0]);
-        expect(read(show(HOMES, [FIRST]), [1, 3, 2, 4, 5])).toEqual(unsure);
+    it("is null on a way that turns back along itself, where a spot may be read on either pass", () => {
+        const homes = [0, 10, 20, 30].map((x): XY => [x, 0]);
+        const db = show(homes, [
+            {
+                trail: [
+                    [42, 0],
+                    [12, 0],
+                ],
+                spots: [
+                    [0, 0],
+                    [24, 0],
+                    [36, 0],
+                    [12, 0],
+                ],
+            },
+        ]);
+        expect(keptIn(db, [1, 2, 3, 4])).toBeNull();
     });
 
     it("keeps the corner with a marcher left out, not a walk back along a snake's arm", () => {
@@ -259,6 +246,88 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(leg.spots[0]).toEqual([14, 0]);
         expect(leg.spots[7]).toEqual([14, 2]);
         expect(keptIn(db, [1, 8])).toBeNull();
+    });
+});
+
+describe("what a trail drawn again keeps (lineUpToRedraw)", () => {
+    const OLD: XY[] = [
+        [16, 0],
+        [19, 0],
+        [19, 5],
+    ];
+    const redrawn = (
+        db: TimelineSnapshot,
+        stored: XY[] | null = OLD,
+        line = LINE,
+    ) =>
+        lineUpToRedraw(
+            db,
+            createCachedResolver(structuredClone(db)),
+            line,
+            16,
+            stored,
+        );
+
+    it("is read afresh when the earlier trail says it all, also that no corner is left", () => {
+        expect(redrawn(show(HOMES, [FIRST]), null)).toEqual(KEPT);
+        const straight: Leg = { trail: [[18, 0]], spots: after(10) };
+        expect(redrawn(show(HOMES, [straight]))).toBeNull();
+    });
+
+    it("stays as stored when the trail is gone, a marcher beside the corner has moved, or the order has", () => {
+        // removed: they walk straight to the same spots
+        const removed = show(HOMES, [FIRST]);
+        Object.assign(removed.transitions[1]!, {
+            style: "direct",
+            params: null,
+            route: null,
+        });
+        expect(redrawn(removed)).toEqual(OLD);
+        expect(redrawn(removed, null)).toBeNull();
+        const beside = show(HOMES, [FIRST]);
+        beside.transitions[1]!.points![1] = [18, 1];
+        expect(redrawn(beside)).toEqual(OLD);
+        expect(redrawn(show(HOMES, [FIRST]), OLD, [1, 3, 2, 4, 5])).toEqual(
+            OLD,
+        );
+    });
+
+    it("with a marcher off one of two corners, is the line that still keeps the other", () => {
+        // two corners, at x and at (x, 5), each between two marchers
+        const turns = (x: number): { leg: Leg; way: XY[] } => {
+            const way: XY[] = [
+                [0, 0],
+                [x, 0],
+                [x, 5],
+                [x + 40, 5],
+            ];
+            return {
+                way,
+                leg: {
+                    trail: [way[1]!, way[2]!, along(way, 8 + x)],
+                    spots: LINE.map((_, q) => along(way, 2 * q + x)),
+                },
+            };
+        };
+        // stand 1 before the first corner, so the line is at 1, 1, 3, 5 round it
+        const at = (x: number) => {
+            const { leg, way } = turns(x);
+            leg.spots = LINE.map((_, q) => along(way, 2 * q + x - 1));
+            leg.trail[2] = leg.spots[4]!;
+            return leg;
+        };
+        const before = redrawn(show(HOMES, [at(19)]), null)!;
+        expect(before).toContainEqual([19, 0]);
+        expect(before).toContainEqual([19, 5]);
+        const nudged = at(20);
+        nudged.spots[3] = [nudged.spots[3]![0] - 1, nudged.spots[3]![1]];
+        // the earlier trail was drawn again a step longer: nobody stands on the stored line
+        const now = redrawn(show(HOMES, [nudged]), before)!;
+        expect(now).toContainEqual([20, 0]);
+        // it's the same trail: the stored line keeps as much, and the second corner for later
+        const same = at(19);
+        same.spots[3] = [same.spots[3]![0] - 1, same.spots[3]![1]];
+        expect(redrawn(show(HOMES, [same]), before)).toEqual(before);
     });
 });
 
