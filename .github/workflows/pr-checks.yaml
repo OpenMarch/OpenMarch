@@ -113,6 +113,8 @@ jobs:
         run: |
           pnpm run web:build
           grep -Eq 'assets/index-[^"]+\.js' dist-web/sw.js
+          # The 3D View's, packed
+          grep -Eq 'assets/clips-h100[^"]+\.gzip' dist-web/sw.js
 
   # Desktop unit tests, split in four so they run side by side
   desktop-test:

@@ -1,4 +1,4 @@
-// cspell:words licence
+// cspell:words licence fontsource
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,6 +18,18 @@ const NOTICES = [
         from: "../../packages/ui/src/fonts/OFL.txt",
         to: "licenses/Noto-Sans-symbols-OFL-1.1.txt",
     },
+    // The fonts PDF exports draw text in that Helvetica lacks (pdfFontFiles.ts)
+    ...[
+        "noto-sans",
+        "noto-sans-jp",
+        "noto-sans-kr",
+        "noto-sans-sc",
+        "noto-sans-tc",
+        "noto-sans-thai",
+    ].map((font) => ({
+        from: `node_modules/@fontsource/${font}/LICENSE`,
+        to: `licenses/${font}-OFL-1.1.txt`,
+    })),
 ];
 
 /** @returns {import("vite").Plugin} */
@@ -72,6 +84,18 @@ function licenseEntry(dir) {
     const texts = fs
         .readdirSync(dir)
         .filter((file) => /^(license|licence|copying|notice)/i.test(file))
+        // Some packages keep the licenses of what they're built from in a folder
+        .flatMap((file) =>
+            fs.statSync(path.join(dir, file)).isDirectory()
+                ? fs
+                      .readdirSync(path.join(dir, file), { recursive: true })
+                      .sort()
+                      .map((inner) => path.join(file, inner))
+                      .filter((inner) =>
+                          fs.statSync(path.join(dir, inner)).isFile(),
+                      )
+                : [file],
+        )
         .map((file) => fs.readFileSync(path.join(dir, file), "utf8").trim());
     return [`## ${name} - ${version} (${license ?? "see below"})`, ...texts]
         .join("\n\n")

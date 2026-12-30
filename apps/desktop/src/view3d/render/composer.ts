@@ -227,7 +227,7 @@ export class Composer {
     private lastCount = Number.NaN;
     /** The one bone {@link Composer.boneInto} asks {@link Composer.bonesInto} for. */
     private readonly one: number[] = [0];
-    /** One slot's state, for {@link Composer.bonesInto} with other plays. */
+    /** One slot's state, as {@link Composer.bonesInto} reads it. */
     private oneSlot: Float32Array | null = null;
 
     constructor(
@@ -468,7 +468,8 @@ export class Composer {
      * Horn/Equipment channel plays there instead of what it plays now (null
      * for nothing of its own); left out, the channel is as it is now. `feet`
      * is the same for its Feet. For reading where a bone was at another count
-     * (the silks, `silkSet.ts`): a bake keeping an excerpt gives those of
+     * (the silks, `silkSet.ts`), so without the slot's upper shift, which is
+     * only ever the one of the count now: a bake keeping an excerpt gives those of
      * `SILK_BONES` when it was made to keep them (`ChannelBakeOptions.keep`).
      */
     boneInto(
@@ -492,21 +493,17 @@ export class Composer {
         horn?: ChannelPlay | null,
         feet?: FeetPlay,
     ): void {
-        let state = this.state;
-        let at = slot;
-        if (horn !== undefined || feet) {
-            const o = stateOffset(slot);
-            state = this.oneSlot ??= new Float32Array(STATE_TEXELS * 4);
-            state.set(this.state.subarray(o, o + STATE_TEXELS * 4));
-            if (horn !== undefined) writeChannelState(state, 0, "horn", horn);
-            if (feet) writeFeetState(state, 0, feet);
-            at = 0;
-        }
+        const o = stateOffset(slot);
+        const state = (this.oneSlot ??= new Float32Array(STATE_TEXELS * 4));
+        state.set(this.state.subarray(o, o + STATE_TEXELS * 4));
+        writeUpperShift(state, 0, 0, 0, 0);
+        if (horn !== undefined) writeChannelState(state, 0, "horn", horn);
+        if (feet) writeFeetState(state, 0, feet);
         composeSlot(
             this.animSource(),
             this.setup,
             state,
-            at,
+            0,
             count,
             out,
             0,

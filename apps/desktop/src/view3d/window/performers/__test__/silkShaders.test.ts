@@ -302,6 +302,13 @@ function agrees(
     });
 }
 
+/** Says why the check can't run here. In CI it fails instead: only this test compares the two. */
+function skipped(why: string): void {
+    if (process.env.CI) throw new Error(`the silk shaders didn't run: ${why}`);
+    // eslint-disable-next-line no-console -- a skipped check should say why
+    console.warn(`silkShaders.test.ts skipped: ${why}`);
+}
+
 describe("the silks' shaders, run", () => {
     let browser: Browser | null = null;
     let page: Page | null = null;
@@ -374,8 +381,7 @@ describe("the silks' shaders, run", () => {
                   })
                 : unavailable;
             if (typeof got === "string") {
-                // eslint-disable-next-line no-console -- a skipped check should say why
-                console.warn(`silkShaders.test.ts skipped: ${got}`);
+                skipped(got);
                 ctx.skip();
                 return;
             }
@@ -455,8 +461,7 @@ describe("the silks' shaders, run", () => {
                   })
                 : unavailable;
             if (typeof got === "string") {
-                // eslint-disable-next-line no-console -- a skipped check should say why
-                console.warn(`silkShaders.test.ts skipped: ${got}`);
+                skipped(got);
                 ctx.skip();
                 return;
             }

@@ -770,9 +770,8 @@ How it is built:
   front, the silk is 2 ft ahead of its pole standing, level with it at 1 ft/s, and back
   along the performer and a raised arm at 8 to 5, 4 ft past their right side. Where the
   pole sweeps faster than they walk, the sweep is the wind and the walk has only its
-  share (`ahead`, `back`, `sweep`, `calm`, `gust`), so in a carve, a drop spin, double
-  time or a flutter the silk still flies ahead of its pole as it turns, a little less the
-  faster they march. One set of rules covers standing, traveling, spins, wags and stops.
+  share (`ahead`, `back`, `sweep`, `calm`, `gust`). One set of rules covers standing,
+  traveling, turning poles and stops.
 - **The same at every count.** Nothing is kept from one drawn frame to the next that the
   count doesn't give. The springs are replayed over the last 2 to 3 seconds of the show,
   through its tempo, in 1/40 s steps at fixed moments of show time, from a start that
@@ -792,10 +791,10 @@ How it is built:
   marches through counts as near the playhead for those 3 seconds after it ends
   (`silkMemory`): it isn't let go or exchanged while the silk still shows it, and a
   paused show and an export build it too. So the silk is the same at a count once the
-  changes of the 3 seconds before it are built: always in an export, its first frame
-  included, and in a paused show once it has caught up. It isn't in the first 3 seconds of
+  changes of the 3 seconds before it are built: in an export from its first frame,
+  and in a paused show once it has caught up. It isn't in the first 3 seconds of
   play after a jump to just past a change, since a playing show builds only what is ahead,
-  nor past a change that had no room or couldn't be built. There the silk follows the
+  nor, in an export too, past a change that had no room or couldn't be built. There the silk follows the
   swap the performer was given, and it differs only in how it swings.
 - **The performer.** Each segment is stopped at a body about the performer's upright,
   given as shares of their height: a column from the feet to the shoulders (0.82), wider
@@ -813,8 +812,7 @@ How it is built:
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. Where it comes down it slides out to
   that place at most 3 m/s, so it doesn't jump. The surface bends up from it and stays
-  0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
-  at flat right and flat left, and its fly is 4 ft 6 in, so 7 in of it lie on the turf.
+  0.9 in above, so nothing is cut off at a floor.
 - **Surface (`silkNet.ts`).** A smooth sheet through the segments' ends, with folds where
   the strips come together and a traveling ripple that grows with the air. It is worked
   out in the vertex shader before skinning, in the silk's own frame, on a grid of 24 × 16
@@ -905,6 +903,8 @@ How it is built:
   - At `low`, with fewer strips, a move into a slam or a pop passes its bar by up to 7
     degrees.
   - Cloth over the edge of a platform lies at the deck's height past the edge.
+  - A flag just picked up is replayed whole in that frame, as after a jump, so many picked
+    up on one count can drop a frame or two.
 
 ### On the 2D field
 
@@ -1164,7 +1164,7 @@ readout) [22].
   [26.11]. Amended 2026-10-16: a section without a 2D fill shows the guard
   uniform preset's patterned silk instead.
 - Swing flags grow to the real 44 × 66 in Cut [03, 10].
-- Silks stop shading like chrome, hang at rest and billow on the move, and
+- Silks stop shading like chrome, hang at rest and swing with momentum, and
   drop from a 56 × 36 to a 24 × 16 grid [02, 10].
 - What performers carry is unchanged [07].
 - A Base floor Artwork, once set, replaces the background-image tarp [26.18].

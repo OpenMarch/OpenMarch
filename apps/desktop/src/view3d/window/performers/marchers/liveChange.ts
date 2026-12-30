@@ -636,6 +636,16 @@ export class LiveChanges {
         return { name: key, residual: [r.yawA - qa, r.yawB - qb] };
     };
 
+    /** The manifest entry of clip `name`, a built change's too: its root travel. */
+    entry(name: string): ManifestClip | undefined {
+        return this.entryOf(name);
+    }
+
+    /** Takes the entry of a change built on another thread, as building it here adds it. */
+    adopt(entry: ManifestClip): void {
+        if (!this.entryOf(entry.name)) this.entries().push(entry);
+    }
+
     /** Whether `name` was built and didn't hold up (its performers keep the swap). */
     failed(name: string): boolean {
         return this.made.get(name) === null;

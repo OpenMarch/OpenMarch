@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
+import type { Resolver } from "@openmarch/core";
 import type { DbConnection } from "@/db-functions/types";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { readHeldMarks, type HeldMark } from "@/db-functions/timelineHeldMarks";
@@ -77,6 +78,47 @@ export function useHeldMarksHost(
     }, [database, enabled, version, display]);
 }
 
+interface SharedReads {
+    readonly marcherIds: readonly number[];
+    readonly version: number;
+    readonly marks: readonly HeldMark[];
+    readonly reads: ReadonlyMap<number, MarcherStateRead>;
+}
+
+/** The last reads worked out from each resolver; they go with it */
+const lastReads = new WeakMap<Resolver, SharedReads>();
+
+const sameIds = (a: readonly number[], b: readonly number[]) =>
+    a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+
+/**
+ * `readMarcherStates` for the selection, worked out once for everything that shows or acts on it:
+ * the inspector, the timeline and the hold actions all ask in the same render, each with an array
+ * of its own.
+ */
+export function sharedStateReads(
+    resolver: Resolver,
+    version: number,
+    marcherIds: readonly number[],
+    marks: readonly HeldMark[],
+): ReadonlyMap<number, MarcherStateRead> {
+    const last = lastReads.get(resolver);
+    if (
+        last &&
+        last.version === version &&
+        last.marks === marks &&
+        sameIds(last.marcherIds, marcherIds)
+    )
+        return last.reads;
+    const reads = readMarcherStates(
+        marcherIds,
+        (id) => resolverSpans(resolver, id),
+        marks,
+    );
+    lastReads.set(resolver, { marcherIds, version, marks, reads });
+    return reads;
+}
+
 /**
  * Each selected marcher's state read (`marcherState.ts`), worked out once per selection, resolver
  * version and set of marks, so a playhead move only looks up. `null` with no resolver: outside
@@ -90,15 +132,13 @@ export function useSelectionStateReads(
     const marks = useHeldMarksStore((s) => s.marks);
     const resolver = useTimelineResolverStore((s) => s.resolver);
     const version = useTimelineResolverStore((s) => s.version);
-    return useMemo(() => {
-        void version; // a new version means new spans
-        if (!resolver) return null;
-        return readMarcherStates(
-            marcherIds,
-            (id) => resolverSpans(resolver, id),
-            marks,
-        );
-    }, [marcherIds, marks, resolver, version]);
+    return useMemo(
+        () =>
+            resolver
+                ? sharedStateReads(resolver, version, marcherIds, marks)
+                : null,
+        [marcherIds, marks, resolver, version],
+    );
 }
 
 /**

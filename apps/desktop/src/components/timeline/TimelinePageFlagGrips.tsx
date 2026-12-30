@@ -1,3 +1,4 @@
+import { flagFitsAt, pagesWithFlagAt } from "@/db-functions/pageFlagPlaces";
 import { fingerDragSlop } from "./timelineGestures";
 import { touchGrabOffset } from "./touchTargets";
 import { TouchHitArea } from "./TouchHitArea";
@@ -20,6 +21,8 @@ import {
     TIMELINE_PAGE_ROW_HEIGHT,
     TIMELINE_PAGE_ROW_TOP,
 } from "./TimelineGeometry";
+import { PARKED_CLASS, parkedSpan, useIsOffScreen } from "./timelineNearBeats";
+import { useLatestCallback } from "./useLatestCallback";
 import type {
     BeatPosition,
     TimelineBeatRange,
@@ -116,31 +119,82 @@ export interface TimelineFlagBox {
     readonly range: TimelineBeatRange | null;
 }
 
+/** A flag's page and the beat it is moved to */
+export type TimelinePageFlagPlace = Pick<
+    TimelinePageFlagPreview,
+    "pageId" | "beat"
+>;
+
+/** The pages after home in show order, each with its counts */
+const flagPagesOf = (pages: readonly TimelinePageMarker[]) =>
+    pages
+        .filter((page) => !page.isInitial)
+        .sort((a, b) => a.atBeat - b.atBeat)
+        .map((page, i, ordered) => ({
+            page,
+            start: page.atBeat,
+            // As `getPageRange`: a page ends where the next one starts, the last at its flag
+            end: ordered[i + 1]?.atBeat ?? page.endBeat ?? Infinity,
+        }));
+
 /**
- * `pages` with a dragged flag drawn where it would land: its page ends there, and the page after
- * it starts there.
+ * `pages` with flag `moves` applied one after the other, as the edit queue will: each to the pages
+ * the ones before it left, and by the write's own rule (`flagFitsAt`). A move whose page is gone,
+ * or that no longer fits between the flags beside it, changes nothing.
  */
-export function previewPagesForFlag(
+export function pagesWithFlagMoves(
+    pages: readonly TimelinePageMarker[],
+    moves: readonly TimelinePageFlagPlace[],
+): readonly TimelinePageMarker[] {
+    if (moves.length === 0) return pages;
+    const before = flagPagesOf(pages);
+    let after = before;
+    for (const { pageId, beat } of moves) {
+        const index = after.findIndex(({ page }) => page.id === pageId);
+        if (
+            index >= 0 &&
+            beat !== after[index]!.end &&
+            flagFitsAt(after, index, beat)
+        )
+            after = pagesWithFlagAt(after, index, beat);
+    }
+    if (after === before) return pages;
+    return pages.map((page) => {
+        const moved = after.find((p) => p.page === page);
+        return moved && !before.includes(moved)
+            ? { ...page, atBeat: moved.start, endBeat: moved.end }
+            : page;
+    });
+}
+
+/**
+ * A dragged flag's `preview` between the flags beside it as `pages` have them now: a move that
+ * made room for it may be refused before it is let go. Null once its page is gone.
+ */
+export function fitFlagPreview(
     pages: readonly TimelinePageMarker[],
     preview: TimelinePageFlagPreview | null,
-): readonly TimelinePageMarker[] {
-    if (!preview || preview.beat === preview.from) return pages;
-    return pages.map((page) =>
-        page.id === preview.pageId
-            ? { ...page, endBeat: preview.beat }
-            : !page.isInitial && page.atBeat === preview.from
-              ? { ...page, atBeat: preview.beat }
-              : page,
+): TimelinePageFlagPreview | null {
+    if (!preview) return null;
+    const ordered = flagPagesOf(pages);
+    const index = ordered.findIndex(({ page }) => page.id === preview.pageId);
+    if (index < 0) return null;
+    const beat = clamp(
+        preview.beat,
+        ordered[index]!.start + 1,
+        (ordered[index + 1]?.end ?? Infinity) - 1,
     );
+    return beat === preview.beat ? preview : { ...preview, beat };
 }
 
 /** The neighbors' limits, used until `pageFlagMove.limits` answers */
 const neighborLimits = (
     boxes: readonly TimelineFlagBox[],
-    index: number,
+    pageId: string | number,
     beatCount: number,
     homeLabel: string | undefined,
 ): TimelinePageFlagLimits | null => {
+    const index = boxes.findIndex((b) => b.page.id === pageId);
     const box = boxes[index];
     if (!box?.range) return null;
     const next = boxes[index + 1];
@@ -211,7 +265,8 @@ export function describeFlagPreview(
     const index = boxes.findIndex((b) => b.page.id === preview.pageId);
     const box = boxes[index];
     const next = boxes[index + 1];
-    const delta = preview.beat - preview.from;
+    // From where the boxes have the flag, which a drop still being saved has moved on from
+    const delta = preview.beat - (box?.range?.endBeatIndex ?? preview.from);
     const pages: string[] = [];
     if (box) {
         const before = counts(box.range);
@@ -247,6 +302,8 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     pageFlagMove,
     preview,
     onPreviewChange,
+    saving,
+    onSend,
     onSelectPage,
     selectedBoxIds = "",
     lineBeats = [],
@@ -255,7 +312,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     lineBeats?: readonly number[];
     /** The selected page boxes' ids, one per line: their grips show and win on a tablet */
     selectedBoxIds?: string;
-    /** The page boxes as they are, without the preview */
+    /** The page boxes with the drops still being saved, without the preview */
     boxes: readonly TimelineFlagBox[];
     /** Home's page label, for "Page 0's flag" */
     homeLabel: string | undefined;
@@ -270,13 +327,22 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     pageFlagMove: TimelinePageFlagMove;
     preview: TimelinePageFlagPreview | null;
     onPreviewChange: (preview: TimelinePageFlagPreview | null) => void;
+    /** Whether flag moves are still being saved */
+    saving: boolean;
+    /**
+     * Sends a move, drawn at `beat` until it's saved. A step has no beat until it has `landed`:
+     * only its write knows what the flag passes over.
+     */
+    onSend: (
+        pageId: string | number,
+        beat: BeatPosition | null,
+        send: (landed: (beat: BeatPosition) => void) => Promise<void> | void,
+    ) => void;
     onSelectPage: (page: TimelinePageMarker) => void;
 }) {
-    const { t } = useTranslate();
     const drag = useRef<{
         pointerId: number;
         pageId: string | number;
-        index: number;
         startClientX: number;
         /** How far it moves before it drags: further for a finger (`fingerDragSlop`) */
         slop: number;
@@ -286,12 +352,15 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         moved: boolean;
         /** A finger's offset from the line it grabbed (`touchGrabOffset`); 0 for a mouse */
         grab: number;
+        /** Where the flag was drawn when it was picked up */
+        pickedUpAt: BeatPosition;
         limits: TimelinePageFlagLimits;
         /** Set once `pageFlagMove.limits` answers */
         checked: boolean;
         last: TimelinePageFlagPreview;
+        /** The pointer when `last` was worked out */
+        lastClientX: number;
     } | null>(null);
-    const keySteps = useRef<Promise<void>>(Promise.resolve());
     // A drag that ends unmounted (the grips hide when playback starts) writes nothing
     useEffect(
         () => () => {
@@ -300,12 +369,20 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         [],
     );
 
+    /** Until they're checked, the neighbors as drawn now: a drop beside it may have been refused */
+    const limitsNow = (current: NonNullable<typeof drag.current>) =>
+        (current.checked
+            ? null
+            : neighborLimits(boxes, current.pageId, beatCount, homeLabel)) ??
+        current.limits;
+
     const landing = (
         clientX: number,
         altKey: boolean,
     ): TimelinePageFlagPreview | null => {
         const current = drag.current;
         if (!current) return null;
+        const limits = limitsNow(current);
         const left = current.surface.getBoundingClientRect().left;
         const raw = clamp(
             (clientX + current.grab - left) / pixelsPerBeat,
@@ -319,12 +396,12 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
             playheadBeat: current.playhead,
             pixelsPerBeat,
             snapDisabled: isPageSnapDisabled({ altKey }),
-            from: current.limits.flag,
+            from: limits.flag,
         });
-        const { min, max, minReason, maxReason } = current.limits;
-        return landOutsideHoles(current.limits, {
+        const { min, max, minReason, maxReason } = limits;
+        return landOutsideHoles(limits, {
             pageId: current.pageId,
-            from: current.limits.flag,
+            from: limits.flag,
             beat: clamp(snapped, min, max),
             blocked:
                 snapped < min ? minReason : snapped > max ? maxReason : null,
@@ -341,6 +418,13 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         return true;
     };
 
+    // The dragged flag's page can be deleted by an edit saved meanwhile, its grip with it
+    useEffect(() => {
+        const current = drag.current;
+        if (current && !boxes.some((b) => b.page.id === current.pageId))
+            cancel();
+    });
+
     const onPointerDown = (
         event: ReactPointerEvent<HTMLElement>,
         index: number,
@@ -349,7 +433,8 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         // The press is the grip's: no scrub, no range
         event.stopPropagation();
         const box = boxes[index];
-        const limits = neighborLimits(boxes, index, beatCount, homeLabel);
+        const limits =
+            box && neighborLimits(boxes, box.page.id, beatCount, homeLabel);
         const surface = event.currentTarget.closest(
             '[data-testid="timeline-pointer-surface"]',
         );
@@ -357,7 +442,6 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         const started: NonNullable<typeof drag.current> = {
             pointerId: event.pointerId,
             pageId: box.page.id,
-            index,
             startClientX: event.clientX,
             slop: fingerDragSlop(event.pointerType, FLAG_DRAG_PX),
             surface,
@@ -369,6 +453,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 surface.getBoundingClientRect().left +
                     beatToX(limits.flag, pixelsPerBeat),
             ),
+            pickedUpAt: limits.flag,
             limits,
             checked: false,
             last: {
@@ -377,6 +462,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 beat: limits.flag,
                 blocked: null,
             },
+            lastClientX: event.clientX,
         };
         drag.current = started;
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -395,6 +481,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 const beat = clamp(started.last.beat, checked.min, checked.max);
                 started.last = landOutsideHoles(checked, {
                     ...started.last,
+                    from: checked.flag,
                     beat,
                     blocked:
                         beat !== started.last.beat
@@ -420,6 +507,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         )
             return;
         current.moved = true;
+        current.lastClientX = event.clientX;
         const next = landing(event.clientX, event.altKey);
         if (
             !next ||
@@ -437,30 +525,40 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         if (!current || current.pointerId !== event.pointerId) return;
         const element = event.currentTarget;
         if (current.moved) {
-            const next = landing(event.clientX, event.altKey) ?? current.last;
+            // Let go without moving on: where it's drawn, whatever room was made since
+            const { min, max } = limitsNow(current);
+            const next =
+                event.clientX === current.lastClientX
+                    ? {
+                          ...current.last,
+                          beat: clamp(current.last.beat, min, max),
+                      }
+                    : (landing(event.clientX, event.altKey) ?? current.last);
             cancel(element);
-            // A drop where it started writes nothing (case 20)
-            if (next.beat === next.from) return;
-            // The flag stays drawn where it was dropped until the pages reload, so it doesn't
-            // jump back for a moment. A drop before the limits answered keeps to the neighbors,
-            // and the write refuses anything else with a toast.
-            const settling = { ...next, blocked: null };
-            onPreviewChange(settling);
-            void Promise.resolve(
+            // A drop where it was picked up writes nothing (case 20): sent, it would bring back a move
+            // an undo is still taking back
+            if (next.beat === current.pickedUpAt) return;
+            // Nor does one where the limits say it is now. The write decides while they, or moves
+            // before this one, are still to come
+            if (current.checked && !saving && next.beat === current.limits.flag)
+                return;
+            // Sent at once, so playback hiding the grips can't lose it. A drop before the limits
+            // answered keeps to the neighbors, and the write refuses anything else with a toast.
+            onSend(current.pageId, next.beat, () =>
                 pageFlagMove.commit(current.pageId, next.beat),
-            ).finally(() => {
-                if (!drag.current) onPreviewChange(null);
-            });
+            );
             return;
         }
         cancel(element);
         // A click: the box on the side of the flag that was pressed
-        const box = boxes[current.index];
-        const after = boxes[current.index + 1];
+        const index = boxes.findIndex((b) => b.page.id === current.pageId);
+        const box = boxes[index];
+        const after = boxes[index + 1];
+        if (!box) return;
         const flagX =
             element.getBoundingClientRect().left +
             element.getBoundingClientRect().width / 2;
-        onSelectPage(event.clientX >= flagX && after ? after.page : box!.page);
+        onSelectPage(event.clientX >= flagX && after ? after.page : box.page);
     };
 
     const onKeyDown = (
@@ -483,20 +581,21 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         if (drag.current) return;
         const box = boxes[index];
         if (!box) return;
-        // One press at a time, each from where the last one left the flag
-        keySteps.current = keySteps.current
-            .then(() => pageFlagMove.limits(box.page.id))
-            .then((limits) => {
-                if (!limits) return;
-                // A hole is stepped over, as a drag passes over it
-                const holeBeats = new Set(limits.holes?.map((h) => h.beat));
-                let beat = limits.flag + delta;
-                while (holeBeats.has(beat)) beat += delta;
-                if (beat < limits.min || beat > limits.max) return;
-                return pageFlagMove.commit(box.page.id, beat);
-            })
-            .catch(() => {});
+        onSend(box.page.id, null, (landed) =>
+            pageFlagMove.step(box.page.id, delta, landed),
+        );
     };
+
+    // The same handlers across renders, so a grip only draws again when it changes
+    const press = useLatestCallback(onPointerDown)!;
+    const move = useLatestCallback(onPointerMove)!;
+    const release = useLatestCallback(onPointerUp)!;
+    const pressKey = useLatestCallback(onKeyDown)!;
+    const cancelDrag = useLatestCallback((element?: Element) => {
+        cancel(element);
+    })!;
+    const selectPage = useLatestCallback(onSelectPage)!;
+    const isOffScreen = useIsOffScreen();
 
     const shownPreview =
         preview && preview.beat !== preview.from ? preview : null;
@@ -519,72 +618,29 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                     (line) => Math.round(line) === beat,
                 );
                 return (
-                    <button
+                    <PageFlagGrip
                         key={page.id}
-                        type="button"
-                        data-testid="timeline-page-flag-grip"
-                        data-page-id={page.id}
-                        data-selected-page={ofSelected || undefined}
-                        data-timeline-interactive="true"
-                        // Its arrow keys move the flag, not the selected marchers (UI-14's marker)
-                        data-timeline-own-keys="true"
-                        aria-label={t("timeline.pageFlag.gripLabel", {
-                            page: page.label,
-                            counts: counts(range),
-                        })}
-                        title={t("timeline.pageFlag.gripTooltip", {
-                            page: page.label,
-                        })}
-                        onPointerDown={(event) => onPointerDown(event, index)}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={onPointerUp}
-                        onPointerCancel={(event) => cancel(event.currentTarget)}
-                        onLostPointerCapture={() => {
-                            if (drag.current) cancel();
-                        }}
-                        onKeyDown={(event) => onKeyDown(event, index)}
-                        // The click is the pointer's (`onPointerUp`); a keyboard Enter selects too
-                        onClick={(event) => {
-                            if (event.detail === 0) onSelectPage(page);
-                        }}
-                        // `!`: the shared `button { cursor: pointer }` sits outside any CSS layer, so it beats any
-                        // cursor utility on a button without it. Under the start flag (z-40) and the
-                        // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
-                        // owner 2026-10-14), so move the line off to drag the flag
-                        className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
-                        style={{
-                            width: gripWidth(
-                                range,
-                                boxes[index + 1]?.range ?? null,
-                                pixelsPerBeat,
-                            ),
-                            left: Math.round(beatToX(beat, pixelsPerBeat)),
-                            top: GRIP_TOP,
-                            height: GRIP_HEIGHT,
-                        }}
-                    >
-                        <span
-                            aria-hidden="true"
-                            data-touch-drawn=""
-                            className={clsx(
-                                "bg-text absolute inset-y-[3px] left-1/2 w-[3px] -translate-x-1/2 rounded-full transition-opacity",
-                                dragging
-                                    ? "opacity-90"
-                                    : clsx(
-                                          "opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70",
-                                          ofSelected && "touch:opacity-70",
-                                      ),
-                            )}
-                        />
-                        {!underLine && (
-                            // Straddles the line, from the page row's top down: the headroom
-                            // above is the flags' tops' and the loop ends' (UI-20)
-                            <TouchHitArea
-                                selected={ofSelected}
-                                className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
-                            />
-                        )}
-                    </button>
+                        page={page}
+                        range={range}
+                        nextRange={boxes[index + 1]?.range ?? null}
+                        index={index}
+                        beat={beat}
+                        beatCount={beatCount}
+                        dragging={dragging}
+                        ofSelected={ofSelected}
+                        underLine={underLine}
+                        pixelsPerBeat={
+                            !dragging && isOffScreen(beat, beat)
+                                ? null
+                                : pixelsPerBeat
+                        }
+                        onPointerDown={press}
+                        onPointerMove={move}
+                        onPointerUp={release}
+                        onCancel={cancelDrag}
+                        onKeyDown={pressKey}
+                        onSelectPage={selectPage}
+                    />
                 );
             })}
             {shownPreview && (
@@ -624,5 +680,125 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 </div>
             )}
         </>
+    );
+});
+
+/** One flag's grip (`TimelinePageFlagGrips`): only re-renders when it changes */
+const PageFlagGrip = memo(function PageFlagGrip({
+    page,
+    range,
+    nextRange,
+    index,
+    beat,
+    beatCount,
+    dragging,
+    ofSelected,
+    underLine,
+    pixelsPerBeat: drawnPixelsPerBeat,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onCancel,
+    onKeyDown,
+    onSelectPage,
+}: {
+    page: TimelinePageMarker;
+    range: TimelineBeatRange;
+    /** The next page's box, which the grip reaches into too */
+    nextRange: TimelineBeatRange | null;
+    /** The page's place in the page boxes */
+    index: number;
+    /** Where the flag is drawn */
+    beat: number;
+    beatCount: number;
+    dragging: boolean;
+    ofSelected: boolean;
+    underLine: boolean;
+    /** Null while the grip is off screen (`useIsOffScreen`): it is parked */
+    pixelsPerBeat: number | null;
+    onPointerDown: (
+        event: ReactPointerEvent<HTMLElement>,
+        index: number,
+    ) => void;
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
+    onCancel: (element?: Element) => void;
+    onKeyDown: (
+        event: ReactKeyboardEvent<HTMLButtonElement>,
+        index: number,
+    ) => void;
+    onSelectPage: (page: TimelinePageMarker) => void;
+}) {
+    const { t } = useTranslate();
+    const pixelsPerBeat = drawnPixelsPerBeat ?? 0;
+    return (
+        <button
+            type="button"
+            data-testid="timeline-page-flag-grip"
+            data-page-id={page.id}
+            data-selected-page={ofSelected || undefined}
+            data-timeline-interactive="true"
+            // Its arrow keys move the flag, not the selected marchers (UI-14's marker)
+            data-timeline-own-keys="true"
+            aria-label={t("timeline.pageFlag.gripLabel", {
+                page: page.label,
+                counts: counts(range),
+            })}
+            title={t("timeline.pageFlag.gripTooltip", {
+                page: page.label,
+            })}
+            onPointerDown={(event) => onPointerDown(event, index)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={(event) => onCancel(event.currentTarget)}
+            onLostPointerCapture={() => onCancel()}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            // The click is the pointer's (`onPointerUp`); a keyboard Enter selects too
+            onClick={(event) => {
+                if (event.detail === 0) onSelectPage(page);
+            }}
+            // `!`: the shared `button { cursor: pointer }` sits outside any CSS layer, so it beats any
+            // cursor utility on a button without it. Under the start flag (z-40) and the
+            // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
+            // owner 2026-10-14), so move the line off to drag the flag
+            className={clsx(
+                "group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2",
+                drawnPixelsPerBeat === null && PARKED_CLASS,
+            )}
+            style={{
+                width: gripWidth(range, nextRange, pixelsPerBeat),
+                left:
+                    drawnPixelsPerBeat === null
+                        ? parkedSpan(
+                              { startBeatIndex: beat, endBeatIndex: beat },
+                              beatCount,
+                          ).left
+                        : Math.round(beatToX(beat, pixelsPerBeat)),
+                top: GRIP_TOP,
+                height: GRIP_HEIGHT,
+            }}
+        >
+            <span
+                aria-hidden="true"
+                data-touch-drawn=""
+                className={clsx(
+                    "bg-text absolute inset-y-[3px] left-1/2 w-[3px] -translate-x-1/2 rounded-full transition-opacity",
+                    dragging
+                        ? "opacity-90"
+                        : clsx(
+                              "opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70",
+                              ofSelected && "touch:opacity-70",
+                          ),
+                )}
+            />
+            {!underLine && (
+                // Straddles the line, from the page row's top down: the headroom
+                // above is the flags' tops' and the loop ends' (UI-20)
+                <TouchHitArea
+                    selected={ofSelected}
+                    className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
+                />
+            )}
+        </button>
     );
 });

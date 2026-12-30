@@ -463,6 +463,8 @@ async function runExportVideo(
                 showTempo,
                 showClock,
             });
+            // These options are the 2D field's; `reset` keeps the camera chosen last
+            store.setVideoPicture({ kind: "field" });
             useAppDialogStore.getState().openExport("video");
             return {
                 ok: true,
