@@ -743,8 +743,9 @@ How it is built:
   is read from the plan (the Feet, the Horn/Equipment channel, the heading, the travel),
   never from what was last drawn. Played, each frame goes on from the last step; scrubbed
   back, from the last of the states kept every quarter second; jumped to, the window is
-  replayed. The numbers are the same to the last bit, so playing, scrubbing, seeking and
-  a 3D video export draw the same silk for the same count. Before a show's first count the
+  replayed, over a few frames in the live view. The numbers are the same to the last bit, so playing, scrubbing, seeking and
+  a 3D video export draw the same silk for the same count, in the live view once those
+  frames have passed. Before a show's first count the
   pole is taken as held where it is at that count, and a piece just picked up as held all
   along. A performer who stands closed for a paused show keeps the silk they march with.
 - **Direction changes built while the show plays** (section 8.3 of
@@ -808,17 +809,31 @@ How it is built:
   60 frames a second, stays under 15 degrees a frame as a flag goes from carry to up in
   front and back over two counts, standing and marching four ways (10.9 at the most).
   `silkMotion.test.ts` holds it to that, and to staying out of the body and off its pole.
-- **Cost**, CPU on an M1 Pro, a 60th of a second of play: 1.13 ms for 40 flags (0.74
-  at `low`) and 1.65 ms for 60 (1.12). A jump to a far count replays every silk once: 28
-  ms on average for 40 flags and 42 for 60, at most 49 and 74. Scrubbing back costs 3.6
-  ms for 40 and 5.4 for 60, and a long show (1,600 counts) no more than a short one by
-  more than a tenth.
+- **A jump is spread over a few frames** (`SILK_SPREAD`, `silkNets.ts`). A frame of the live
+  view replays a fixed number of steps, about 10 silks from nothing. The rest hang still
+  from their poles, and the view keeps drawing, paused or not, until each is exactly the
+  silk of its count. A silk with little to replay, as in play, is never put off. An export
+  works out every silk in every frame.
+- **Cost**, main-thread time in the silks alone, on an M1 Pro in Node 24 with a made-up band
+  that marches and moves its flags (2026-12-30; each moment's best of 3 or 4 runs):
+
+  |                                                       | 40 flags | 60      | 100          |
+  | ----------------------------------------------------- | -------- | ------- | ------------ |
+  | A frame of play at 60 fps, mean                       | 0.85 ms  | 1.25 ms | 2.1 ms       |
+  | The same at `low`                                     | 0.58 ms  | 0.92 ms | not measured |
+  | A frame scrubbing back, mean                          | 1.8 ms   | 2.6 ms  | 4.3 ms       |
+  | Longest frame after a jump                            | 11 ms    | 13 ms   | 15 ms        |
+  | Frames until every silk is exact                      | 5        | 7       | 11           |
+  | Longest frame when all are picked up at once          | 12 ms    | 15 ms   | 21 ms        |
+  | A whole jump in one frame, as an export's first, mean | 36 ms    | 53 ms   | 86 ms        |
+
 - **Known gaps:**
   - The cloth is pushed away from the performer well before it reaches them, so it
     seldom drapes over them unless the pole brings it there.
   - Cloth over the edge of a platform lies at the deck's height past the edge.
-  - A flag just picked up is replayed whole in that frame, as after a jump, so many picked
-    up on one count can drop a frame or two.
+  - For the few frames after a jump, or when many flags are picked up on one count, some
+    silks hang still from their poles and then take their place in the swing at once.
+  - About 100 flags picked up on one count can still drop a frame.
 
 ### On the 2D field
 
