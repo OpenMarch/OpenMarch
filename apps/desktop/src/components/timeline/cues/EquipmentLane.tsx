@@ -125,6 +125,7 @@ import {
     useShowCues,
     type EditorCues,
 } from "@/cues/useShowCues";
+import { noteEditAhead, withEditsAhead } from "@/cues/cuesAhead";
 import { pickedCueIn, useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { describePerformers } from "@/cues/cueLabel";
 import { cueChangeEdit } from "@/cues/useCueCommands";
@@ -439,7 +440,10 @@ export function EquipmentLaneView({
     // While dragging, the lane as the drop would leave it: the same planned edit, compiled
     const previewLane = useMemo(() => {
         if (!drag?.edit || !show) return null;
-        const cues = withEquipmentSet(show.cues, drag.edit);
+        const cues = withEquipmentSet(
+            withEditsAhead(show, storedBeats).cues,
+            drag.edit,
+        );
         const compiled = compileShowCues(
             show.marchers,
             beats,
@@ -457,7 +461,7 @@ export function EquipmentLaneView({
             },
             () => facingMarcherIds(show),
         );
-    }, [drag, show, beats, kind]);
+    }, [drag, show, beats, storedBeats, kind]);
     const rows = (previewLane ?? lane)?.rows ?? [];
     const flagOf = (value: string | null): ShowFlag | undefined => {
         const flags = show?.flags ?? [];
@@ -584,41 +588,45 @@ export function EquipmentLaneView({
     ) => {
         if (isPlaying || piece.cueId === null) return;
         const cueId = piece.cueId;
-        const cue = show?.cues.find((c) => c.id === cueId);
+        const read = show;
+        if (!read) return;
+        // Planned from the edits not read back yet too: a toss's number typed just before
+        const now = withEditsAhead(read, storedBeats);
+        const cue = now.cues.find((c) => c.id === cueId);
         const at = cue ? specOf.get(cue.beatId) : undefined;
-        if (!cue || !show || at === undefined || e.button !== 0) return;
+        if (!cue || at === undefined || e.button !== 0) return;
         const target = e.currentTarget;
         target.setPointerCapture(e.pointerId);
         const startX = e.clientX;
         const slop = fingerDragSlop(e.pointerType, DRAG_SLOP_PX);
         const specAt = (count: number) =>
-            countToSpecBeat(count, show.beatIds, specOf);
+            countToSpecBeat(count, now.beatIds, specOf);
         // Its performers' cues around it: a lasting cue runs until their next lasting cue (or the
         // show's end); a momentary one stops at their next momentary cue; a start edge stops just
         // after the cue before it
         const near = cueNeighbours({
-            cues: show.cues,
+            cues: now.cues,
             cue,
-            countOf: (beatId) => show.countOfBeat.get(beatId),
+            countOf: (beatId) => now.countOfBeat.get(beatId),
         });
-        const startCount = show.countOfBeat.get(cue.beatId);
+        const startCount = now.countOfBeat.get(cue.beatId);
         // A Position cue reaches no further than its performers' next change of piece, where
         // its value stops fitting them (#1297)
         const reach =
             kind === "position" && startCount !== undefined
                 ? startCount +
                   positionRoom({
-                      cues: show.cues,
+                      cues: now.cues,
                       marcherIds: cue.marcherIds,
                       beatId: cue.beatId,
                       exceptId: cue.id,
-                      countOf: (beatId) => show.countOfBeat.get(beatId),
-                      showEnd: show.beatIds.length,
+                      countOf: (beatId) => now.countOfBeat.get(beatId),
+                      showEnd: now.beatIds.length,
                       types: ["equipment"],
                   })
                 : Infinity;
         const until = specAt(
-            Math.min(near.nextLasting ?? show.beatIds.length, reach),
+            Math.min(near.nextLasting ?? now.beatIds.length, reach),
         );
         const pieceEnd = specAt(piece.to);
         const span = { start: at, length: cue.length };
@@ -629,7 +637,7 @@ export function EquipmentLaneView({
         /** The fewest counts it's kept at, and whether the drag last asked for fewer */
         const leastOn = (start: number) =>
             kind === "position"
-                ? cueLeastLength(show, cue, beats[start]?.id ?? cue.beatId)
+                ? cueLeastLength(now, cue, beats[start]?.id ?? cue.beatId)
                 : 1;
         let least = leastOn(at);
         let tooShort = false;
@@ -717,7 +725,7 @@ export function EquipmentLaneView({
             return Object.keys(change).length === 0
                 ? null
                 : // a moved toss at its natural length takes the natural length there
-                  cueChangeEdit(show, cueId, change, words, beats);
+                  cueChangeEdit(now, cueId, change, words, beats);
         };
         const onMove = (ev: PointerEvent) => {
             if (ev.pointerId !== e.pointerId) return;
@@ -760,7 +768,13 @@ export function EquipmentLaneView({
                 return;
             }
             // The preview stays as dropped until the cues reload
-            edit(plan, { onSettled: () => setDrag(null) });
+            const readBack = noteEditAhead(read, plan);
+            edit(plan, {
+                onSettled: () => {
+                    readBack();
+                    setDrag(null);
+                },
+            });
         };
         const onUp = (ev: PointerEvent) => {
             if (ev.pointerId === e.pointerId) done(true);

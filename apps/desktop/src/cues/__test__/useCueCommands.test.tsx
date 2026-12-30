@@ -20,6 +20,7 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";
 import type Marcher from "@/global/classes/Marcher";
 import { compileShowCues } from "../showCues";
+import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useCueSelectionStore } from "../cueSelectionStore";
 import { useCueCommands } from "../useCueCommands";
 import type { EditorCues } from "../useShowCues";
@@ -27,12 +28,14 @@ import { cueLeastLength } from "../position";
 
 const COUNTS = 48;
 const PEOPLE = 6;
+const FASTER = 28;
 const beats = [
     { id: 1, position: 0, duration: 0 },
     ...Array.from({ length: COUNTS }, (_, c) => ({
         id: 100 + c,
         position: c + 1,
-        duration: 0.5,
+        // twice as fast from count 28 on
+        duration: c < FASTER ? 0.5 : 0.25,
     })),
 ];
 const marchers = Array.from(
@@ -145,6 +148,7 @@ beforeAll(async () => {
 beforeEach(() => {
     written.length = 0;
     playing = false;
+    useTimelineSelectionStore.setState({ playheadBeat: 1 });
     plans = 0;
 });
 afterEach(cleanup);
@@ -198,6 +202,102 @@ describe("the picked Position cue's commands", () => {
         expect(written.at(-1)!.modifiedCues[0]!.settings).toEqual({ turns: 3 });
     });
 
+    it("a toss moved right after its number was typed takes the new number's length where it lands", async () => {
+        const commands = commandsOn([six], 2);
+        await act(async () => {
+            commands.current.setTossNumber(10);
+            commands.current.moveTo(100 + FASTER);
+        });
+        expect(written.at(-1)!.modifiedCues).toEqual([
+            { id: 2, beatId: 100 + FASTER, length: 10 },
+        ]);
+    });
+
+    it("a length set right after a value is held to what that value needs", async () => {
+        const commands = commandsOn([six], 2);
+        await act(async () => {
+            commands.current.setCueValue("builtin:rifle.flourish");
+            commands.current.setLength(2);
+        });
+        // a flourish needs 3
+        expect(written).toHaveLength(1);
+    });
+
+    it("a cue ended at the playhead right after it moved ends there", async () => {
+        useTimelineSelectionStore.setState({ playheadBeat: 21 });
+        const commands = commandsOn([six], 2);
+        const count = commands.current.count!;
+        await act(async () => {
+            commands.current.moveTo(100 + count - 4);
+            commands.current.endAtPlayhead();
+        });
+        expect(written.at(-1)!.modifiedCues).toEqual([{ id: 2, length: 4 }]);
+    });
+
+    it("performers added right after a move leave the cue they have on the new count", async () => {
+        const few = { ...six, marcherIds: [1, 2] };
+        const there = cue(3, 20, "toss", {
+            length: 3,
+            settings: { turns: 6 },
+            marcherIds: [3, 4, 5, 6],
+        });
+        const commands = commandsOn([few, there], 2);
+        await act(async () => {
+            commands.current.moveTo(there.beatId);
+            commands.current.editPerformers("add");
+        });
+        const added = written.at(-1)!;
+        expect(added.modifiedCues).toContainEqual(
+            expect.objectContaining({ id: 2, marcherIds: [1, 2, 3, 4, 5, 6] }),
+        );
+        expect(added.deletedCueIds).toEqual([3]);
+    });
+
+    it("nothing edits a cue just deleted, or one just emptied of its performers", async () => {
+        for (const remove of ["deleteCue", "editPerformers"] as const) {
+            written.length = 0;
+            const commands = commandsOn([{ ...six }], 2);
+            const at = commands.current;
+            await act(async () => {
+                if (remove === "deleteCue") at.deleteCue();
+                else at.editPerformers("remove");
+                at.setTossNumber(2);
+                at.moveTo(100 + 20);
+                at.setLength(8);
+                at.deleteCue();
+            });
+            expect(written).toEqual([
+                { deletedCueIds: [2], modifiedCues: [], newCues: [] },
+            ]);
+            cleanup();
+        }
+    });
+
+    it("an edit that was undone before the cues were read again isn't planned from", async () => {
+        const commands = commandsOn([six], 2);
+        await act(async () => commands.current.setTossNumber(2));
+        // written and settled, and the cues are the ones they were: undone since
+        await act(async () =>
+            commands.current.setCueValue("builtin:rifle.parallelToss"),
+        );
+        expect(written.at(-1)!.modifiedCues[0]!.settings).toEqual({ turns: 3 });
+    });
+
+    it("a position set right after a cue moved starts from where they are now", async () => {
+        useTimelineSelectionStore.setState({ playheadBeat: 21 });
+        const spin = cue(2, 30, "dropSpin", { length: 4 });
+        const commands = commandsOn([spin], 2);
+        const count = commands.current.count!;
+        await act(async () => {
+            // two counts after the playhead: room for a toss of two counts, not three
+            commands.current.moveTo(100 + count + 2);
+            commands.current.setPosition("builtin:rifle.toss", 6);
+        });
+        expect(written.at(-1)!.newCues).toEqual([
+            expect.objectContaining({ length: 2 }),
+        ]);
+    });
+
     it("change nothing while the show plays", async () => {
         playing = true;
         const commands = commandsOn(
@@ -208,6 +308,12 @@ describe("the picked Position cue's commands", () => {
             commands.current.setTossNumber(2);
             commands.current.setCueValue("builtin:rifle.vertical");
             commands.current.setNaturalLength();
+        });
+        await act(async () => {
+            commands.current.moveTo(120);
+            commands.current.setLength(4);
+            commands.current.editPerformers("remove");
+            commands.current.deleteCue();
         });
         act(() => useCueSelectionStore.getState().pick(show.cues[0]!));
         await act(async () => commands.current.setChangeCounts(4));

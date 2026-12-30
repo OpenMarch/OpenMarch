@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { equipmentCatalog, whoHasValue } from "@openmarch/core";
@@ -32,10 +32,10 @@ import {
     planEquipmentSet,
     equipmentSetIsEmpty,
     type CueChange,
-    withEquipmentSet,
     withRecent,
     type EquipmentChoice,
 } from "./equipment";
+import { noteEditAhead, withEditsAhead } from "./cuesAhead";
 import { itemKeyOf } from "./equipmentItems";
 import { planVisibleSet, visibleAlready } from "./visible";
 import { endAtCount, type EndRefusal } from "./cueEdges";
@@ -334,15 +334,6 @@ export function useCueCommands(): CueCommands {
     const { mutate: edit } = useMutation(editCuesMutationOptions(queryClient));
     const lockedIds = useLockedIds();
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
-    /**
-     * The show's cues with the Position edits made since they were read. An edit takes a moment to
-     * be read back, and the next one (a value chosen right after a toss's number was typed) has to
-     * plan from it. Good only for the cues it was made on.
-     */
-    const ahead = useRef<{
-        on: readonly DatabaseCue[];
-        cues: readonly DatabaseCue[];
-    } | null>(null);
     // A pick that names no cue here (deleted, undone, or from another file: ids are per file) is
     // dropped, so a command never acts on a cue nobody picked
     const stalePick =
@@ -428,25 +419,27 @@ export function useCueCommands(): CueCommands {
             : null;
         const cue = picked ?? (onBeat.length === 1 ? onBeat[0] : null);
         /** Who Add selected would add: for a Position cue, only those its value fits there */
+        const addableTo = (on: EditorCues, target: DatabaseCue) =>
+            splitByFit({
+                compiled: on.compiled,
+                cue: target,
+                marcherIds: idsFor(target),
+                countOf: (beatId) => on.countOfBeat.get(beatId),
+                // and with room for what its value needs to play whole
+                cues: on.cues,
+                showEnd: on.beatIds.length,
+                leastFor: (marcherId) =>
+                    leastLengthFor(on.compiled, {
+                        valueId: target.value,
+                        marcherId,
+                        count: on.countOfBeat.get(target.beatId),
+                        withoutCueId: target.id,
+                        under: on,
+                    }),
+            });
         const addable = once(() =>
             cue && show
-                ? splitByFit({
-                      compiled: show.compiled,
-                      cue,
-                      marcherIds: idsFor(cue),
-                      countOf: (beatId) => show.countOfBeat.get(beatId),
-                      // and with room for what its value needs to play whole
-                      cues: show.cues,
-                      showEnd: show.beatIds.length,
-                      leastFor: (marcherId) =>
-                          leastLengthFor(show.compiled, {
-                              valueId: cue.value,
-                              marcherId,
-                              count: show.countOfBeat.get(cue.beatId),
-                              withoutCueId: cue.id,
-                              under: show,
-                          }),
-                  })
+                ? addableTo(show, cue)
                 : { fits: cue ? [...idsFor(cue)] : [], skipped: [] },
         );
         const edited = (edit: "add" | "remove") =>
@@ -458,29 +451,31 @@ export function useCueCommands(): CueCommands {
                   )
                 : null;
         /** The fewest counts a cue is kept at where it is: a figure's one whole figure there */
-        const leastOf = (target: DatabaseCue) =>
-            show && target.type === "position"
-                ? cueLeastLength(show, target, target.beatId)
+        const leastOf = (on: EditorCues, target: DatabaseCue) =>
+            target.type === "position"
+                ? cueLeastLength(on, target, target.beatId)
                 : 1;
-        const endToPlayhead = once(() => {
-            if (!cue || !show) return null;
+        const endOf = (on: EditorCues, target: DatabaseCue) => {
             if (count === null) return { refused: "noCount" as const };
             // A Facing cue lasts until the next one; its turn leads into it (#993). So does a
             // Visible cue (#1245)
-            if (cue.type === "facing" || cue.type === "visible")
+            if (target.type === "facing" || target.type === "visible")
                 return { refused: "lastingOnly" as const };
             return endAtCount({
-                cues: show.cues,
-                cue,
-                countOf: (beatId) => show.countOfBeat.get(beatId),
+                cues: on.cues,
+                cue: target,
+                countOf: (beatId) => on.countOfBeat.get(beatId),
                 count,
-                showEnd: show.beatIds.length,
+                showEnd: on.beatIds.length,
                 // A toss or spin keeps a length (#1297)
                 momentaryOnly:
-                    cue.type === "position" && isMomentaryOnly(cue.value),
-                minLength: leastOf(cue),
+                    target.type === "position" && isMomentaryOnly(target.value),
+                minLength: leastOf(on, target),
             });
-        });
+        };
+        const endToPlayhead = once(() =>
+            cue && show ? endOf(show, cue) : null,
+        );
         /** Where a toss's natural length is read from: the compiled show and its beats */
         const place: TossPlace | null =
             show && beats ? { ...show, beats } : null;
@@ -493,54 +488,44 @@ export function useCueCommands(): CueCommands {
                   })
                 : null,
         );
+        /** The show an edit plans from: as read, with the edits written since (`cuesAhead`) */
+        const showNow = () =>
+            show && beats ? withEditsAhead(show, beats) : show;
         /**
-         * What a change to the picked Position cue plans from: the show and the cue as the last
-         * edit left them (`ahead`), and its natural length as another value or number. Null
-         * without one, and while the show plays: a menu open since before it did can still ask.
+         * What a change to the picked cue plans from: the show and the cue as the last edit left
+         * them. Null without one, and while the show plays: a menu open since before it did can
+         * still ask.
          */
         const changing = () => {
-            if (isPlaying || !positionCue || !show || !place) return null;
-            const cues =
-                ahead.current?.on === show.cues
-                    ? ahead.current.cues
-                    : show.cues;
-            const target = cues.find((c) => c.id === positionCue.id);
-            if (!target) return null;
+            const now = isPlaying || !cue ? null : showNow();
+            const target = now?.cues.find((c) => c.id === cue?.id);
+            return now && target ? { show: now, cue: target } : null;
+        };
+        /** `changing` for a Position cue, with its natural length as another value or number */
+        const changingPosition = () => {
+            const at = changing();
+            if (!at || !beats || at.cue.type !== "position") return null;
+            const place: TossPlace = { ...at.show, beats };
             const natural: NaturalLength = (valueId, turns) =>
-                cueNaturalLength({ ...place, cues }, target, {
-                    beatId: target.beatId,
+                cueNaturalLength(place, at.cue, {
+                    beatId: at.cue.beatId,
                     valueId,
                     turns,
                 })?.length ?? null;
-            return {
-                show: { ...show, cues },
-                place: { ...place, cues },
-                cue: target,
-                natural,
-            };
+            return { ...at, place, natural };
         };
-        /** Writes a change to the picked Position cue, which the next one plans from */
-        const change = (plan: CueEdit) => {
-            if (!show) return;
-            const cues =
-                ahead.current?.on === show.cues
-                    ? ahead.current.cues
-                    : show.cues;
-            const made = {
-                on: show.cues,
-                cues: withEquipmentSet(cues, plan),
-            };
-            ahead.current = made;
-            edit(plan, {
-                onError: () => {
-                    ahead.current = null;
-                },
-            });
+        /** Writes an edit, which the next one plans from */
+        const write = (
+            plan: CueEdit,
+            then: { onSuccess?: () => void; onError?: () => void } = {},
+        ) => {
+            const readBack = show ? noteEditAhead(show, plan) : undefined;
+            edit(plan, { ...then, onSettled: readBack });
         };
-        const positionFits = (valueId: string): readonly number[] =>
-            show && count !== null
+        const positionFits = (valueId: string, on = show): readonly number[] =>
+            on && count !== null
                 ? whoFits({
-                      compiled: show.compiled,
+                      compiled: on.compiled,
                       valueId,
                       marcherIds: selectedIds,
                       count,
@@ -598,8 +583,16 @@ export function useCueCommands(): CueCommands {
                 facingEdit(cue, { beatId }, undefined, false);
                 return;
             }
-            const plan = cueChangeEdit(show, cue.id, { beatId }, words, beats);
-            if (plan) edit(plan);
+            const at = changing();
+            if (!at) return;
+            const plan = cueChangeEdit(
+                at.show,
+                at.cue.id,
+                { beatId },
+                words,
+                beats,
+            );
+            if (plan) write(plan);
         };
 
         return {
@@ -648,37 +641,42 @@ export function useCueCommands(): CueCommands {
             cue,
             edited,
             editPerformers: (change) => {
-                const next = edited(change);
-                if (!cue || !next) return;
-                if (change === "add" && show) {
-                    // A Position cue takes only who its value fits there: anyone else would
-                    // lose their own cue on that count to one the compile leaves them out of
-                    const { fits, skipped } = addable();
+                const at = changing();
+                if (!at) return;
+                // A Position cue takes only who its value fits there: anyone else would
+                // lose their own cue on that count to one the compile leaves them out of
+                const { fits, skipped } =
+                    change === "add"
+                        ? addableTo(at.show, at.cue)
+                        : { fits: [...idsFor(at.cue)], skipped: [] };
+                const next = editedPerformers(at.cue, fits, change);
+                if (!next) return;
+                if (change === "add") {
                     const plan = planAddToCue({
-                        cues: show.cues,
-                        cueId: cue.id,
+                        cues: at.show.cues,
+                        cueId: at.cue.id,
                         marcherIds: fits,
-                        countOf: (beatId) => show.countOfBeat.get(beatId),
-                        relabelFor: relabelIn(show, words),
+                        countOf: (beatId) => at.show.countOfBeat.get(beatId),
+                        relabelFor: relabelIn(at.show, words),
                     });
-                    if (!equipmentSetIsEmpty(plan)) edit(plan);
+                    if (!equipmentSetIsEmpty(plan)) write(plan);
                     if (skipped.length > 0)
                         toast.info(
                             t("cues.notice.addSkipped", {
                                 count: skipped.length,
                                 names: describePerformers({
                                     ids: skipped,
-                                    marchers: show.marchers,
+                                    marchers: at.show.marchers,
                                     words,
                                 }),
                             }),
                         );
                     return;
                 }
-                edit(
+                write(
                     next.length === 0
                         ? {
-                              deletedCueIds: [cue.id],
+                              deletedCueIds: [at.cue.id],
                               modifiedCues: [],
                               newCues: [],
                           }
@@ -686,12 +684,10 @@ export function useCueCommands(): CueCommands {
                               deletedCueIds: [],
                               modifiedCues: [
                                   {
-                                      id: cue.id,
+                                      id: at.cue.id,
                                       marcherIds: next,
                                       // The old label named who was picked then
-                                      label: show
-                                          ? relabelIn(show, words)(next)
-                                          : cue.label,
+                                      label: relabelIn(at.show, words)(next),
                                   },
                               ],
                               newCues: [],
@@ -699,11 +695,18 @@ export function useCueCommands(): CueCommands {
                 );
             },
             setLength: (length) => {
-                if (!cue || !show) return;
+                const at = changing();
+                if (!at) return;
                 // never shorter than its value plays whole at
-                if (length !== null && length < leastOf(cue)) return;
-                const plan = cueChangeEdit(show, cue.id, { length }, words);
-                if (plan) edit(plan);
+                if (length !== null && length < leastOf(at.show, at.cue))
+                    return;
+                const plan = cueChangeEdit(
+                    at.show,
+                    at.cue.id,
+                    { length },
+                    words,
+                );
+                if (plan) write(plan);
             },
             moveToPlayhead: () => {
                 if (beat) moveTo(beat.id);
@@ -721,15 +724,16 @@ export function useCueCommands(): CueCommands {
             },
             endToPlayhead,
             endAtPlayhead: () => {
-                const end = endToPlayhead();
-                if (!cue || !show || !end || "refused" in end) return;
+                const at = changing();
+                const end = at && endOf(at.show, at.cue);
+                if (!at || !end || "refused" in end) return;
                 const plan = cueChangeEdit(
-                    show,
-                    cue.id,
+                    at.show,
+                    at.cue.id,
                     { length: end.length },
                     words,
                 );
-                if (plan) edit(plan);
+                if (plan) write(plan);
             },
             facingAlready: (choice) =>
                 show !== null &&
@@ -820,26 +824,28 @@ export function useCueCommands(): CueCommands {
                     count,
                 }),
             setPosition: (valueId, turns) => {
-                const ids = positionFits(valueId);
-                if (!beat || !show || !place || ids.length === 0) return;
+                const on = showNow();
+                const ids = on ? positionFits(valueId, on) : [];
+                if (!beat || !on || !beats || ids.length === 0) return;
+                const from: TossPlace = { ...on, beats };
                 const field = tossTurnsField(valueId);
                 const number = field ? cueSettingNumber(field, turns) : null;
                 // Each performer's own length: a toss's natural one from the position they
                 // throw from, in the room they have before their next cue, change of piece or
                 // the show's end. Where the lengths differ, each is a cue of its own
                 const leastFor = (id: number) =>
-                    leastLengthFor(show.compiled, {
+                    leastLengthFor(on.compiled, {
                         valueId,
                         marcherId: id,
                         count: count ?? undefined,
                     });
                 const roomOf = (id: number) =>
                     positionRoom({
-                        cues: show.cues,
+                        cues: on.cues,
                         marcherIds: [id],
                         beatId: beat.id,
-                        countOf: (beatId) => show.countOfBeat.get(beatId),
-                        showEnd: show.beatIds.length,
+                        countOf: (beatId) => on.countOfBeat.get(beatId),
+                        showEnd: on.beatIds.length,
                     });
                 // A value that needs some counts to play whole (a flourish's 3) doesn't fit a
                 // performer with less room than that: they're left out, as one holding other
@@ -853,7 +859,7 @@ export function useCueCommands(): CueCommands {
                             count: Math.max(...noRoom.map(leastFor)),
                             names: describePerformers({
                                 ids: noRoom,
-                                marchers: show.marchers,
+                                marchers: on.marchers,
                                 words,
                             }),
                         }),
@@ -863,7 +869,7 @@ export function useCueCommands(): CueCommands {
                 const lengths = placed.map((id) => {
                     const full = newPositionLength(
                         valueId,
-                        naturalLengthAt(place, {
+                        naturalLengthAt(from, {
                             beatId: beat.id,
                             marcherId: id,
                             valueId,
@@ -883,7 +889,7 @@ export function useCueCommands(): CueCommands {
                     }),
                 );
                 const plan = planPositionSets({
-                    cues: show.cues,
+                    cues: on.cues,
                     valueId,
                     turns: number ?? undefined,
                     groups,
@@ -891,15 +897,15 @@ export function useCueCommands(): CueCommands {
                     labelFor: (who) =>
                         describePerformers({
                             ids: who,
-                            marchers: show.marchers,
+                            marchers: on.marchers,
                             words,
                             holders: labelHolders(),
                         }),
-                    relabelFor: relabelIn(show, words),
+                    relabelFor: relabelIn(on, words),
                 });
                 if (equipmentSetIsEmpty(plan)) return;
                 // A first Position cue makes its lane appear, even one hidden before
-                if (!show.cues.some((c) => c.type === "position"))
+                if (!on.cues.some((c) => c.type === "position"))
                     revealLane("position");
                 // The lane picks the cue the first performer is in: one made now, once it's
                 // in the show, or the one they joined
@@ -910,16 +916,14 @@ export function useCueCommands(): CueCommands {
                 if (plan.newCues.length === 0 && joined)
                     useCueSelectionStore
                         .getState()
-                        .pick(
-                            show.cues.find((c) => c.id === joined.id) ?? null,
-                        );
+                        .pick(on.cues.find((c) => c.id === joined.id) ?? null);
                 else
                     setJustNow = {
                         beatId: beat.id,
                         valueId,
                         length: first.length,
                         marcherId: first.marcherIds[0]!,
-                        afterId: Math.max(0, ...show.cues.map((c) => c.id)),
+                        afterId: Math.max(0, ...on.cues.map((c) => c.id)),
                         at: performance.now(),
                     };
                 const cut = lengths.find(
@@ -932,7 +936,7 @@ export function useCueCommands(): CueCommands {
                             count: cut.length!,
                         }),
                     );
-                edit(plan, {
+                write(plan, {
                     onSuccess: () => requestLaneReveal("position"),
                     onError: () => {
                         setJustNow = null;
@@ -941,7 +945,7 @@ export function useCueCommands(): CueCommands {
             },
             naturalLength,
             setNaturalLength: () => {
-                const at = changing();
+                const at = changingPosition();
                 if (!at) return;
                 const natural = cueNaturalLength(at.place, at.cue, {
                     beatId: at.cue.beatId,
@@ -961,12 +965,12 @@ export function useCueCommands(): CueCommands {
                             count: natural.length,
                         }),
                     );
-                change(plan);
+                write(plan);
             },
             addSkipped: () => addable().skipped,
-            leastLength: () => (cue ? leastOf(cue) : 1),
+            leastLength: () => (show && cue ? leastOf(show, cue) : 1),
             setCueValue: (valueId) => {
-                const at = changing();
+                const at = changingPosition();
                 if (!at) return;
                 const plan = planPositionValue({
                     cues: at.show.cues,
@@ -981,10 +985,10 @@ export function useCueCommands(): CueCommands {
                         ),
                     relabelFor: relabelIn(at.show, words),
                 });
-                if (!equipmentSetIsEmpty(plan)) change(plan);
+                if (!equipmentSetIsEmpty(plan)) write(plan);
             },
             setTossNumber: (turns) => {
-                const at = changing();
+                const at = changingPosition();
                 if (!at) return;
                 const plan = planTossNumber({
                     cues: at.show.cues,
@@ -1011,10 +1015,10 @@ export function useCueCommands(): CueCommands {
                             count: next.length,
                         }),
                     );
-                change(plan);
+                write(plan);
             },
             setChangeCounts: (counts) => {
-                const at = changing();
+                const at = changingPosition();
                 if (!at) return;
                 const plan = cueChangeEdit(
                     at.show,
@@ -1026,13 +1030,14 @@ export function useCueCommands(): CueCommands {
                     },
                     words,
                 );
-                if (plan) change(plan);
+                if (plan) write(plan);
             },
             deleteCue: () => {
-                if (!cue) return;
+                const at = changing();
+                if (!at) return;
                 useCueSelectionStore.getState().pick(null);
-                edit({
-                    deletedCueIds: [cue.id],
+                write({
+                    deletedCueIds: [at.cue.id],
                     modifiedCues: [],
                     newCues: [],
                 });

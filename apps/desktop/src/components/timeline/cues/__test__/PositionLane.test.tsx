@@ -15,7 +15,9 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";
 import type Marcher from "@/global/classes/Marcher";
 import { compileShowCues } from "@/cues/showCues";
+import { noteEditAhead } from "@/cues/cuesAhead";
 import { positionLane } from "@/cues/equipmentLane";
+import type { EditorCues } from "@/cues/useShowCues";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { publishCueCommands } from "@/cues/latestCueCommands";
 import type { CueCommands } from "@/cues/useCueCommands";
@@ -345,6 +347,29 @@ describe("the Position lane (fork #1297)", () => {
         expect(compiles).toBe(0);
         expect(written).toEqual([]);
         expect(bar(container, 2).style.width).toBe(`${3 * PPB - 1}px`);
+    });
+
+    it("drags from an edit that isn't read back yet", async () => {
+        const cues = [toss(2, 12, 6, 3)];
+        const { container } = renderLane(cues);
+        // its length just set to 5 from the menu: the bar still shows 3
+        const readBack = noteEditAhead({ cues } as unknown as EditorCues, {
+            deletedCueIds: [],
+            modifiedCues: [{ id: 2, length: 5 }],
+            newCues: [],
+        });
+        await act(async () => {
+            fireEvent.pointerDown(endOf(container, 2), {
+                ...pointer,
+                clientX: 500,
+            });
+        });
+        await act(async () => {
+            fireEvent.pointerMove(window, { ...pointer, clientX: 516 });
+            fireEvent.pointerUp(window, { ...pointer, clientX: 516 });
+        });
+        readBack();
+        expect(written.at(-1)?.modifiedCues).toEqual([{ id: 2, length: 6 }]);
     });
 
     it("a cue's menu can't change its value, number or length while the show plays, and says why", async () => {
