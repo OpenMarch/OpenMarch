@@ -14,7 +14,6 @@ import {
     type Composer,
 } from "@/view3d/render/composer";
 import { HAND_GLSL, handMesh } from "@/view3d/core/marchers/hand";
-import { PART } from "@/view3d/core/marchers/looks";
 import { handlesEquipment } from "./handGrip";
 import { heldLooks } from "./hornSet";
 import type { MarcherSlotLook } from "./marcherBodies";
