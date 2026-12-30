@@ -351,6 +351,36 @@ describe("a silk", () => {
         },
     );
 
+    it.each([80, 100, 120, 150])(
+        "opens out in a double time at %i, never left folded back over itself",
+        (bpm) => {
+            const s = 60 / bpm;
+            const stage = stageOf({
+                cues: MOVES.doubleTime,
+                clock: buildCountClock(
+                    Array.from({ length: 24 }, (_, k) => ({
+                        timestamp: k * s,
+                        duration: s,
+                    })),
+                ),
+            });
+            let bent = 0;
+            // the first turn whips the cloth over from where it hung
+            for (let c = 9.5; c <= 12; c += FRAME) {
+                stage.set(c);
+                for (const strip of gridOf(stage.silk(), 5))
+                    for (let i = 2; i < strip.length; i++) {
+                        const [a, b, d] = strip.slice(i - 2, i + 1);
+                        const was = b.clone().sub(a);
+                        const angle = d.clone().sub(b).angleTo(was);
+                        bent = Math.max(bent, angle * DEG);
+                    }
+            }
+            // it was 178, flat back on itself, at 120
+            expect(bent).toBeLessThan(120);
+        },
+    );
+
     // The owner, 2026-12-22: in a toss the silk is almost entirely parallel
     // with the sideline, not blowing toward the front and back.
     it.each([
@@ -527,8 +557,8 @@ describe("a silk", () => {
             expect(m.step, `${name} at ${m.stepAt}`).toBeLessThan(1.1);
             // its strips together: an eighth of the hoist apart, within 30 degrees
             expect(m.twist, name).toBeLessThan(30);
-            // and at rest long after, only its ripple
-            expect(measure(stage, 15, 16).step, name).toBeLessThan(0.0022);
+            // and at rest long after (a catch's knees take over a second), only its ripple
+            expect(measure(stage, 16, 17).step, name).toBeLessThan(0.0022);
         }
     });
 
