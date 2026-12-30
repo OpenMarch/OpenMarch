@@ -53,6 +53,10 @@ export async function startLabBuild() {
             WEB_CHANNELS.openShow,
             new Uint8Array(await response.arrayBuffer()),
             show.file.split("/").pop() ?? `${show.id}.dots`,
+            false,
+            false,
+            // The page is only starting, so it stays
+            true,
         );
         if (status !== 200) throw new Error(`status ${status}`);
     } catch (error) {

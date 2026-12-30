@@ -14,12 +14,11 @@
  */
 import * as THREE from "three";
 import {
-    BONE_FLOATS,
     TEXEL_FLOATS,
     bakeCapacity,
     boneOffset,
+    copyToExcerpt,
     newBakeData,
-    readBone,
     rowTexel,
     rowTexels,
     type BakeExcerpt,
@@ -233,13 +232,9 @@ export class LivePool {
      * false when the pool is full or the clip is longer than a slot.
      */
     put(name: string, clip: THREE.AnimationClip): boolean {
-        if (this.slotOf.has(name)) return true;
         const frames = framesOf(clip);
-        if (frames + 1 > this.slotRows || this.free.length === 0) return false;
-        const slot = this.free.pop()!;
-        const { writer, staging, bake } = this;
-        const start = this.starts[slot];
-        try {
+        return this.commit(name, frames, () => {
+            const { writer, staging } = this;
             try {
                 writer.writeClip(staging, 0, frames, clip);
             } finally {
@@ -247,6 +242,29 @@ export class LivePool {
                 writer.release();
             }
             writer.writeTurns(staging, 0, frames + 1);
+        });
+    }
+
+    /**
+     * As `put`, with the rows already sampled elsewhere (the motion worker,
+     * `stageClipRows`): `rows` is a slot's staging image, `frames + 1` rows of
+     * it filled, leg-turn data included.
+     */
+    putRows(name: string, frames: number, rows: Float32Array): boolean {
+        // sampled for another bake's slots
+        if (rows.length !== this.staging.data.length) return false;
+        return this.commit(name, frames, () => this.staging.data.set(rows));
+    }
+
+    /** Takes a free slot for `name`, fills the staging rows with `fill`, and copies them in. */
+    private commit(name: string, frames: number, fill: () => void): boolean {
+        if (this.slotOf.has(name)) return true;
+        if (frames + 1 > this.slotRows || this.free.length === 0) return false;
+        const slot = this.free.pop()!;
+        const { bake } = this;
+        const start = this.starts[slot];
+        try {
+            fill();
             this.copyToCpu(start, frames + 1);
             this.upload(slot, frames + 1);
         } catch (error) {
@@ -295,15 +313,7 @@ export class LivePool {
         }
         const excerpt = bake.cpu as BakeExcerpt;
         if (!excerpt.slot) return;
-        for (let b = 0; b < bones; b++) {
-            const s = excerpt.slot[b];
-            if (s < 0) continue;
-            for (let r = 0; r < rows; r++)
-                excerpt.data.set(
-                    readBone(staging, bones, r, b),
-                    ((start + r) * excerpt.kept + s) * BONE_FLOATS,
-                );
-        }
+        copyToExcerpt(excerpt, start, staging, bones, rows);
     }
 
     /** The staged rows into the texture's slot alone. */
@@ -328,4 +338,33 @@ export class LivePool {
         this.writer.release();
         this.stagingTexture.dispose();
     }
+}
+
+/**
+ * `clip`'s rows as a pool slot's staging image (`LivePool.putRows`), sampled
+ * on `writer`: `slotRows` rows of it, the first `frames + 1` filled. What the
+ * motion worker sends back for a built change, float for float what `put`
+ * writes.
+ */
+export function stageClipRows(
+    writer: BakeRowWriter,
+    clip: THREE.AnimationClip,
+    slotRows: number,
+): { frames: number; rows: Float32Array } | null {
+    const frames = framesOf(clip);
+    if (frames + 1 > slotRows) return null;
+    const width = rowTexels(writer.stride);
+    const height = Math.max(slotRows, 1);
+    const staging: BakeImage = {
+        data: newBakeData(width, height),
+        width,
+        rowsPerColumn: height,
+    };
+    try {
+        writer.writeClip(staging, 0, frames, clip);
+    } finally {
+        writer.release();
+    }
+    writer.writeTurns(staging, 0, frames + 1);
+    return { frames, rows: staging.data };
 }

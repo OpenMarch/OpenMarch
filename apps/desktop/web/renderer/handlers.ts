@@ -9,7 +9,13 @@
  * window controls do nothing. Everything else goes to the worker.
  */
 import { WEB_CHANNELS, type FlushResult } from "../protocol";
-import { leaveDecision, leaveQuestion } from "./leave";
+import type { UnsavedChanges } from "./appUpdates";
+import {
+    alreadyAgreed,
+    flushOnceSettled,
+    leaveDecision,
+    leaveQuestion,
+} from "./leave";
 import { workerErrorText } from "./workerErrors";
 import { emit, handleInPage, invokeWorker, listenInPage } from "./ipc";
 import { STORAGE_NAMESPACE, storageKey } from "./channel";
@@ -49,6 +55,16 @@ import {
     browserVideoExportDeps,
     createVideoExportHandlers,
 } from "./videoExport";
+import { explainLoadFailure } from "./exportCode";
+import { createPdfFontStore } from "./pdfFontStore";
+import {
+    browserDrillChartExportDeps,
+    createDrillChartExportHandlers,
+    download,
+    newExportId,
+} from "./drillChartExport";
+import { createCoordinateSheetExportHandlers } from "./coordinateSheetExport";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 
 const SETTINGS_KEY = storageKey("settings");
 /** Tells this build's other pages (e.g. the settings window) about a change. */
@@ -115,6 +131,22 @@ function leavePage(url: string) {
 window.addEventListener("pageshow", (event) => {
     if (event.persisted) reloading = false;
 });
+
+/**
+ * Before Update now reloads the page: a stored show's latest changes are stored (asking if they
+ * can't be), and a memory-only tab's show is handed to the next page.
+ */
+export async function prepareReload(
+    agreed?: UnsavedChanges,
+): Promise<{ go: boolean; losing?: UnsavedChanges }> {
+    if (storedInBrowser) return confirmLeave(flushOnceSettled, agreed);
+    const go =
+        !(await invokeWorker<boolean>("database:isReady")) ||
+        (await keepAcrossReload(changedInPage, !changedInPage));
+    return { go };
+}
+
+const flushShow = () => invokeWorker<FlushResult>(WEB_CHANNELS.flush);
 
 /** Whether the page is reloading itself, so leaving loses nothing. */
 export const isReloadingOnPurpose = () => reloading;
@@ -274,6 +306,16 @@ export async function backUpShow(id?: string | null): Promise<BackupResult> {
 }
 
 /**
+ * Runs `operation` once the edits asked for so far are over. Loads the edits' queue here because
+ * the database code reads `window.electron`, which is set after this module.
+ */
+async function betweenEdits<T>(operation: () => Promise<T>): Promise<T> {
+    const { withTimelineWriteLock } =
+        await import("../../src/db-functions/history");
+    return withTimelineWriteLock(operation);
+}
+
+/**
  * Opens `file` as the show and reloads into it, as `setActiveDb` does.
  * `force`: the person chose to replace the open show even though its latest
  * changes couldn't be stored.
@@ -281,13 +323,16 @@ export async function backUpShow(id?: string | null): Promise<BackupResult> {
 export async function openShowFile(file: File, force = false): Promise<number> {
     let status: number;
     try {
-        status = await invokeWorker<number>(
-            WEB_CHANNELS.openShow,
-            new Uint8Array(await file.arrayBuffer()),
-            file.name,
-            force,
-            // A file the person picked: that file is their backup.
-            true,
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        status = await betweenEdits(() =>
+            invokeWorker<number>(
+                WEB_CHANNELS.openShow,
+                bytes,
+                file.name,
+                force,
+                // A file the person picked: that file is their backup.
+                true,
+            ),
         );
     } catch (error) {
         window.alert(
@@ -377,22 +422,28 @@ const errorText = (error: unknown) =>
 /**
  * Before the open show is closed or replaced: stores its latest changes,
  * and asks if that isn't possible (or, in a memory-only tab, if it has
- * changes since the last download). `go`: whether to go ahead; `force`:
- * the person chose to go on without the latest changes.
+ * changes since the last download), unless they `agreed` to lose exactly
+ * those. `go`: whether to go ahead; `losing`: the changes the person chose
+ * to go on without.
  */
-async function confirmLeave(): Promise<{ go: boolean; force: boolean }> {
+async function confirmLeave(
+    store: (flush: typeof flushShow) => Promise<FlushResult> = (flush) =>
+        flush(),
+    agreed?: UnsavedChanges,
+): Promise<{ go: boolean; losing?: UnsavedChanges }> {
     let flush: FlushResult | null = null;
     try {
-        flush = await invokeWorker<FlushResult>(WEB_CHANNELS.flush);
+        flush = await store(flushShow);
     } catch (error) {
         console.error("Couldn't store the show's latest changes:", error);
     }
     const question = leaveQuestion(
         leaveDecision({ storedInBrowser, changedInPage, flush }),
     );
-    if (!question) return { go: true, force: false };
-    const go = window.confirm(question);
-    return { go, force: go };
+    if (!question) return { go: true };
+    if (!alreadyAgreed(agreed, flush) && !window.confirm(question))
+        return { go: false };
+    return { go: true, losing: { count: flush?.changes ?? null } };
 }
 
 /**
@@ -432,24 +483,29 @@ function registerAuthHandlers(isSettingsTab: boolean) {
         handleInPage(channel, handler);
 }
 
-async function closeShow() {
-    const { go, force } = await confirmLeave();
-    if (!go) {
-        // "New file" in the editor asks for the new-show dialog after the
-        // reload (see src/utilities/openNewShowDialog.ts); there is none.
-        sessionStorage.removeItem("openmarch:openNewShowDialog");
-        return 0;
-    }
+function askForNewShowAfterReload() {
     try {
-        await invokeWorker(WEB_CHANNELS.closeShow, force);
+        sessionStorage.setItem("openmarch:openNewShowDialog", "1");
+    } catch {
+        // Blocked storage: the start page opens without the dialog.
+    }
+}
+
+async function closeShow({ forNewShow = false } = {}) {
+    const { go, losing } = await confirmLeave();
+    if (!go) return 0;
+    try {
+        await invokeWorker(WEB_CHANNELS.closeShow, !!losing);
     } catch (error) {
-        sessionStorage.removeItem("openmarch:openNewShowDialog");
         window.alert(
             tolgee.t("web.showStaysOpen", { message: errorText(error) }),
         );
         return 0;
     }
     markDownloaded();
+    // Only now that the show is closed: the start page opens the dialog
+    // after the reload (see src/utilities/openNewShowDialog.ts).
+    if (forNewShow) askForNewShowAfterReload();
     reloadPage();
     return 200;
 }
@@ -590,8 +646,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         // The picker first: Safari opens it only right after the tap.
         const file = await pickShowFile();
         if (!file) return 0;
-        const { go, force } = await confirmLeave();
-        return go ? openShowFile(file, force) : 0;
+        const { go, losing } = await confirmLeave();
+        return go ? openShowFile(file, !!losing) : 0;
     });
     // Saving is a backup: the show is already saved in the browser.
     handleInPage("database:save", async () => {
@@ -617,7 +673,9 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             return wasOpen;
         },
     );
-    handleInPage("closeCurrentFile", () => closeShow());
+    handleInPage("closeCurrentFile", (options?: { forNewShow?: boolean }) =>
+        closeShow(options),
+    );
     handleInPage("newShow:choosePreviousDotsFile", async () => {
         const file = await pickShowFile();
         if (!file) return null;
@@ -639,12 +697,17 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");
     handleInPage("file:exists", () => false);
+    handleInPage("newShow:folderProblem", () => null);
     handleInPage(
         "dialog:showSaveDialog",
         (options: { defaultPath?: string }) => ({
             canceled: false,
             filePath: options.defaultPath ?? "",
         }),
+    );
+    // The page goes on into the draft, so an edit of the show it replaces must be over first
+    handleInPage("newShow:createDraft", () =>
+        betweenEdits(() => invokeWorker("newShow:createDraft")),
     );
     handleInPage(
         "newShow:finalizeDraft",
@@ -675,10 +738,13 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             }
         }
         if (!file) return { success: false, cancelled: true };
-        return insertAudio(await file.arrayBuffer(), file.name);
+        const { name } = file;
+        const data = await file.arrayBuffer();
+        // Never while the picker is up, when edits must still save
+        return betweenEdits(() => insertAudio(data, name));
     });
     // A drill's music, already in the page: no picker. Refused as on desktop
-    // (`checkAudioBytes`), in the same error shape
+    // (`checkAudioBytes`), in the same error shape. Its caller holds the write lock
     handleInPage("audio:insertBytes", (audio: unknown) => {
         const checked = checkAudioBytes(audio);
         if (!checked.ok)
@@ -713,10 +779,56 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage("export:videoEnd", (sessionId: string, success: boolean) =>
         video.end(sessionId, success),
     );
-    // "Open the exported file" in Electron; here, save the finished video
-    handleInPage("open-export-directory", (path: string) =>
-        video.deliver(path),
+    // Fonts for the exports' text, some kept on the device (see ./pdfFontStore.ts)
+    const pdfFonts = createPdfFontStore({
+        load: () => import("../../src/components/exporting/utils/pdfFontFiles"),
+        caches: globalThis.caches,
+        fetch: (...args) => fetch(...args),
+        scope: new URL(import.meta.env.BASE_URL, window.location.href).href,
+        explainLoadFailure,
+    });
+    handleInPage(WEB_CHANNELS.loadPdfFonts, pdfFonts.loadPdfFonts);
+    handleInPage(WEB_CHANNELS.keepPdfFonts, pdfFonts.keepPdfFonts);
+    // Drill charts: drawn in the page, kept in memory and saved from a tap
+    // (see ./drillChartExport.ts).
+    const drillCharts = createDrillChartExportHandlers(
+        browserDrillChartExportDeps({ appleTouch, share: shareFile }),
     );
+    handleInPage(
+        "export:createExportDirectory",
+        (defaultName: string, fieldImage?: Uint8Array) =>
+            drillCharts.createExportDirectory(defaultName, fieldImage),
+    );
+    handleInPage(
+        "export:generateDocForMarcher",
+        (args: Parameters<typeof drillCharts.generateDocForMarcher>[0]) =>
+            drillCharts.generateDocForMarcher(args),
+    );
+    // Coordinate sheets: drawn in the page, kept in memory and saved from a
+    // tap (see ./coordinateSheetExport.ts).
+    const coordinateSheets = createCoordinateSheetExportHandlers({
+        load: () => import("./coordinateSheetRender"),
+        explainLoadFailure,
+        download,
+        newId: newExportId,
+        appleTouch,
+        share: shareFile,
+    });
+    handleInPage(WEB_CHANNELS.prepareCoordinateSheets, () =>
+        coordinateSheets.prepare(),
+    );
+    handleInPage(WEB_CHANNELS.cancelCoordinateSheets, () =>
+        coordinateSheets.cancel(),
+    );
+    handleInPage("export:pdf", (request: CoordinateSheetExportRequest) =>
+        coordinateSheets.exportSheets(request),
+    );
+    // "Open the exported file" in Electron; here, save the finished file
+    handleInPage("open-export-directory", (path: string) => {
+        if (drillCharts.owns(path)) return drillCharts.deliver(path);
+        if (coordinateSheets.owns(path)) return coordinateSheets.deliver(path);
+        return video.deliver(path);
+    });
 
     handleInPage("database:repair", () => {
         throw new Error(tolgee.t("web.repairUnavailable"));

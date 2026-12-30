@@ -29,6 +29,7 @@ import { tagDisplayName } from "@/components/tags/tagDisplayName";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { AppearanceModalContents } from "@/components/marcher/appearance/AppearanceModal";
 import { useSelectedPage } from "@/context/SelectedPageContext";
+import { usePendingEdit } from "@/hooks/usePendingEdit";
 
 const buttonClassName = twMerge("flex items-center gap-4 w-full");
 
@@ -98,6 +99,7 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
         setHighlightSelection,
     } = useSidebarModalStore();
     const [renameValue, setRenameValue] = useState(tag.name ?? "");
+    const rename = usePendingEdit<string>();
     const [isRenaming, setIsRenaming] = useState(false);
     const renameInputRef = useRef<HTMLInputElement>(null);
     const queryClient = useQueryClient();
@@ -128,17 +130,16 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
         }
     }, [popoverOpen]);
 
-    const handleRename = useCallback(() => {
-        if (renameValue.trim() !== (tag.name ?? "")) {
-            updateTag([
-                {
-                    id: tag.id,
-                    name: renameValue.trim() || null,
-                },
-            ]);
-        }
+    const saveName = (typed: string) => {
+        const name = typed.trim();
+        if (name !== (tag.name ?? ""))
+            updateTag([{ id: tag.id, name: name || null }]);
+    };
+
+    const handleRename = () => {
+        rename.save();
         setIsRenaming(false);
-    }, [renameValue, tag.id, tag.name, updateTag]);
+    };
 
     const handleDelete = useCallback(() => {
         deleteTag(new Set([tag.id]));
@@ -172,10 +173,6 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
         if (e.key === "Enter") {
             e.preventDefault();
             handleRename();
-        } else if (e.key === "Escape") {
-            e.preventDefault();
-            setIsRenaming(false);
-            setRenameValue(tag.name ?? "");
         }
     };
 
@@ -185,7 +182,13 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
     };
 
     return (
-        <Popover.Root open={popoverOpen} onOpenChange={setPopoverOpen}>
+        <Popover.Root
+            open={popoverOpen}
+            onOpenChange={(open) => {
+                if (!open) rename.save();
+                setPopoverOpen(open);
+            }}
+        >
             <Popover.Trigger asChild>
                 <div
                     className="rounded-6 bg-fg-1 border-stroke hover:text-accent cursor-pointer border p-4 duration-150 ease-out"
@@ -199,6 +202,7 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
                     className="bg-modal text-text rounded-6 border-stroke shadow-modal backdrop-blur-32 z-50 m-6 flex min-w-[200px] flex-col gap-8 border p-16 py-12 outline-none"
                     sideOffset={8}
                     align="start"
+                    onEscapeKeyDown={rename.discard}
                     onCloseAutoFocus={(e) => {
                         e.preventDefault();
                     }}
@@ -213,7 +217,10 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
                                 ref={renameInputRef}
                                 type="text"
                                 value={renameValue}
-                                onChange={(e) => setRenameValue(e.target.value)}
+                                onChange={(e) => {
+                                    setRenameValue(e.target.value);
+                                    rename.set(e.target.value, saveName);
+                                }}
                                 onKeyDown={handleKeyDown}
                                 onBlur={handleRename}
                                 className="bg-input border-stroke text-text rounded-4 focus:border-primary border px-8 py-4 outline-none"
@@ -225,7 +232,10 @@ const TagContextMenu = ({ tag }: { tag: DatabaseTag }) => {
                         <>
                             <div
                                 className="text-text hover:text-accent flex cursor-pointer items-center gap-8 transition-all duration-150 ease-out"
-                                onClick={() => setIsRenaming(true)}
+                                onClick={() => {
+                                    setRenameValue(tag.name ?? "");
+                                    setIsRenaming(true);
+                                }}
                             >
                                 <span className="text-body">
                                     {t("tags.rename")}

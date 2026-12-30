@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
@@ -10,6 +10,7 @@ import {
 import { buildCountClock, msAtCount } from "@/view3d/core/marchers/countClock";
 import type { MarcherPlan } from "@/view3d/core/marchers/planner";
 import { SILK_GRID } from "@/view3d/core/instruments/silkSheet";
+import { SILK_SETTLE } from "@/view3d/core/instruments/silkSprings";
 import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
 import type { Composer } from "@/view3d/render/composer";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
@@ -25,8 +26,8 @@ import {
 } from "../marchers/silkSet";
 import { UNIFORM_PRESETS } from "@/view3d/core/marchers/uniformPresets";
 import { guardCarry } from "@/view3d/core/instruments/catalog";
-import { SilkMotion } from "../marchers/silkMotion";
-import type { SilkHistory } from "../marchers/silkNets";
+import { SilkMotion, silkFrameFor, silksWait } from "../marchers/silkMotion";
+import { SILK_SPREAD, type SilkHistory } from "../marchers/silkNets";
 import type { ShowPlans } from "../marchers/marcherMotion";
 import type { MarcherSlotLook } from "../marchers/marcherBodies";
 import { flagArtworkTiles, type FlagTiles } from "../marchers/flagDesigns";
@@ -679,6 +680,195 @@ describe("SilkSet", () => {
         );
         expect([...asked]).toEqual([0]);
         set.dispose();
+    });
+
+    describe("a live view's frame after a jump", () => {
+        const past = (): SilkHistory => ({ ...history });
+        const history: SilkHistory = {
+            countAt: (seconds) => seconds * 2,
+            motionAt: (slot, count, out) => {
+                out[0] = 0.1 * slot;
+                out[1] = Math.sin(count);
+                out[2] = 0;
+            },
+        };
+        async function band(n = 40, bones: SilkBones = swinging()) {
+            const slots = Array.from({ length: n }, (_, i) => i);
+            const set = new SilkSet(
+                await skeleton(),
+                slots.map((i) => look(i, "Color Guard")),
+                "high",
+                new THREE.MeshStandardMaterial(),
+            );
+            const ones = slots.map(() => 1);
+            const heading = slots.map((i) => 0.1 * i);
+            /** Draws the frame at `count`; the silks as the shader gets them. */
+            const draw = (count: number, spread: boolean, from = history) => {
+                const before = set.nets!.springs.replayed;
+                set.writeMotion(
+                    {
+                        seconds: count / 2,
+                        distance: ones,
+                        history: from,
+                        spread,
+                    },
+                    bones,
+                    count,
+                    heading,
+                    ones,
+                );
+                return {
+                    data: Array.from(set.nets!.data),
+                    left: set.left,
+                    steps: set.nets!.springs.replayed - before,
+                };
+            };
+            return { set, draw };
+        }
+
+        it("puts off what it has no room for, and paused ends on the exact silks", async () => {
+            const live = await band();
+            const whole = await band();
+            for (const count of [20, 47.3, 12.1]) {
+                const exact = whole.draw(count, false);
+                expect(exact.left).toBe(0);
+                let frame = live.draw(count, true);
+                expect(frame.left).toBeGreaterThan(0);
+                expect(frame.data).not.toEqual(exact.data);
+                expect(frame.data.every(Number.isFinite)).toBe(true);
+                for (let k = 0; frame.left > 0; k++) {
+                    expect(frame.steps).toBeLessThanOrEqual(SILK_SPREAD.steps);
+                    const next = live.draw(count, true);
+                    expect(next.left).toBeLessThan(frame.left);
+                    expect(k).toBeLessThan(6);
+                    frame = next;
+                }
+                expect(frame.data).toEqual(exact.data);
+            }
+            live.set.dispose();
+            whole.set.dispose();
+        });
+
+        it("catches up while the show plays on, and then never puts one off", async () => {
+            const live = await band();
+            const whole = await band();
+            const from = 30;
+            let caughtUp = 0;
+            for (let f = 0; f < 90; f++) {
+                const count = from + f / 30;
+                const { left, data } = live.draw(count, true);
+                if (left > 0) {
+                    expect(caughtUp).toBe(0);
+                    continue;
+                }
+                caughtUp ||= f;
+                if (f % 10 === 9)
+                    expect(data).toEqual(whole.draw(count, false).data);
+            }
+            expect(caughtUp).toBeGreaterThan(0);
+            expect(caughtUp).toBeLessThan(6);
+            live.set.dispose();
+            whole.set.dispose();
+        });
+
+        it("gets to every silk in turn where the show outruns it", async () => {
+            // 5 frames a second: every silk has 16 steps and more in each
+            const n = 100;
+            const live = await band(n);
+            const whole = await band(n);
+            const { floats } = live.set.nets!;
+            const since = new Array<number>(n).fill(0);
+            let longest = 0;
+            for (let f = 0; f < 90; f++) {
+                const count = 30 + f * 0.4;
+                const { data } = live.draw(count, true);
+                const exact = whole.draw(count, false).data;
+                for (let i = 0; i < n; i++) {
+                    const at = i * floats;
+                    const same = data
+                        .slice(at, at + floats)
+                        .every((x, k) => x === exact[at + k]);
+                    since[i] = same ? 0 : since[i] + 1;
+                    longest = Math.max(longest, since[i]);
+                }
+            }
+            expect(longest).toBeGreaterThan(0);
+            // (three a frame at the least, and some more than once)
+            expect(longest).toBeLessThan(45);
+            live.set.dispose();
+            whole.set.dispose();
+        });
+
+        it("doesn't move a silk of a paused show that is worked out again", async () => {
+            const live = await band();
+            const exact = live.draw(20, false);
+            const again = past();
+            let frame = live.draw(20, true, again);
+            expect(frame.left).toBeGreaterThan(0);
+            expect(frame.data).toEqual(exact.data);
+            while (frame.left > 0) {
+                frame = live.draw(20, true, again);
+                expect(frame.data).toEqual(exact.data);
+            }
+            live.set.dispose();
+        });
+
+        it("hangs a waiting silk anew only once its pole leans another way, and only so many a frame", async () => {
+            /** Poles that lean `lean` radians from upright. */
+            let lean = 0;
+            const leaning: SilkBones = {
+                boneInto: (_slot, _count, _bone, out) => {
+                    new THREE.Matrix4().makeRotationZ(lean).toArray(out);
+                },
+            };
+            const n = 120;
+            const live = await band(n, leaning);
+            live.draw(20, false);
+            const hung = vi.spyOn(live.set.nets!.springs, "hung");
+            lean = 0.5;
+            expect(live.draw(40, true).left).toBeGreaterThan(100);
+            expect(hung).not.toHaveBeenCalled();
+            lean = 1.5;
+            const { left, data } = live.draw(60, true);
+            const most = SILK_SPREAD.hanging / SILK_SETTLE;
+            expect(left).toBeGreaterThan(most);
+            expect(hung).toHaveBeenCalledTimes(most);
+            expect(data.every(Number.isFinite)).toBe(true);
+            live.set.dispose();
+        });
+
+        it("is asked for by a live window alone, which draws again until none waits", () => {
+            const asked: boolean[] = [];
+            const motion = {
+                update: (_count: number, { spread = false } = {}) => {
+                    asked.push(spread);
+                    return { seconds: 0, distance: [], spread };
+                },
+            };
+            const live = silkFrameFor(motion, 4, false);
+            silkFrameFor(motion, 4, true);
+            expect(asked).toEqual([true, false]);
+            expect(silksWait(live, { left: 2 })).toBe(true);
+            expect(silksWait(live, { left: 0 })).toBe(false);
+            // nothing moves the silks any more: what was left is nobody's
+            expect(silkFrameFor(null, 4, false)).toBeNull();
+            expect(silksWait(null, { left: 2 })).toBe(false);
+            expect(silksWait(live, null)).toBe(false);
+        });
+
+        it("is exact at once where nothing asks to spread it, as in a video", async () => {
+            const jumped = await band();
+            const played = await band();
+            for (let c = 20; c < 24; c += 0.25) played.draw(c, true);
+            jumped.draw(3, true);
+            const frame = jumped.draw(24, false);
+            expect(frame.left).toBe(0);
+            let last = played.draw(24, true);
+            while (last.left > 0) last = played.draw(24, true);
+            expect(frame.data).toEqual(last.data);
+            jumped.set.dispose();
+            played.set.dispose();
+        });
     });
 
     it("draws finite silks on a bone it can't read", async () => {

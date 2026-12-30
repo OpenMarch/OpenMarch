@@ -506,8 +506,9 @@ per height class, loaded only for a show with percussion.
 - **Tenors** (photo of a Dynasty six-drum set, 2026-10-09): sixes. The 6 and 8
   inch shots sit in the middle nearest the player by the carrier bracket;
   drums 1 (10 in) and 2 (12 in) in front of them; drums 3 (13 in) and 4 (14 in)
-  wrap round at the player's left and right. Heads level, shells nearly
-  touching. The left hand covers drum 1, the right drum 2.
+  wrap round at the player's right and left. The smaller drum of each pair is on
+  the player's right (#1090, 2026-12-23; the first version was mirrored). Heads
+  level, shells nearly touching. The right hand covers drum 1, the left drum 2.
 - **Bass drums** (photo, 2026-10-09): carried high, the top near eye level.
   Upper arms down, forearms forward at the hips, the hands beside the heads
   below the center, the mallets angled up and forward to the center of each
@@ -653,9 +654,9 @@ per height class, loaded only for a show with percussion.
   on the outside of the leg, with blade hands (all fingers touching and
   together). This is the rule for every toss of every piece unless a toss
   has free-hand work of its own (`READY_ARMS` in `core/guard/pose.ts`). The
-  palms face in toward the body. The hand mesh can't move its fingers, so
-  the 3D View shows a blade hand only as a flat hand in line with the
-  forearm until the mesh has fingers ("What the models can't do yet").
+  palms face in toward the body. The hands open to blade hands within a
+  sixth of a count of the release and close on the piece as it comes into
+  them ("The guard's hands").
 - **In a drop spin the free arm is by the performer's side** (owner,
   2026-12-12): "the drop spin for flag and rifle, the free arm should be by
   their side". Whenever a hand is off the piece in `flag.dropSpin` or
@@ -708,6 +709,11 @@ per height class, loaded only for a show with percussion.
   pair's two swing the same way side by side. The 6 ft
   flag's positions and moves don't fit a swing flag. Details and what is for
   the owner to look at: [guard/swing.md](guard/swing.md).
+- **The legs work too** (first take, 2026-12-30, for the owner to look at):
+  a guard who stands bends their knees into a toss, deeper the higher it
+  goes, and again at the catch; under a swing flag the weight goes from foot to
+  foot. The upper body stays upright. Not while marching, and the lowest
+  tosses are all arms. [guard/README.md](guard/README.md), "Body work".
 - Flag and Color Guard sections carry the 6 ft flag and Rifle sections the
   rifle. The 3D window's Guard equipment preview puts any one piece in
   every guard section's hands, to see the others; it is never saved, starts
@@ -718,13 +724,28 @@ per height class, loaded only for a show with percussion.
   spot plays it, on the field side facing the audience (owner, 2026-11-11;
   instruments.md §6).
 
+## The guard's hands
+
+Performers who handle guard equipment have hands with fingers and a thumb
+(`core/marchers/hand.ts`; first take, 2026-12-30, not yet reviewed by the
+owner). A hand is closed on the piece while the move says it has it and a
+flat blade hand while it doesn't:
+
+- closed all the way on a pole, a sabre or a swing flag, square round a
+  rifle's stock, and nearly flat under a rifle's butt;
+- it closes over the last seventh of a count before a catch and opens over
+  the sixth after a release;
+- it keeps its way round as the piece turns in it as far as a forearm goes,
+  then loosens and takes the piece the other way round.
+
+Nothing about the holds or the arms changed for it: only the hand is rolled
+to lie on the piece (`marchers/handGrip.ts`).
+
 ## What the models can't do yet
 
-- The hand mesh can't curl its fingers, so holds place the wrist about a
-  hand's length from the tube and let the fingertips reach over it.
-- The hand mesh can't close its fingers together either, so a blade hand
-  (the guard's waiting arms during a toss) shows as a flat hand in line with
-  the forearm.
+- The band's hands are mitts and can't curl their fingers, so holds place
+  the wrist about a hand's length from the tube and let the fingertips reach
+  over it. The block bodies (low quality) have box hands, the guard's too.
 - The bass drum arms are one pose for every drum size.
 
 ## Counting and facing
@@ -796,8 +817,10 @@ them.
   the next step-off from a halt.
 - **Facing angles** (2026-10-10): 0 degrees faces the audience, 90 side 2,
   180 the backfield, 270 side 1. A point is faced from where the marcher
-  stands. Direction of travel faces the way each step goes and keeps the
-  last direction on a hold.
+  stands. Direction of travel faces the way the path points at that instant
+  (2026-12-22): even through a curve, at once at a corner, as the 2D field
+  does. The feet go by the whole step's direction, so they march straight
+  ahead. A hold keeps the last direction.
 - **Turning** (2026-10-10): the whole performer turns over the Facing
   transition, the short way round. A snap turns in fixed time, about 0.2 s
   ending on its click, at any tempo (2026-10-11, the glossary's snap).

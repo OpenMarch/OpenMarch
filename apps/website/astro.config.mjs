@@ -11,28 +11,14 @@ import { llmsGuideFiles } from "./scripts/llms-guide-files.mjs";
 import tailwindcss from "@tailwindcss/vite";
 import { readFileSync, readdirSync } from "node:fs";
 
-/**
- * Which site this build is. "stable" is openmarch.com. "preview" is
- * preview.openmarch.com, built from a `prerelease/*` branch with the web
- * editor under /editor/ (see preview/README.md): its downloads point at the
- * matching pre-release, and it has no analytics.
- */
-const siteChannel = process.env.SITE_CHANNEL ?? "stable";
-const isPreview = siteChannel === "preview";
 const desktopVersion = JSON.parse(
     readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8"),
 ).version;
-/** On the preview site, the release list shows pre-releases of this version. */
-const prereleaseTagPrefix = `v${desktopVersion.split(".").slice(0, 2).join(".")}.`;
-const downloadUrl = isPreview
-    ? `https://github.com/OpenMarch/OpenMarch/releases/download/v${desktopVersion}`
-    : "https://github.com/OpenMarch/OpenMarch/releases/latest/download";
 /**
- * Releases have a Linux .deb from 0.2.0-beta.9 on (fork #1731). The preview site links this
- * version's own release; openmarch.com links the latest release, which only has one once this
- * code ships as a final version (0.1.7 has none).
+ * Releases have a Linux .deb from 0.2.0-beta.9 on (fork #1731). The site links the latest
+ * release, which only has one once this code ships as a final version (0.1.7 has none).
  */
-const hasDeb = isPreview || !desktopVersion.includes("-");
+const hasDeb = !desktopVersion.includes("-");
 
 /**
  * The user guide's chapters, in the order the sidebar and the llms.txt files show them. Each is a
@@ -126,9 +112,7 @@ function chapterPages(dir) {
         .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
-const site = isPreview
-    ? "https://preview.openmarch.com"
-    : "https://openmarch.com";
+const site = "https://openmarch.com";
 
 /**
  * llms.txt's page index: every guide page by chapter, linked to its Markdown copy
@@ -325,14 +309,10 @@ export default defineConfig({
         }),
         mdx(),
         sitemap(),
-        ...(isPreview
-            ? []
-            : [
-                  yeskunallumami({
-                      id: "ca4e77b2-a0e0-4b5a-8ac9-1e629dc8fe42",
-                      endpointUrl: "https://umami.openmarch.com",
-                  }),
-              ]),
+        yeskunallumami({
+            id: "ca4e77b2-a0e0-4b5a-8ac9-1e629dc8fe42",
+            endpointUrl: "https://umami.openmarch.com",
+        }),
     ],
 
     site,
@@ -356,11 +336,7 @@ export default defineConfig({
     vite: {
         plugins: [tailwindcss()],
         define: {
-            "import.meta.env.PUBLIC_SITE_CHANNEL": JSON.stringify(siteChannel),
-            "import.meta.env.PUBLIC_DOWNLOAD_URL": JSON.stringify(downloadUrl),
             "import.meta.env.PUBLIC_HAS_DEB": JSON.stringify(hasDeb),
-            "import.meta.env.PUBLIC_PRERELEASE_TAG_PREFIX":
-                JSON.stringify(prereleaseTagPrefix),
         },
     },
 });

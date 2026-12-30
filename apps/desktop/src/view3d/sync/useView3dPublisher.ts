@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
     useMutation,
+    useQuery,
     useQueryClient,
     type QueryClient,
 } from "@tanstack/react-query";
@@ -40,6 +41,7 @@ import {
     getLivePlaybackRate,
     playbackStartInfoRef,
 } from "@/components/timeline/audio/AudioPlayer";
+import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import {
     displayedBeat,
@@ -66,7 +68,6 @@ import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { useView3dWindowStore } from "@/stores/View3dWindowStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import {
     directorModeActive,
     setDirectorModeFrom3d,
@@ -174,7 +175,7 @@ function applyDirectorRequest({ director, cut }: View3dVenueChangeRequest) {
             useDirectorModeStore.getState().requestCut(cut);
         return;
     }
-    if (typeof director !== "boolean" || !cameraLaneAvailable()) return;
+    if (typeof director !== "boolean") return;
     setDirectorModeFrom3d(director);
 }
 
@@ -193,6 +194,10 @@ export function useView3dPublisher() {
     const chosenSpeed = usePlaybackSpeedStore((s) => s.speed);
     // What Play does, for the window's Play tooltip, as the editor's transport reads it
     const playLoops = useTimelineSelectionStore((s) => loopBounds(s) !== null);
+    // A drag suspends playback: the window keeps its look until it's over, as while playing
+    const scrubbing = useTimelineSelectionStore(
+        (s) => s.scrubbing || s.playbackHeld || s.lineDrag !== null,
+    );
     const { mutate: updateVenue } = useMutation(
         venuePickMutationOptions(queryClient),
     );
@@ -231,6 +236,7 @@ export function useView3dPublisher() {
         countGrid,
         pausedBeat,
         playLoops,
+        scrubbing,
     });
     latest.current = {
         isPlaying,
@@ -239,6 +245,7 @@ export function useView3dPublisher() {
         countGrid,
         pausedBeat,
         playLoops,
+        scrubbing,
     };
 
     const sendClock = useCallback(() => {
@@ -247,6 +254,7 @@ export function useView3dPublisher() {
             countGrid: grid,
             pausedBeat: beat,
             playLoops: loops,
+            scrubbing: dragging,
         } = latest.current;
         const clock: View3dClock = {
             seq: ++seqRef.current,
@@ -259,6 +267,7 @@ export function useView3dPublisher() {
             speed: effectivePlaybackSpeed(usePlaybackSpeedStore.getState()),
             chosenSpeed: usePlaybackSpeedStore.getState().speed,
             playLoops: loops,
+            scrubbing: dragging,
         };
         window.electron.publishToView3d(VIEW3D_CLOCK_CHANNEL, clock);
     }, []);
@@ -274,13 +283,17 @@ export function useView3dPublisher() {
     }, []);
 
     const sendHiddenProps = useCallback(() => {
+        const items = queryClient.getQueryData(allItemsQueryOptions().queryKey);
+        // Not read yet: sent once they are
+        if (!items) return;
         window.electron.publishToView3d(
             VIEW3D_HIDDEN_PROPS_CHANNEL,
             hiddenPropsOf(
                 useUiSettingsStore.getState().uiSettings.hiddenPropIds,
+                items,
             ),
         );
-    }, []);
+    }, [queryClient]);
 
     // The window sends its camera only while the field shows it (#1207)
     const sendCameraWanted = useCallback(() => {
@@ -446,8 +459,8 @@ export function useView3dPublisher() {
         };
     }, []);
 
-    // Clock: on play, pause, a move of the paused playhead, a tempo or speed
-    // change, looping turned on or off, and a heartbeat while playing.
+    // Clock: on play, pause, a move of the paused playhead, a drag's start and
+    // end, a tempo or speed change, looping turned on or off, and a heartbeat while playing.
     useEffect(() => {
         if (!windowOpen) return;
         sendClock();
@@ -473,6 +486,7 @@ export function useView3dPublisher() {
         playbackSpeed,
         chosenSpeed,
         playLoops,
+        scrubbing,
         sendClock,
     ]);
 
@@ -481,9 +495,10 @@ export function useView3dPublisher() {
     }, [windowOpen, selectedPageId, selectedMarcherIdsKey, sendSelection]);
 
     const hiddenPropIds = useUiSettingsStore((s) => s.uiSettings.hiddenPropIds);
+    const { data: items } = useQuery(allItemsQueryOptions());
     useEffect(() => {
         if (windowOpen) sendHiddenProps();
-    }, [windowOpen, hiddenPropIds, sendHiddenProps]);
+    }, [windowOpen, hiddenPropIds, items, sendHiddenProps]);
 
     const directorOn = useDirectorMode();
     const directorLook = useDirectorModeStore((s) => s.look);

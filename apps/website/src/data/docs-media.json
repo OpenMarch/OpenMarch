@@ -27,7 +27,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 270
+        "height": 350
     },
     "3d-front-ensemble-3d": {
         "chapter": "3d-view",
@@ -205,6 +205,25 @@
         "height": 780,
         "seconds": 4.3
     },
+    "director-cut-here": {
+        "chapter": "3d-view",
+        "kind": "clip",
+        "width": 1280,
+        "height": 1308,
+        "seconds": 6.9
+    },
+    "director-mode": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
+    },
+    "director-transition": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1260,
+        "height": 352
+    },
     "field-appearance": {
         "chapter": "field",
         "kind": "still",
@@ -269,8 +288,8 @@
     "figures-guard": {
         "chapter": "3d-view",
         "kind": "still",
-        "width": 1512,
-        "height": 524
+        "width": 1600,
+        "height": 504
     },
     "figures-holding-equipment": {
         "chapter": "3d-view",
@@ -326,6 +345,12 @@
         "width": 992,
         "height": 604
     },
+    "files-video-3d": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 1552,
+        "height": 1168
+    },
     "files-video-overlay": {
         "chapter": "files",
         "kind": "clip",
@@ -337,7 +362,7 @@
         "chapter": "files",
         "kind": "still",
         "width": 1552,
-        "height": 708
+        "height": 836
     },
     "marchers-add-form": {
         "chapter": "marchers",
@@ -418,7 +443,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1668
+        "height": 1868
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -449,7 +474,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1104,
-        "height": 1608
+        "height": 1808
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -468,7 +493,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 396
+        "height": 468
     },
     "marchers-facing-setting": {
         "chapter": "marchers",
@@ -546,7 +571,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1100,
-        "height": 1328
+        "height": 1528
     },
     "marchers-select-tab": {
         "chapter": "marchers",

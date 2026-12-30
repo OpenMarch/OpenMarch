@@ -18,6 +18,9 @@
  * - The leg turn's per-row data (`writeTurnData`) sits in the root bone's
  *   matrix's fourth row, which no vertex uses: the `w` of its first three
  *   texels.
+ * - A hand bone's fourth row is its hand's shape (`core/marchers/hand.ts`):
+ *   close, roll and tilt, and 1 plus the lift, so a matrix with none is a
+ *   flat hand. The compose pass carries the row through untouched.
  *
  * The bake is a per-session cache: never saved, rebuilt from the GLB clips
  * each time the 3D View opens, so the format can change without a file
@@ -69,8 +72,8 @@ const MiB = 1024 * 1024;
  * - `web`, which iPads use: 160 MiB. A tab's GPU memory is shared with the
  *   whole system there, and Safari reloads a page that takes too much.
  *   Before the CPU copy was dropped, the web build held a 129 MB texture
- *   and a 129 MB copy of it for a big show; 160 MiB and a 32 MB excerpt
- *   (60 MiB for a show with a flag, whose silks read 5 more bones) stay
+ *   and a 129 MB copy of it for a big show; 160 MiB and a 25 MB excerpt
+ *   (about 46 MB for a show with a flag, whose silks read 5 more bones) stay
  *   under that. Not yet measured on an iPad.
  */
 export const BAKE_MEMORY_BUDGET = {
@@ -176,11 +179,20 @@ export interface BakeImage {
 /**
  * A few bones of every row of a bake, on the CPU, for the readers that need
  * only those once the texture's own copy is gone ({@link bakeExcerpt}).
- * The matrices are the texture's, float for float.
+ * The matrices are the texture's, float for float, less their fourth row,
+ * which reads as 0, 0, 0, 1: a baked matrix's is that, but where the turn
+ * data is (kept apart) and on a hand bone, whose shape an excerpt doesn't
+ * have. Hands are drawn from the texture, never from an excerpt.
  */
 export interface BakeExcerpt {
-    /** The kept bones' matrices, row after row, `kept` matrices a row. */
+    /**
+     * Row after row, `stride` floats a row: the kept bones' matrices, three
+     * floats a column, then the row's turn data ({@link TURN_FIELDS}).
+     */
     data: Float32Array;
+    stride: number;
+    /** The bone carrying the turn data; -1 when none does. */
+    turnBone: number;
     /** Per bone of the bake: its place in a row of `data`, or -1 when not kept. */
     slot: Int16Array;
     kept: number;
@@ -266,41 +278,73 @@ export function bakeImage(bake: {
     };
 }
 
+/** Floats a bone takes in a row of an excerpt: its matrix less the fourth row. */
+const KEPT_FLOATS = 12;
+
 /**
  * Bones `keep` of the first `rows` rows of `img`, `bones` to a row, copied
- * out: what CPU readers keep once the texture's copy is released.
+ * out: what CPU readers keep once the texture's copy is released. `turnBone`
+ * is the bone carrying the turn data, if any.
  */
 export function bakeExcerpt(
     img: BakeImage,
     bones: number,
     rows: number,
     keep: readonly number[],
+    turnBone: number | null,
 ): BakeExcerpt {
     const slot = new Int16Array(bones).fill(-1);
     keep.forEach((bone, i) => (slot[bone] = i));
-    const kept = keep.length;
-    const data = new Float32Array(rows * kept * BONE_FLOATS);
-    for (let row = 0; row < rows; row++)
-        keep.forEach((bone, i) =>
-            data.set(
-                readBone(img, bones, row, bone),
-                (row * kept + i) * BONE_FLOATS,
-            ),
-        );
-    return { data, slot, kept };
+    const stride =
+        keep.length * KEPT_FLOATS +
+        (turnBone === null ? 0 : TURN_FIELDS.length);
+    const excerpt: BakeExcerpt = {
+        data: new Float32Array(rows * stride),
+        stride,
+        turnBone: turnBone ?? -1,
+        slot,
+        kept: keep.length,
+    };
+    copyToExcerpt(excerpt, 0, img, bones, rows);
+    return excerpt;
+}
+
+/** The first `rows` rows of `img` into `excerpt`, from its row `start` on. */
+export function copyToExcerpt(
+    excerpt: BakeExcerpt,
+    start: number,
+    img: BakeImage,
+    bones: number,
+    rows: number,
+): void {
+    const { data, slot, kept, stride, turnBone } = excerpt;
+    for (let row = 0; row < rows; row++) {
+        const to = (start + row) * stride;
+        for (let bone = 0; bone < bones; bone++) {
+            if (slot[bone] < 0) continue;
+            const from = boneOffset(img, bones, row, bone);
+            const o = to + slot[bone] * KEPT_FLOATS;
+            for (let c = 0; c < 4; c++)
+                for (let k = 0; k < 3; k++)
+                    data[o + c * 3 + k] = img.data[from + c * TEXEL_FLOATS + k];
+        }
+        if (turnBone < 0) continue;
+        for (let k = 0; k < TURN_FIELDS.length; k++)
+            data[to + kept * KEPT_FLOATS + k] = readTurnData(
+                img,
+                bones,
+                row,
+                turnBone,
+                k,
+            );
+    }
 }
 
 /** Where bone `bone` of row `row` starts in `src.data`. */
-function sourceOffset(
-    src: BakeSource,
-    bones: number,
-    row: number,
-    bone: number,
-): number {
-    if (!isExcerpt(src)) return boneOffset(src, bones, row, bone);
+function keptOffset(src: BakeExcerpt, row: number, bone: number): number {
     const s = src.slot[bone];
     if (s < 0) throw new Error(`bake excerpt: bone ${bone} isn't kept`);
-    return (row * src.kept + s) * BONE_FLOATS;
+    return row * src.stride + s * KEPT_FLOATS;
 }
 
 /**
@@ -343,7 +387,10 @@ export function readBone(
     return img.data.subarray(o, o + BONE_FLOATS);
 }
 
-/** Entry `k` (column-major, 0 to 15) of bone `bone`'s matrix in row `row`. */
+/**
+ * Entry `k` (column-major, 0 to 15) of bone `bone`'s matrix in row `row`;
+ * not the fourth row's, which an excerpt doesn't keep.
+ */
 export function boneElement(
     src: BakeSource,
     bones: number,
@@ -351,12 +398,14 @@ export function boneElement(
     bone: number,
     k: number,
 ): number {
-    return src.data[sourceOffset(src, bones, row, bone) + k];
+    if (!isExcerpt(src)) return src.data[boneOffset(src, bones, row, bone) + k];
+    return src.data[keptOffset(src, row, bone) + (k >> 2) * 3 + (k & 3)];
 }
 
 /**
  * Bone `bone` between rows `a` and `b`: `(1 - f) · a + f · b`, into `into`
- * (16 column-major floats).
+ * (16 column-major floats). From an excerpt the turn bone's fourth row is
+ * that of any other bone, not the turn data.
  */
 export function lerpBone(
     src: BakeSource,
@@ -368,9 +417,24 @@ export function lerpBone(
     into: Float32Array,
 ): Float32Array {
     const { data } = src;
-    const oa = sourceOffset(src, bones, a, bone),
-        ob = sourceOffset(src, bones, b, bone),
-        g = 1 - f;
+    const g = 1 - f;
+    if (isExcerpt(src)) {
+        const oa = keptOffset(src, a, bone),
+            ob = keptOffset(src, b, bone);
+        for (let c = 0; c < 4; c++) {
+            const i = c * 4,
+                k = c * 3;
+            into[i] = g * data[oa + k] + f * data[ob + k];
+            into[i + 1] = g * data[oa + k + 1] + f * data[ob + k + 1];
+            into[i + 2] = g * data[oa + k + 2] + f * data[ob + k + 2];
+            into[i + 3] = 0;
+        }
+        // as the full matrices blend it, rounding and all
+        into[15] = g + f;
+        return into;
+    }
+    const oa = boneOffset(src, bones, a, bone),
+        ob = boneOffset(src, bones, b, bone);
     for (let k = 0; k < BONE_FLOATS; k++)
         into[k] = g * data[oa + k] + f * data[ob + k];
     return into;
@@ -409,9 +473,31 @@ export function readTurnData(
     root: number,
     k: number,
 ): number {
-    return src.data[
-        sourceOffset(src, bones, row, root) + k * TEXEL_FLOATS + TURN_LANE
-    ];
+    if (!isExcerpt(src))
+        return src.data[
+            boneOffset(src, bones, row, root) + k * TEXEL_FLOATS + TURN_LANE
+        ];
+    if (root !== src.turnBone)
+        throw new Error(`bake excerpt: bone ${root} has no turn data kept`);
+    return src.data[row * src.stride + src.kept * KEPT_FLOATS + k];
+}
+
+/**
+ * Writes the shape of the hand on bone `hand` (`HandShape`: close, roll,
+ * tilt, lift) into its matrix's fourth row in row `row`.
+ */
+export function writeHandShape(
+    img: BakeImage,
+    bones: number,
+    row: number,
+    hand: number,
+    [close, roll, tilt, lift]: readonly [number, number, number, number],
+): void {
+    const o = boneOffset(img, bones, row, hand) + TURN_LANE;
+    img.data[o] = close;
+    img.data[o + TEXEL_FLOATS] = roll;
+    img.data[o + 2 * TEXEL_FLOATS] = tilt;
+    img.data[o + 3 * TEXEL_FLOATS] = 1 + lift;
 }
 
 /** The uniforms {@link BAKE_GLSL} reads, but `uTurnRoot` (the compose setup's). */

@@ -35,10 +35,10 @@ describe("useMarcherFlats with composed atlases", () => {
             { initialProps: { art: plain } },
         );
         // nothing composed: nothing on the marchers yet
-        expect(result.current.size).toBe(0);
+        expect(result.current.flats.size).toBe(0);
         composed.add(`${sash}|average`);
         rerender({ art: sash });
-        const entry = [...result.current.entries()][0];
+        const entry = [...result.current.flats.entries()][0];
         expect(entry[0]).toBe(`${sash}|average`);
         expect(
             (entry[1] as unknown as { atlas: { id: string } }).atlas.id,

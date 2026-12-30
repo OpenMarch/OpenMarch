@@ -2,9 +2,10 @@
  * The 3D View's scene drawn off screen, one frame at a time, for a video export (fork #1522).
  * It mounts the window's scene (`SceneContents`) in its own React Three Fiber root, on a canvas
  * that's never in the page, inside the editor window: it reads the editor's own query cache, as
- * the spike for camera work found it can (#1532). Show time comes from the export, not a clock:
- * `draw(ms)` sets it, runs every frame hook with a delta from the last frame, and renders, so the
- * canvas holds that moment's frame when it returns (`preserveDrawingBuffer`).
+ * the spike for camera work found it can (#1532), copied as the scene opens (`copyOfShow`). Show
+ * time comes from the export, not a clock: `draw(ms)` sets it, runs every frame hook with a delta
+ * from the last frame, and renders, so the canvas holds that moment's frame when it returns
+ * (`preserveDrawingBuffer`).
  *
  * - **Draft**: the scene draws as the live 3D View does, at the viewer's quality setting, without
  *   the automatic fallback.
@@ -23,7 +24,7 @@ import {
 import {
     QueryClientProvider,
     useQuery,
-    type QueryClient,
+    QueryClient,
 } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
@@ -121,7 +122,7 @@ class CatchRenderError extends Component<
 export interface OffscreenSceneArgs {
     width: number;
     height: number;
-    /** The editor's query client: the scene reads the show from its cache */
+    /** The editor's query client: the scene reads the show from a copy of its cache */
     queryClient: QueryClient;
     shot: ExportShot;
     quality: ExportQuality;
@@ -163,6 +164,30 @@ function ExportScene({ shot }: { shot: ExportShot }) {
     );
 }
 
+/**
+ * A copy of what the editor has loaded of the show, for one scene: an edit made while it's
+ * filmed, e.g. to its camera in the 3D View window, isn't in the video. What the editor hasn't
+ * loaded, or has to load again, the scene loads itself.
+ */
+export function copyOfShow(editor: QueryClient): QueryClient {
+    const defaults = editor.getDefaultOptions();
+    const copy = new QueryClient({
+        defaultOptions: {
+            ...defaults,
+            queries: {
+                ...defaults.queries,
+                staleTime: Infinity,
+                refetchOnWindowFocus: false,
+                refetchOnReconnect: false,
+            },
+        },
+    });
+    for (const { queryKey, state } of editor.getQueryCache().getAll())
+        if (state.status === "success" && !state.isInvalidated)
+            copy.setQueryData(queryKey, state.data);
+    return copy;
+}
+
 /** What has loaded and been built so far: loading that still changes this isn't stuck. */
 function loadingProgress(): string {
     const { loading } = useView3dSceneStore.getState();
@@ -180,6 +205,7 @@ function sceneLoaded(): boolean {
         loading.crowdReady &&
         loading.performersReady &&
         loading.performersFullReady &&
+        loading.performersCurrent &&
         loading.directionChangesReady &&
         cameras.length > 0 &&
         // Props shown as models have them, not the stand-in they draw until then
@@ -207,9 +233,34 @@ function setExportClock(showMs: number, playing: boolean) {
     });
 }
 
-// eslint-disable-next-line max-lines-per-function
+/** Settles once the last scene asked for is gone and has put back what it changed. */
+let lastSceneGone: Promise<void> = Promise.resolve();
+
+/**
+ * Opens the scene once any earlier one is gone: they share the 3D View's stores, so a video's
+ * scene waits for the dialog's preview to go (a cancelled one goes at its next loading step).
+ */
 export async function createOffscreenScene(
     args: OffscreenSceneArgs,
+): Promise<OffscreenScene> {
+    const earlierGone = lastSceneGone;
+    let gone = () => {};
+    lastSceneGone = new Promise((resolve) => (gone = resolve));
+    try {
+        await earlierGone;
+        if (args.isCancelled?.()) throw new ExportCancelledError();
+        return await openScene(args, gone);
+    } catch (error) {
+        gone();
+        throw error;
+    }
+}
+
+/** `onGone` is called once the scene is disposed of and the stores are as they were. */
+// eslint-disable-next-line max-lines-per-function
+async function openScene(
+    args: OffscreenSceneArgs,
+    onGone: () => void,
 ): Promise<OffscreenScene> {
     const { width, height, queryClient } = args;
     const scene = useView3dSceneStore.getState();
@@ -243,6 +294,8 @@ export async function createOffscreenScene(
         }),
     ]);
 
+    const show = copyOfShow(queryClient);
+
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -262,6 +315,7 @@ export async function createOffscreenScene(
             useView3dSceneStore.setState(qualityBefore);
         }
         setPictureTransition(null);
+        show.clear();
     };
     try {
         await root.configure({
@@ -286,7 +340,7 @@ export async function createOffscreenScene(
             },
         });
         root.render(
-            <QueryClientProvider client={queryClient}>
+            <QueryClientProvider client={show}>
                 <TolgeeProvider tolgee={tolgee} fallback={null}>
                     <CatchRenderError
                         onError={(error) => (renderError = error)}
@@ -363,6 +417,7 @@ export async function createOffscreenScene(
                 if (restored) return;
                 restored = true;
                 restore();
+                onGone();
             };
             unmountComponentAtNode(canvas, restoreOnce);
             window.setTimeout(restoreOnce, RESTORE_FALLBACK_MS);

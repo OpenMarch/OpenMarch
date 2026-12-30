@@ -17,12 +17,15 @@ import {
     SILK_LIMBS,
     SILK_READ_ARMS,
     SILK_READ_FLOATS,
+    SILK_SETTLE,
     SILK_SPRINGS,
     SilkSprings,
     type SilkCloth,
+    type SilkReader,
     type SilkReplay,
 } from "@/view3d/core/instruments/silkSprings";
 import {
+    silkNetDown,
     silkNetTexels,
     writeSilkNet,
     type SilkNetMore,
@@ -33,6 +36,25 @@ import type { SilkBones } from "./silkSet";
 
 /** Silks to a row of the texture: at 33 texels each, within the 2048 that WebGL2 guarantees. */
 export const SILK_NETS_PER_ROW = 60;
+
+/**
+ * How much of the silks one frame of a live view works out (`SilkMotionFrame.spread`),
+ * in steps of the replay, so it is the same silks on any machine. After a jump, or when many
+ * flags are picked up at once, the rest wait for the next frames, those that have
+ * waited longest first.
+ */
+export const SILK_SPREAD = {
+    /** Steps a frame: about 10 silks from nothing. */
+    steps: 1800,
+    /** What of them is for the waiting silks however much the others take, so each gets its turn: about 3 from nothing. */
+    waiting: 600,
+    /** And how many go into hanging silks that wait, at most: those past it stay as they were drawn. */
+    hanging: 600,
+    /** How far its pole may lean from how it was before a waiting silk hangs anew: the cosine of the angle, 45 degrees. */
+    leans: 0.7,
+    /** A silk with no more than this to replay is never put off: playing on, even past a new start (71 at 4 frames a second), or scrubbing back a little. */
+    least: 71,
+} as const;
 
 /** The net a quality's silks are worked out on. */
 export const silkNetFor = (quality: MarcherQuality) =>
@@ -48,7 +70,7 @@ export interface SilkHistory {
     feetAt?(slot: number, count: number): FeetPlay | undefined;
     /** What its Horn/Equipment channel plays then, its piece now held all along: null for nothing of its own, undefined for what it plays now. */
     hornAt?(slot: number, count: number): ChannelPlay | null | undefined;
-    /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`), and to 2 where it opens out there (`silkOpens`). */
     inPlaneAt?(slot: number, count: number): number;
     /** Changes when the slot's past is another one: a piece picked up, a podium stepped onto. */
     key?(slot: number): number;
@@ -112,6 +134,13 @@ interface Kept {
     key: number;
     /** How many of the past's changes ({@link SilkHistory.changes}) it has taken in. */
     seen: number;
+    /** The frame it was last written in ({@link SilkNets.begin} counts them); -1 for none, or none as its past is now. */
+    drawn: number;
+    /** How many frames it has waited for its turn, the last one it was written in included, and the steps it wanted then. */
+    waited: number;
+    steps: number;
+    /** Whether this frame is its turn. */
+    turn: boolean;
 }
 
 export class SilkNets {
@@ -123,6 +152,17 @@ export class SilkNets {
     private readonly kept: Kept[];
     private readonly ends: Float64Array;
     private history: SilkHistory | null = null;
+    private frames = 0;
+    /** Steps this frame has left for silks that haven't waited ({@link SILK_SPREAD}). */
+    private room = Infinity;
+    /** Steps this frame's other silks took: those with too little to replay to wait, and what hangs. */
+    private others = 0;
+    /** Steps this frame has left to hang waiting silks with. */
+    private hanging = 0;
+    /** A waiting silk's pole as it is now. */
+    private readonly pole = new Float64Array(SILK_READ_FLOATS);
+    /** How many of this frame's silks were put off: not written as they are at its count. */
+    left = 0;
     /** The silk's bone, then the arms'. */
     private readonly bone = new Float32Array(16 * 5);
     private readonly wanted: number[];
@@ -197,16 +237,54 @@ export class SilkNets {
             },
             key: NaN,
             seen: 0,
+            drawn: -1,
+            waited: 0,
+            steps: 0,
+            turn: false,
         }));
     }
 
-    /** Takes the show's past from `history`: another one forgets every silk's. Without one the poles have always been where they are. */
-    begin(history: SilkHistory | null): void {
+    /**
+     * Starts a frame: takes the show's past from `history`: another one
+     * forgets every silk's. Without one the poles have always been where they
+     * are. With `spread` the frame does only so much ({@link SILK_SPREAD}),
+     * and says how many silks it put off ({@link left}).
+     */
+    begin(history: SilkHistory | null, spread = false): void {
+        this.share(spread);
+        this.left = 0;
         if (history === this.history && history) return;
         this.history = history;
         for (const k of this.kept) {
             SilkSprings.forget(k.replay);
             k.seen = 0;
+        }
+    }
+
+    /** Shares out the new frame's steps: whose turn it is, and what is left for the others. */
+    private share(spread: boolean): void {
+        const last = this.frames++;
+        const { steps, waiting } = SILK_SPREAD;
+        // (the others take about what they took in the last frame)
+        this.room = spread ? Math.max(steps - this.others, waiting) : Infinity;
+        this.others = 0;
+        this.hanging = SILK_SPREAD.hanging;
+        const queue: Kept[] = [];
+        for (const k of this.kept) {
+            k.turn = false;
+            if (k.waited > 0 && k.drawn === last) queue.push(k);
+            else k.waited = 0;
+        }
+        if (!spread) return;
+        queue.sort((a, b) => b.waited - a.waited);
+        for (const k of queue) {
+            if (k.steps > this.room) {
+                // nobody goes before one who waits
+                this.room = 0;
+                break;
+            }
+            k.turn = true;
+            this.room -= k.steps;
         }
     }
 
@@ -232,6 +310,7 @@ export class SilkNets {
         if (key !== k.key) {
             SilkSprings.forget(k.replay);
             k.key = key;
+            k.drawn = -1;
         }
         const stagger = (seed / (2 * Math.PI)) * SILK_SPRINGS.stay;
         const changes = history?.changes?.(slot) ?? 0;
@@ -265,14 +344,23 @@ export class SilkNets {
             else out.fill(0, arms, o + SILK_READ_FLOATS);
             if (here) more.arms.set(out.subarray(arms, o + SILK_READ_FLOATS));
         };
-        this.springs.solve(
-            k.cloth,
-            seconds,
-            stagger,
-            read,
-            k.replay,
-            this.ends,
-        );
+        const steps = SilkSprings.behind(k.replay, seconds, stagger);
+        // (one that wasn't has nothing to keep: it hangs, whatever that takes)
+        const onScreen = k.drawn === this.frames - 1;
+        k.drawn = this.frames;
+        if (this.takes(k, steps)) {
+            this.springs.solve(
+                k.cloth,
+                seconds,
+                stagger,
+                read,
+                k.replay,
+                this.ends,
+            );
+        } else {
+            if (onScreen && !this.hangsAnew(i, read, seconds)) return;
+            this.hang(k.cloth, seconds, read);
+        }
         this.toSilk(k.cloth.body);
         more.air = this.springs.air;
         more.wavePhase = wavePhase;
@@ -283,6 +371,49 @@ export class SilkNets {
             this.ends,
             more,
         );
+    }
+
+    /** Whether this frame works out `k`, with `steps` to replay; else it waits for a later one. */
+    private takes(k: Kept, steps: number): boolean {
+        const little = steps <= SILK_SPREAD.least;
+        if (little || k.turn || steps <= this.room) {
+            if (little) this.others += steps;
+            else if (!k.turn) this.room -= steps;
+            k.waited = 0;
+            return true;
+        }
+        this.left++;
+        k.waited++;
+        k.steps = steps;
+        return false;
+    }
+
+    /** Hangs a waiting silk of `cloth` still from its pole, into {@link ends}. */
+    private hang(cloth: SilkCloth, seconds: number, read: SilkReader): void {
+        this.others += SILK_SETTLE;
+        this.room -= SILK_SETTLE;
+        this.hanging -= SILK_SETTLE;
+        this.springs.hung(cloth, seconds, read, this.ends);
+    }
+
+    /**
+     * Whether silk `i`, drawn in the last frame and waiting, is to hang from
+     * its pole. Else it stays as it was drawn, going along with its pole: it
+     * comes into its turn from there, not by way of a hang. But not once the
+     * pole leans another way: that cloth would stand up against its weight.
+     */
+    private hangsAnew(i: number, read: SilkReader, seconds: number): boolean {
+        if (this.hanging < SILK_SETTLE) return false;
+        read(seconds, this.pole, 0);
+        silkSpaceAt(this.now, this.space);
+        const { down } = this.space;
+        const { data, springs } = this;
+        const was = i * this.floats + silkNetDown(springs.net);
+        const same =
+            data[was] * down[0] +
+            data[was + 1] * down[1] +
+            data[was + 2] * down[2];
+        return same < SILK_SPREAD.leans;
     }
 
     /** Reads {@link wanted}'s bones of slot `slot` at count clock `c` into {@link bone}, as the show's past has it played then. */

@@ -239,11 +239,16 @@ describe("a silk", () => {
                 return beat;
             }),
         );
-        for (const quality of ["high", "low"] as const) {
+        for (const [quality, cues] of [
+            ["high", MOVES.double],
+            ["low", MOVES.double],
+            ["high", MOVES.doubleTime],
+            ["high", MOVES.quad],
+        ] as const) {
             const o = {
                 quality,
                 clock,
-                cues: MOVES.double,
+                cues,
                 path: (k: number) => [0, k < 11 ? 0 : STEP * (k - 11)] as const,
             };
             const played = stageOf(o);
@@ -348,6 +353,37 @@ describe("a silk", () => {
                 }
                 expect(off, start).toBeLessThan(0.25);
             }
+        },
+    );
+
+    it.each([80, 100, 120, 150, 180, 200])(
+        "opens out in a double time at %i, never left folded back over itself",
+        (bpm) => {
+            const s = 60 / bpm;
+            const stage = stageOf({
+                cues: MOVES.doubleTime,
+                clock: buildCountClock(
+                    Array.from({ length: 24 }, (_, k) => ({
+                        timestamp: k * s,
+                        duration: s,
+                    })),
+                ),
+            });
+            let bent = 0;
+            // the first turn whips the cloth over from where it hung, and
+            // faster than anyone spins it takes another
+            for (let c = bpm > 150 ? 10 : 9.5; c <= 12; c += FRAME) {
+                stage.set(c);
+                for (const strip of gridOf(stage.silk(), 5))
+                    for (let i = 2; i < strip.length; i++) {
+                        const [a, b, d] = strip.slice(i - 2, i + 1);
+                        const was = b.clone().sub(a);
+                        const angle = d.clone().sub(b).angleTo(was);
+                        bent = Math.max(bent, angle * DEG);
+                    }
+            }
+            // it was 178, flat back on itself, at 120
+            expect(bent).toBeLessThan(120);
         },
     );
 
@@ -527,8 +563,8 @@ describe("a silk", () => {
             expect(m.step, `${name} at ${m.stepAt}`).toBeLessThan(1.1);
             // its strips together: an eighth of the hoist apart, within 30 degrees
             expect(m.twist, name).toBeLessThan(30);
-            // and at rest long after, only its ripple
-            expect(measure(stage, 15, 16).step, name).toBeLessThan(0.0022);
+            // and at rest long after (a catch's knees take over a second), only its ripple
+            expect(measure(stage, 16, 17).step, name).toBeLessThan(0.0022);
         }
     });
 

@@ -1,0 +1,186 @@
+/**
+ * Keeps versions of the app on this device, for the service worker (`serviceWorker.ts`).
+ *
+ * A version is its page (index.html) and the files it names. File names hold their content's
+ * hash, so versions share the files they have in common and an update downloads only what
+ * changed. The page is stored last: a version is whole once its page is there.
+ */
+import { cacheNames, type AppBuild, type AppFile } from "./protocol";
+
+export interface AppCacheDeps {
+    caches: CacheStorage;
+    fetch: typeof fetch;
+    /** The service worker's scope, an absolute URL ending in "/" */
+    scope: string;
+}
+
+const PARALLEL_DOWNLOADS = 6;
+
+export const isDeviceFull = (error: unknown) =>
+    error instanceof Error && error.name === "QuotaExceededError";
+
+const pageKey = (scope: string, id: string) => `${scope}?build=${id}`;
+
+const fileUrls = (scope: string, files: readonly AppFile[]) =>
+    files.map(({ url, bytes }) => ({ url: new URL(url, scope).href, bytes }));
+
+/** Where files are kept: the editor's, or the 3D View's */
+type Store = "files" | "threeD";
+
+/** The files of `wanted` this device doesn't have, by their full address */
+export async function missingFiles(
+    { caches, scope }: Omit<AppCacheDeps, "fetch">,
+    store: Store,
+    wanted: readonly AppFile[],
+): Promise<AppFile[]> {
+    const files = await caches.open(cacheNames(scope)[store]);
+    const have = new Set((await files.keys()).map((request) => request.url));
+    return fileUrls(scope, wanted).filter(({ url }) => !have.has(url));
+}
+
+interface StoreOptions {
+    /** Done once every file is there, as part of the whole */
+    finish?: () => Promise<void>;
+    /** How a file is written, for one that has to mind something else */
+    save?: (files: Cache, url: string, response: Response) => Promise<void>;
+}
+
+/**
+ * Downloads the files of `wanted` this device doesn't have, then does `finish`. If it fails, the
+ * files already downloaded are kept, so the next try goes on from there. If the device is full,
+ * they are removed: the room is better left to the person's shows.
+ */
+export async function storeFiles(
+    deps: AppCacheDeps,
+    store: Store,
+    wanted: readonly AppFile[],
+    onProgress: (transferred: number, total: number) => void,
+    {
+        finish = async () => {},
+        save = (files, url, response) => files.put(url, response),
+    }: StoreOptions = {},
+): Promise<void> {
+    const { caches, fetch, scope } = deps;
+    const files = await caches.open(cacheNames(scope)[store]);
+    const missing = await missingFiles(deps, store, wanted);
+    const total = missing.reduce((sum, { bytes }) => sum + bytes, 0);
+    let transferred = 0;
+    const attempted: string[] = [];
+    onProgress(0, total);
+
+    const queue = [...missing];
+    let failed = false;
+    const download = async () => {
+        while (!failed) {
+            const next = queue.shift();
+            if (!next) return;
+            try {
+                let response = await fetch(next.url);
+                // The browser may keep a "not found" from the middle of a deploy for as long as
+                // the file itself (a year), so ask the site
+                if (!response.ok)
+                    response = await fetch(next.url, { cache: "reload" });
+                if (!response.ok || response.redirected)
+                    throw new Error(`${next.url} answered ${response.status}`);
+                attempted.push(next.url);
+                await save(files, next.url, response);
+            } catch (error) {
+                failed = true;
+                throw error;
+            }
+            transferred += next.bytes;
+            onProgress(transferred, total);
+        }
+    };
+
+    try {
+        const results = await Promise.allSettled(
+            Array.from({ length: PARALLEL_DOWNLOADS }, download),
+        );
+        const errors = results.flatMap((result) =>
+            result.status === "rejected" ? [result.reason] : [],
+        );
+        // A full device is the one that matters when downloads fail for several reasons
+        if (errors.length) throw errors.find(isDeviceFull) ?? errors[0];
+
+        // Never call them all there on the strength of what was there at the start
+        const [gone] = await missingFiles(deps, store, wanted);
+        if (gone) throw new Error(`${gone.url} was removed meanwhile`);
+        await finish();
+    } catch (error) {
+        if (isDeviceFull(error))
+            await Promise.all(attempted.map((url) => files.delete(url)));
+        throw error;
+    }
+}
+
+/** Downloads what the editor of `build` needs, then its page */
+export const installBuild = (
+    deps: AppCacheDeps,
+    build: AppBuild,
+    onProgress: (transferred: number, total: number) => void = () => {},
+): Promise<void> =>
+    storeFiles(deps, "files", build.files, onProgress, {
+        finish: async () => {
+            const { caches, fetch, scope } = deps;
+            const page = await fetch(scope, { cache: "no-store" });
+            // A deploy can land between the service worker and the page: a page of another
+            // version names files this one doesn't have
+            if (!page.ok || !(await page.clone().text()).includes(build.id))
+                throw new Error(`The site isn't serving version ${build.id}`);
+            const pages = await caches.open(cacheNames(scope).pages);
+            await pages.put(pageKey(scope, build.id), page);
+        },
+    });
+
+/**
+ * The stored answer to a request, or undefined to let it go to the network. Opening the editor
+ * always gets this version's page, whatever the query; other pages (`auth-done.html`) aren't kept.
+ */
+export async function storedResponse(
+    { caches, scope }: Omit<AppCacheDeps, "fetch">,
+    build: Pick<AppBuild, "id">,
+    request: Pick<Request, "url" | "mode" | "method">,
+): Promise<Response | undefined> {
+    const names = cacheNames(scope);
+    if (request.mode === "navigate") {
+        const url = new URL(request.url);
+        if (url.origin + url.pathname !== scope) return undefined;
+        const pages = await caches.open(names.pages);
+        return pages.match(pageKey(scope, build.id));
+    }
+    for (const store of [names.files, names.threeD]) {
+        const files = await caches.open(store);
+        const stored = await files.match(request.url, { ignoreVary: true });
+        if (stored) return stored;
+    }
+    return undefined;
+}
+
+/** Whether the service worker looks a request up at all */
+export function isAppRequest(
+    scope: string,
+    request: Pick<Request, "url" | "method">,
+): boolean {
+    return request.method === "GET" && request.url.startsWith(scope);
+}
+
+/** Removes the pages and files only other versions need */
+export async function pruneOtherBuilds(
+    { caches, scope }: Omit<AppCacheDeps, "fetch">,
+    build: AppBuild,
+): Promise<void> {
+    const names = cacheNames(scope);
+    for (const store of ["files", "threeD"] as const) {
+        const keep = new Set(
+            fileUrls(scope, build[store]).map(({ url }) => url),
+        );
+        const files = await caches.open(names[store]);
+        for (const request of await files.keys())
+            if (!keep.has(request.url)) await files.delete(request);
+    }
+    const pages = await caches.open(names.pages);
+    for (const request of await pages.keys())
+        if (request.url !== pageKey(scope, build.id))
+            await pages.delete(request);
+}
