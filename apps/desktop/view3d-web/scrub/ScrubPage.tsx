@@ -333,7 +333,7 @@ export function ScrubPage() {
         [piece],
     );
     const assets = useMarcherAssets(HEIGHT_CLASSES);
-    const bodies = useMarcherBodies(
+    const { bodies } = useMarcherBodies(
         assets,
         CLIPS,
         looks,
