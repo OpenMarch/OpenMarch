@@ -277,6 +277,23 @@ onBattery, photo })`, `isCustom()`, and `classifyChange(prev, next)` that
 
 ### Automatic mode
 
+> **Built 2026-11-29 (fork #1267 item 7, `3d/quality-tiers`):** Medium,
+> live tier changes and this ladder, in `window/qualityTiers.ts`,
+> `window/qualityLadder.ts` and `window/qualityPreference.ts`, not a
+> `core/fidelity` module. What differs from the plan below: the learned rung
+> is a versioned record in the window's local storage
+> (`view3d.quality.learned`); the software check is the window's existing
+> WebGL probe; times are seconds of counted frames, so a paused window runs
+> out no ceiling; a step down right after a step down skips the 10 s gap;
+> and only Medium/High/Low's build (kits, crowd, performers) rebuilds, on a
+> tier picked by hand or at open. A window that opens on Low is built for Low,
+> so it doesn't step above it: fast frames save the rung above for the next
+> window instead. Battery keeps today's 1x and 30 fps cap
+> (no Medium ceiling yet). On a software renderer the ladder does not run at
+> all: there a step only resizes the canvas, and each resize stalled playback
+> for about half a second in CI, so Automatic stays on Low. Measurements:
+> findings.md, 2026-11-29.
+
 Initial tier, decided before the first frame in `onCreated`:
 
 1. Renderer string (`WEBGL_debug_renderer_info`) matches
@@ -302,6 +319,10 @@ relative to the tier's cap. Keep today's sampler (0.5 s windows, frames over
   second step-down from the same rung in a session makes it permanent for the
   session. At most one change per 10 s. This bounds flicker to one
   oscillation per two minutes.
+- **Never while the show plays** (owner, 2026-12-28), nor while its playhead is
+  dragged: not even a render scale. A step that playback asks for, down or up,
+  is made once the show has stood still for a second, one step per stop.
+  Picking a quality pauses the show first, and leaves it paused.
 - The settled rung persists as `learnedRung`/`learnedTier` after 60 s stable.
 - **Never automatic:** anything in `classifyChange().rebuild` (field texture,
   crowd, performer detail, grass). Those follow the tier chosen at open.

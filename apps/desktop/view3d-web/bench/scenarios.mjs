@@ -61,7 +61,7 @@ export const ORBIT = { radius: Number(orbit[0]), height: Number(orbit[1]) };
 
 export const DEFAULTS = {
     venues: DEFAULT_VENUES,
-    quality: ["high", "low"],
+    quality: ["high", "medium", "low"],
     dpr: [1, 2],
     cameras: DEFAULT_CAMERAS,
     rounds: 3,

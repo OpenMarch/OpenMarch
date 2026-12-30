@@ -9,14 +9,15 @@
  *
  * The window has no toasts, so it is a small card at the bottom right that
  * stays until the viewer answers it. After Automatic lowered the quality it
- * offers the fix in place: Use High (a fixed choice, so it stays high) or
- * Keep Low. The same choice is under Quality in 3D View settings ›
+ * offers the fix in place: Use High or Keep Low, both fixed choices, so
+ * Automatic doesn't change them again. The same choice is under Quality in 3D View settings ›
  * Preferences.
  */
 import { useEffect, useState } from "react";
 import { useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import { isWebBuild } from "@/utilities/webBuild";
+import { chooseQuality } from "../chooseQuality";
 import { useView3dSceneStore } from "../sceneStore";
 
 export type QualityNoticeReason = "software" | "autoLowered";
@@ -53,7 +54,6 @@ function useQualityNoticeReason(): [QualityNoticeReason | null, () => void] {
 export function QualityNotice() {
     const { t } = useTranslate();
     const [reason, dismiss] = useQualityNoticeReason();
-    const setQualityMode = useView3dSceneStore((s) => s.setQualityMode);
     if (!reason) return null;
     return (
         <div
@@ -86,7 +86,7 @@ export function QualityNotice() {
                         size="compact"
                         data-testid="view3d-quality-use-high"
                         onClick={() => {
-                            setQualityMode("high");
+                            chooseQuality("high");
                             dismiss();
                         }}
                     >
@@ -96,7 +96,10 @@ export function QualityNotice() {
                         size="compact"
                         variant="secondary"
                         data-testid="view3d-quality-keep-low"
-                        onClick={dismiss}
+                        onClick={() => {
+                            chooseQuality("low");
+                            dismiss();
+                        }}
                     >
                         {t("view3d.quality.keepLow")}
                     </Button>

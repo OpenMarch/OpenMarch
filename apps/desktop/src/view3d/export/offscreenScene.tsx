@@ -270,13 +270,17 @@ async function openScene(
     scene._setLoading({ ...INITIAL_LOADING_STATE });
     publishLiveProgress(NO_LIVE_PROGRESS);
     const qualityBefore = {
-        quality: scene.quality,
+        tier: scene.tier,
+        buildQuality: scene.buildQuality,
+        renderScale: scene.renderScale,
         heavyModelsLightened: scene.heavyModelsLightened,
     };
     if (args.quality === "full") {
         setFullDetail(true);
         useView3dSceneStore.setState({
-            quality: "high",
+            tier: "high",
+            buildQuality: "high",
+            renderScale: 1,
             heavyModelsLightened: false,
         });
     }

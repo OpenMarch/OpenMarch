@@ -16,6 +16,7 @@ import { createHorizon, type Horizon } from "./horizon";
 import { createLand, type Land } from "./land";
 import { createSkyDome, type SkyDome } from "./sky";
 import {
+    SHADOW_TARGET_TEXEL,
     fitSunShadow,
     shadowDepthBias,
     type ShadowRegion,
@@ -30,9 +31,14 @@ import { ft } from "./units";
  */
 const SUN_BIAS_M = 0.04;
 const SUN_NORMAL_BIAS_M = 0.03;
+/** The fitted map's long side at most, texels, unless `setShadows` says. */
+const DEFAULT_MAX_MAP_SIZE = 4096;
 
 export interface EnvironmentOptions {
-    /** "low" never casts shadows. Default "high". */
+    /**
+     * "low" builds no horizon or land, lighter clouds, and starts with sun
+     * shadows off. Default "high". Shadows then follow `setShadows`.
+     */
     quality?: "low" | "high";
     /** Default look-at point (the sun's target). Default the origin. */
     focus?: Vector3Tuple;
@@ -76,6 +82,12 @@ export interface Environment {
     /** The current fit, or null without a region. */
     readonly shadowFit: SunShadowFit | null;
     /**
+     * Turns the sun's shadow map on or off and caps its long side (texels),
+     * live: the quality tier's shadows (`window/qualityTiers.ts`). A preset
+     * whose sun is off or too faint still casts none.
+     */
+    setShadows(shadows: { on: boolean; maxMapSize: number }): void;
+    /**
      * Shows or hides the land and horizon around the venue (they also hide
      * with the sky). Set it from `KitResult.surroundings` when the kit changes.
      */
@@ -117,8 +129,14 @@ export function createEnvironment(
     let region: ShadowRegion | null = null;
     let fit: SunShadowFit | null = null;
     let sunOffset: Vector3Tuple = [0, 1, 0];
+    let shadowsOn = quality === "high";
+    let maxMapSize = DEFAULT_MAX_MAP_SIZE;
+    let sunCasts = false;
     const placeSun = () => {
-        fit = placeSunShadow(sun, region, focus, sunOffset);
+        fit = placeSunShadow(sun, region, focus, sunOffset, maxMapSize);
+    };
+    const applySunShadow = () => {
+        sun.castShadow = shadowsOn && sunCasts;
     };
 
     let exposure = 1;
@@ -161,10 +179,8 @@ export function createEnvironment(
             setLightIntensity(sun, v.sun.intensity);
             sunOffset = v.sun.offset;
             placeSun();
-            sun.castShadow =
-                quality === "high" &&
-                v.sun.intensity > 0 &&
-                v.sun.castShadow !== false;
+            sunCasts = v.sun.intensity > 0 && v.sun.castShadow !== false;
+            applySunShadow();
             exposure = v.exposure;
             return v;
         },
@@ -184,6 +200,14 @@ export function createEnvironment(
         setShadowRegion(r) {
             region = r;
             placeSun();
+        },
+        setShadows({ on, maxMapSize: max }) {
+            shadowsOn = on;
+            if (max > 0 && max !== maxMapSize) {
+                maxMapSize = max;
+                placeSun();
+            }
+            applySunShadow();
         },
         dispose() {
             sky.dispose();
@@ -206,11 +230,17 @@ function placeSunShadow(
     region: ShadowRegion | null,
     focus: Vector3Tuple,
     sunOffset: Vector3Tuple,
+    maxMapSize: number,
 ): SunShadowFit | null {
     const shadow = sun.shadow;
     const camera = shadow.camera;
     const before = `${shadow.mapSize.x}x${shadow.mapSize.y}`;
-    const fit = region ? fitSunShadow(region, sunOffset) : null;
+    const fit = region
+        ? fitSunShadow(region, sunOffset, {
+              maxMapSize,
+              minMapSize: Math.min(2048, maxMapSize),
+          })
+        : null;
     if (fit) {
         sun.position.set(...fit.position);
         sun.target.position.set(...fit.target);
@@ -224,8 +254,10 @@ function placeSunShadow(
             far: fit.far,
         });
         shadow.mapSize.set(fit.mapWidth, fit.mapHeight);
-        shadow.bias = shadowDepthBias(fit, SUN_BIAS_M);
-        shadow.normalBias = SUN_NORMAL_BIAS_M;
+        // A coarser map (a smaller cap) needs the bias of its own texel.
+        const texels = Math.max(1, fit.texel / SHADOW_TARGET_TEXEL);
+        shadow.bias = shadowDepthBias(fit, SUN_BIAS_M * texels);
+        shadow.normalBias = SUN_NORMAL_BIAS_M * texels;
     } else {
         sun.position.set(
             focus[0] + sunOffset[0],

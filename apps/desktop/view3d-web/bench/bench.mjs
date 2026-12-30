@@ -28,6 +28,12 @@ import {
     summaryMarkdown,
 } from "./report.mjs";
 import { benchShow } from "./show.mjs";
+import {
+    measureSwitches,
+    runLadder,
+    switchMarkdown,
+    writeExtra,
+} from "./extras.mjs";
 import { DEFAULTS, HERO, ORBIT, VENUES } from "./scenarios.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -188,7 +194,21 @@ function treeInfo(dir) {
         sha: sh("git rev-parse HEAD", dir),
         branch: sh("git rev-parse --abbrev-ref HEAD", dir),
         dirty: sh("git status --porcelain --untracked-files=no", dir) !== "",
+        tiers: treeTiers(dir),
     };
+}
+
+/**
+ * The qualities a tree's 3D View offers: low and high, plus medium where its
+ * quality preference has it (fork #1267 item 7). A base without medium skips
+ * the medium rows.
+ */
+function treeTiers(dir) {
+    const file = path.join(dir, "src/view3d/window/qualityPreference.ts");
+    const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    return text.includes('"medium"')
+        ? ["low", "medium", "high"]
+        : ["low", "high"];
 }
 
 // ------------------------------------------------------------------ trees
@@ -532,7 +552,9 @@ async function main() {
     try {
         // Probe: how much of the window the title bar takes, and the GPU.
         const probeOpts = { ...o, chromeH: 0, chromeW: 0, probing: true };
-        const first = combos(o)[0];
+        const first = combos(o).find((c) =>
+            trees[0].info.tiers.includes(c.quality),
+        );
         const probe = await openScene(
             browser,
             trees[0],
@@ -549,6 +571,71 @@ async function main() {
         console.log(`renderer: ${renderer}; title bar ${sizing.chromeH}px`);
         for (const run of runs) Object.assign(run.o, sizing);
 
+        // The extras instead of the rounds (extras.mjs).
+        if (flag("switch")) {
+            const results = [];
+            for (const run of runs) {
+                const tiers = run.tree.info.tiers;
+                const steps = tiers.includes("medium")
+                    ? [
+                          { mode: "medium" },
+                          { mode: "high" },
+                          { mode: "medium" },
+                          { mode: "low" },
+                          { mode: "medium" },
+                          { mode: "auto" },
+                          { rung: 0 },
+                          { rung: 3 },
+                          { rung: 4 },
+                          { rung: 2 },
+                      ]
+                    : [{ mode: "low" }, { mode: "high" }, { mode: "low" }];
+                const rows = await measureSwitches(
+                    browser,
+                    run.tree,
+                    show,
+                    run.o,
+                    { venues: o.venues, dpr: o.dpr, start: "high", steps },
+                );
+                results.push({ name: run.label, rows });
+            }
+            const md = switchMarkdown(results);
+            await writeExtra(outRoot, "switch", results, md, writeFormatted);
+            console.log(md);
+            return;
+        }
+        if (flag("ladder")) {
+            const run = runs[runs.length - 1];
+            const phases = (opt("phases") ?? "40:400,100:0")
+                .split(",")
+                .map((p) => p.split(":").map(Number));
+            const r = await runLadder(browser, run.tree, show, run.o, {
+                venue: o.venues[0],
+                dpr: o.dpr[o.dpr.length - 1],
+                phases,
+            });
+            const md = [
+                "# Automatic quality under load",
+                "",
+                `${o.venues[0]}, ${o.dpr[o.dpr.length - 1]}x, camera orbiting; load phases (s:iterations) ${phases.map((p) => p.join(":")).join(", ")}.`,
+                "",
+                "```text",
+                ...r.lines,
+                "```",
+                "",
+                "| t s | Tier | Scale | Canvas px wide | Learned |",
+                "| --: | ---- | ----: | -------------: | ------- |",
+                ...r.samples.map(
+                    (x) =>
+                        `| ${x.t.toFixed(0)} | ${x.tier} | ${x.scale} | ${x.width} | ${x.learned ?? ""} |`,
+                ),
+                "",
+            ].join("\n");
+            await writeExtra(outRoot, "ladder", r, md, writeFormatted);
+            console.log(md);
+            return;
+        }
+
         // Rounds outermost, so drift over the run shows up as spread. In an
         // A/B the two trees alternate inside every round, base first in even
         // rounds and feature first in odd ones.
@@ -557,6 +644,13 @@ async function main() {
             const order = round % 2 ? [...runs].reverse() : runs;
             for (const combo of all)
                 for (const run of order) {
+                    if (!run.tree.info.tiers.includes(combo.quality)) {
+                        if (round === 0)
+                            console.log(
+                                `${run.label} has no ${combo.quality} quality: skipped`,
+                            );
+                        continue;
+                    }
                     const t = Date.now();
                     const c = await measureContext(
                         browser,

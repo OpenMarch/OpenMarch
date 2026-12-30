@@ -101,7 +101,7 @@ interface PropBlocksProps {
 
 /** Draws every prop as a block that follows the editor's playback. */
 export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
-    const quality = useView3dSceneStore((s) => s.quality);
+    const quality = useView3dSceneStore((s) => s.buildQuality);
     const { data: items } = useQuery(allItemsQueryOptions());
     const { data: geometry } = useQuery(itemGeometryQueryOptions());
     const { beats } = useTimingObjects();

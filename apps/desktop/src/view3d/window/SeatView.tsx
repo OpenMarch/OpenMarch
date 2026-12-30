@@ -41,7 +41,7 @@ import {
     supportsPostPipeline,
     type PostLens,
 } from "@/view3d/core/post";
-import { useView3dSceneStore, type View3dQuality } from "./sceneStore";
+import { useView3dSceneStore, type View3dTier } from "./sceneStore";
 import { useCameraStore } from "./camera/cameraStore";
 import { seatLens } from "./camera/seatLens";
 import { requestDraw } from "./drawWake";
@@ -53,11 +53,13 @@ const MAX_STEP_MS = 50;
 
 /**
  * Source pixels per picture pixel at the middle (`SeatViewSettings.sharpness`).
- * High draws the middle as sharp as the photo camera; low draws 0.8 of that,
- * about two-thirds of the pixels, as low already trades detail for speed.
+ * High and Medium draw the middle as sharp as the photo camera; low draws 0.8
+ * of that, about two-thirds of the pixels, as low already trades detail for
+ * speed.
  */
-export const SEAT_VIEW_SHARPNESS: Record<View3dQuality, number> = {
+export const SEAT_VIEW_SHARPNESS: Record<View3dTier, number> = {
     high: 1,
+    medium: 1,
     low: 0.8,
 };
 /**
@@ -67,9 +69,9 @@ export const SEAT_VIEW_SHARPNESS: Record<View3dQuality, number> = {
  */
 export const SEAT_VIEW_MAX_SOURCE_PER_CSS_PX = 1.5;
 
-/** The source's sharpness for a quality and the canvas's pixel ratio. */
+/** The source's sharpness for a quality tier and the canvas's pixel ratio. */
 export function seatViewSharpness(
-    quality: View3dQuality,
+    quality: View3dTier,
     pixelRatio: number,
 ): number {
     return Math.min(
@@ -138,7 +140,7 @@ export function useSeatViewLens(seat: SeatViewState): {
     step(camera: Camera): PostLens | null;
 } {
     const gl = useThree((s) => s.gl);
-    const quality = useView3dSceneStore((s) => s.quality);
+    const quality = useView3dSceneStore((s) => s.tier);
     const pixelRatio = useThree((s) => s.viewport.dpr);
     const source = useMemo(
         () => createSeatViewSource(gl, { ...SEAT_VIEW_DEFAULTS }),

@@ -20,6 +20,7 @@ import {
     VIEW3D_IS_OPEN_CHANNEL,
     VIEW3D_PLAYBACK_REQUEST_CHANNEL,
     VIEW3D_PUBLISH_CHANNELS,
+    VIEW3D_PAUSE,
     VIEW3D_SET_SPEED,
     VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL,
     VIEW3D_WINDOW_STATE_CHANNEL,
@@ -445,6 +446,7 @@ export function installView3dApi() {
         },
         requestPlayback: (action, release = false) =>
             post({ type: "playback", action, release }),
+        pausePlayback: () => post({ type: "playback", action: VIEW3D_PAUSE }),
         requestPlaybackSpeed: (speed) =>
             post({ type: "playback", action: VIEW3D_SET_SPEED, speed }),
         sendCamera: (pose) => post({ type: "camera", pose }),

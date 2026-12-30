@@ -253,10 +253,14 @@ The app's Settings window has a **3D View** section for how the window draws
 on this computer. Each choice is saved in local storage, which the 3D window
 shares, so an open 3D View applies a change as it is saved:
 
-- **Quality**: Automatic (default), Low or High. Automatic starts on High
-  and drops to Low once when frames are slow (P5.1). Low and High are fixed.
-  The fidelity brief's later Graphics work (Medium, Advanced rows) extends
-  this row.
+- **Quality**: Automatic (default), Low, Medium or High. Automatic starts on
+  the level it settled on here last time, or Medium, and steps down or up
+  (fidelity.md §4), never while the show plays: a step waits until it has
+  stopped for a second. The others are fixed. Picking one while the show
+  plays pauses it where it is, then changes the quality; Shift+Space plays on
+  from there. While a path is being recorded it ends the
+  take, as Stop does. The fidelity
+  brief's later Graphics work (Advanced rows) extends this row.
 - **Resolution**: the most device pixels drawn per screen pixel: Sharp (2x,
   default), Balanced (1.5x) or Fast (1x). Low quality and battery saving
   draw at 1x whatever this says.
@@ -264,11 +268,10 @@ shares, so an open 3D View applies a change as it is saved:
   (`drawPolicy.ts`), both on by default.
 
 The 3D window says when it went to Low on its own, in a card at the bottom
-right that stays until the viewer clicks Got it:
+right that stays until the viewer answers it:
 
 - when Automatic dropped to Low because the view was stuttering, each time,
-  saying to choose High in Settings, 3D View (in the web preview: under
-  Quality in View settings) to keep full quality;
+  with Use High and Keep Low, which both fix the quality there;
 - when WebGL draws in software (SwiftShader, llvmpipe, Microsoft Basic
   Render), once per computer. The view then always draws at Low, whatever
   Quality says, like the 2D field's low-quality mode, and the card says it

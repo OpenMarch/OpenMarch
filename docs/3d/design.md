@@ -285,7 +285,7 @@ approved reference, converted to meters (1 ft = 0.3048 m).
 - Under 300 draw calls in any kit.
 - Kit build under 200 ms, or under 400 ms for `pro` with crowd.
 - `quality: "low"` turns off shadows, halves crowd density and renders at 1× pixel density. The window
-  switches to it after 3 seconds below 30 fps, and logs that.
+  steps down towards it while frames are slow, and logs each step (fidelity.md §4).
 - No network requests from the window.
 
 Record measurements in [findings.md](findings.md).

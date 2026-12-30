@@ -10,6 +10,7 @@ import {
     Vector2,
     type Vector3Tuple,
 } from "three";
+import { markGlareHalo } from "./liveQuality";
 
 /**
  * The glare of a stadium's lamps at night (fork #1267, item 5): one additive,
@@ -247,6 +248,11 @@ export function buildLampGlare(
         transparent: true,
         depthWrite: false,
         fog: false,
+    });
+    // The tier's bloom switches the halo live (`liveQuality.ts`).
+    markGlareHalo(material, {
+        bloom: { uHalo: 0.15 },
+        noBloom: { uHalo: 1 },
     });
     const mesh = new Mesh(geometry, material);
     mesh.name = "lampGlare";

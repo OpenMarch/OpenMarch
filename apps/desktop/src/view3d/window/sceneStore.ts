@@ -20,19 +20,27 @@
  * - `blobLight`: where the light that the performers' blob shadows fall
  *   from comes from under that preset: the sun, the kit's lit lamps, or
  *   neither (`core/environment/blobLight.ts`).
- * - `quality`: the render quality the scene builds for. `low` drops
- *   shadows and halves the crowd.
+ * - `tier`: the quality tier drawn now (`qualityTiers.ts`): Low, Medium or
+ *   High. Its shadows, bloom and pixel ratio apply live. `renderScale` is
+ *   Automatic's render scale on top (1 otherwise), and `rung` its place on
+ *   the ladder (`qualityLadder.ts`), null in a fixed mode.
+ * - `buildQuality`: what kits, the crowd and the performers are built at,
+ *   `low` for Low and `high` for Medium and High. It follows the tier the
+ *   viewer picks or Automatic opens on, never an automatic step, so a step
+ *   never rebuilds the scene.
  * - `onBattery`: the window's own reading of the battery; on battery the
  *   frame rate is capped (`drawPolicy.ts`).
- * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`
- *   or `high`), saved per computer. Set it with `setQualityMode`. In `auto`
- *   the scene lowers `quality` once with `_autoLower()` when frames are slow
- *   (P5.1), never while the show plays, and `autoLowered` says so.
+ * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`,
+ *   `medium` or `high`), saved per computer. Controls set it with `chooseQuality`.
+ *   In `auto` the scene steps along the ladder with `_setRung()` while it
+ *   draws, and `autoLowered` says the ladder reached Low. Nothing changes the
+ *   quality while the show plays: a step down waits for it to stand still
+ *   (`fallbackDue`), and a choice pauses it first (`chooseQuality.ts`).
  * - `resolution`: the most device pixels drawn per screen pixel
  *   (`renderPrefs.ts`), saved per computer. Set it with `setResolution`.
  * - `softwareGl`: WebGL draws in software here (SwiftShader, llvmpipe,
  *   Microsoft Basic Render), which `View3dRoot` probes before the scene
- *   mounts. Then `quality` stays `low` whatever the mode, like the 2D field's
+ *   mounts. Then the tier stays `low` whatever the mode, like the 2D field's
  *   low-quality mode (`fieldQuality.ts`); `low` also draws at 1x.
  *
  * - `controlScheme`: what dragging and scrolling do (`controlScheme.ts`),
@@ -69,11 +77,19 @@ import type {
 } from "@/view3d/core/types";
 import {
     QUALITY_STORAGE_KEY,
-    initialQuality,
+    loadLearnedRung,
     loadQualityMode,
     saveQualityMode,
+    startQuality,
     type QualityMode,
 } from "./qualityPreference";
+import { dropWaitingChange, onceStopped } from "./onceStopped";
+import { LADDER, clampRung } from "./qualityLadder";
+import {
+    TIER_SETTINGS,
+    type BuildQuality,
+    type View3dTier,
+} from "./qualityTiers";
 import {
     RESOLUTION_STORAGE_KEY,
     loadResolution,
@@ -96,7 +112,7 @@ import {
 /** People within this many meters of a seat camera are hidden (ui.md UI-3). */
 export const CROWD_CLEAR_RADIUS = 4.9;
 
-export type View3dQuality = "low" | "high";
+export type { BuildQuality, View3dTier };
 
 /**
  * Progressive launch readiness of the 3D View: the field and stylized
@@ -183,25 +199,30 @@ export interface View3dSceneState {
     focus: Vector3Tuple;
     lighting: LightingPreset | null;
     blobLight: BlobLight;
-    quality: View3dQuality;
-    setQuality: (quality: View3dQuality) => void;
+    tier: View3dTier;
+    renderScale: number;
+    rung: number | null;
+    buildQuality: BuildQuality;
+    /** Scene only: Automatic stepped to `rung`. Live: never rebuilds. */
+    _setRung: (rung: number) => void;
     onBattery: boolean;
     /** Scene only: the battery reading changed. */
     _setOnBattery: (onBattery: boolean) => void;
     qualityMode: QualityMode;
-    /** Saves the choice and applies it. Choosing `auto` starts on `high` again. */
+    /**
+     * Saves the choice and applies it. Choosing `auto` starts on the learned
+     * rung (or Medium) again.
+     */
     setQualityMode: (mode: QualityMode) => void;
-    /** True after `auto` dropped to `low` because frames were slow. */
+    /** True after `auto` stepped down to Low because frames were slow. */
     autoLowered: boolean;
     /**
-     * Slow playback has asked for the fallback's next step, which waits for the show to stand
-     * still. Kept here so it outlives the scene, which another show builds again.
+     * Slow playback has asked for a step down that waits for the show to stand still
+     * (`useQualityLadder.ts`). Kept here so it outlives the scene, which another show builds again.
      */
     fallbackDue: boolean;
     /** Scene only. */
     _setFallbackDue: (due: boolean) => void;
-    /** Scene only: the automatic fallback fired. */
-    _autoLower: () => void;
     /**
      * Heavy imported models (a level above Light, #1091) draw their Light copy near the camera:
      * the automatic fallback's first step, before the whole scene drops to `low`.
@@ -254,9 +275,36 @@ const ORIGIN: Vector3Tuple = [0, 0, 0];
 
 const startMode = loadQualityMode();
 
-/** The quality a mode starts at here: always `low` on software WebGL. */
-function startQuality(mode: QualityMode, softwareGl: boolean): View3dQuality {
-    return softwareGl ? "low" : initialQuality(mode);
+/**
+ * The store fields a mode starts with: the tier, scale and rung, and the
+ * build that goes with that tier. Always `low` on software WebGL.
+ */
+function qualityFields(
+    mode: QualityMode,
+    softwareGl: boolean,
+): Pick<
+    View3dSceneState,
+    | "qualityMode"
+    | "tier"
+    | "renderScale"
+    | "rung"
+    | "buildQuality"
+    | "autoLowered"
+    | "fallbackDue"
+    | "heavyModelsLightened"
+> {
+    const start = startQuality(mode, {
+        softwareGl,
+        learnedRung: mode === "auto" ? loadLearnedRung() : null,
+    });
+    return {
+        qualityMode: mode,
+        ...start,
+        buildQuality: TIER_SETTINGS[start.tier].build,
+        autoLowered: false,
+        fallbackDue: false,
+        heavyModelsLightened: false,
+    };
 }
 
 /** The cameras for `kit` with the show's list for `kitId`, if it has one. */
@@ -272,6 +320,7 @@ function camerasFor(
     };
 }
 
+// eslint-disable-next-line max-lines-per-function -- one store, one literal
 export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     kitId: null,
     kit: null,
@@ -282,27 +331,25 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     focus: ORIGIN,
     lighting: null,
     blobLight: AMBIENT_BLOB_LIGHT,
-    quality: initialQuality(startMode),
-    setQuality: (quality) => set({ quality }),
-    onBattery: false,
-    _setOnBattery: (onBattery) => set({ onBattery }),
-    qualityMode: startMode,
-    setQualityMode: (mode) => {
-        saveQualityMode(mode);
+    ...qualityFields(startMode, false),
+    _setRung: (rung) => {
+        const r = clampRung(rung);
+        const { tier, scale } = LADDER[r];
         set({
-            qualityMode: mode,
-            quality: startQuality(mode, get().softwareGl),
-            autoLowered: false,
+            rung: r,
+            tier,
+            renderScale: scale,
+            autoLowered: tier === "low",
             fallbackDue: false,
-            heavyModelsLightened: false,
         });
     },
-    autoLowered: false,
-    fallbackDue: false,
+    onBattery: false,
+    _setOnBattery: (onBattery) => set({ onBattery }),
+    setQualityMode: (mode) => {
+        saveQualityMode(mode);
+        set(qualityFields(mode, get().softwareGl));
+    },
     _setFallbackDue: (fallbackDue) => set({ fallbackDue }),
-    _autoLower: () =>
-        set({ quality: "low", autoLowered: true, fallbackDue: false }),
-    heavyModelsLightened: false,
     _lightenHeavyModels: () =>
         set({ heavyModelsLightened: true, fallbackDue: false }),
     exporting: false,
@@ -330,21 +377,16 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     _setSoftwareGl: (softwareGl) =>
         set({
             softwareGl,
-            quality: startQuality(get().qualityMode, softwareGl),
-            autoLowered: false,
-            fallbackDue: false,
+            ...qualityFields(get().qualityMode, softwareGl),
+            heavyModelsLightened: get().heavyModelsLightened,
         }),
     _loadPref: (key) => {
         if (key === null || key === QUALITY_STORAGE_KEY) {
-            const mode = loadQualityMode();
-            if (mode !== get().qualityMode)
-                set({
-                    qualityMode: mode,
-                    quality: startQuality(mode, get().softwareGl),
-                    autoLowered: false,
-                    fallbackDue: false,
-                    heavyModelsLightened: false,
-                });
+            // It doesn't pause this window's show, but waits for it to stop
+            if (loadQualityMode() !== get().qualityMode)
+                onceStopped(() =>
+                    set(qualityFields(loadQualityMode(), get().softwareGl)),
+                );
         }
         if (key === null || key === RESOLUTION_STORAGE_KEY)
             set({ resolution: loadResolution() });
@@ -393,5 +435,8 @@ export function startPrefsSync(): () => void {
     const onStorage = (event: StorageEvent) =>
         useView3dSceneStore.getState()._loadPref(event.key);
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+        window.removeEventListener("storage", onStorage);
+        dropWaitingChange();
+    };
 }

@@ -73,3 +73,27 @@ export function warmLightingPresets(
     } else drawn?.dispose();
     return Promise.all(pending).then(() => undefined);
 }
+
+/**
+ * Starts compiling the shaders for other states of the same scene: each of
+ * `variants` sets one up (a quality tier's shadows, the target it draws
+ * into), and `restore` puts the current one back. Like
+ * {@link warmLightingPresets}, it all runs in one task, so no frame draws a
+ * borrowed state. A material keeps every program it compiled, so switching
+ * to a warmed state later compiles nothing.
+ */
+export function warmVariants(
+    gl: ShaderCompiler,
+    scene: Object3D,
+    camera: Camera,
+    variants: readonly (() => void)[],
+    restore: () => void,
+): Promise<void> {
+    const pending: Promise<Object3D>[] = [];
+    for (const apply of variants) {
+        apply();
+        pending.push(gl.compileAsync(scene, camera));
+    }
+    restore();
+    return Promise.all(pending).then(() => undefined);
+}

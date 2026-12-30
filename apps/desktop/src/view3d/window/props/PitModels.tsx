@@ -123,7 +123,7 @@ function trackLoad<T>(load: Promise<T>): Promise<T> {
 
 /** Draws every item that names a model, following the editor's playback. */
 export default function PitModels({ fieldProperties }: PitModelsProps) {
-    const quality = useView3dSceneStore((s) => s.quality);
+    const quality = useView3dSceneStore((s) => s.buildQuality);
     // Heavy imported models draw their Light copy near the camera once the view stuttered (#1091)
     const lightenHeavy = useView3dSceneStore((s) => s.heavyModelsLightened);
     const { data: items } = useQuery(allItemsQueryOptions());

@@ -176,6 +176,12 @@ const VIEW3D_API = {
     sendCamera: (pose: View3dCameraPose) =>
         ipcRenderer.send("view3d:camera", pose),
 
+    /** Asks the editor to pause a show that plays (`VIEW3D_PAUSE`). */
+    pausePlayback: () =>
+        ipcRenderer.send("view3d:playback-request", {
+            action: "pausePlayback",
+        } satisfies View3dPlaybackRequest),
+
     /** Asks the editor to choose this playback speed (`VIEW3D_SET_SPEED`). */
     requestPlaybackSpeed: (speed: number) =>
         ipcRenderer.send("view3d:playback-request", {
