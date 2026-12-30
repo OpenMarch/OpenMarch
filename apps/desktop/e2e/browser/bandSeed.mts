@@ -6,6 +6,7 @@
  * Beat `n` has id `n`, so a cue on beat 21 starts on count 21.
  */
 import { seedShowSql, type SeedPosition } from "./seed.mjs";
+import type { ShowData } from "./showData.mjs";
 
 const range = (from: number, count: number) =>
     Array.from({ length: count }, (_, i) => from + i);
@@ -141,6 +142,33 @@ export function bandSeedSql(): string[] {
     return [...bandShowSql(), ...cuesSql(CUES)];
 }
 
+/** A seed's show as data (`showData.mts`), for tests and measurements that compile it directly */
+function showData(cues: readonly SeedCue[]): ShowData {
+    return {
+        counts: BAND_COUNTS,
+        marchers: SECTIONS.flatMap(({ ids, section, prefix }) =>
+            ids.map((id, i) => ({ id, section, prefix, order: i + 1 })),
+        ),
+        tags: [
+            { id: 1, name: "Brass", ids: BRASS },
+            { id: 2, name: "Soloists", ids: SOLOISTS },
+        ],
+        cues: cues.map(([id, type, beat, value, length, label, who]) => ({
+            id,
+            type,
+            beat,
+            value: `builtin:${type}.${value}`,
+            length,
+            transition: null,
+            label,
+            who,
+        })),
+    };
+}
+
+/** `bandSeedSql`'s show as data */
+export const bandShowData = (): ShowData => showData(CUES);
+
 /** How many counts the band's show has */
 export const BAND_COUNTS = 64;
 const EQUIPMENT_VALUES = ["rifle", "flag", "sabre", "none"] as const;
@@ -156,6 +184,13 @@ const FACING_VALUES = ["back", "side1", "front", "side2"] as const;
  * beat `b` is `(p - 1) * 64 + b`); Facing cues follow from 3,073 the same way.
  */
 export function denseSeedSql(): string[] {
+    return [...bandShowSql(), ...cuesSql(denseCues())];
+}
+
+/** `denseSeedSql`'s show as data */
+export const denseShowData = (): ShowData => showData(denseCues());
+
+function denseCues(): SeedCue[] {
     const drill = new Map<number, string>(
         SECTIONS.flatMap(({ ids, prefix }) =>
             ids.map((id, i) => [id, `${prefix}${i + 1}`] as const),
@@ -178,5 +213,5 @@ export function denseSeedSql(): string[] {
                     drill.get(performer)!,
                     [performer],
                 ]);
-    return [...bandShowSql(), ...cuesSql(cues)];
+    return cues;
 }
