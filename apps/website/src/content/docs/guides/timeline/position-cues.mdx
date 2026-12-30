@@ -1,6 +1,6 @@
 ---
 title: Set guard positions, spins and tosses
-description: Set the color guard's flag, rifle and sabre positions, spins and tosses (position cues) at a count, choose a toss's number and length, and fix the ones the timeline marks.
+description: Set the color guard's flag, swing flag, rifle and sabre positions, spins and tosses (position cues) at a count, choose a toss's number and length, and fix the ones the timeline marks.
 type: how-to
 covers:
   - apps/desktop/src/cues/position.ts
@@ -52,9 +52,9 @@ A <Term id="position-cue">position cue</Term> says how marchers hold their equip
   maxWidth={560}
 />
 
-The submenu lists what the selected marchers can do with what they hold on that count, so a rifle's list differs from a flag's. [Flag, rifle and sabre positions](/guides/reference/guard-positions/) describes every one. If a marcher needs a rifle first, [change what they hold](/guides/marchers/equipment/) on that count or an earlier one.
+The submenu lists what the selected marchers can do with what they hold on that count, so a rifle's list differs from a flag's. [Guard positions](/guides/reference/guard-positions/) describes every one. If a marcher needs a rifle first, [change what they hold](/guides/marchers/equipment/) on that count or an earlier one.
 
-The marchers arrive in the position on the cue's count and stay in it until their next one. Until their first cue they're in their equipment's usual position: a flag at <Ui k="cues.position.flag.carry" plain />, a rifle or sabre at <Ui k="cues.position.rifle.rightFlat" plain />.
+The marchers arrive in the position on the cue's count and stay in it until their next one. Until their first cue they're in their equipment's usual position: a flag at <Ui k="cues.position.flag.carry" plain />, swing flags at <Ui k="cues.position.swing.down45" plain />, a rifle or sabre at <Ui k="cues.position.rifle.rightFlat" plain />.
 
 Brass and woodwinds have positions too (<Ui k="cues.position.horn.up" plain />, <Ui k="cues.position.horn.down" plain /> and <Ui k="cues.position.horn.trail" plain />), and so does the battery (<Ui k="cues.position.battery.playing" plain />, <Ui k="cues.position.battery.sticksIn" plain /> and <Ui k="cues.position.battery.sticksDown" plain />). They're set the same way.
 
@@ -93,6 +93,7 @@ The <Term id="toss-number">toss number</Term> is how many turns the equipment ma
 | Rifle toss, sabre hilt toss | 1 to 10 |
 | Flag toss, flag 45 toss | 1 to 4 |
 | Sabre blade toss, every parallel toss | 1 to 3 |
+| Swing flag toss | 1 or 2 |
 
 While a toss has its natural length, changing the number changes the length to match. With the bar picked, <Ui k="actions.cues.tossNumber" /> in the command palette does the same.
 
@@ -105,7 +106,8 @@ While a toss has its natural length, changing the number changes the length to m
 ## Change how long it lasts
 
 - Natural length is how many counts the spin, toss or figure takes to play whole. For a toss it comes from the number and the tempo, so the same number can take more counts in a faster tempo. To go back to it, right-click the bar and choose the line that starts with "Natural length".
-- Your own length: drag either end of the bar, or choose a number of counts from its menu. Spins repeat to fill a longer bar. A toss keeps its number and lands on the count you chose; far from its natural length it hangs in the air, or drops faster, than a real toss would.
+- Your own length: drag either end of the bar, or choose a number of counts from its menu. Spins repeat to fill a longer bar, and a flourish plays as many whole figures as fit. A toss keeps its number and lands on the count you chose; far from its natural length it hangs in the air, or drops faster, than a real toss would.
+- Until the next cue: right-click a spin's bar and choose <Ui k="cues.lane.keepGoing" />, or drag its end to the next position. The spin repeats until the marchers' next position cue. To stop it, set a position on the count it should end, even the one they were in before. If a toss comes in the middle, the spin picks up again after the catch. Tosses and flourishes always have a length.
 
 When a position, spin or toss follows too soon, the new cue is cut to the counts there are, and a message says so. When there's no room at all, nothing is set and the message names the marchers.
 
@@ -148,7 +150,7 @@ Press and hold a marcher for the <Ui k="field.menu.position" plain /> submenu, a
 
 ## Related
 
-- [Flag, rifle and sabre positions](/guides/reference/guard-positions/): what each position, spin and toss is, and how many counts it takes.
+- [Flag, swing flag, rifle and sabre positions](/guides/reference/guard-positions/): what each position, spin and toss is, and how many counts it takes.
 - [Change what performers hold](/guides/marchers/equipment/): hand out flags, rifles and sabres.
 - [Set where marchers face](/guides/marchers/facing/): turn the guard from a count on.
 - [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): where you see the work.
