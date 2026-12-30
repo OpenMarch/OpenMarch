@@ -9,7 +9,7 @@
  * | ------------------------------------- | --------------------------------------- | ---------------------------- |
  * | `hold:rifle:rifle.vertical`           | one hold, one sample                    | looping                      |
  * | `trans:trumpet:up>carry`              | two horn states' arm bones slerped      | once, stretched to the event |
- * | `gpos:rifle:up>rifle.vertical`        | `sampleChange` per sample: a change to  | once, stretched to the event |
+ * | `gpos:rifle:up>rifle.vertical`        | `changeSample` per sample: a change to  | once, stretched to the event |
  * |                                       | or from a guard position, hands carried |                              |
  * | `work:rifle:rifle.toss:up>up:L4:h0:n6` | `sampleMove` per sample: a guard move,  | once, a count a count, from  |
  * |                                       | here a 6 in the air 4 counts, its       | its prep before the release  |
