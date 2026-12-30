@@ -884,6 +884,49 @@ test("a spin is set, moved, and kept going until the next cue, and the position 
     ]);
 });
 
+test.describe("with a spin, then a position eight counts after it starts", () => {
+    test.use({
+        seedSql: [
+            ...SHOW,
+            `INSERT INTO cues (id, type, beat_id, value, settings_json, length, transition, label)
+             VALUES (900, 'position', 5, 'builtin:rifle.dropSpin', '{}', 4, NULL, NULL),
+                    (901, 'position', 13, 'builtin:rifle.vertical', '{}', NULL, NULL, NULL)`,
+            "INSERT INTO cue_marchers (cue_id, marcher_id) VALUES (900, 1), (901, 1)",
+        ],
+    });
+
+    test("the spin's end dragged to the position keeps it going, and dragged back gives it a length", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await goTo(page, "m1");
+        await waitForIdle(page);
+        const bar = page.locator(
+            '[data-testid="position-lane-cue"][data-cue-id="900"]',
+        );
+        const first = (await bar.boundingBox())!;
+        const count = first.width / 4;
+        const dragEnd = async (counts: number) => {
+            const box = (await bar.boundingBox())!;
+            const x = box.x + box.width - 2;
+            const y = box.y + box.height / 2;
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + counts * count, y, { steps: 6 });
+            await page.mouse.up();
+            await waitForIdle(page);
+        };
+        const length = async () => (await positionCues(show))[0]!.length;
+        await dragEnd(4);
+        await expect.poll(length).toBeNull();
+        // still one spin, with a spin's round ends, up to the position
+        await expect(bar).toHaveClass(/rounded-full/);
+        expect((await bar.boundingBox())!.width).toBeCloseTo(count * 8, -1);
+        await dragEnd(-2);
+        await expect.poll(length).toBe(6);
+    });
+});
+
 test.describe("with the guard given a swing flag", () => {
     test.use({
         seedSql: [
