@@ -5,6 +5,7 @@
 **/dist-browser-host/
 **/dist-web/
 **/release/
+!.claude/skills/release/
 **/build/
 **/node_modules/
 
