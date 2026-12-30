@@ -14,7 +14,9 @@ import {
     topStepIsCameraLaneOnly,
 } from "../cameraCuts";
 import { deleteBeats } from "../beat";
+import { ensureCountsInTransaction } from "../endlessCounts";
 import { performRedo, performUndo, transactionWithHistory } from "../history";
+import { endlessIdOf } from "@/timeline/endlessTimeline";
 
 /** The show's beat ids in order, the fixed first beat included. */
 const beatIds = async (db: DbConnection) =>
@@ -62,6 +64,71 @@ describeDbTests("camera lane cuts", (it) => {
                 // A drill edit on top (deleting a count) isn't Preview's to undo
                 await deleteBeats({ db, beatIds: new Set([b[8]!]) });
                 expect(await topStepIsCameraLaneOnly(db, "undo")).toBe(false);
+            },
+        );
+
+        testWithHistory(
+            "counts a cut past the stored counts as the lane's, with the counts it stored",
+            async ({ db, marchersAndPages }) => {
+                void marchersAndPages;
+                const end = (await beatIds(db)).length;
+                const undoable = () => topStepIsCameraLaneOnly(db, "undo");
+                const id = await addCameraCut({
+                    db,
+                    beatId: endlessIdOf(end + 3),
+                    cameraId: "a",
+                });
+                expect(await undoable()).toBe(true);
+                await moveCameraCut({
+                    db,
+                    cutId: id!,
+                    beatId: endlessIdOf(end + 9),
+                });
+                expect(await undoable()).toBe(true);
+                await performUndo(db);
+                expect(await topStepIsCameraLaneOnly(db, "redo")).toBe(true);
+            },
+        );
+
+        testWithHistory(
+            "leaves alone the last count deleted with its cut, undone or redone",
+            async ({ db, marchersAndPages }) => {
+                void marchersAndPages;
+                const last = (await beatIds(db)).at(-1)!;
+                await addCameraCut({ db, beatId: last, cameraId: "a" });
+                await deleteBeats({ db, beatIds: new Set([last]) });
+                expect(await lane(db)).toEqual([]);
+                expect(await topStepIsCameraLaneOnly(db, "undo")).toBe(false);
+                await performUndo(db);
+                expect(await topStepIsCameraLaneOnly(db, "redo")).toBe(false);
+            },
+        );
+
+        testWithHistory(
+            "leaves alone counts stored with no cut",
+            async ({ db, marchersAndPages }) => {
+                void marchersAndPages;
+                const through = (await beatIds(db)).length + 4;
+                await transactionWithHistory(db, "storeCounts", (tx) =>
+                    ensureCountsInTransaction({ tx, through }),
+                );
+                expect(await topStepIsCameraLaneOnly(db, "undo")).toBe(false);
+                await performUndo(db);
+                expect(await topStepIsCameraLaneOnly(db, "redo")).toBe(false);
+            },
+        );
+
+        testWithHistory(
+            "leaves alone a deleted count that carried a cut, undone or redone",
+            async ({ db, marchersAndPages }) => {
+                void marchersAndPages;
+                const b = await beatIds(db);
+                await addCameraCut({ db, beatId: b[4]!, cameraId: "a" });
+                await deleteBeats({ db, beatIds: new Set([b[4]!]) });
+                expect(await lane(db)).toEqual([[b[5], "a"]]);
+                expect(await topStepIsCameraLaneOnly(db, "undo")).toBe(false);
+                await performUndo(db);
+                expect(await topStepIsCameraLaneOnly(db, "redo")).toBe(false);
             },
         );
     });
@@ -170,6 +237,51 @@ describeDbTests("camera lane cuts", (it) => {
                 // Onto its own beat: nothing to do, no undo step
                 await moveCameraCut({ db, cutId: a!, beatId: b[5]! });
                 await expectNumberOfChanges.test(db, 4);
+            },
+        );
+
+        testWithHistory(
+            "stores the counts up to a beat past the last one, in the same undo step",
+            async ({ db, marchersAndPages, expectNumberOfChanges }) => {
+                void marchersAndPages;
+                const before = await beatIds(db);
+                const measures = async () =>
+                    (await db.select().from(schema.measures).all()).length;
+                const measuresBefore = await measures();
+                const a = await addCameraCut({
+                    db,
+                    beatId: before[1]!,
+                    cameraId: "a",
+                });
+                const to = endlessIdOf(before.length + 7);
+                await moveCameraCut({ db, cutId: a!, beatId: to });
+                const after = await beatIds(db);
+                expect(after).toHaveLength(before.length + 8);
+                expect(await lane(db)).toEqual([[after.at(-1), "a"]]);
+                expect(await measures()).toBeGreaterThan(measuresBefore);
+                // The same drop again, asked for before the app read the counts: no undo step
+                await moveCameraCut({ db, cutId: a!, beatId: to });
+                // Another cut dropped there names the count as it was too, and wins
+                const b = await addCameraCut({
+                    db,
+                    beatId: before[2]!,
+                    cameraId: "b",
+                });
+                await moveCameraCut({ db, cutId: b!, beatId: to });
+                expect(await lane(db)).toEqual([[after.at(-1), "b"]]);
+                expect(await beatIds(db)).toEqual(after);
+                await performUndo(db);
+                await performUndo(db);
+                await performUndo(db);
+                expect(await lane(db)).toEqual([[before[1], "a"]]);
+                expect(await beatIds(db)).toEqual(before);
+                expect(await measures()).toBe(measuresBefore);
+                await performRedo(db);
+                expect(await lane(db)).toEqual([[after.at(-1), "a"]]);
+                expect(await beatIds(db)).toEqual(after);
+                await performUndo(db);
+                await performUndo(db);
+                await expectNumberOfChanges.test(db, 0);
             },
         );
     });
