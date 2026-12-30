@@ -1462,6 +1462,8 @@ const FLOURISH: GuardMove = {
     // no name for.
     plane: "toaster",
     enters: FLOURISH_ENTERS,
+    // sustained: its figure eights fill the cue, however long
+    fills: true,
     keys: flourishKeys(),
 };
 
