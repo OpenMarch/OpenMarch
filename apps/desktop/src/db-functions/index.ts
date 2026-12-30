@@ -1,6 +1,7 @@
 export * from "./types";
 export * from "./history";
 export * from "./page";
+export * from "./pendingTyping";
 export * from "./marcher";
 export * from "./beat";
 export * from "./measures";

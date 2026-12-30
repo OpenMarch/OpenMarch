@@ -1,0 +1,100 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import jmuLogo from "@/assets/unis/jmu.png";
+import towsonLogo from "@/assets/unis/towson.png";
+import { Image } from "astro:assets";
+
+const stories = [
+    {
+        organization: "Bettendorf High School",
+        logo: null,
+        quoteBy: "Aubrey Weber, Band Director",
+        paragraphs: [
+            "I chose OpenMarch to design my show because it was a super affordable platform for me to start exploring drill writing. I had never written drill before. This was my first time, and it was super user-friendly.",
+            "My band decided to purchase On The Move as well, and it was a wonderful opportunity for our band to be able to visually see the drill. Students who were ready to move on could look ahead at the drill they were about to learn, which was super helpful for differentiation. Students who missed class for whatever reason could learn their drill at home, and they could review it during a period when we were working with a certain group of students. There are so many educational benefits to having OpenMarch and On The Move.",
+            "To another director or designer considering OpenMarch: do it. Just try it. It's free. See all that you can do. They're continuing to come out with updates, so just start exploring and testing it out. There's no disadvantage.",
+        ],
+    },
+    {
+        organization: "Sweetwater High School",
+        logo: null,
+        quoteBy: "Darwin Cervantes, Visual Staff (Southern California)",
+        paragraphs: [
+            "I work as a visual staff member at a couple of schools in Southern California, and one of those is Sweetwater High School. We found OpenMarch because we had to throw a program together. Our guard director and our percussion caption head, who is also our assistant director, found the software and said, “Let’s write some drill on it.” They brought me in, we sat in the office a couple of times, wrote some drill, and made it happen.",
+            "It was very easy to use. None of us had ever written drill with software before. Other than small rewrites, we had always done it by hand. Being able to add the music in and hear the show with it, select specific performers, and see their step size, the biggest step size, previous direction and pathways made it really easy and smooth.",
+            "We also used On The Move down on the field. Our techs could quickly check what the band plays at a certain spot, what it sounds like from one set to the next, or which set to start on based on difficulty.",
+            "First of all, it's free. You don't have to pay hundreds to thousands of dollars for it. It makes a lot of sense, and I don't see a reason not to use it. It saved the program, honestly. We would not have been able to do our 2026 marching season without it.",
+        ],
+    },
+    {
+        organization: "Towson University",
+        logo: towsonLogo,
+        quoteBy: "Tim Mason, Associate Director of Athletic Bands",
+        paragraphs: [
+            "We were really excited to use OpenMarch in our marching band techniques class this fall. It lets the students get a feel for drill design software. I love using it with college students because OpenMarch is so intuitive for them. I can get them started with a set of instructions, and once they understand where the basic controls are, there's a lot of discovery they can do on their own, because the software is so easy to understand.",
+            "I think OpenMarch is a useful tool for introducing students to drill design because of its simplicity. Everything is so clearly laid out. You don't need to learn a whole different set of parameters or rules just to find things in the program. Everything is easily labeled, and it's exactly where students think it might be, kind of like using a video game. I love that they can go through their own process of discovery without me having to explain every single step and every single keystroke.",
+            "My students love using OpenMarch in the classroom. They love that they can download the application for free, take it home and have it on their personal devices, and now that there's a web version, use it on other devices too. It's not intimidating, and it's very easy to open. One thing it really enables is that if students are curious about drill design, they can explore it on their own time without having to be in a lab using a school computer. It's been a great solution for marching band techniques in the college setting.",
+            "I'm really excited about what OpenMarch is doing to bring the artistic medium of drill design to a more accessible format. Like we've seen in other areas of our industry with sheet music, I'm excited for the opportunities it will create, especially for younger students, and what they'll be able to do with it.",
+        ],
+    },
+    {
+        organization: "Douglass High School Band",
+        logo: null,
+        quoteBy: "Katie Wasko, 5–12 Band Director · Cory Wasko, Drill Writer",
+        paragraphs: [
+            "Cory: For Katie's first two years at Douglass, the school had an older version of a different software. It was clunky and hard for me to learn, and I felt like I could never really get done what I wanted to do. Then I saw OpenMarch on TikTok and figured it was free, so why not give it a shot? The user experience was awesome.",
+            "Cory: It's definitely been easier to get marchers on the field and create basic shapes. It's been really easy to get what we need out of a drill writing software onto the field much quicker.",
+            "Katie: It's user-friendly enough for me, and I'm not a computer person, that if I have a specific vision in mind, I can get in and rough it out so he can see what I'm going for. Then he makes it better. I love On The Move. I love having it on my phone so I can show individual students or sections where they're going and where they are in relation to other people. I love the live view, where I can play the move and see the animation in real time. It's really nice having that at my fingertips during rehearsals to share with the students.",
+            "Cory: We also love being able to share the show with other people. We can export it quickly through the app and send it to the mentor directors who give us feedback on our show design. It's really, really fluid.",
+            "Katie: Give it a try. It's free and it's easy to use.",
+        ],
+    },
+    {
+        organization: "James Madison University",
+        logo: jmuLogo,
+        quoteBy: "Chris DeVona, Assistant Director of Bands",
+        paragraphs: [
+            "We use OpenMarch as part of our Marching Band Procedures course every fall. We introduce our music education students to writing drill using OpenMarch as the platform. It's their first step into what it means to put dots on a field, create shapes, sync up music, and all the things that drill writers and visual designers do.",
+            "OpenMarch is ideal for introducing students to drill design. It's a very accessible platform. All the commands, the functions and the user interface are super compatible with everything our students already know from using technology everywhere else. And frankly, it's free, open source software, so they don't have to pay for anything.",
+            "Our students have loved it overwhelmingly. Most of the time they start the process in class with the assignments we give them, but they keep exploring outside of class in their free time and really fall in love with the program. That starts their whole journey of writing drill and enjoying the things that band directors do.",
+            "I think OpenMarch is fantastic. It's been a long time coming that our field has needed something like this, and I think it's incredible that the OpenMarch team finally designed it and made it for all of us.",
+        ],
+    },
+];
+---
+
+<Layout title="User Stories">
+    <div
+        class="relative flex w-full max-w-1200 min-w-0 flex-col items-center gap-64"
+    >
+        <h1 class="text-center text-4xl font-normal max-[640px]:text-3xl">
+            Meet the users of OpenMarch
+        </h1>
+        {
+            stories.map((story) => (
+                <article class="relative flex w-full max-w-lg flex-col items-center gap-12 overflow-hidden rounded-6 border border-stroke bg-fg-1 p-24 text-center">
+                    {story.logo && (
+                        <Image
+                            class="h-20 w-auto object-contain dark:invert"
+                            src={story.logo}
+                            alt={`${story.organization} logo`}
+                        />
+                    )}
+                    <h2 class="text-h3 font-normal max-[640px]:text-h4">
+                        {story.organization}
+                    </h2>
+                    <p class="text-body text-text-subtitle">{story.quoteBy}</p>
+                    <div class="mt-4 space-y-16 text-left text-body leading-relaxed text-text-subtitle">
+                        {story.paragraphs.map((paragraph) => (
+                            <p>{paragraph}</p>
+                        ))}
+                    </div>
+                    <div
+                        class="absolute -top-1/5 left-1/2 -translate-x-1/2 -z-50 size-300"
+                        style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.2;"
+                    />
+                </article>
+            ))
+        }
+    </div>
+</Layout>

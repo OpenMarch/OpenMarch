@@ -70,6 +70,8 @@ const measureRangeString = (page: DrillChartPage, index: number): string => {
 };
 
 const FOOTER_BRANDING = "Made with OpenMarch";
+/** The bottom of each page kept for the footer. */
+const FOOTER_HEIGHT = 22;
 
 // svg-to-pdfkit prefers the root width/height attributes over the options,
 // so strip them to make the logo scale to the footer size (viewBox remains)
@@ -137,11 +139,6 @@ function drawPdfFooter(
     doc.page.margins = oldMargins;
 }
 
-/**
- * Draws one drill chart PDF: a landscape Letter page per SVG page with the
- * title bar, the field and the set/counts/measures, coordinates (individual
- * charts) and notes, then the notes appendix, then the footer on every page.
- */
 const HTML_TEXT_ENTITIES: Record<string, string> = {
     "&amp;": "&",
     "&lt;": "<",
@@ -150,6 +147,150 @@ const HTML_TEXT_ENTITIES: Record<string, string> = {
     "&#39;": "'",
 };
 
+/**
+ * The text between two tags. sanitize-html escapes it for HTML, but it goes in
+ * a PDF, so it's decoded again. Decode nowhere earlier: "&lt;fast&gt;" is text,
+ * and as "<fast>" it would be dropped as a tag.
+ */
+const decodeText = (html: string): string =>
+    html.replace(
+        /&(?:amp|lt|gt|quot|#39);/g,
+        (entity) => HTML_TEXT_ENTITIES[entity]!,
+    );
+
+/** Text in one style, within a line of notes. */
+type NotePart = PdfTextStyle & { text: string };
+
+/** A heading or line of notes (it may wrap), or with no parts, a gap. */
+interface NoteBlock {
+    parts: NotePart[];
+    fontSize: number;
+    /** The space below it */
+    gap: number;
+}
+
+/** Sizes of the headings the notes draw larger, relative to their text. */
+const HEADING_SCALES: Record<string, number> = { h1: 1.5, h2: 1.3, h3: 1.1 };
+
+const NOTE_TAGS = "h1 h2 h3 h4 h5 h6 p div br strong b em i ul ol li".split(
+    " ",
+);
+
+/** The lines of a page's notes, in order. */
+function noteBlocks(html: string, baseFontSize: number): NoteBlock[] {
+    let text = "";
+    try {
+        // Only the tags handled here
+        text = sanitizeHtml(html, {
+            allowedTags: NOTE_TAGS,
+            allowedAttributes: {},
+        });
+    } catch (error) {
+        console.error("Error sanitizing HTML:", error);
+    }
+
+    const blocks: NoteBlock[] = [];
+    // The line being read. Bold and italic carry on over its end
+    let parts: NotePart[] = [];
+    let bold = 0;
+    let italic = 0;
+    let heading: string | null = null;
+    // An item's bullet waits for the item's first text, to be on its line
+    let bullet = false;
+
+    const add = (piece: string, style: PdfTextStyle) => {
+        const last = parts.at(-1);
+        if (last && last.bold === style.bold && last.italic === style.italic)
+            last.text = (last.text + piece).replace(/\s+/g, " ");
+        else parts.push({ text: piece, ...style });
+    };
+    const addBullet = () => {
+        parts = [];
+        add("• ", { bold: heading !== null, italic: false });
+        bullet = false;
+    };
+    /** Ends the line. If it's blank, it's a gap where `blankLine` is set. */
+    const endLine = (blankLine: boolean) => {
+        // The line itself starts and ends without spaces
+        while (parts.length > 0 && !parts[0]!.text.trim()) parts.shift();
+        while (parts.length > 0 && !parts.at(-1)!.text.trim()) parts.pop();
+        if (parts.length > 0) {
+            parts[0]!.text = parts[0]!.text.trimStart();
+            parts.at(-1)!.text = parts.at(-1)!.text.trimEnd();
+            blocks.push({
+                parts,
+                fontSize:
+                    baseFontSize * (heading ? HEADING_SCALES[heading]! : 1),
+                gap: baseFontSize * (heading ? 0.3 : 0.2),
+            });
+        } else if (blankLine && !bullet)
+            blocks.push({
+                parts: [],
+                fontSize: baseFontSize,
+                gap: baseFontSize * 0.5,
+            });
+        parts = [];
+    };
+
+    for (const token of text.split(/(<[^>]*>)/)) {
+        const tag = token.match(/^<(\/?)([a-z0-9]+)/i);
+        if (!tag) {
+            // Spaces count: they sit between bold and plain words
+            const piece = decodeText(token).replace(/\s+/g, " ");
+            if (!piece) continue;
+            if (bullet && piece.trim()) addBullet();
+            add(piece, {
+                bold: heading !== null || bold > 0,
+                italic: heading === null && italic > 0,
+            });
+            continue;
+        }
+        const closes = tag[1] === "/";
+        const name = tag[2]!.toLowerCase();
+        if (name === "strong" || name === "b") bold += closes ? -1 : 1;
+        else if (name === "em" || name === "i") italic += closes ? -1 : 1;
+        else {
+            endLine(
+                name === "br" || (closes && (name === "p" || name === "div")),
+            );
+            if (name in HEADING_SCALES) heading = closes ? null : name;
+            else if (name === "li") {
+                // An empty item is its bullet alone
+                if (closes && bullet) {
+                    addBullet();
+                    endLine(false);
+                }
+                bullet = !closes;
+            }
+        }
+    }
+    endLine(false);
+    return blocks;
+}
+
+/** The first `length` characters of `parts`, then "…". */
+function cutParts(parts: readonly NotePart[], length: number): NotePart[] {
+    const kept: NotePart[] = [];
+    let left = length;
+    for (const part of parts) {
+        const chars = [...part.text];
+        kept.push({ ...part, text: chars.slice(0, left).join("") });
+        left -= chars.length;
+        if (left <= 0) break;
+    }
+    // Not after a space or the dots of notes that were already cut
+    while (kept.length > 1 && !kept.at(-1)!.text.replace(/[\s.…]+$/, ""))
+        kept.pop();
+    const last = kept.at(-1)!;
+    last.text = `${last.text.replace(/[\s.…]+$/, "")}…`;
+    return kept;
+}
+
+/**
+ * Draws one drill chart PDF: a landscape Letter page per SVG page with the
+ * title bar, the field and the set/counts/measures, coordinates (individual
+ * charts) and notes, then the notes appendix, then the footer on every page.
+ */
 export async function renderDrillChartPdf(
     args: DrillChartPdfArgs,
 ): Promise<Uint8Array> {
@@ -216,6 +357,23 @@ export async function renderDrillChartPdf(
     // Helvetica's ascender: other fonts sit on its baseline, not their own
     const HELVETICA_ASCENDER = 718;
 
+    // While true, `write` moves down the page as if it drew, but draws nothing
+    let measuring = false;
+    const put = (
+        text: string,
+        at: { x?: number; y?: number } | undefined,
+        options: PDFKit.Mixins.TextOptions,
+    ) => {
+        if (!measuring) {
+            if (at) doc.text(text, at.x, at.y, options);
+            else doc.text(text, options);
+            return;
+        }
+        if (at?.x !== undefined) doc.x = at.x;
+        if (at?.y !== undefined) doc.y = at.y;
+        doc.y += doc.heightOfString(text, options);
+    };
+
     /**
      * `doc.text` in Helvetica in the given style. Characters Helvetica can't
      * draw switch to the Noto pieces, in runs on the same line; text without
@@ -231,8 +389,7 @@ export async function renderDrillChartPdf(
         const runs = fonts.length ? pdfFontRuns(text, fonts, style) : [];
         if (!runs.some((run) => run.face)) {
             doc.font(helvetica(style));
-            if (x === undefined) doc.text(text, options);
-            else doc.text(text, x, y, options);
+            put(text, x === undefined ? undefined : { x, y }, options);
             return;
         }
         const size = state._fontSize;
@@ -253,15 +410,14 @@ export async function renderDrillChartPdf(
             at?: { x: number; y?: number },
         ) => {
             setFont(run);
-            if (run.fakeBold) {
+            if (run.fakeBold && !measuring) {
                 // Bold where the font only has regular: outline it too
                 doc.save();
                 doc.lineWidth(size * 0.03);
                 if (state._fillColor) doc.strokeColor(...state._fillColor);
             }
-            if (at) doc.text(run.text, at.x, at.y, runOpts);
-            else doc.text(run.text, runOpts);
-            if (run.fakeBold) doc.restore();
+            put(run.text, at, runOpts);
+            if (run.fakeBold && !measuring) doc.restore();
         };
 
         // Centered or right-aligned text that fits on one line: place the runs
@@ -340,307 +496,100 @@ export async function renderDrillChartPdf(
         return afterY + 2;
     }
 
-    // The text inside some HTML, tags dropped. sanitize-html escapes what's
-    // left for HTML, but this text goes in a PDF, so it's decoded again
-    const plainText = (html: string): string =>
-        sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} }).replace(
-            /&(?:amp|lt|gt|quot|#39);/g,
-            (entity) => HTML_TEXT_ENTITIES[entity]!,
+    /** Draws the parts of one line of notes, wrapped, and returns the y below it. */
+    const writeParts = (
+        parts: readonly NotePart[],
+        fontSize: number,
+        x: number,
+        y: number,
+        width: number,
+    ): number => {
+        doc.fontSize(fontSize);
+        parts.forEach((part, i) =>
+            write(part.text, part, x, i === 0 ? y : doc.y, {
+                width,
+                continued: i < parts.length - 1,
+            }),
         );
+        return doc.y;
+    };
 
+    /** The height `writeParts` would take, with nothing drawn. */
+    const partsHeight = (
+        parts: readonly NotePart[],
+        fontSize: number,
+        width: number,
+    ): number => {
+        measuring = true;
+        try {
+            return writeParts(parts, fontSize, 0, 0, width);
+        } finally {
+            measuring = false;
+        }
+    };
+
+    /**
+     * Draws a page's notes and returns the y below them. Notes that reach
+     * `maxY` are cut there and end in "…"; without it they flow onto more pages.
+     */
     const renderHtmlText = (
-        doc: InstanceType<typeof PDFDocument>,
         html: string,
         x: number,
         y: number,
         width: number,
         baseFontSize: number = 10,
+        maxY: number = Infinity,
     ): number => {
-        if (!html) return y;
-
-        // Sanitize HTML using sanitize-html library to prevent XSS and CodeQL warnings
-        // Allow only tags we explicitly handle for formatting
-        let text = "";
-        try {
-            text = sanitizeHtml(html, {
-                allowedTags: [
-                    "h1",
-                    "h2",
-                    "h3",
-                    "h4",
-                    "h5",
-                    "h6",
-                    "p",
-                    "div",
-                    "br",
-                    "strong",
-                    "b",
-                    "em",
-                    "i",
-                    "ul",
-                    "ol",
-                    "li",
-                ],
-                allowedAttributes: {}, // No attributes allowed
-            });
-        } catch (error) {
-            console.error("Error sanitizing HTML:", error);
-        }
-
-        // Decode HTML entities
-        const entityMap: Record<string, string> = {
-            "&amp;": "&",
-            "&lt;": "<",
-            "&gt;": ">",
-            "&quot;": '"',
-            "&#39;": "'",
-            "&apos;": "'",
-        };
-        text = text.replace(
-            /&(?:amp|lt|gt|quot|#39|apos);/g,
-            (match) => entityMap[match] || match,
-        );
-        text = text.replace(/&#(\d{1,6});/g, (match, num) => {
-            const code = parseInt(num, 10);
-            if (code >= 0 && code <= 0x10ffff) {
-                try {
-                    return String.fromCodePoint(code);
-                } catch {
-                    return match;
-                }
-            }
-            return match;
-        });
-        text = text.replace(/&#x([0-9a-fA-F]{1,6});/g, (match, hex) => {
-            const code = parseInt(hex, 16);
-            if (code >= 0 && code <= 0x10ffff) {
-                try {
-                    return String.fromCodePoint(code);
-                } catch {
-                    return match;
-                }
-            }
-            return match;
-        });
-
-        text = text.replace(/<li[^>]*>/gi, "• ");
-        text = text.replace(/<\/li>/gi, "\n");
-        text = text.replace(/<\/?(ul|ol)[^>]*>/gi, "\n");
-        text = text.replace(/<(p|div)[^>]*>/gi, "\n");
-
+        const blocks = noteBlocks(html, baseFontSize);
         let currentY = y;
-
-        // Extract and replace headings with placeholders to preserve them during splitting
-        const headingPlaceholders: Array<{
-            placeholder: string;
-            type: "h1" | "h2" | "h3";
-            content: string;
-        }> = [];
-        let placeholderCounter = 0;
-
-        text = text.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, (match, content) => {
-            const placeholder = `__HEADING_H1_${placeholderCounter++}__`;
-            headingPlaceholders.push({
-                placeholder,
-                type: "h1",
-                content: plainText(content).trim(),
-            });
-            return placeholder;
-        });
-
-        text = text.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, (match, content) => {
-            const placeholder = `__HEADING_H2_${placeholderCounter++}__`;
-            headingPlaceholders.push({
-                placeholder,
-                type: "h2",
-                content: plainText(content).trim(),
-            });
-            return placeholder;
-        });
-
-        text = text.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, (match, content) => {
-            const placeholder = `__HEADING_H3_${placeholderCounter++}__`;
-            headingPlaceholders.push({
-                placeholder,
-                type: "h3",
-                content: plainText(content).trim(),
-            });
-            return placeholder;
-        });
-
-        const blockSplitRegex = /(?:<br\s*\/?>|<\/(?:p|div)\s*>)/gi;
-        const blocks = text.split(blockSplitRegex);
-
-        if (blocks.length === 0 || (blocks.length === 1 && !blocks[0].trim())) {
-            blocks.length = 0;
-            blocks.push(text);
-        }
-
-        for (const block of blocks) {
-            const trimmedBlock = block.trim();
-            if (!trimmedBlock) {
-                currentY += baseFontSize * 0.5;
-                continue;
-            }
-
-            // Check for heading placeholders
-            const h1Placeholder = trimmedBlock.match(/__HEADING_H1_\d+__/);
-            const h2Placeholder = trimmedBlock.match(/__HEADING_H2_\d+__/);
-            const h3Placeholder = trimmedBlock.match(/__HEADING_H3_\d+__/);
-
-            if (h1Placeholder) {
-                const placeholder = h1Placeholder[0];
-                const heading = headingPlaceholders.find(
-                    (h) => h.placeholder === placeholder,
-                );
-                if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.5);
-                    write(heading.content, bold, x, currentY, { width });
-                    currentY = doc.y + baseFontSize * 0.3;
-                }
-                continue;
-            } else if (h2Placeholder) {
-                const placeholder = h2Placeholder[0];
-                const heading = headingPlaceholders.find(
-                    (h) => h.placeholder === placeholder,
-                );
-                if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.3);
-                    write(heading.content, bold, x, currentY, { width });
-                    currentY = doc.y + baseFontSize * 0.3;
-                }
-                continue;
-            } else if (h3Placeholder) {
-                const placeholder = h3Placeholder[0];
-                const heading = headingPlaceholders.find(
-                    (h) => h.placeholder === placeholder,
-                );
-                if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.1);
-                    write(heading.content, bold, x, currentY, { width });
-                    currentY = doc.y + baseFontSize * 0.3;
-                }
-                continue;
-            }
-
-            // Remove heading placeholders from block before processing
-            const blockWithoutPlaceholders = trimmedBlock
-                .replace(/__HEADING_H[1-3]_\d+__/g, "")
-                .trim();
-            if (!blockWithoutPlaceholders) {
-                currentY += baseFontSize * 0.5;
-                continue;
-            }
-
-            const formatTagsRegex =
-                /<(strong|b|em|i)(?:\s[^>]*)?>|<\/(strong|b|em|i)>/gi;
-            const parts: Array<{
-                text: string;
-                bold: boolean;
-                italic: boolean;
-            }> = [];
-            let inBold = false;
-            let inItalic = false;
-            let lastIndex = 0;
-            let match;
-
-            formatTagsRegex.lastIndex = 0;
-
-            while (
-                (match = formatTagsRegex.exec(blockWithoutPlaceholders)) !==
-                null
-            ) {
-                if (match.index > lastIndex) {
-                    const textBefore = blockWithoutPlaceholders.substring(
-                        lastIndex,
-                        match.index,
-                    );
-                    // Spaces count: they sit between bold and plain words
-                    const cleanText = plainText(textBefore).replace(
-                        /\s+/g,
-                        " ",
-                    );
-                    if (cleanText) {
-                        parts.push({
-                            text: cleanText,
-                            bold: inBold,
-                            italic: inItalic,
-                        });
-                    }
-                }
-
-                const tag = match[1] || match[2];
-                if (tag === "strong" || tag === "b") {
-                    inBold = !inBold;
-                } else if (tag === "em" || tag === "i") {
-                    inItalic = !inItalic;
-                }
-
-                lastIndex = match.index + match[0].length;
-            }
-
-            if (lastIndex < blockWithoutPlaceholders.length) {
-                const textAfter = blockWithoutPlaceholders.substring(lastIndex);
-                // Strip all HTML tags completely to prevent injection vulnerabilities
-                // We handle formatting separately via the regex parsing above
-                const cleanText = plainText(textAfter).replace(/\s+/g, " ");
-                if (cleanText) {
-                    parts.push({
-                        text: cleanText,
-                        bold: inBold,
-                        italic: inItalic,
-                    });
-                }
-            }
-
-            // The line itself starts and ends without spaces
-            while (parts.length > 0 && !parts[0].text.trim()) parts.shift();
-            while (parts.length > 0 && !parts[parts.length - 1].text.trim())
-                parts.pop();
-            if (parts.length > 0) {
-                parts[0].text = parts[0].text.trimStart();
-                parts[parts.length - 1].text =
-                    parts[parts.length - 1].text.trimEnd();
-            }
-
+        for (const [i, { parts, fontSize, gap }] of blocks.entries()) {
             if (parts.length === 0) {
-                const line = plainText(blockWithoutPlaceholders).trim();
-
-                if (line) {
-                    doc.fontSize(baseFontSize);
-                    write(line, regular, x, currentY, { width });
-                    currentY = doc.y + baseFontSize * 0.2;
-                }
-            } else {
-                doc.fontSize(baseFontSize);
-                let isFirst = true;
-                let startX = x;
-
-                for (let i = 0; i < parts.length; i++) {
-                    const part = parts[i];
-                    if (!part.text) continue;
-
-                    write(
-                        part.text,
-                        { bold: part.bold, italic: part.italic },
-                        isFirst ? x : startX,
-                        isFirst ? currentY : doc.y,
-                        {
-                            width,
-                            continued: i < parts.length - 1,
-                        },
-                    );
-
-                    if (isFirst) {
-                        isFirst = false;
-                        startX = doc.x;
-                    }
-                }
-
-                currentY = doc.y + baseFontSize * 0.2;
+                currentY += gap;
+                continue;
             }
+            if (maxY !== Infinity) {
+                // Blank lines before it don't push it into the footer
+                const line = partsHeight(cutParts(parts, 1), fontSize, width);
+                currentY = Math.max(y, Math.min(currentY, maxY - line));
+                const top = currentY;
+                const fits = (shown: readonly NotePart[]) =>
+                    top + partsHeight(shown, fontSize, width) <= maxY;
+                // This line has to carry the "…" if the next one has no room
+                const nextFits = () => {
+                    let nextY = top + partsHeight(parts, fontSize, width) + gap;
+                    for (const next of blocks.slice(i + 1)) {
+                        if (next.parts.length > 0) {
+                            const start = cutParts(next.parts, 1);
+                            nextY += partsHeight(start, next.fontSize, width);
+                            return nextY <= maxY;
+                        }
+                        nextY += next.gap;
+                    }
+                    return true;
+                };
+                if (!fits(parts) || !nextFits()) {
+                    // The most of it that fits with the "…"
+                    let low = 0;
+                    let high = parts.reduce(
+                        (total, { text }) => total + [...text].length,
+                        0,
+                    );
+                    while (low < high) {
+                        const middle = Math.ceil((low + high) / 2);
+                        if (fits(cutParts(parts, middle))) low = middle;
+                        else high = middle - 1;
+                    }
+                    return writeParts(
+                        cutParts(parts, low),
+                        fontSize,
+                        x,
+                        currentY,
+                        width,
+                    );
+                }
+            }
+            currentY = writeParts(parts, fontSize, x, currentY, width) + gap;
         }
-
         return currentY;
     };
 
@@ -807,12 +756,12 @@ export async function renderDrillChartPdf(
         const notesStartY = doc.y + 2;
         if (notesHtml) {
             yRight = renderHtmlText(
-                doc,
                 notesHtml,
                 rightX,
                 notesStartY,
                 rightColWidth,
                 10,
+                pageHeight - FOOTER_HEIGHT,
             );
         } else {
             yRight = notesStartY;
@@ -896,7 +845,6 @@ export async function renderDrillChartPdf(
             const notesStartY = doc.y + 4;
 
             renderHtmlText(
-                doc,
                 entry.notesHtml,
                 margin,
                 notesStartY,

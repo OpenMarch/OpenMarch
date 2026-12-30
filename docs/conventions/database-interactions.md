@@ -546,6 +546,7 @@ return results.map(([row], i) => {
 - `stopAtMissingRow` stops after the first query that returns no row. Use it where a loop would refuse a missing row, so nothing after it is written first.
 - Reads that don't depend on each other can share a batch too. A query that needs an earlier one's result can't.
 - Don't use a batch to skip a check. `transactionWithHistory` runs every commit-time check on every edit.
+- An edit that needs to know where marchers are before it writes calls `readEditPositions(tx)`. It asks the resolver in memory only when that is proven to match the tables, and reads them otherwise.
 
 ## 🚫 **What NOT to Do**
 
