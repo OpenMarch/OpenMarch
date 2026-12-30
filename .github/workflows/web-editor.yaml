@@ -19,9 +19,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to put on editor.openmarch.com and openmarch.com (e.g. v0.2.0), such as an older one to roll back"
+        description: "Release tag to deploy (e.g. v0.2.0), such as an older one to roll back"
         required: true
         type: string
+      site:
+        description: "Which site to move to it"
+        required: true
+        type: choice
+        default: both
+        options:
+          - both
+          - web editor
+          - website
 
 # The pushes use the STABLE_DEPLOY_KEY deploy key: the `stable` ruleset lets
 # only deploy keys through, and GITHUB_TOKEN can't push changes to workflow
@@ -38,6 +47,7 @@ jobs:
     # Pre-releases don't go to the stable site.
     if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +57,7 @@ jobs:
       # Forced, so `stable` can move back for a rollback or a patch release
       # of an older version.
       - name: Move stable to this release
+        if: inputs.site != 'website'
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
@@ -56,6 +67,7 @@ jobs:
       # Forced too: it drops changes publish-website.yaml added since the last
       # release, which this release has from `main`.
       - name: Move website to this release
+        if: inputs.site != 'web editor'
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |

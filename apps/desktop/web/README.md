@@ -307,8 +307,8 @@ its own Worker on a Custom Domain (`web/wrangler.jsonc`):
 
 `.github/workflows/web-editor.yaml` force-pushes each published,
 non-pre-release GitHub release's tag to `stable`, and to `website`, which
-openmarch.com is built from (`apps/website/README.md`). To roll both back,
-run it from the Actions tab with an older tag. A tag that predates the web editor fails
+openmarch.com is built from (`apps/website/README.md`). To roll back,
+run it from the Actions tab with an older tag and choose which site to move. A tag that predates the web editor fails
 to build.
 
 Only that workflow moves `stable`: a ruleset blocks every push except

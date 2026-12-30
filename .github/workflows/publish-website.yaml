@@ -15,7 +15,8 @@ on:
         required: true
         type: string
 
-# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml.
+# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml. Only the last
+# step gets it, so the packages the build installs and runs can't read it.
 permissions:
   contents: read
   pull-requests: read
@@ -27,14 +28,16 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: website
           fetch-depth: 0
-          ssh-key: ${{ secrets.STABLE_DEPLOY_KEY }}
+          persist-credentials: false
 
       - name: Copy the pull request onto website
+        id: copy
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pull_request }}
@@ -64,9 +67,43 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git cherry-pick -x "$sha" \
             || fail "#$PR doesn't apply to the released website. It builds on a change that isn't released yet."
+          echo "copied=true" >> "$GITHUB_OUTPUT"
 
-          # Catches a page that names a label, shortcut or picture the release doesn't have.
-          node apps/website/scripts/check-guide.mjs
+      # The change passed these on `main`. They run again because the release may lack
+      # something it uses: a component, or a label, shortcut or picture a page names.
+      - name: Install Node.js
+        if: steps.copy.outputs.copied
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
-          # Not forced: if a release moved the branch meanwhile, this fails. Run it again.
-          git push origin HEAD:refs/heads/website
+      - name: Setup pnpm
+        if: steps.copy.outputs.copied
+        uses: pnpm/action-setup@v4.1.0
+
+      - name: Install project dependencies
+        if: steps.copy.outputs.copied
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check every page and picture
+        if: steps.copy.outputs.copied
+        run: |
+          pnpm --dir apps/website check:guide
+          pnpm --dir apps/website check:media
+
+      - name: Build the website
+        if: steps.copy.outputs.copied
+        run: pnpm turbo run build --filter=@openmarch/website
+
+      # Not forced: if a release moved the branch meanwhile, this fails. Run it again.
+      - name: Publish
+        if: steps.copy.outputs.copied
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.STABLE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$DEPLOY_KEY"
+          git push "git@github.com:$GITHUB_REPOSITORY.git" HEAD:refs/heads/website

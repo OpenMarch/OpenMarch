@@ -11,9 +11,9 @@ pnpm site dev
 Cloudflare Pages builds openmarch.com from the `website` branch, not from `main`, so the user guide describes the version people have:
 
 - **On a release:** `.github/workflows/web-editor.yaml` points `website` at each published release, together with the web editor's `stable` branch. Betas and nightlies don't move it.
-- **Between releases:** merge the change into `main` as usual, then run **Publish to Website** from the Actions tab with the pull request's number (`gh workflow run publish-website.yaml -f pull_request=1234`). It takes website-only changes, such as a guide correction or new pricing. A pull request that also changes the app waits for its release.
+- **Between releases:** merge the change into `main` as usual, then run **Publish to Website** from the Actions tab with the pull request's number (`gh workflow run publish-website.yaml -f pull_request=1234`). It takes website-only changes, such as a guide correction or new pricing. It builds the site with the change before publishing, so a change that needs something unreleased is refused. A pull request that also changes the app or a shared package waits for its release.
 - **Blog posts in the CMS** publish at any time: the CMS calls a Cloudflare deploy hook (`WEBSITE_DEPLOY_HOOK_URL`), which must build `website`.
-- **Rolling back:** run **Web Editor and Website** from the Actions tab with an older tag. It moves the web editor too, and drops anything published since that release, so publish those again.
+- **Rolling back:** run **Web Editor and Website** from the Actions tab with an older tag, and choose `website` to leave the web editor where it is. It drops anything published since that release, so publish those again.
 
 Never commit to `website` directly: the next release replaces it. The site as it is on `main`, with the guide for the coming release, is Cloudflare's preview of the `main` branch.
 

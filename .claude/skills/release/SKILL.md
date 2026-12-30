@@ -167,6 +167,7 @@ gh api "repos/$R/commits/$SHA/check-runs?per_page=100" \
 - All nine feeds say `$V`.
 - The Snap is `$V` on `stable` for amd64. arm64 has no current Snap and stays on an old version.
 - The web editor deploys from the `stable` branch, which publishing moves. Wait for the `openmarch-editor` build, then open <https://editor.openmarch.com>.
+- openmarch.com and its user guide deploy from the `website` branch, which publishing also moves. Wait for the Cloudflare Pages `openmarch` build, then check that the guide covers this version's changes.
 
 ## 9. Finish
 
