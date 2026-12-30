@@ -505,6 +505,7 @@ export function bakeChannelData(
                       layout.channels.body.rows > 0,
                       opts.keep,
                   ),
+                  turn?.root ?? null,
               )
             : null;
     return { data, layout, limits, cpuCopy, excerpt, stride, prop };
