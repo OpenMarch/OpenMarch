@@ -54,6 +54,9 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
   followers get up to 0.75 steps from the path, the same as with no corner kept. In the six nudges
   measured it was never worse than without the kept corner. Drawing the later trail again doesn't
   help while they stand off the line; putting them back does.
+- Where the way through the line crosses itself, a marcher standing right on the crossing can be read on
+  the wrong pass, and that trail can then space its followers wrongly. It takes a loop shorter than the
+  line itself, a few steps across.
 - Curves are still walked marcher to marcher: only corners are kept.
 - A bent line placed with the shape tools has no trail behind it, so a trail out of it still goes
   straight from marcher to marcher.
@@ -66,5 +69,6 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
   redraw, Reverse, and an edit to the earlier trail.
 - `apps/desktop/src/pathways/__test__/trailRedrawn.test.tsx`: a stored trail drawn again through the
   Follow command and the pen's save, a click on its end spot, undo and redo, Escape, a point edit that
-  leaves it alone, and a redraw after the earlier trail is removed or a marcher beside the corner moves.
+  leaves it alone, and a redraw after the earlier trail is removed, a marcher beside the corner moves
+  or the end spots move on.
 - `apps/desktop/e2e/browser/tests/follow-corner.spec.mts`: the two trails drawn in the app.

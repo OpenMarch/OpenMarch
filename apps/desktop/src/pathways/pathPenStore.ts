@@ -126,7 +126,8 @@ export interface PathSession {
     readonly byRoute?: boolean;
     /**
      * While a stored trail is drawn again: the trail as stored, which Escape shows again.
-     * `target` then starts along the line it would be saved with (R-9″, `readRedrawnLineUp`).
+     * `target` then starts along the line it would be saved with (R-9″, `readRedrawnLineUp`) and
+     * ends where its leader does now (`redrawnTo`).
      */
     readonly replaced?: PathTarget;
     /** Which drawing this is, so a finish that waited doesn't end the next one (`startDrawing`) */
@@ -638,10 +639,26 @@ async function readRedrawnLineUp(target: PathTarget): Promise<void> {
             ? {
                   ...s,
                   target: { ...target, trail: { ...trail, lineUp } },
-                  replaced: target,
+                  replaced: s.replaced ?? target,
               }
             : s,
     );
+}
+
+/** Whether two spots are one but for rounding: within 0.25 field units, about 0.02 steps */
+const sameSpot = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.25;
+
+/**
+ * What drawing `target` again draws. A stored trail its line ends along runs to its own last point
+ * (R-13″), which stays behind when its end spots are moved: drawn again it runs to where its
+ * leader ends now, not past that spot and back.
+ */
+function redrawnTo(target: PathTarget): PathTarget {
+    const { routeId, trail, to } = target;
+    const end = trail?.members.at(-1)?.to;
+    return routeId === null || !trail?.along || !end || sameSpot(end, to)
+        ? target
+        : { ...target, to: end };
 }
 
 /** Drawings started so far (`PathSession.drawing`) */
@@ -658,10 +675,12 @@ export function startDrawing(
     object = false,
     byRoute = object,
 ): void {
+    const drawn = redrawnTo(target);
     usePathPenStore.setState({
         session: {
             phase: "drawing",
-            target,
+            target: drawn,
+            ...(drawn === target ? {} : { replaced: target }),
             drill,
             points: [],
             pointer: null,
@@ -672,7 +691,7 @@ export function startDrawing(
             drawing: ++drawings,
         },
     });
-    void readRedrawnLineUp(target);
+    void readRedrawnLineUp(drawn);
 }
 
 /**
@@ -694,11 +713,12 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             .sort((a, b) => a - b)
             .join(",");
     if (ids(session.target) !== ids(target)) return false;
+    const drawn = redrawnTo(target);
     usePathPenStore.setState({
         session: {
             ...session,
-            target,
-            replaced: undefined,
+            target: drawn,
+            replaced: drawn === target ? undefined : target,
             drawing: ++drawings,
             drill,
             // A new point's id is given on save; a stored trail's or path's ids aren't these
@@ -708,7 +728,7 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             })),
         },
     });
-    void readRedrawnLineUp(target);
+    void readRedrawnLineUp(drawn);
     return true;
 }
 
@@ -1720,14 +1740,14 @@ async function straightRedraws(session: PathSession): Promise<boolean> {
 
 /**
  * The points a drawing is saved with. A stored trail its line ends along stops at its last point
- * (R-13″), so drawn again it gets its end spot as that point: the drawing shows the leg there.
+ * (R-13″), so drawn again it gets its leader's end spot as that point: the drawing shows the leg
+ * there. A last point already on it, but for rounding, needs none.
  */
 function pointsToSave(session: PathSession): readonly PathPoint[] {
     const { points, target } = session;
     const last = points.at(-1)?.at;
     const { to } = target;
-    return redrawnTrail(session)?.along &&
-        !(last?.x === to.x && last.y === to.y)
+    return redrawnTrail(session)?.along && !(last && sameSpot(last, to))
         ? [...points, { at: to }]
         : points;
 }
@@ -1776,6 +1796,12 @@ export async function finishDrawing(
             ? (rippleDrawnPlanOf(session)?.entrance ?? null)
             : enter;
     const ok = await save(points, false, shown);
+    // Another drawing started, or the path let go, while it was being saved: that one stays
+    const now = usePathPenStore.getState().session;
+    if (!now || now.drawing !== session.drawing) {
+        if (ok) usePathPenStore.setState((s) => ({ saved: s.saved + 1 }));
+        return;
+    }
     // A trail dragged out (step 4b): the stored trail is read again and shown as any trail is
     if (ok && session.follow) {
         usePathPenStore.setState((state) => ({

@@ -394,6 +394,97 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         expect(await undoSteps()).toBe(steps);
     });
 
+    it("runs to where the leader ends now, once the end spots have moved on, never past them and back", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, drawAgain, route, step } = await setUp(db, wrapper);
+        const ends = spots(33);
+        const moved: XY = [ends[5]![0], ends[5]![1] - 8 * step];
+        await act(async () => {
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...SECOND },
+                moves: LINE.map((marcherId, i) => ({
+                    marcherId,
+                    x: ends[i]![0],
+                    y: ends[i]![1] - 8 * step,
+                })),
+            });
+            await timelineResolverSettled();
+        });
+        await waitFor(() =>
+            expect(session()!.target.trail!.members.at(-1)!.to).toEqual({
+                x: moved[0],
+                y: moved[1],
+            }),
+        );
+        const stored = session()!.target.to;
+        /** The farthest anyone walks back down the field, in steps */
+        const back = async () => {
+            await timelineResolverSettled();
+            let most = 0;
+            let low = spots(17).map(([, y]) => y);
+            for (let b = 17; b <= 33; b += 0.125) {
+                const now = spots(b).map(([, y]) => y);
+                now.forEach((y, i) => (most = Math.max(most, y - low[i]!)));
+                low = low.map((y, i) => Math.min(y, now[i]!));
+            }
+            return most / step;
+        };
+
+        // The drawing ends there, and Escape shows the trail as it's stored
+        await drawAgain();
+        expect(session()!.target.to).toEqual({ x: moved[0], y: moved[1] });
+        act(() => closePath());
+        expect(session()!.target.to).toEqual(stored);
+
+        // A point on the leader's spot, one short of it, then one a hair past it
+        const middle: XY = [on[0], (on[1] + turned[1]) / 2];
+        for (const [placed, saved] of [
+            [moved, [moved]],
+            [middle, [middle, moved]],
+            [[moved[0], moved[1] - 0.1], [[moved[0], moved[1] - 0.1]]],
+        ] as [XY, XY[]][]) {
+            await drawAgain();
+            act(() => addPoint({ x: placed[0], y: placed[1] }));
+            await act(async () => finishDrawing());
+            expect((await route()).points.map((q) => q.at)).toEqual(saved);
+            expect(await back()).toBeLessThan(0.02);
+            await waitFor(() => expect(session()!.phase).toBe("closed"));
+        }
+    });
+
+    it("a save that ends late leaves the drawing started since alone", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, drawAgain, step } = await setUp(db, wrapper);
+        await drawAgain();
+        await waitFor(() => expect(session()!.replaced).toBeDefined());
+        act(() => addPoint({ x: on[0], y: on[1] }));
+        let done = () => {};
+        const writing = new Promise<void>((resolve) => (done = resolve));
+        const busy = withTimelineWriteLock(() => writing);
+        let saved!: Promise<void>;
+        act(() => {
+            saved = finishDrawing();
+            const { target } = session()!;
+            closePath();
+            startDrawing(target, "M6");
+            addPoint({ x: on[0] + step, y: (on[1] + turned[1]) / 2 });
+        });
+        await act(async () => {
+            done();
+            await busy;
+            await saved;
+        });
+        expect(session()!.phase).toBe("drawing");
+        expect(session()!.points).toHaveLength(1);
+    });
+
     it("keeps a corner it has when the earlier trail is gone or a marcher has moved", async ({
         db,
         wrapper,
