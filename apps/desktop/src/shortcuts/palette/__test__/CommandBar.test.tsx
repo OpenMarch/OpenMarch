@@ -357,10 +357,9 @@ describe("one-liners", () => {
         expect(oneLinerAnswers("boxes 2", ["Box"])).toBeNull();
     });
 
-    it("start with a name that ends in … as it's typed, without the …", () => {
-        expect(oneLinerAnswers("facing: angle 45", ["Facing: Angle…"])).toEqual(
-            ["45"],
-        );
+    it("start with a name that ends in …, typed or not", () => {
+        for (const query of ["facing: angle 45", "facing: angle… 45"])
+            expect(oneLinerAnswers(query, ["Facing: Angle…"])).toEqual(["45"]);
     });
 });
 
@@ -410,19 +409,23 @@ describe("commands with typed parameters (an action's `params`)", () => {
         expect(run).toHaveBeenCalledWith({ counts: 8, interval: 3, turn: 90 });
     });
 
-    it("know which one-liners they understand, without beginning", () => {
-        const { understands } = paramsCommand(["Make page"], params, vi.fn());
-        expect(understands!(["16", "2½", "-45"])).toBe(true);
-        // The rest are asked
-        expect(understands!(["16"])).toBe(true);
-        expect(understands!(["front"])).toBe(false);
-        expect(understands!(["16", "wide"])).toBe(false);
-        expect(understands!(["0"])).toBe(false);
-        // More answers than it asks for
-        expect(understands!(["16", "2", "45", "9"])).toBe(false);
-    });
+    it.each(["45", "-45°", "½", "45 degrees", "4 80", "-", "4.", "0"])(
+        "take a one-liner's numbers, right or not: %s",
+        (typed) => {
+            const { takes } = paramsCommand(["Turn"], params, vi.fn());
+            expect(takes!(typed.split(" "))).toBe(true);
+        },
+    );
 
-    it("are a one-liner only when its answers are understood, not for another command's name", () => {
+    it.each(["front", "angle 45", "角度"])(
+        "don't take a word, as in another command's name: %s",
+        (typed) => {
+            const { takes } = paramsCommand(["Turn"], params, vi.fn());
+            expect(takes!(typed.split(" "))).toBe(false);
+        },
+    );
+
+    it("are a one-liner for a number, not for another command's name", () => {
         const turn = vi.fn();
         offs.push(
             registerActionHandler("facingAngle", {
@@ -437,8 +440,10 @@ describe("commands with typed parameters (an action's `params`)", () => {
             fireEvent.change(input, { target: { value: query } });
             expect(optionLabels().join()).not.toMatch(/Angle… (angle|front)/);
         }
-        fireEvent.change(input, { target: { value: "face 45" } });
-        expect(optionLabels()[0]).toContain("Facing: Angle… 45");
+        for (const query of ["face 45", "face 45 degrees"]) {
+            fireEvent.change(input, { target: { value: query } });
+            expect(optionLabels()[0]).toContain("Facing: Angle… 45");
+        }
     });
 
     it("pass the answers to the action's handler over its own args", () => {
