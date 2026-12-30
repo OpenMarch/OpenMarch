@@ -74,7 +74,6 @@ const INTERVAL: ToolParam<CircleParams> = {
         return steppedCircle(base, n, (steps - was) * env.stepPx, env);
     },
     widen(p, n, by, env) {
-        if (p.interval / env.stepPx + by < 0.5 - 1e-9) return null;
         const next = steppedCircle(p, n, by * env.stepPx, env);
         return next === p ? null : next;
     },

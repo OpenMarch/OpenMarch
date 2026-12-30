@@ -113,18 +113,27 @@ function registerHandlers() {
 /**
  * The drill chart export's two calls, writing each chart's SVG pages (the
  * PDF's input) beside the video export's file, in `exported-drill-charts/`:
- * `<drill number or MAIN>-<page index>.svg`. No PDF is made.
+ * `<drill number or MAIN>-<page index>.svg`. No PDF is made. A field image
+ * converted for the PDFs is written as `field-image`.
  */
 function registerDrillChartExportHandlers() {
-    ipcMain.handle("export:createExportDirectory", async () => {
-        if (!videoExportPath) throw new Error("No test output folder");
-        const exportDir = path.join(
-            path.dirname(videoExportPath),
-            "exported-drill-charts",
-        );
-        await fs.promises.mkdir(exportDir, { recursive: true });
-        return { exportName: "show", exportDir };
-    });
+    ipcMain.handle(
+        "export:createExportDirectory",
+        async (_, _defaultName: string, fieldImage?: unknown) => {
+            if (!videoExportPath) throw new Error("No test output folder");
+            const exportDir = path.join(
+                path.dirname(videoExportPath),
+                "exported-drill-charts",
+            );
+            await fs.promises.mkdir(exportDir, { recursive: true });
+            if (fieldImage)
+                await fs.promises.writeFile(
+                    path.join(exportDir, "field-image"),
+                    chunkBytes(fieldImage),
+                );
+            return { exportName: "show", exportDir };
+        },
+    );
     ipcMain.handle(
         "export:generateDocForMarcher",
         async (

@@ -245,10 +245,10 @@ const snapsRadius = (p: CircleParams, env: ToolEnv): boolean =>
 
 /**
  * The circle stepped by `by` field units from its current size: an Outline circle's radius
- * moves by the grid's step (half steps with no rounding) and the interval follows (#1627), so scrubbing and the size shortcut keep
- * it on the grid, down to the least interval (`intervalForRim`). A Spread circle, or one with
- * snapping off, steps its interval by the same amount instead. Unchanged (the same object) when
- * the step lands where it was, or rounding would take it the other way.
+ * moves by the grid's step (half steps with no rounding) and the interval follows (#1627), so
+ * scrubbing keeps it on the grid, down to the least size (`intervalForRim`). A Spread circle, or
+ * one with snapping off, steps its interval by the same amount instead. Unchanged (the same object)
+ * when the step lands where it was, or rounding would take it the other way.
  */
 export function steppedCircle(
     p: CircleParams,
@@ -265,9 +265,9 @@ export function steppedCircle(
 
 /**
  * One Expand (`by` 1) or Shrink (-1) of an Outline circle with snapping on: its radius to the next
- * spot of the grid that way, the interval whatever that takes (#1627). A Shrink that reaches the least
- * interval stops there, its radius off the grid (`intervalForRim`). Null where it can't go;
- * undefined for a circle whose interval takes the step instead.
+ * spot of the grid that way, the interval whatever that takes (#1627). Shrink stops at the least
+ * size (`intervalForRim`). Null where it can't go; undefined for a circle whose interval takes the
+ * step instead.
  */
 export function expandedCircle(
     p: CircleParams,
