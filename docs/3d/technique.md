@@ -566,6 +566,10 @@ per height class, loaded only for a show with percussion.
   moving "forward and backwards towards the front and back". It stays in the
   plane the pole turns in; in a 45 toss that plane is the tilted one (the
   builder's reading).
+- **In a toss the silk is wide open** (owner, 2026-12-30): "they should
+  fully expand in the air so we can actually see what is on the flag". It
+  stands square to its pole from just after the release until the hands
+  come to catch it, however fast it turns.
 - **A flag's silk has momentum** (owner, 2026-12-15): it "needs some
   movement and should have some physics". It carries on past a stop, swings
   back and settles, and it isn't to look "a bit stiff". "If it ever hits the

@@ -209,6 +209,40 @@ describe("swing flags playing their circles", () => {
                 }
             });
 
+    // Spread in the air, a silk stays one sheet that moves smoothly, through
+    // the catch too; and the flag a pair doesn't throw is not stirred by it.
+    for (const quality of ["high", "low"] as const)
+        for (const [turns, counts] of [
+            [1, 2],
+            [1, 3],
+            [2, 3],
+            [2, 4],
+        ])
+            it(`a tossed silk never jumps, and the held one hangs still: ${turns} over ${counts}, ${quality}`, () => {
+                const stage = swing(
+                    "doubleSwingFlag",
+                    [
+                        {
+                            from: 8,
+                            to: 8 + counts,
+                            value: "toss",
+                            settings: { turns },
+                        },
+                    ],
+                    { quality },
+                );
+                const thrown = measure(stage, 7, 10 + counts, { i: 0 });
+                expect(thrown.turn, "turn a frame").toBeLessThan(20);
+                expect(thrown.step, "step a frame").toBeLessThan(0.5);
+                // (as few as a 6 ft flag's tosses may have, `ON_ARM`)
+                expect(
+                    thrown.arm,
+                    "frames an arm is in it",
+                ).toBeLessThanOrEqual(5);
+                const kept = measure(stage, 7, 8 + counts, { i: 1 });
+                expect(kept.step, "held one's step").toBeLessThan(0.1);
+            });
+
     it("a pair's second silk is drawn on the left hand, the first's mirror image at rest", () => {
         const stage = swing("doubleSwingFlag", []);
         stage.set(4);

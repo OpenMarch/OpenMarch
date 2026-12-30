@@ -170,8 +170,9 @@ export interface GuardMove {
     /**
      * Only with `silkInPlane`: it turns so fast that a fly hanging behind
      * its pole would lie folded back over the silk, so the cloth goes round
-     * with the pole and opens out (a double time). The counts it takes to,
-     * from when the silk is in its plane.
+     * with the pole and opens out (a double time). In a toss, whose pole no
+     * hand holds, it is spread wide open too, square to the pole. The counts
+     * it takes to, from when the silk is in its plane.
      */
     silkOpens?: number;
     /**

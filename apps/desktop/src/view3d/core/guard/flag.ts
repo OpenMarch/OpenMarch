@@ -1460,7 +1460,8 @@ const TOSS: GuardMove = {
     lead: 1.5,
     keys: lockAndThrow(),
     ends: "flag.flatRight",
-    silkInPlane: 0.5,
+    silkInPlane: 0.125,
+    silkOpens: 0.125,
     air: {
         turns: "setting",
         turnSign: 1,
@@ -1542,7 +1543,8 @@ const TOSS_45: GuardMove = {
     lead: 1.5,
     keys: lockAndTurn(),
     ends: "flag.flatRight",
-    silkInPlane: 0.5,
+    silkInPlane: 0.125,
+    silkOpens: 0.125,
     air: {
         turns: "setting",
         turnSign: -1,

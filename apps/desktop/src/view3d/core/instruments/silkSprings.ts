@@ -82,7 +82,7 @@ export const SILK_SPRINGS = {
     flat: 22,
     flattens: [1, 3],
     /**
-     * A double time's silk opens out (`GuardMove.silkOpens`) from a turn of
+     * A silk that opens out (`GuardMove.silkOpens`) does from a pole's turn of
      * `fast`, rad/s: the air by the cloth goes round with it, or the fly's
      * spring would hang so far back it lay folded over; and the cloth is
      * too taut to stay folded: how far
@@ -92,6 +92,16 @@ export const SILK_SPRINGS = {
     fast: [4, 7],
     unfolds: 1.1,
     folded: [0.7, 0],
+    /**
+     * A tossed flag's silk is spread wide open, square to its pole, so the
+     * whole print can be read: how fast it comes to that while no hand has the
+     * pole, per second, and from what turn of the pole it starts to and does
+     * wholly, rad/s.
+     */
+    opensWide: 20,
+    opensWideAt: [0.3, 1.2],
+    /** The part of the lean around a hand (`bend`) one spread that way keeps. */
+    bendWide: 0.5,
     /** How much harder it is flung out then: 1 is twice as hard. */
     steady: 1,
     /**
@@ -1411,8 +1421,21 @@ export class SilkSprings {
         // and nothing pushes it away from the performer)
         const arms = cloth.arms === true && tall > 0;
         if (arms) this.freeHands(cloth, to, oB);
-        const held =
-            1 - (arms ? inPlane * Math.min(this.free[0], this.free[1]) : 0);
+        // how far a tossed silk is held to the plane by nothing but the air: a
+        // swing flag's whenever no hand has that one (its pair may be held)
+        const flies = arms
+            ? (cloth.loose ? 1 : inPlane) * Math.min(this.free[0], this.free[1])
+            : 0;
+        const held = 1 - flies;
+        // square to the pole in that plane, on the side a silk trails a turning
+        // pole on, and how firmly one in the air is spread that way
+        const Sx = Nz * Yy - Ny * Yz;
+        const Sy = Nx * Yz - Nz * Yx;
+        const Sz = Ny * Yx - Nx * Yy;
+        let opensBy =
+            flies *
+            (cloth.loose ? 1 : Math.max(to[oB + 13] - 1, 0)) *
+            ramp(P.opensWideAt[0], P.opensWideAt[1], turn);
         const lean = 1 - Yy * Yy;
         const climbs =
             lean > 1e-6
@@ -1448,12 +1471,17 @@ export class SilkSprings {
             // and where the pole is slow, its weight: to the pole's low side
             const falls = P.rollsDown;
             const w = 1 - carried;
+            // (spread in the air, to that side all the way)
+            const o = 1 - opensBy;
             this.roll(
                 state,
                 q,
-                carried * (cx / cl) + w * (ownX + falls * Yy * Yx),
-                carried * (cy / cl) + w * (ownY - falls * lean),
-                carried * (cz / cl) + w * (ownZ + falls * Yy * Yz),
+                opensBy * Sx +
+                    o * (carried * (cx / cl) + w * (ownX + falls * Yy * Yx)),
+                opensBy * Sy +
+                    o * (carried * (cy / cl) + w * (ownY - falls * lean)),
+                opensBy * Sz +
+                    o * (carried * (cz / cl) + w * (ownZ + falls * Yy * Yz)),
                 Yx,
                 Yy,
                 Yz,
@@ -1468,7 +1496,8 @@ export class SilkSprings {
                 state[q + 1] * (Nz * Yx - Nx * Yz) +
                 state[q + 2] * (Nx * Yy - Ny * Yx);
             planar *= ramp(0, 0.7, -trails);
-            const on = inPlane;
+            planar = Math.max(planar, opensBy);
+            const on = Math.max(inPlane, opensBy);
             ownX += on * (state[q] - ownX);
             ownY += on * (state[q + 1] - ownY);
             ownZ += on * (state[q + 2] - ownZ);
@@ -1486,6 +1515,17 @@ export class SilkSprings {
             planar *
             Math.max(to[oB + 13] - 1, 0) *
             ramp(P.fast[0], P.fast[1], turn);
+        // (not until it is there, or the replays from two starts could be spread
+        // to either side)
+        if (opensBy > 0) {
+            let trails = 0;
+            for (let r = 0; r < rows; r++) {
+                const i = r * segments * 9;
+                trails += state[i] * Sx + state[i + 1] * Sy + state[i + 2] * Sz;
+            }
+            opensBy *= ramp(0, 0.4, trails / rows);
+        }
+        const spread = 1 - Math.exp(-h * P.opensWide * opensBy);
         const { pulls, winds } = this;
         // how much the travel has of the air there is, over its own square:
         // the pole's sweep stirs up the rest
@@ -1707,19 +1747,32 @@ export class SilkSprings {
                 let ex = dx + h * sx;
                 let ey = dy + h * sy;
                 let ez = dz + h * sz;
+                let bent = 0;
                 if (stays > 0) {
                     // (what of its swing and its way leaves the plane the pole sweeps dies)
                     const swings = stays * (sx * Nx + sy * Ny + sz * Nz);
                     sx -= swings * Nx;
                     sy -= swings * Ny;
                     sz -= swings * Nz;
-                    const bent = bends
+                    bent = bends
                         ? (1 - held) * this.bendAt(state, i, to, oB)
                         : 0;
                     const leaves = stays * (dx * Nx + dy * Ny + dz * Nz - bent);
                     ex = dx + h * sx - leaves * Nx;
                     ey = dy + h * sy - leaves * Ny;
                     ez = dz + h * sz - leaves * Nz;
+                }
+                if (spread > 0) {
+                    // (and still around a hand in the way)
+                    const around = P.bendWide * bent;
+                    ex += spread * (Sx + around * Nx - ex);
+                    ey += spread * (Sy + around * Ny - ey);
+                    ez += spread * (Sz + around * Nz - ez);
+                    // (and its swing goes with the pole's turn, or it would
+                    // gather against this until it won)
+                    sx += spread * (Wy * dz - Wz * dy - sx);
+                    sy += spread * (Wz * dx - Wx * dz - sy);
+                    sz += spread * (Wx * dy - Wy * dx - sz);
                 }
                 let el = 1 / Math.sqrt(ex * ex + ey * ey + ez * ez);
                 ex *= el;

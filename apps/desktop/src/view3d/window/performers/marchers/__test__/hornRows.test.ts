@@ -784,7 +784,9 @@ describe("a prep the planner made room for (GuardMove.minPrep)", () => {
 });
 
 describe("silkInPlaneAt", () => {
-    const over = guardMoveById("flag.toss")!.silkInPlane!;
+    const { silkInPlane, silkOpens } = guardMoveById("flag.toss")!;
+    const over = silkInPlane!;
+    const opens = silkOpens!;
     const event = (move: string, from: number, release: number, to: number) =>
         ({
             from,
@@ -800,6 +802,9 @@ describe("silkInPlaneAt", () => {
         expect(silkInPlaneAt(events, 0, 4)).toBe(0);
         expect(silkInPlaneAt(events, 0, 4 + over / 2)).toBeCloseTo(0.5);
         expect(silkInPlaneAt(events, 0, 4 + over)).toBe(1);
+        // and then it opens out
+        expect(silkInPlaneAt(events, 0, 4 + over + opens / 2)).toBeCloseTo(1.5);
+        expect(silkInPlaneAt(events, 0, 5.5)).toBe(2);
     });
 
     it("stays in the plane from a spin into the toss right behind it", () => {
@@ -807,8 +812,9 @@ describe("silkInPlaneAt", () => {
             event("flag.dropSpin", 0, 0, 4),
             event("flag.toss", 4, 4, 6),
         ];
-        for (const c of [4, 4.1, 5, 6])
-            expect(silkInPlaneAt(events, 1, c)).toBe(1);
+        expect(silkInPlaneAt(events, 1, 4)).toBe(1);
+        for (const c of [4 + opens, 5, 6])
+            expect(silkInPlaneAt(events, 1, c)).toBe(2);
         // another piece's spin says nothing
         expect(silkInPlaneAt(events, 1, 4, 1)).toBe(0);
     });
