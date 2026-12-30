@@ -41,6 +41,7 @@ import {
 import { initAnalyticsQuestionStore } from "@/stores/AnalyticsQuestionStore";
 import { startInputModeTracking } from "@/stores/InputModeStore";
 import { watchKeyboardLayout } from "@/shortcuts/keyboardLayout";
+import { whenEditorMayStart } from "@/utilities/editorStart";
 
 installClickFocusMarker();
 
@@ -61,7 +62,7 @@ watchKeyboardLayout();
 if (isView3dWindow) {
     void mountView3dWindow();
 } else {
-    mountEditor();
+    whenEditorMayStart(mountEditor);
 }
 
 async function mountView3dWindow() {

@@ -8,9 +8,11 @@ const payloadCmsUrl = getPayloadCmsUrl();
 ---
 
 <Layout title="Preview" noindex={true}>
-    <BlogPreview
-        client:load
-        payloadCmsUrl={payloadCmsUrl}
-        placeholderImageUrl={placeholderImage.src}
-    />
+    <div class="w-full max-w-1200">
+        <BlogPreview
+            client:load
+            payloadCmsUrl={payloadCmsUrl}
+            placeholderImageUrl={placeholderImage.src}
+        />
+    </div>
 </Layout>

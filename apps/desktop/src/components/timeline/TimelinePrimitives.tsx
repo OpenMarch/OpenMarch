@@ -53,6 +53,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type ComponentProps,
 } from "react";
 import {
     beatToX,
@@ -94,7 +95,8 @@ import { useTouchPressOutside } from "@/components/ui/useTouchPressOutside";
 import { TimelineTouchTransport } from "./TimelineTouchTransport";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
-    previewPagesForFlag,
+    fitFlagPreview,
+    pagesWithFlagMoves,
     TimelinePageFlagGrips,
     type TimelinePageFlagPreview,
 } from "./TimelinePageFlagGrips";
@@ -508,6 +510,8 @@ export const TimelineShell = ({
     pinnedHeight = 0,
     overlay,
     corner,
+    waiting,
+    hidden,
 }: {
     /** A row over the transport (a band's header: tempo mode's) */
     header?: ReactNode;
@@ -521,6 +525,10 @@ export const TimelineShell = ({
     overlay?: ReactNode;
     /** Drawn in the bottom-left corner over the viewport, where it doesn't scroll (`TimelineBand.corner`) */
     corner?: ReactNode;
+    /** The timeline isn't ready: the viewport can't be pressed or focused, and isn't read out */
+    waiting?: boolean;
+    /** The viewport takes its room, but isn't drawn */
+    hidden?: boolean;
 }) => {
     const { t } = useTranslate();
     return (
@@ -538,6 +546,8 @@ export const TimelineShell = ({
                     "relative isolate flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4",
                     // Lane labels stick this far in, clear of `corner` (`LANE_LABEL_INSET`)
                     corner && "[--lane-label-inset:40px]",
+                    // As the timeline it holds
+                    waiting && "touch-none",
                 )}
             >
                 <div
@@ -546,8 +556,12 @@ export const TimelineShell = ({
                     // Where focus goes when the clip it was on is deleted (UI-14 review)
                     tabIndex={-1}
                     aria-label={t("timeline.label")}
+                    inert={waiting}
                     // The scrollbar's track is always there, so zooming never changes the height
-                    className="focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2"
+                    className={clsx(
+                        "focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2",
+                        hidden && "opacity-0",
+                    )}
                     style={
                         pinnedHeight > 0
                             ? { scrollPaddingTop: pinnedHeight }
@@ -938,13 +952,35 @@ export const TimelineRuler = memo(function TimelineRuler({
         () => measures.map((measure) => measure.atBeat),
         [measures],
     );
+    // The flag moves the pages don't show yet, in order, playing or not. A step's beat is null
+    // until it has landed
+    const [sentMoves, setSentMoves] = useState<
+        readonly {
+            readonly key: symbol;
+            readonly pageId: string | number;
+            readonly beat: BeatPosition | null;
+        }[]
+    >([]);
+    const sendFlagMove = useCallback<
+        ComponentProps<typeof TimelinePageFlagGrips>["onSend"]
+    >((pageId, beat, send) => {
+        const key = Symbol();
+        setSentMoves((moves) => [...moves, { key, pageId, beat }]);
+        const landed = (beat: BeatPosition) =>
+            setSentMoves((moves) =>
+                moves.map((m) => (m.key === key ? { ...m, beat } : m)),
+            );
+        void Promise.resolve(send(landed)).finally(() =>
+            setSentMoves((moves) => moves.filter((m) => m.key !== key)),
+        );
+    }, []);
     // A dragged flag, drawn where it would land: its box and the next one resize with it
-    const [flagPreview, setFlagPreview] =
+    const [draggedFlag, setDraggedFlag] =
         useState<TimelinePageFlagPreview | null>(null);
     useEffect(() => {
-        if (!pageFlagMove) setFlagPreview(null);
+        if (!pageFlagMove) setDraggedFlag(null);
     }, [pageFlagMove]);
-    useKeepAllDrawn(flagPreview !== null);
+    useKeepAllDrawn(draggedFlag !== null || sentMoves.length > 0);
     // Rehearsal tabs are never thinned; a number gives way to a tab near it (UI-12). A tab's own
     // measure number goes just right of the tab when there's room before the next number or tab,
     // so a renumbered measure (C at m. 101) stays readable (tempo mode)
@@ -995,14 +1031,31 @@ export const TimelineRuler = memo(function TimelineRuler({
     const initialPage = pages.find((page) => page.isInitial);
     // UI-9: the initial box is home; a page box is its range, previous flag to its own flag.
     // Worked out once per change of the pages, not for each box on every render.
+    const flagPages = useMemo(
+        () =>
+            pagesWithFlagMoves(
+                pages,
+                sentMoves.flatMap(({ pageId, beat }) =>
+                    beat === null ? [] : { pageId, beat },
+                ),
+            ),
+        [pages, sentMoves],
+    );
     const flagBoxes = useMemo(
-        () => pageBoxesOf(pages, beatCount),
-        [beatCount, pages],
+        () => pageBoxesOf(flagPages, beatCount),
+        [beatCount, flagPages],
+    );
+    const flagPreview = useMemo(
+        () => fitFlagPreview(flagPages, draggedFlag),
+        [draggedFlag, flagPages],
     );
     const pageBoxes = useMemo(() => {
-        const shown = previewPagesForFlag(pages, flagPreview);
-        return shown === pages ? flagBoxes : pageBoxesOf(shown, beatCount);
-    }, [beatCount, flagBoxes, flagPreview, pages]);
+        const shown = pagesWithFlagMoves(
+            flagPages,
+            flagPreview ? [flagPreview] : [],
+        );
+        return shown === flagPages ? flagBoxes : pageBoxesOf(shown, beatCount);
+    }, [beatCount, flagBoxes, flagPreview, flagPages]);
     const pageRanges = useMemo(
         () => new Map(pageBoxes.map(({ page, range }) => [page.id, range])),
         [pageBoxes],
@@ -1096,7 +1149,9 @@ export const TimelineRuler = memo(function TimelineRuler({
                     snapPlayhead={flagSnapPlayhead}
                     pageFlagMove={pageFlagMove}
                     preview={flagPreview}
-                    onPreviewChange={setFlagPreview}
+                    onPreviewChange={setDraggedFlag}
+                    saving={sentMoves.length > 0}
+                    onSend={sendFlagMove}
                     onSelectPage={selectPage}
                     selectedBoxIds={selectedBoxIds}
                     lineBeats={lineBeats}

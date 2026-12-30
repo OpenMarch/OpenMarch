@@ -71,7 +71,7 @@ import {
     refreshAfterStoredCounts,
 } from "./hooks/queries/useHistory";
 import tolgee from "./global/singletons/Tolgee";
-import { InContextTools } from "@tolgee/web/tools";
+import { clearNewShowDialogSessionFlag } from "./utilities/openNewShowDialog";
 import AlertModal from "./components/AlertModal";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
@@ -99,6 +99,7 @@ import { useIsTouchMode } from "./stores/InputModeStore";
 import { useOnScreenKeyboard } from "./hooks/useOnScreenKeyboard";
 import { startAudioUnlock } from "./utilities/audioUnlock";
 import { audioContextRef } from "@/components/timeline/audio/AudioPlayer";
+import { readOpeningMusic } from "@/components/timeline/audio/openingMusic";
 import {
     inspectorLayout,
     type InspectorChoices,
@@ -119,6 +120,8 @@ function App() {
     const [databaseIsReady, setDatabaseIsReady] = useState(false);
     /** Whether the window knows if a show is open: agents' calls wait for it (`app_closed`) */
     const [showStateKnown, setShowStateKnown] = useState(false);
+    /** Whether asking for that failed: the start page shows, as with no show open */
+    const [showStateFailed, setShowStateFailed] = useState(false);
     /** Whether a show was open as this window loaded, rather than opened in it since */
     const [showOpenAtLoad, setShowOpenAtLoad] = useState(false);
     const editorModeLoaded = useEditorModeStore((s) => s.loaded);
@@ -175,14 +178,25 @@ function App() {
 
     useEffect(() => {
         // Check if database is ready
-        void window.electron.databaseIsReady().then((result: boolean) => {
-            setDatabaseIsReady(result);
-            setShowStateKnown(true);
-            setShowOpenAtLoad(result);
-            // Only here, as the window loads: opening, creating or closing a show reloads it,
-            // and the page being left must not report the show it hands over
-            reportWindowLoaded(result);
-        });
+        window.electron
+            .databaseIsReady()
+            .then((result: boolean) => {
+                // A show opened instead of the start page that would have opened the dialog
+                if (result) {
+                    clearNewShowDialogSessionFlag();
+                    readOpeningMusic();
+                }
+                setDatabaseIsReady(result);
+                setShowStateKnown(true);
+                setShowOpenAtLoad(result);
+                // Only here, as the window loads: opening, creating or closing a show reloads it,
+                // and the page being left must not report the show it hands over
+                reportWindowLoaded(result);
+            })
+            .catch((error: unknown) => {
+                console.error("Couldn't tell whether a show is open:", error);
+                setShowStateFailed(true);
+            });
     }, []);
 
     useEffect(() => {
@@ -311,6 +325,8 @@ function App() {
                 tolgee.updateOptions({
                     apiKey: tolgeeApiKey,
                 });
+                // Loaded only here: it is 880 KiB that nearly nobody turns on
+                const { InContextTools } = await import("@tolgee/web/tools");
                 tolgee.addPlugin(InContextTools());
             }
         }
@@ -373,8 +389,11 @@ function App() {
                     <MusicXmlImportFailedDialog />
                     <LongPressGuard />
                     <WindowTooSmallNotice size={windowSize} />
-                    {/* Always show LaunchPage when no file is selected, regardless of database state */}
-                    {!databaseIsReady ? (
+                    {/* The start page only once it's known that no show is open: drawing it first
+                        for every show delayed the editor, and it flashed by */}
+                    {!databaseIsReady &&
+                    !showStateKnown &&
+                    !showStateFailed ? null : !databaseIsReady ? (
                         <SelectedAudioFileProvider>
                             <FileActionHandlers />
                             <LaunchPage

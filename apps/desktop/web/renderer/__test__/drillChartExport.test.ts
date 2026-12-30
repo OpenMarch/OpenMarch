@@ -16,6 +16,10 @@ function setup(overrides: Partial<DrillChartExportDeps> = {}) {
         drillChartPdfFileName: vi.fn(
             (show: string, drill: string) => `${show}-${drill}.pdf`,
         ),
+        fieldImageDataUri: vi.fn(
+            (image: Uint8Array | null | undefined) =>
+                `data:image/png;base64,${image?.length} bytes`,
+        ),
         loadFieldImageDataUri: vi.fn(async () => "data:image/png;base64,AA=="),
         zipFiles: vi.fn(
             async (files: File[], name: string) =>
@@ -73,6 +77,27 @@ describe("drill chart export on the web", () => {
         expect(lib.renderDrillChartPdf.mock.calls[0][0]).not.toHaveProperty(
             "exportDir",
         );
+    });
+
+    it("draws the converted field image when it's given one", async () => {
+        const { lib, handlers } = setup();
+        const { exportDir } = await handlers.createExportDirectory(
+            "Fall Show",
+            new Uint8Array(3),
+        );
+        for (const drill of ["T1", "T2"])
+            await handlers.generateDocForMarcher(doc(exportDir, drill));
+
+        for (const [args] of lib.renderDrillChartPdf.mock.calls)
+            expect(args).toMatchObject({
+                fieldImageDataUri: "data:image/png;base64,3 bytes",
+            });
+        expect(lib.loadFieldImageDataUri).not.toHaveBeenCalled();
+
+        // The next export's is the show's own again
+        const next = await handlers.createExportDirectory("Fall Show");
+        await handlers.generateDocForMarcher(doc(next.exportDir, "T1"));
+        expect(lib.loadFieldImageDataUri).toHaveBeenCalledTimes(1);
     });
 
     it("zips one PDF per marcher, reading the field image once", async () => {

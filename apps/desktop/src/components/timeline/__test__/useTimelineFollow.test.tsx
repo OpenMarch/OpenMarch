@@ -2,6 +2,10 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachTimelineMiddlePan } from "../timelineMiddlePan";
 import { useTimelineFollow } from "../useTimelineFollow";
+import {
+    forgetOpeningInputs,
+    type TimelineOpening,
+} from "../useTimelineOpening";
 import type {
     TimelineBeatRange,
     TimelinePageMarker,
@@ -70,7 +74,10 @@ type Props = {
     loop: TimelineBeatRange | null;
 };
 
-const setup = (initial: Partial<Props> = {}) => {
+const setup = (
+    initial: Partial<Props> = {},
+    isWaiting: () => boolean = () => false,
+) => {
     const props: Props = {
         isPlaying: false,
         positionBeat: 0,
@@ -80,9 +87,15 @@ const setup = (initial: Partial<Props> = {}) => {
         ...initial,
     };
     const ref = { current: viewport };
+    const opening: TimelineOpening = {
+        waiting: isWaiting(),
+        isWaiting,
+        acts: new Map(),
+    };
     const hook = renderHook(
         (p: Props) =>
             useTimelineFollow({
+                opening,
                 viewportRef: ref,
                 viewportWidth: WIDTH,
                 contentWidth: 2000,
@@ -102,7 +115,7 @@ const setup = (initial: Partial<Props> = {}) => {
         Object.assign(props, next);
         hook.rerender({ ...props });
     };
-    return { ...hook, props, set };
+    return { ...hook, props, set, opening };
 };
 
 /** Plays from `from` to `to` beats, a little each frame, then lets a glide land */
@@ -399,5 +412,24 @@ describe("useTimelineFollow while stopped", () => {
         frames(30);
         expect(viewport.scrollLeft).toBe(0);
         expect(harness.result.current.offscreen).toBeNull();
+    });
+});
+
+describe("useTimelineFollow before the timeline is drawn", () => {
+    afterEach(forgetOpeningInputs);
+
+    it("leaves the view until then, and begins with a played playhead in view", () => {
+        let waiting = true;
+        const harness = setup({ live: 60 }, () => waiting);
+        harness.set({ isPlaying: true });
+        frames(10);
+        expect(viewport.scrollLeft).toBe(0);
+        waiting = false;
+        act(() => harness.opening.acts.get("play")!());
+        const landed = viewport.scrollLeft;
+        // The playhead's page, its flag 8% in
+        expect(landed).toBe(480 - 0.08 * WIDTH);
+        frames(30);
+        expect(viewport.scrollLeft).toBe(landed);
     });
 });
