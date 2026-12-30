@@ -219,6 +219,8 @@ const LIVE_EXPORT_SLICE_MS = 50;
 const POOL_CHANGES_STEP = 256;
 const POOL_NEED_STEP = 64;
 const RING_SEGMENTS = 32;
+/** How long a frame that put silks off keeps the window drawing: past the next frame, at the battery's rate too. */
+const SILKS_WAKE_MS = 100;
 
 interface PerformersProps {
     fieldProperties: FieldProperties;
@@ -1542,7 +1544,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 motion?.writeHeads(headings, players);
                 // what the players' hands hold: mallets, sticks or nothing
                 marcherBodies.setGear(spots, players);
-                const silks = silkMotion?.update(c) ?? null;
+                // a jump's silks are finished over the next few frames, but never a video's
+                const silks =
+                    silkMotion?.update(
+                        c,
+                        !useView3dSceneStore.getState().exporting,
+                    ) ?? null;
                 withoutHidden(() =>
                     marcherBodies.writeFrame(
                         xz,
@@ -1602,7 +1609,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         rings.count = ringCount;
         frame.lastMs = ms;
         frame.closed = closed;
-        dirtyRef.current = false;
+        // silks put off are drawn as they are before the window may rest
+        const silksLeft = moved && (marcherBodies?.silkSet?.left ?? 0) > 0;
+        dirtyRef.current = silksLeft;
+        if (silksLeft) requestDraw(SILKS_WAKE_MS);
         // a followed performer's camera keeps up in this same frame
         if (moved) performersMoved();
     });
