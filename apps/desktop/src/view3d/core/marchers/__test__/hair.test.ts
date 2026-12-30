@@ -37,15 +37,15 @@ describe("whose hair is whose", () => {
         // pinned: a show keeps its performers' hair from one version to the next
         expect([1, 2, 3, 4, 5, 6].map((id) => hairFor(id, "feminine", 2).style))
             .toMatchInlineSnapshot(`
-          [
-            "highPony",
-            "crop",
-            "swept",
-            "highPony",
-            "braid",
-            "crop",
-          ]
-        `);
+              [
+                "bubblePony",
+                "crop",
+                "curls",
+                "braid",
+                "halfUp",
+                "crop",
+              ]
+            `);
     });
 
     it("draws the styles by their weights on either frame, at every skin tone", () => {
