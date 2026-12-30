@@ -8,7 +8,7 @@ import {
 } from "@/shortcuts/useActionHandler";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { currentShapeField } from "../field/shapeFieldContext";
-import { shapeNudge, toolEnvFor } from "../tool/toolEnv";
+import { nudgePointsOf, shapeNudge, toolEnvFor } from "../tool/toolEnv";
 import type { AnyToolKind } from "../tool/toolKind";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 import { commitBox } from "./commitBox";
@@ -98,7 +98,7 @@ export function PlacedBoxKeys(): null {
                 field,
                 nudge,
                 rounding,
-                box.kind.snapPoints?.(box.params, box.spots) ?? [],
+                nudgePointsOf(box.kind, box.params, box.spots),
             );
             const params = box.kind.move(box.params, box.spots, delta, env);
             void commitBox(box, params, queryClient);
