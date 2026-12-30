@@ -939,7 +939,7 @@ How it is built:
 ### On the 2D field
 
 The 2D field's figures draw a silk as a symbol, not to scale (`silkFigure.ts`,
-`FIGURE_VERSION` 9): still, level, square to its pole on the side away from the performer,
+`FIGURE_VERSION` 12): still, level, square to its pole on the side away from the performer,
 its strips fanned 80 degrees about the pole, its fly drawn 0.42 m long (it is 1.37), and
 nothing of it farther than 0.71 m (1.25 steps) from the performer's upright. A row of flags
 at a 2-step interval shows every performer, and no silk covers a neighbor. A level pole is
