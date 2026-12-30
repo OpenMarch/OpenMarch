@@ -475,11 +475,11 @@ function App() {
                                                                         }
                                                                     />
                                                                     <FieldDisplayBar />
-                                                                    {/* The touch layout keeps its Inspector for this */}
-                                                                    {!preview &&
-                                                                        !isTouchMode && (
-                                                                            <SelectionReadout />
-                                                                        )}
+                                                                    {/* The touch layout keeps its Inspector for their details: there
+                                                                        the readout shows only in Animate, as what they do */}
+                                                                    {!preview && (
+                                                                        <SelectionReadout />
+                                                                    )}
                                                                 </>
                                                             )}
                                                         </div>

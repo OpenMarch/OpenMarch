@@ -10,7 +10,7 @@ import {
     turnStartDrag,
 } from "../cueEdges";
 import { compileShowCues } from "../showCues";
-import { equipmentLane } from "../equipmentLane";
+import { cueHistory, kindRows } from "../kindRows";
 
 /** A cue on beat 10; the row's next cue starts on beat 30. */
 const momentary = { start: 10, length: 8 };
@@ -259,13 +259,22 @@ describe("cue edges among the performers' other cues (#992 review)", () => {
                 duration: 0.5,
             })),
         ];
+        // The lane's one row, with the cues' own performers as who it is about
         const pieces = (cues: DatabaseCue[]) => {
             const show = compileShowCues(guard, beats, cues);
-            return equipmentLane({
-                compiled: show.compiled,
+            return kindRows({
+                type: "equipment",
                 cues,
-                usual: show.usual,
-            }).rows[0]!.pieces.map((p) => [p.from, p.to, p.cueId]);
+                history: cueHistory({
+                    type: "equipment",
+                    compiled: show.compiled,
+                    usual: show.usual,
+                }),
+                countOfBeat: show.countOfBeat,
+                selectedIds: [],
+                sections: [],
+                tags: [],
+            }).main.map((p) => [p.from, p.to, p.cueId]);
         };
         // Scenario 1, Sabre lengthened to 6 counts: the rifle comes back after it
         const sabre = cueAt(2, 20, 4);
@@ -274,7 +283,6 @@ describe("cue edges among the performers' other cues (#992 review)", () => {
         expect(
             pieces([cueAt(1, 10), cueAt(2, 20, longer.length), cueAt(3, 60)]),
         ).toEqual([
-            [0, 10, null],
             [10, 20, 1],
             [20, 26, 2],
             [26, 60, 1],
@@ -287,7 +295,6 @@ describe("cue edges among the performers' other cues (#992 review)", () => {
         expect(
             pieces([cueAt(1, 5), cueAt(2, earlier.start), cueAt(3, 60)]),
         ).toEqual([
-            [0, 5, null],
             [5, 6, 1],
             [6, 60, 2],
             [60, 96, 3],

@@ -24,6 +24,8 @@ covers:
   - action:previousBeat
   - action:firstPage
   - action:lastPage
+  - action:cuePreviousChange
+  - action:cueNextChange
   - action:timelineFit
   - action:toggleTempoMode
   - action:timelineZoomIn
@@ -143,9 +145,19 @@ A page puts the playhead on that page's set; a measure or rehearsal mark puts it
 
 The previous and next buttons beside Play do the same: on their own they step a page, with <Kbd keys="Shift" /> held a count, and with <Kbd keys="Alt" /> held they go to the start or end of the show. In Expert, what each of these does to the start flag is in [The playhead and the start flag](/guides/timeline/how-the-timeline-works/#the-playhead-and-the-start-flag).
 
+## Step through the changes
+
+In <Ui k="workspace.animate" /> ([Write and Animate](/guides/workspace/editor-and-preview/#write-and-animate)), two more buttons sit outside the previous and next buttons, each a small arrow and a diamond:
+
+- <Ui k="actions.navigation.previousChange" /> (<Kbd action="cuePreviousChange" />) moves the playhead to the last count before it where an equipment, facing or visibility change starts.
+- <Ui k="actions.navigation.nextChange" /> (<Kbd action="cueNextChange" />) moves it to the next one.
+
+With performers selected, they stop only at changes that reach one of them. With nobody selected, they stop at every change in the show. A button is dimmed when there's no change that way, and both are while the show plays: its tooltip says why. The keys work in <Ui k="workspace.write" plain /> too, and both are in the command palette.
+
 ## Zoom, scroll and resize the timeline
 
 - Zoom: hold <Kbd keys="Mod" gesture="scroll" /> over the timeline, or pinch on a trackpad. The count under the pointer stays where it is.
+- Zoom in on a crowded lane: in <Ui k="workspace.animate" plain />, click a gray band in a cue lane ([When a lane has more changes than fit](/guides/marchers/equipment/#when-a-lane-has-more-changes-than-fit)).
 - Scroll: scroll over the timeline to move along the show; scrolling up and down moves it sideways too.
 - See the whole show: select <Ui k="timeline.fit.label" /> (the two arrows at the right end of the controls), or press <Kbd action="timelineFit" />. Select it or press it again to go back to the zoom you had. OpenMarch remembers whether the timeline was fitted and opens the next show the same way.
 
@@ -156,7 +168,7 @@ In Expert you can also change how much room the timeline takes:
 
 ## On a tablet
 
-Two fingers scroll the timeline and pinch to zoom it. Press and hold Play for the other ways to play, the ones a mouse gets with <Kbd keys="Alt" /> or <Kbd keys="Shift" />. A tap on the speed button opens its slider. The rest of the controls (go to the start or end, step a count, <Ui k="timeline.loop.label" plain />, sound, <Ui k="timeline.touchTransport.fit" plain /> and new pages at the playhead) are under the <Ui k="timeline.transport.more" /> button. See [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/).
+Two fingers scroll the timeline and pinch to zoom it. Press and hold Play for the other ways to play, the ones a mouse gets with <Kbd keys="Alt" /> or <Kbd keys="Shift" />. A tap on the speed button opens its slider. The rest of the controls (go to the start or end, step a count, <Ui k="timeline.touchTransport.changeBack" plain /> and <Ui k="timeline.touchTransport.changeOn" plain /> in <Ui k="workspace.animate" plain />, <Ui k="timeline.loop.label" plain />, sound, <Ui k="timeline.touchTransport.fit" plain /> and new pages at the playhead) are under the <Ui k="timeline.transport.more" /> button. See [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/).
 
 ## Related
 

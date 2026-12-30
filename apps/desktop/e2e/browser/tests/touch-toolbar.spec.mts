@@ -213,27 +213,39 @@ test("with the interface set to Mouse, the toolbar is the desktop one", async ({
     await expect(page.getByTestId("toolbar-panel")).toHaveCount(0);
 });
 
-test("on a narrow screen the tabs get shorter, and all four fit beside the 3D View and the switch", async ({
+test("as the screen narrows the row's end and then the tabs get shorter, and every tab fits", async ({
     show,
 }) => {
     const { page } = show;
-    // An iPad mini held upright (tablet plan 2.2). This target draws the desktop title bar
-    // (menu, reload, window buttons), which a tablet's browser doesn't have, so its row at
-    // 900 px is about as wide as the iPad web build's at 744 px (about 400 px)
-    await page.setViewportSize({ width: 900, height: 1100 });
-    await expect(titleBarTabs(page).getByTestId("open-view3d")).toBeVisible();
-    await expect(
-        titleBarTabs(page).getByTestId("workspace-view-switch"),
-    ).toBeVisible();
-    // Alignment shows as "Align", and keeps its name; the chevron gives its room to the tabs
+    const menu = titleBarTabs(page).getByTestId("workspace-view-menu");
+    const modeSwitch = titleBarTabs(page).getByTestId("workspace-view-switch");
     const alignmentLabel = (text: string) =>
         tab(page, "Alignment").getByText(text, { exact: true });
+    // This target draws the desktop title bar (menu, reload, window buttons), which a tablet's
+    // browser doesn't have, so its row is narrower than the iPad web build's at the same width.
+
+    // An iPad on its side: the row's end gives way first. The workspace switch is one button
+    // with a menu, and the tabs keep their names and the chevron
+    await page.setViewportSize({ width: 1024, height: 1100 });
+    await expect(titleBarTabs(page).getByTestId("open-view3d")).toBeVisible();
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveText("Write");
+    await expect(modeSwitch).toBeHidden();
+    await expect(alignmentLabel("Alignment")).toBeVisible();
+    await expect(page.getByTestId("toolbar-panel-toggle")).toBeVisible();
+    expect(await tabRowOverflows(page)).toBe(false);
+
+    // An iPad mini held upright (tablet plan 2.2): the tabs get shorter too
+    await page.setViewportSize({ width: 800, height: 1100 });
+    await expect(titleBarTabs(page).getByTestId("open-view3d")).toBeVisible();
+    await expect(menu).toBeVisible();
+    // Alignment shows as "Align", and keeps its name; the chevron gives its room to the tabs
     await expect(alignmentLabel("Align")).toBeVisible();
     await expect(alignmentLabel("Alignment")).toBeHidden();
     await expect(page.getByTestId("toolbar-panel-toggle")).toBeHidden();
     // Every tab is on screen whole: nothing to scroll
     expect(await tabRowOverflows(page)).toBe(false);
-    for (const name of ["File", "Alignment", "Shapes", "Select"]) {
+    for (const name of ["File", "Alignment", "Shapes", "Paths", "Select"]) {
         await tapOn(page, tab(page, name));
         await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
         await expect(panel(page)).toBeVisible();
@@ -254,11 +266,107 @@ test("on a narrow screen the tabs get shorter, and all four fit beside the 3D Vi
         path: test.info().outputPath("narrow-alignment.png"),
     });
 
-    // Wide again, the full tabs and the chevron are back
+    // The menu has the three modes. Animate's tabs fit as well
+    await tapOn(page, menu);
+    await page.screenshot({ path: test.info().outputPath("narrow-menu.png") });
+    await tapOn(page, page.getByTestId("workspace-view-menu-animate"));
+    await expect(menu).toHaveText("Animate");
+    for (const name of [
+        "Position",
+        "Posture",
+        "Facing",
+        "Equipment",
+        "Visible",
+        "Select",
+    ])
+        await expect(tab(page, name)).toBeVisible();
+    expect(await tabRowOverflows(page)).toBe(false);
+    // Six tabs where Write has five: Equipment shows as "Equip", and keeps its name
+    await expect(
+        tab(page, "Equipment").getByText("Equip", { exact: true }),
+    ).toBeVisible();
+    await tapOn(page, menu);
+    await tapOn(page, page.getByTestId("workspace-view-menu-write"));
+    await expect(tab(page, "Alignment")).toBeVisible();
+
+    // Wide again, the full tabs, the chevron and the switch's three segments are back
     await page.setViewportSize({ width: 1600, height: 1000 });
     await expect(alignmentLabel("Alignment")).toBeVisible();
     await expect(alignmentLabel("Align")).toBeHidden();
     await expect(page.getByTestId("toolbar-panel-toggle")).toBeVisible();
+    await expect(modeSwitch).toBeVisible();
+    await expect(menu).toBeHidden();
+});
+
+test("Animate has a tab for each kind of cue, and a cue is set from its panel", async ({
+    show,
+}) => {
+    const { page } = show;
+    const cues = () =>
+        show.query<{ type: string; value: string; who: string }>(
+            `SELECT type, value,
+                (SELECT group_concat(marcher_id) FROM
+                    (SELECT marcher_id FROM cue_marchers WHERE cue_id = c.id ORDER BY marcher_id)) AS who
+             FROM cues c ORDER BY id`,
+        );
+    await waitForSettledField(page);
+    const top = (await fieldBox(page))!.y;
+    await tapOn(page, page.getByTestId("workspace-view-animate"));
+    // The cue tabs take the title bar row in place of Write's; Select stays, for who
+    // As drawn: Equipment also holds its short name, for a narrow row
+    await expect(
+        titleBarTabs(page)
+            .getByRole("tab")
+            .evaluateAll((tabs) =>
+                tabs.map((tab) => (tab as HTMLElement).innerText),
+            ),
+    ).resolves.toEqual([
+        "Position",
+        "Posture",
+        "Facing",
+        "Equipment",
+        "Visible",
+        "Select",
+    ]);
+    await expect(panel(page)).toBeHidden();
+
+    // Who, in Select
+    await tapOn(page, tab(page, "Select"));
+    await tapOn(page, panel(page).getByRole("button", { name: "Select all" }));
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
+
+    // What, in the cue's tab: the same controls as the mouse toolbar's, none cut off
+    await tapOn(page, tab(page, "Equipment"));
+    const controls = panel(page).getByTestId("cue-tab-equipment");
+    await expect(controls).toBeVisible();
+    expect(await panelRowsFit(page)).toBe(true);
+    await tapOn(page, controls.getByTestId("cue-chip-rifle"));
+    await expect.poll(cues).toEqual([
+        {
+            type: "equipment",
+            value: "builtin:equipment.rifle",
+            who: "1,2,3,4",
+        },
+    ]);
+    // The new cue's settings are in the panel, finger-sized
+    const settings = panel(page).getByTestId("cue-settings");
+    await expect(settings).toBeVisible();
+    const trash = (await settings
+        .getByTestId("cue-settings-delete")
+        .boundingBox())!;
+    expect(trash.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: test.info().outputPath("animate.png") });
+
+    // The panel floats: the field hasn't moved
+    await waitForSettledField(page);
+    expect((await fieldBox(page))!.y).toBe(top);
+
+    // Write has its own tabs back, on the one it was on
+    await tapOn(page, page.getByTestId("workspace-view-write"));
+    await expect(tab(page, "Alignment")).toHaveAttribute(
+        "aria-selected",
+        "true",
+    );
 });
 
 test("the Shapes tab has a Ring button, and no Hold R hint until a key is pressed", async ({
@@ -324,7 +432,7 @@ test("Editor to Preview and back keeps the field where it is", async ({
     expect(await top()).toBe(before);
     await page.screenshot({ path: test.info().outputPath("preview.png") });
 
-    await tapOn(page, page.getByTestId("workspace-view-editor"));
+    await tapOn(page, page.getByTestId("workspace-view-write"));
     await expect(tab(page, "Alignment")).toBeVisible();
     await waitForSettledField(page);
     expect(await top()).toBe(before);

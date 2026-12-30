@@ -389,3 +389,84 @@ describe("Add selected to this cue, for Facing (#1318)", () => {
         ]);
     });
 });
+
+describe("how long an Equipment cue lasts, for only the selected (UI-30)", () => {
+    const eq = (
+        count: number,
+        value: string,
+        ids: number[],
+        length: number | null = null,
+    ) =>
+        cue(count, value, ids, {
+            type: "equipment",
+            value: `builtin:equipment.${value}`,
+            length,
+        });
+    const shape = (cues: readonly DatabaseCue[]) =>
+        cues.map((c) => [
+            c.value.replace("builtin:equipment.", ""),
+            countOf(c.beatId),
+            c.length,
+            c.marcherIds,
+        ]);
+
+    it("splits them off on the cue's count with the new length; the rest keep theirs", () => {
+        const flag = eq(8, "flag", [1, 2, 3]);
+        const plan = planFacingEdit({
+            cues: [flag],
+            cueId: flag.id,
+            part: [2],
+            change: { length: 4 },
+            relabelFor,
+        })!;
+        const after = written([flag], plan);
+        expect(shape(after)).toEqual([
+            ["flag", 8, null, [1, 3]],
+            ["flag", 8, 4, [2]],
+        ]);
+        // The cue they landed in is the one to pick next: theirs, not the rest's
+        expect(
+            cueLandedFor(after, [2], beatOf(8), [1, 3], "equipment")
+                ?.marcherIds,
+        ).toEqual([2]);
+        expect(cueLandedFor(after, [2], beatOf(8), [1, 3])).toBeNull();
+    });
+
+    it("joins a cue there that already gives the same thing for as long", () => {
+        const flag = eq(8, "flag", [1, 2, 3]);
+        const short = eq(8, "flag", [4], 4);
+        const plan = planFacingEdit({
+            cues: [flag, short],
+            cueId: flag.id,
+            part: [2],
+            change: { length: 4 },
+            relabelFor,
+        })!;
+        const after = written([flag, short], plan);
+        expect(
+            shape(after).map(([value, count, length, ids]) => [
+                value,
+                count,
+                length,
+                [...(ids as number[])].sort((a, b) => a - b),
+            ]),
+        ).toEqual([
+            ["flag", 8, null, [1, 3]],
+            ["flag", 8, 4, [2, 4]],
+        ]);
+    });
+
+    it("changes the whole cue with no part", () => {
+        const flag = eq(8, "flag", [1, 2, 3]);
+        const plan = planFacingEdit({
+            cues: [flag],
+            cueId: flag.id,
+            part: null,
+            change: { length: 4 },
+            relabelFor,
+        })!;
+        expect(shape(written([flag], plan))).toEqual([
+            ["flag", 8, 4, [1, 2, 3]],
+        ]);
+    });
+});

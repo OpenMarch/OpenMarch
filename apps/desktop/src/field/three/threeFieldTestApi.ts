@@ -35,6 +35,8 @@ export type ThreeFieldState = {
     labels(): ReadonlyMap<number, string>;
     /** Each marcher's equipment icon at the beat shown, for those that have one */
     equipmentIcons(): ReadonlyMap<number, string>;
+    /** The tone of each performer's Equipment pip at the beat shown, for those that have one */
+    equipmentPips(): ReadonlyMap<number, string>;
     /** Which way a marcher's facing caret points at the beat shown, or null for none (fork #1316) */
     facing(id: number): number | null;
     /** Where each label is anchored as drawn (x, y per marcher, as `marchers.positions`), or null */
@@ -98,6 +100,7 @@ export function createThreeFieldTestApi(field: ThreeFieldState): FieldTestApi {
             const view = field.view();
             const labels = field.labels();
             const icons = field.equipmentIcons();
+            const pips = field.equipmentPips();
             const { ids, positions, stacks } = field.marchers;
             const theme = field.theme();
             const anchors = field.labelAnchors();
@@ -112,6 +115,10 @@ export function createThreeFieldTestApi(field: ThreeFieldState): FieldTestApi {
                     id,
                     label: labels.get(id) ?? "",
                     equipmentIcon: icons.get(id) ?? "",
+                    // The pips layer draws none for a hidden marcher
+                    equipmentPip: field.marchers.hidden[i]
+                        ? ""
+                        : (pips.get(id) ?? ""),
                     facing: field.facing(id),
                     labelMoved: placed
                         ? { x: placed[i * 2] - x, y: placed[i * 2 + 1] - y }

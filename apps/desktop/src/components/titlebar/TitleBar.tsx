@@ -203,7 +203,15 @@ function EditorTitleBar({
                 // The traffic lights ignore page zoom, so the bar does too or they drift apart.
                 style={isMacOS ? { zoom: 1 / zoomFactor } : undefined}
             >
-                <div className="titlebar-leading touch:gap-8 touch:px-12 touch:py-6 flex items-center gap-20 px-24 py-8">
+                {/* With the toolbar's row in the bar, min-h-56 is a 44px button and the padding:
+                    Preview has no undo or redo here, and the bar must stay as tall, or the field
+                    under it moves */}
+                <div
+                    className={clsx(
+                        "titlebar-leading touch:gap-8 touch:px-12 touch:py-6 flex items-center gap-20 px-24 py-8",
+                        tabsInTitleBar && "min-h-56",
+                    )}
+                >
                     {isWebBuild && variant === "main" && <WebFileMenu />}
                     {showWindowControls && (
                         <button

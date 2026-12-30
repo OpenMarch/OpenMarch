@@ -29,6 +29,9 @@ covers:
   - action:cueMoveToCount
   - action:cueMoveEarlier
   - action:cueMoveLater
+  - action:cueCopyToPlayhead
+  - action:cuePickAlike
+  - action:cueStepEntry
   - action:toggleFacingLane
   - action:toggleFacingArrows
   - i18n:cues.facing
@@ -36,7 +39,7 @@ covers:
   - i18n:field.menu.facing
   - i18n:fieldDisplay.facing
 sidebar:
-  order: 7
+  order: 8
 ---
 import Media from "@/components/docs/Media.astro";
 import Kbd from "@/components/docs/Kbd.astro";
@@ -45,7 +48,7 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>Select the marchers, right-click one and choose <Ui k="field.menu.facing" /> › a direction, or press <Kbd action="facingSide2" /> for side 2. To turn over the counts before, pull the tab on the left of its diamond in the Facing lane to the left. Click a diamond in the lane's top row to select who turns there.</InShort>
+<InShort>Select the marchers, right-click one and choose <Ui k="field.menu.facing" /> › a direction, or press <Kbd action="facingSide2" /> for side 2. To turn over the counts before, open the Facing tab and pull the tab on the left of its diamond in the Facing lane to the left. Click a diamond in the lane's top row to select who turns there.</InShort>
 
 Every marcher faces the front until you turn them, except bass drums and flub drums, which start on side 2 with their right side toward the front. A facing change says where the selected marchers face by a count: they face that way on it, and until their next facing change. They can turn into it instantly or over the counts before it. The field can draw a small caret in front of each marcher's dot, its point aimed the way they face ([See facing on the field](#see-facing-on-the-field)), and the 3D View turns them.
 
@@ -91,12 +94,25 @@ Angles don't wrap around, so they say how a marcher gets there:
 
 ## Turn over the counts before
 
-The <Ui k="cues.lane.facing" plain /> lane on the timeline appears with the show's first facing change; to show or hide it, use the <Ui k="cues.lane.lanes" /> button in the bottom-left corner ([Lanes](/guides/timeline/how-the-timeline-works/#lanes)). When you set a facing and the lane is below the bottom of the timeline, the timeline opens, or scrolls, far enough to show it.
+The <Ui k="cues.lane.facing" plain /> lane on the timeline is in <Ui k="workspace.animate" /> ([Write and Animate](/guides/workspace/editor-and-preview/#write-and-animate)), and appears with the show's first facing change; to show or hide it, use the <Ui k="cues.lane.lanes" /> button in the bottom-left corner ([Lanes](/guides/timeline/how-the-timeline-works/#lanes)). When you set a facing and the lane is below the bottom of the timeline, the timeline opens, or scrolls, far enough to show it.
 
-The lane's top row has a diamond on each count where anyone's facing changes. When several groups change on the same count, even with turns of different lengths, they share one diamond, drawn as a stack: two diamonds for two groups, three for three or more. Point at it to see how many groups change there and who. With marchers selected, the lane adds a row for each group of them who turn alike, showing their turns; with nobody selected, it's only the row of diamonds.
+The lane is about the marchers you have selected, and its name says who: "Facing · Trumpet 12". With nobody selected it's about everyone who turns. Click the name to open the Facing tab in the toolbar.
 
-- Click a diamond in the top row to select the marchers who change facing there. <Kbd keys="Shift" gesture="click" /> adds them to the selection, or takes them out if they're all selected already. On a tablet, turn on <Ui k="touch.modifiers.add" plain /> on the touch pill first to add.
-- In a group's row, a diamond marks each of their facing changes on its count. The solid bar after it is the angle they hold from there, up to their next facing change.
+Under the name, the lane's top row has a diamond on each count where a facing change turns them:
+
+- A solid diamond is a facing change made for exactly them.
+- An outlined diamond is one made for more marchers than you selected, such as the whole band's with only the trumpets selected. Point at it to read whose it is, such as "Made for Brass 26".
+- A thin mark under the row is a facing change that turns only some of them. Open the Facing tab to see it in their rows (below).
+
+With nobody selected, every facing change is a solid diamond. With marchers selected, a facing change that turns none of them isn't drawn: clear the selection to see them all.
+
+When several groups change on the same count, even with turns of different lengths, they share one diamond, drawn as a stack: two diamonds for two groups, three for three or more. Point at it to see how many groups change there and who.
+
+While the Facing tab is open in the toolbar, the lane adds a row for each group of the selected marchers who turn alike, showing their turns. With another tab open it's only the row of diamonds, and a number after the lane's name, such as "+2", says how many rows it has to show. Setting a facing from the field's menu, or clicking a diamond with one facing change, opens the tab for you.
+
+- Click a solid diamond in the top row to select the marchers who change facing there. <Kbd keys="Shift" gesture="click" /> adds them to the selection, or takes them out if they're all selected already. On a tablet, turn on <Ui k="touch.modifiers.add" plain /> on the touch pill first to add.
+- Click an outlined diamond to pick that facing change and keep your selection; the playhead moves to its count. The toolbar then shows the Only / All switch, which says who your next change is for ([Edit some of a group](#edit-some-of-a-group)). <Kbd keys="Shift" gesture="click" /> selects the rest of the marchers it was made for as well. Where several facing changes share an outlined diamond, a click selects everyone they turn.
+- In a group's row, a diamond marks each of their facing changes on its count. The solid bar after it is the angle they hold from there, up to their next facing change. It reads where they face and the angle, such as "Side 2 · 90°"; a narrow bar reads the angle alone, or nothing. Point at it to read it all.
 - A pale bar with a dashed edge in front of the diamond is the turn into it. Its label says which way they turn, how far and over how many counts, such as ↺ 180° · 2 counts. ↺ is a turn to the marchers' left, as the turn panel's dial draws it, and ↻ with a negative angle a turn to their right. On a narrow bar the counts, then the angle, are left out; point at the bar to read it all.
 
 <Media
@@ -109,11 +125,13 @@ The lane's top row has a diamond on each count where anyone's facing changes. Wh
   alt="The timeline's Facing lane with G6 to G10 selected: its top row of diamonds, then their row, G6–G10: a pale turn bar with a dashed edge, labelled with the turn, over the four counts before the end of Page 1, then a diamond on the end of Page 1 and a solid bar reading Side 2 · 90° from there to the end of the show."
 />
 
+Where diamonds or turns are too close together to tell apart, that stretch of the row is one gray band that says how many changes it holds: click it to zoom in until they have room. The lane shows eight rows of turns at most, and the eighth then stands for the rest, such as "<Ui k="cues.lane.moreParts" values={{ count: 5 }} plain />". The arrow keys step along the diamonds that are drawn, past a band. See [When a lane has more changes than fit](/guides/marchers/equipment/#when-a-lane-has-more-changes-than-fit).
+
 To face back on count 3, turning over the 2 counts before it:
 
 <Steps>
 
-1. Turn the marchers to the back on count 3, as above. They stay selected, so their row shows; its diamond has a small tab with an arrow on its left.
+1. Turn the marchers to the back on count 3, as above. They stay selected and the Facing tab is open, so their row shows; its diamond has a small tab with an arrow on its left.
 2. Drag the tab two counts to the left. While you drag, a tag beside it says where the turn starts and how many counts it takes, such as "Turn starts Page 2 count 1 · 2 counts". A turn grows in front of the diamond, from count 1 to count 3, and the diamond stays on count 3. The turn goes at an even speed per count.
 
 </Steps>
@@ -129,7 +147,7 @@ To face back on count 3, turning over the 2 counts before it:
 
 ## Edit a turn
 
-Select the marchers so their row shows, then double-click their turn's bar in the <Ui k="cues.lane.facing" plain /> lane, or right-click it and choose <Ui k="actions.cues.editTurn" />. A diamond in the top row with one facing change opens the same panel when you double-click it.
+Select the marchers and open the Facing tab so their row shows, then double-click their turn's bar in the <Ui k="cues.lane.facing" plain /> lane, or right-click it and choose <Ui k="actions.cues.editTurn" />. A diamond in the top row with one facing change opens the same panel when you double-click it.
 
 <Media
   id="marchers-facing-popover"
@@ -148,9 +166,13 @@ Select the marchers so their row shows, then double-click their turn's bar in th
 - Drag a group's diamond, or the solid bar after it, sideways to move that facing change to another count. Its turn moves with it, taking the same number of counts. While you drag a diamond or a bar, a tag beside it names the count it lands on, such as "Page 2 count 4". To move it without dragging, put the playhead on the new count, right-click the bar and choose <Ui k="actions.cues.moveToPlayhead" />.
 - To move a facing change to a count you type, right-click its diamond or bar (or press and hold it on a tablet) and choose <Ui k="actions.cues.moveToCount" plain />; the command palette has it too. Type a count of the show (35), a page and count (3.2), or how many counts later or earlier (+2 or −1). The field says where that lands, such as "Lands on Page 2 count 2"; select <Ui k="cues.move.apply" plain /> or press <Kbd keys="Enter" />. On a diamond in the top row it moves every facing change on that count; on a group's bar, only theirs.
 - Click a bar to pick its facing change. As when you click a move's bar, that also selects its counts: the start flag goes to where the turn starts and the playhead to those marchers' next facing change.
-- Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain />, <Ui k="actions.cues.moveToCount" plain /> and <Ui k="actions.cues.delete" plain />.
+- Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain />, <Ui k="actions.cues.moveToCount" plain />, <Ui k="actions.cues.copyToPlayhead" plain />, <Ui k="actions.cues.pickAlike" plain /> and <Ui k="actions.cues.delete" plain />. With a facing change picked, <Ui k="toolbar.cues.moreCommands" /> (the three dots) in the toolbar's Facing tab opens the same menu.
+- To make the same turn again on another count, pick the facing change, move the playhead there and press <Kbd action="cueCopyToPlayhead" /> (<Ui k="actions.cues.copyToPlayhead" plain />). The copy turns the same marchers to the same direction over the same number of counts, and is picked afterward ([Make the same change again](/guides/marchers/equipment/#make-the-same-change-again)).
+- To write several turns in a row, turn on <Ui k="toolbar.cues.step" /> in the Facing tab: after each one the playhead moves on, by the turn's counts when you type them ("back 4"), so turns of 4 run one after another ([Write a run of changes](/guides/marchers/equipment/#write-a-run-of-changes)).
+- To change every facing change that turns the same marchers to the same direction at once, pick one and choose <Ui k="actions.cues.pickAlike" plain />. The toolbar then says how many are picked, and a direction, the counts the turn takes, or the trash acts on all of them as one step of undo. Where their turns take different numbers of counts, the counts field is empty until you type a number for all of them ([Change every cue of a kind at once](/guides/marchers/equipment/#change-every-cue-of-a-kind-at-once)).
 - A diamond in the top row that several groups share has a shorter menu instead: <Ui k="cues.lane.keySelectAll" plain />, then one entry per group to select only that group, and <Ui k="actions.cues.moveToCount" plain />.
 - Click a row's name to select its marchers, and only their row stays.
+- To step from one change to the next, use <Ui k="actions.navigation.previousChange" /> (<Kbd action="cuePreviousChange" />) and <Ui k="actions.navigation.nextChange" /> (<Kbd action="cueNextChange" />) ([Step through the changes](/guides/timeline/play-the-show/#step-through-the-changes)).
 
 <Media
   id="marchers-facing-move-count"
@@ -181,7 +203,7 @@ The selected marchers split off into a facing change of their own, and the other
   alt="G6 to G10 turn to side 2 over two counts at the end of Page 1, and only G6 to G8 are selected, so their row's name reads 3 of 5. The start of their turn is dragged two counts to the left, a tag beside it reading Turn starts Page 1 count 4 · 4 counts. On release G6 to G8 get a row of their own with the longer turn, and G9 and G10 keep the two-count turn in a row with paler bars under it."
 />
 
-To edit the whole group again, click the row's name ("Select all 12") first. With everyone in it selected, or nobody, an edit changes the whole facing change.
+To edit the whole group again, click the row's name ("Select all 12") first. With everyone in it selected, or nobody, an edit changes the whole facing change. In the toolbar's Facing tab, a picked facing change that has more marchers than you selected also has a switch: leave it on Only to change the selected ones, or choose All to change everyone in it without selecting them first ([Change a cue for only some of its performers](/guides/marchers/equipment/#change-a-cue-for-only-some-of-its-performers)). The trash beside the switch follows it: on Only it takes the selected marchers out of the facing change, and on All it deletes the facing change. Drags in the lane still follow the selection.
 
 To join them back, make their facing change match the others' again on the same count, by dragging it back or setting the same turn: the two become one. Or select them, right-click the others' row under yours (its bars don't drag, but have the menu) and choose <Ui k="actions.cues.addSelected" plain />: the marchers you add leave their own facing change that it replaces, on the same count or a few counts off (between the group's facing changes before and after), and one left with nobody is deleted.
 
@@ -212,6 +234,10 @@ The carets follow the playhead: as you scrub or play through a turn, they rotate
 With <Ui k="settings.field.iconPlace.dot" plain /> chosen for <Ui k="settings.field.iconPlace" plain /> in <Ui k="settings.title" plain /> › <Ui k="settings.field" plain />, the caret sits outside the equipment icon instead of the dot ([Change what performers hold](/guides/marchers/equipment/)).
 
 With [figures](/guides/3d-view/figures-on-the-field/) on, each performer's figure turns to their facing too, partway through a turn as well, so it always points where their caret does. You don't need <Ui k="fieldDisplay.facing" plain /> on for the figures to turn.
+
+### See who faces where on a count
+
+In <Ui k="workspace.animate" />, the chips in the toolbar's <Ui k="cues.lane.facing" plain /> tab count who faces each way on the playhead's count, among the marchers and props you have selected, or everyone when nothing is selected. When they don't all face the same way, <Ui k="cues.facing.front" plain />, <Ui k="cues.facing.back" plain />, <Ui k="cues.facing.side1" plain /> and <Ui k="cues.facing.side2" plain /> each end with how many face that way, such as "Back 12". Click a number to select them. During a turn, a marcher counts under the direction the turn ends on. The turn chips and <Ui k="cues.facing.angle" /> have no number, and a marcher at an angle between the four directions isn't in any chip's number. The same numbers work for what marchers hold: see [See who has what on a count](/guides/marchers/equipment/#see-who-has-what-on-a-count).
 
 ## In the 3D View
 

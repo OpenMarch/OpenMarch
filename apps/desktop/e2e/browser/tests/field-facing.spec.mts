@@ -4,6 +4,7 @@ import {
     clickMarcher,
     drawnMarchers,
     goTo,
+    showWorkspaceMode,
     waitForField,
     waitForIdle,
     waitForSettledField,
@@ -141,10 +142,16 @@ test("Show facing turns each performer's caret through the turn, and a label the
             T3: { facing: 0, labelMoved: STILL },
         });
 
-    // Show facing off, and the Facing tab (which shows them while it's open) left: no carets, and every label back above its dot
+    // Show facing off, with the Facing tab still open (the menu's entry showed Animate and
+    // opened it): the tab shows the carets while it's open
     await goTo(page, "m3");
     await setFacing(page, false);
-    await page.getByRole("tab", { name: "Alignment", exact: true }).click();
+    await expect(
+        page.getByRole("tab", { name: "Facing", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => (await facings(page)).T1?.facing).toBe(180);
+    // Back in Write no cue tab is open: no carets, and every label back above its dot
+    await showWorkspaceMode(page, "write");
     await expect
         .poll(async () => (await facings(page)).T1)
         .toEqual({ facing: null, labelMoved: STILL });

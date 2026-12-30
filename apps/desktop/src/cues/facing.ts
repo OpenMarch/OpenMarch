@@ -242,6 +242,14 @@ export function facingLane({
     }
     const firstCue = (pieces: readonly FacingPiece[]) =>
         pieces.find((p) => p.cueId !== null)?.from ?? Infinity;
+    // The label of the first cue made for exactly a set of performers, by who they are: looked
+    // up once per row, not by reading every cue for every row
+    const labelOf = new Map<string, string>();
+    for (const c of facing) {
+        if (!c.label) continue;
+        const key = [...c.marcherIds].sort((a, b) => a - b).join(",");
+        if (!labelOf.has(key)) labelOf.set(key, c.label);
+    }
     const rows = [...groups.values()]
         .sort(
             (a, b) =>
@@ -249,17 +257,11 @@ export function facingLane({
                 a.ids[0]! - b.ids[0]!,
         )
         .map(({ ids, pieces }): FacingRow => {
-            const set = new Set(ids);
-            const named = facing.find(
-                (c) =>
-                    c.label &&
-                    c.marcherIds.length === ids.length &&
-                    c.marcherIds.every((id) => set.has(id)),
-            );
+            const key = ids.join(",");
             return {
-                key: ids.join(","),
+                key,
                 marcherIds: ids,
-                label: named?.label ?? null,
+                label: labelOf.get(key) ?? null,
                 pieces,
             };
         });

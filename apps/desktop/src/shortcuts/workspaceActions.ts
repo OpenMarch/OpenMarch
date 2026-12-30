@@ -45,6 +45,9 @@ const PREVIEW_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "showShortcuts",
     "openCommandPalette",
     "togglePreview",
+    // The workspace switch shows all three modes in Preview: Write and Animate leave it
+    "showWriteMode",
+    "showAnimateMode",
 ]);
 
 /**

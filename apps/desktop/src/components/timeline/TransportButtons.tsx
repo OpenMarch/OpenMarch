@@ -16,6 +16,7 @@ import {
     ArrowLineRightIcon,
     CaretLeftIcon,
     CaretRightIcon,
+    DiamondIcon,
     PauseIcon,
     PlayIcon,
     SkipBackIcon,
@@ -25,6 +26,7 @@ import {
 import clsx from "clsx";
 import { T, useTranslate } from "@tolgee/react";
 import { ShortcutTooltip } from "./ShortcutTooltip";
+import ActionButton from "@/shortcuts/ActionButton";
 import type { ActionId } from "@/shortcuts/definitions";
 import { platformBinding } from "@/shortcuts/bindings";
 import { getEffectiveBindings } from "@/shortcuts/keymap";
@@ -442,6 +444,61 @@ export const TransportNavigationButton = memo(
         );
     },
 );
+
+/**
+/**
+ * The mark of Previous change and Next change: a caret toward a diamond, as editors draw "go to
+ * the keyframe before" beside a keyframe row. The cue lanes draw a change on its count as a
+ * diamond. Apart from the skip and line arrows of Previous, Next and the show's ends.
+ */
+export function ChangeStepIcon({
+    direction,
+    size,
+}: {
+    direction: "previous" | "next";
+    size: number;
+}) {
+    const caret = Math.round(size * 0.62);
+    const diamond = Math.round(size * 0.56);
+    return (
+        <span aria-hidden className="flex items-center">
+            {direction === "previous" && (
+                <CaretLeftIcon size={caret} weight="bold" />
+            )}
+            <DiamondIcon size={diamond} weight="fill" />
+            {direction === "next" && (
+                <CaretRightIcon size={caret} weight="bold" />
+            )}
+        </span>
+    );
+}
+
+/**
+ * Previous change and Next change (docs/timeline/ui.md UI-31), beside Previous and Next in
+ * Animate: the playhead to the count before or after it where a cue of the selected performers
+ * starts. An `ActionButton`, so its tooltip names the action and the key as the user bound it,
+ * and greyed out it says why (playing, or no change that way).
+ */
+export function TransportChangeButton({
+    direction,
+}: {
+    direction: "previous" | "next";
+}) {
+    return (
+        <ActionButton
+            action={
+                direction === "previous" ? "cuePreviousChange" : "cueNextChange"
+            }
+            data-testid={`timeline-${direction}-change`}
+            // As the transport's other buttons: a click doesn't take keyboard focus, so Space
+            // after it is still the app's Play
+            onMouseDown={(event) => event.preventDefault()}
+            className="focus-visible:ring-accent rounded-4 text-text enabled:hover:bg-fg-2 flex size-24 items-center justify-center focus-visible:translate-y-0 focus-visible:ring-2"
+        >
+            <ChangeStepIcon direction={direction} size={16} />
+        </ActionButton>
+    );
+}
 
 /** The start flag as the timeline draws it, a pennant on its stem, for the guide's words */
 const START_FLAG_MARK = (

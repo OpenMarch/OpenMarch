@@ -3,6 +3,8 @@ import type { Page } from "@playwright/test";
 import {
     drawnMarchers,
     selectedDrillNumbers,
+    showAnimate,
+    showWorkspaceMode,
     waitForField,
     waitForIdle,
     waitForSettledField,
@@ -82,8 +84,12 @@ async function openFieldMenu(page: Page, drillNumber: string) {
     });
     await expect(page.getByTestId("field-menu")).toBeVisible();
 }
-const openTab = (page: Page, name: string) =>
-    page.getByRole("tab", { name, exact: true }).click();
+/** Opens a cue tab: they are Animate's, so the mode shows first */
+async function openTab(page: Page, name: string) {
+    await showAnimate(page);
+    await page.getByRole("tab", { name, exact: true }).click();
+}
+const tabNames = (page: Page) => page.getByRole("tab").allTextContents();
 
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
@@ -203,7 +209,7 @@ test("the who panel adds with Shift, finds by search, and clears", async ({
     await pickWho(page, "Color Guard", true);
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(10);
     await shot(page, "who");
-    await page.getByTestId("who-search").fill("trum");
+    await page.getByTestId("who-search").fill("trump");
     await page.getByTestId("who-search").press("Enter");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
     await page.getByTestId("who-clear").click();
@@ -243,15 +249,82 @@ test("what the inspector held is on the field's line, the Alignment tab and the 
     await shot(page, "page-details");
 });
 
+test("Write has the placing tabs and Animate the cue tabs, each keeping its open tab; Preview goes back to the mode it came from", async ({
+    show,
+}) => {
+    const { page } = show;
+    const selected = (name: string) =>
+        expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+            "aria-selected",
+            "true",
+        );
+    expect(await tabNames(page)).toEqual([
+        "File",
+        "Alignment",
+        "Shapes",
+        "Paths",
+    ]);
+    await selected("Alignment");
+    await page.getByRole("tab", { name: "Shapes", exact: true }).click();
+
+    await showAnimate(page);
+    // The motion tabs first, and Animate opens on the first of them (UI-36)
+    expect(await tabNames(page)).toEqual([
+        "Position",
+        "Posture",
+        "Facing",
+        "Equipment",
+        "Visible",
+    ]);
+    await selected("Position");
+    await expect(page.getByTestId("who-button")).toBeVisible();
+    await page.getByRole("tab", { name: "Facing", exact: true }).click();
+    await shot(page, "animate");
+
+    await showWorkspaceMode(page, "write");
+    await selected("Shapes");
+    await showAnimate(page);
+    await selected("Facing");
+
+    // Preview from Animate: its key and Escape both come back to Animate
+    await page.keyboard.press("Alt+p");
+    await expect(page.getByTestId("workspace-view-preview")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("workspace-view-animate")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+    await selected("Facing");
+    // The modes' own keys
+    await page.keyboard.press("Alt+w");
+    await selected("Shapes");
+    await page.keyboard.press("Alt+a");
+    await selected("Facing");
+});
+
 test("the right-click menu opens a tab ready to type, and Enter sets it", async ({
     show,
 }) => {
     const { page } = show;
     await pickWho(page, "Color Guard");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
+    // Write has no cue tab: the entry shows Animate, then the tab
+    expect(await tabNames(page)).toEqual([
+        "File",
+        "Alignment",
+        "Shapes",
+        "Paths",
+    ]);
     await openFieldMenu(page, "G3");
     await shot(page, "menu");
     await page.getByTestId("field-menu-tab-equipment").click();
+    await expect(page.getByTestId("workspace-view-animate")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
     const box = page.getByTestId("cue-typed-box");
     await expect(box).toBeFocused();
     await page.keyboard.type("rifle");

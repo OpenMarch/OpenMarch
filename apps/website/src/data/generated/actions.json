@@ -617,6 +617,16 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "cueChangeOnlySelected": {
+        "label": "Change only the selected in this cue",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueChangeWholeCue": {
+        "label": "Change everyone in this cue",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "cueMakeLasting": {
         "label": "Make cue lasting",
         "category": "batchEdit",
@@ -629,6 +639,86 @@
     },
     "cueMoveToPlayhead": {
         "label": "Move cue to playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueCopyToPlayhead": {
+        "label": "Copy to playhead",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "D"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "D"
+                    ]
+                }
+            }
+        ]
+    },
+    "cuePickAlike": {
+        "label": "Pick all like this",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueStepEntry": {
+        "label": "Step entry",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueRepeat": {
+        "label": "Repeat cue…",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "D"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "D"
+                    ]
+                }
+            }
+        ]
+    },
+    "cueTossTool": {
+        "label": "Toss tool",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "T"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "T"
+                    ]
+                }
+            }
+        ]
+    },
+    "cueTossAtPlayhead": {
+        "label": "Toss at playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueTossDouble": {
+        "label": "Toss tool: Double tosses",
         "category": "batchEdit",
         "bindings": []
     },
@@ -690,6 +780,16 @@
     "cueEndAtPlayhead": {
         "label": "End cue at playhead",
         "category": "batchEdit",
+        "bindings": []
+    },
+    "togglePositionLane": {
+        "label": "Show or hide the Position lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "togglePostureLane": {
+        "label": "Show or hide the Posture lane",
+        "category": "timeline",
         "bindings": []
     },
     "toggleEquipmentLane": {
@@ -877,6 +977,47 @@
                     "keys": [
                         "Alt",
                         "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "cueShowInEffect": {
+        "label": "Show the cue in effect",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cuePreviousChange": {
+        "label": "Previous change",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        ","
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        ","
+                    ]
+                }
+            }
+        ]
+    },
+    "cueNextChange": {
+        "label": "Next change",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "."
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "."
                     ]
                 }
             }
@@ -1398,6 +1539,46 @@
         "label": "Add front ensemble equipment or podium",
         "category": "ui",
         "bindings": []
+    },
+    "showWriteMode": {
+        "label": "Show Write mode",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "W"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "W"
+                    ]
+                }
+            }
+        ]
+    },
+    "showAnimateMode": {
+        "label": "Show Animate mode",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "A"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "A"
+                    ]
+                }
+            }
+        ]
     },
     "togglePreview": {
         "label": "Preview the show",
@@ -3874,6 +4055,101 @@
     "selectHoldingFamilyDrums": {
         "label": "Select all drums",
         "category": "select",
+        "bindings": []
+    },
+    "positionHornUp": {
+        "label": "Position: Horns up",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionHornDown": {
+        "label": "Position: Horns down",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionHornTrail": {
+        "label": "Position: Trail",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatteryPlaying": {
+        "label": "Position: Playing",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatterySticksIn": {
+        "label": "Position: Sticks in",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatterySticksDown": {
+        "label": "Position: Sticks down",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagSet": {
+        "label": "Position: Flag set",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagPort": {
+        "label": "Position: Flag port",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagDropSpin": {
+        "label": "Position: Flag drop spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagToss1": {
+        "label": "Position: Flag single toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRiflePortArms": {
+        "label": "Position: Port arms",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRiflePresent": {
+        "label": "Position: Present",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleDropSpin": {
+        "label": "Position: Rifle drop spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleToss1": {
+        "label": "Position: Rifle single toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleToss2": {
+        "label": "Position: Rifle double toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreSet": {
+        "label": "Position: Sabre set",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreToss1": {
+        "label": "Position: Sabre single toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "postureNeutral": {
+        "label": "Posture: Neutral",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "postureKneel": {
+        "label": "Posture: Kneel",
+        "category": "batchEdit",
         "bindings": []
     }
 }

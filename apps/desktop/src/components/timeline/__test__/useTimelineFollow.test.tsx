@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTimelineFollow } from "../useTimelineFollow";
+import { requestPlayheadInView } from "@/timeline/playheadReveal";
 import type {
     TimelineBeatRange,
     TimelinePageMarker,
@@ -356,6 +357,56 @@ describe("useTimelineFollow while stopped", () => {
         harness.set({
             selectionRange: { startBeatIndex: 48, endBeatIndex: 64 },
             positionBeat: 64,
+        });
+        frames(30);
+        expect(viewport.scrollLeft).toBe(0);
+    });
+
+    it("shows the start of a window wider than the view when a seek moves its end", () => {
+        const harness = setup({
+            positionBeat: 100,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 100 },
+        });
+        act(() => {
+            viewport.scrollLeft = 900;
+        });
+        harness.set({
+            positionBeat: 108,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 108 },
+        });
+        frames(30);
+        expect(viewport.scrollLeft).toBe(0);
+    });
+
+    it("keeps the playhead in view, not its window, for a seek that asks (Step entry)", () => {
+        const harness = setup({
+            positionBeat: 100,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 100 },
+        });
+        act(() => {
+            viewport.scrollLeft = 900;
+        });
+        // In view: nothing moves
+        requestPlayheadInView();
+        harness.set({
+            positionBeat: 108,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 108 },
+        });
+        frames(30);
+        expect(viewport.scrollLeft).toBe(900);
+        // Past the right edge: the view comes along
+        requestPlayheadInView();
+        harness.set({
+            positionBeat: 150,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 150 },
+        });
+        frames(30);
+        expect(viewport.scrollLeft).toBeGreaterThan(1000);
+        expect(harness.result.current.offscreen).toBeNull();
+        // The request is spent: the next plain seek shows its window again
+        harness.set({
+            positionBeat: 151,
+            selectionRange: { startBeatIndex: 0, endBeatIndex: 151 },
         });
         frames(30);
         expect(viewport.scrollLeft).toBe(0);

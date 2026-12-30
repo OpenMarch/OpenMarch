@@ -67,6 +67,7 @@ import {
     useToolbarTabStore,
     type MouseToolbarTab,
 } from "@/stores/ToolbarTabStore";
+import { openToolbarTab } from "@/components/toolbar/openToolbarTab";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import type { FieldMarchers } from "./fieldMarchers";
 import SelectByMenuItems, { addPickProps, pickAdds } from "./SelectByMenuItems";
@@ -933,7 +934,10 @@ export default function FieldContextMenu({
             )}
         </SubMenu>
     );
-    /** Opens the toolbar tab, with a cue tab's typed box next to take the keyboard */
+    /**
+     * Opens the toolbar tab in its mode (a cue tab switches to Animate), with a cue tab's typed
+     * box next to take the keyboard
+     */
     const tabEntry = (id: TabEntry) => {
         const tab = TAB_ENTRIES[id];
         return (
@@ -941,7 +945,8 @@ export default function FieldContextMenu({
                 key={id}
                 data-testid={`field-menu-tab-${tab}`}
                 onSelect={() => {
-                    useToolbarTabStore.getState().setTab(tab);
+                    // A cue tab is Animate's and a placing tab Write's: its mode shows first
+                    openToolbarTab(tab);
                     typeAfterClose.current = isCueTab(tab);
                 }}
                 className={MENU_ITEM_CLASS}

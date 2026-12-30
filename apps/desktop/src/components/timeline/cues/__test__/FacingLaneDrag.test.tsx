@@ -35,6 +35,7 @@ import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import type { ShortcutOverrides } from "@/shortcuts/keymap";
 import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
+import { whoName } from "@/cues/whoName";
 import { setActiveFieldEditor } from "@/field/editor/activeFieldEditor";
 import type { FieldEditor } from "@/field/editor/fieldEditor";
 import { useTimelinePointer } from "../../TimelinePrimitives";
@@ -135,6 +136,8 @@ function renderLane(
         onSelectRange?: (range: TimelineBeatRange) => void;
         /** Who's selected: the lane draws their rows (both guard members unless said) */
         selectedIds?: readonly number[];
+        /** Whether the Facing tab is open, which shows the selection's rows (open unless said) */
+        open?: boolean;
     } = {},
 ) {
     const compiled = compileShowCues(marchers, beats, cues);
@@ -158,12 +161,27 @@ function renderLane(
                             pageBeats,
                             downbeats,
                             leadingInset: 0,
+                            onSeek: timeline.onSeek,
                             onSelectRange: timeline.onSelectRange,
                         }}
                         lane={lane}
                         show={show}
                         beats={beats}
                         selectedIds={timeline.selectedIds ?? [1, 2]}
+                        open={timeline.open ?? true}
+                        namer={(ids, label) =>
+                            whoName({
+                                ids,
+                                marchers,
+                                label,
+                                words: {
+                                    performers: (count) =>
+                                        count === 1
+                                            ? "1 performer"
+                                            : `${count} performers`,
+                                },
+                            })
+                        }
                     />
                 </Surface>
             </QueryClientProvider>
@@ -459,7 +477,17 @@ describe("one row of keyframes (#1315)", () => {
         ).toHaveLength(0);
     });
 
-    it("shows the turns of the selection's groups only", () => {
+    // Everyone faces the back on count 12, then G1 alone faces the front on count 20
+    const wider = () => [
+        cue(1, 12, "back"),
+        cue(3, 20, "front", { marcherIds: [1] }),
+    ];
+    const keyCounts = (container: HTMLElement) =>
+        [...container.querySelectorAll('[data-testid="facing-lane-key"]')].map(
+            (k) => k.getAttribute("data-count"),
+        );
+
+    it("shows the changes and turns of the selection only (UI-31)", () => {
         const { container } = renderLane(shared(), { selectedIds: [2] });
         const rows = container.querySelectorAll(
             '[data-testid="facing-lane-row"]',
@@ -467,9 +495,82 @@ describe("one row of keyframes (#1315)", () => {
         expect([...rows].map((r) => r.getAttribute("data-marchers"))).toEqual([
             "2",
         ]);
-        // G1's keyframe at count 20 is dimmed: nobody selected changes there
-        expect(keyAt(container, 20).hasAttribute("data-active")).toBe(false);
-        expect(keyAt(container, 12).hasAttribute("data-active")).toBe(true);
+        // G1's change on count 20 isn't about the selection, so it isn't drawn; the diamond on
+        // count 12 is G2's own cue alone, and solid
+        expect(keyCounts(container)).toEqual(["12"]);
+        expect(keyAt(container, 12).getAttribute("data-cues")).toBe("2");
+        expect(keyAt(container, 12).hasAttribute("data-quiet")).toBe(false);
+        expect(
+            container.querySelector('[data-testid="facing-lane-who"]')
+                ?.textContent,
+        ).toContain("G2");
+    });
+
+    it("draws a change made for more than the selection as a quiet diamond (UI-31)", () => {
+        const { container } = renderLane(wider(), { selectedIds: [2] });
+        expect(keyCounts(container)).toEqual(["12"]);
+        expect(keyAt(container, 12).getAttribute("data-quiet")).toBe("true");
+        cleanup();
+        // The same cue is the selection's own once all of it is selected
+        const all = renderLane(wider(), { selectedIds: [1, 2] });
+        expect(keyAt(all.container, 12).hasAttribute("data-quiet")).toBe(false);
+    });
+
+    it("a click on a quiet diamond picks its cue, keeps the selection and goes to its count (UI-31)", async () => {
+        const onSeek = vi.fn();
+        const { container } = renderLane(wider(), {
+            selectedIds: [2],
+            onSeek,
+        });
+        select.mockClear();
+        await clickAt(keyAt(container, 12), 500);
+        // As a quiet Equipment bar: the cue is picked for who is selected, and the playhead rests
+        // on it, so the switch says who a change is for
+        expect(useCueSelectionStore.getState().cueId).toBe(1);
+        expect(select).not.toHaveBeenCalled();
+        // In view beats, as a bar's click selects its counts
+        expect(onSeek).toHaveBeenLastCalledWith(12);
+        expect(written).toEqual([]);
+    });
+
+    it("marks where only part of the selection changes, under the row (UI-31)", () => {
+        const { container } = renderLane(wider(), { selectedIds: [1, 2] });
+        // Count 12 is everyone's: a diamond. Count 20 is G1's alone: a mark
+        expect(keyCounts(container)).toEqual(["12"]);
+        expect(
+            container
+                .querySelector('[data-testid="facing-lane-marks"]')
+                ?.getAttribute("data-counts"),
+        ).toBe("20");
+    });
+
+    it("is the one row of diamonds with its tab closed, and says how many rows more (UI-31)", () => {
+        const { container } = renderLane(shared(), {
+            selectedIds: [1, 2],
+            open: false,
+        });
+        expect(
+            container.querySelectorAll('[data-testid="facing-lane-row"]'),
+        ).toHaveLength(0);
+        expect(
+            container.querySelector('[data-testid="facing-lane-more"]')
+                ?.textContent,
+        ).toBe("+2");
+        expect(
+            container
+                .querySelector('[data-testid="facing-lane-name"]')
+                ?.getAttribute("aria-expanded"),
+        ).toBe("false");
+        cleanup();
+        const opened = renderLane(shared(), { selectedIds: [1, 2] });
+        expect(
+            opened.container.querySelectorAll(
+                '[data-testid="facing-lane-row"]',
+            ),
+        ).toHaveLength(2);
+        expect(
+            opened.container.querySelector('[data-testid="facing-lane-more"]'),
+        ).toBeNull();
     });
 
     it("selects who changes on a keyframe when it's clicked, adding them with Shift", async () => {
@@ -481,9 +582,10 @@ describe("one row of keyframes (#1315)", () => {
         expect(select).toHaveBeenLastCalledWith([1]);
         expect(useCueSelectionStore.getState().cueId).toBe(3);
         cleanup();
-        const view = renderLane(shared(), { selectedIds: [2] });
+        // Shift on a quiet diamond adds the rest of who it was made for
+        const view = renderLane(wider(), { selectedIds: [2] });
         await act(async () => {
-            fireEvent.pointerDown(keyAt(view.container, 20), {
+            fireEvent.pointerDown(keyAt(view.container, 12), {
                 ...mouse,
                 clientX: 500,
                 shiftKey: true,
@@ -880,8 +982,11 @@ describe("the keyframe row with a finger (#1318 Tablet line)", () => {
         useTouchModifierStore.setState((s) => ({
             latched: { ...s.latched, add: true },
         }));
-        const { container } = renderLane(shared(), { selectedIds: [2] });
-        await fingerOn(keyAt(container, 20));
+        // Everyone faces the back on count 12: with G2 selected, a quiet diamond
+        const { container } = renderLane([cue(1, 12, "back")], {
+            selectedIds: [2],
+        });
+        await fingerOn(keyAt(container, 12));
         expect(select).toHaveBeenLastCalledWith([2, 1]);
     });
 
@@ -1065,8 +1170,13 @@ describe("the keyframe row from the keyboard (#1381)", () => {
     });
 
     it("says a diamond is selected when everyone who changes there is", () => {
-        const { container } = renderLane(shared(), { selectedIds: [1] });
+        // Everyone faces the back on count 12, then G1 alone faces the front on count 20
+        const { container } = renderLane(
+            [cue(1, 12, "back"), cue(3, 20, "front", { marcherIds: [1] })],
+            { selectedIds: [1] },
+        );
         expect(keyAt(container, 20).getAttribute("aria-selected")).toBe("true");
+        // The quiet diamond on count 12 changes G2 too, who isn't selected
         expect(keyAt(container, 12).getAttribute("aria-selected")).toBe(
             "false",
         );
@@ -1107,9 +1217,24 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         expect(select).toHaveBeenLastCalledWith([1, 2]);
         expect(useFacingKeyStore.getState().moveOpen).toBe(false);
         cleanup();
-        const selected = renderLane(shared(), { selectedIds: [2] });
-        await press(keyAt(selected.container, 20), "Enter", { shiftKey: true });
+        // Everyone faces the back on count 12: with G2 selected, a quiet diamond
+        const selected = renderLane([cue(1, 12, "back")], {
+            selectedIds: [2],
+        });
+        await press(keyAt(selected.container, 12), "Enter", { shiftKey: true });
         expect(select).toHaveBeenLastCalledWith([2, 1]);
+        cleanup();
+        // Enter on a quiet diamond picks its cue and keeps the selection; Enter again moves it
+        useCueSelectionStore.getState().pick(null);
+        const quiet = renderLane([cue(1, 12, "back")], { selectedIds: [2] });
+        select.mockClear();
+        await press(keyAt(quiet.container, 12), "Enter");
+        expect(select).not.toHaveBeenCalled();
+        expect(useCueSelectionStore.getState().cueId).toBe(1);
+        expect(useFacingKeyStore.getState().moveOpen).toBe(false);
+        await press(keyAt(quiet.container, 12), "Enter");
+        expect(useFacingKeyStore.getState().moveOpen).toBe(true);
+        useFacingKeyStore.getState().target(null);
         cleanup();
         const all = renderLane(shared(), { selectedIds: [1, 2] });
         await press(keyAt(all.container, 12), "Enter");
@@ -1117,11 +1242,10 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
     });
 
-    it("with only some of a diamond's groups selected, says so and opens Move for them on Enter", async () => {
+    it("with only one of a count's groups selected, the diamond is theirs and Enter opens Move for them", async () => {
         const { container } = renderLane(shared(), { selectedIds: [1] });
-        expect(keyAt(container, 12).getAttribute("aria-label")).toMatch(
-            /· G1 selected$/,
-        );
+        // G2's change on the same count isn't the selection's, so the diamond is G1's alone
+        expect(keyAt(container, 12).getAttribute("data-cues")).toBe("1");
         await press(keyAt(container, 12), "Enter");
         expect(select).not.toHaveBeenCalled();
         expect(useFacingKeyStore.getState().moveOpen).toBe(true);
@@ -1255,7 +1379,7 @@ describe("the keyframe row from the keyboard (#1381)", () => {
     it("names its keyframe on a click, and a group's bar names the picked cue instead", async () => {
         const { container } = renderLane(shared(), { selectedIds: [1] });
         await clickAt(keyAt(container, 12), 500);
-        expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
+        expect(useFacingKeyStore.getState().cueIds).toEqual([1]);
         await clickAt(
             container.querySelector(
                 '[data-testid="facing-lane-hold"][data-cue-id="3"]',

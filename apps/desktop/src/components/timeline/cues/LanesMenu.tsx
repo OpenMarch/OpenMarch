@@ -39,8 +39,6 @@ import { runAction, isActionEnabled } from "@/shortcuts/registry";
 import {
     hiddenLaneCount,
     lanesMenuModel,
-    setLaneFolded,
-    useLaneFolded,
     useLaneStates,
     TIMELINE_LANES,
     type LaneState,
@@ -251,9 +249,8 @@ export function LanesButton() {
 }
 
 /**
- * A lane name's right-click (or long-press) menu: "Hide <lane>", "Collapse rows" or "Expand rows"
- * where the lane folds into a summary, then "Lanes ›" with the same list. Spread `onContextMenu`
- * on the lane's name and render `menu` beside it.
+ * A lane name's right-click (or long-press) menu: "Hide <lane>", then "Lanes ›" with the same
+ * list. Spread `onContextMenu` on the lane's name and render `menu` beside it.
  */
 export function useLaneNameMenu(id: TimelineLaneId): {
     onContextMenu: (e: React.MouseEvent) => void;
@@ -285,10 +282,6 @@ function LaneNameMenu({
 }) {
     const { t } = useTranslate();
     const lane = TIMELINE_LANES.find((l) => l.id === id)!;
-    const folded = useLaneFolded(id);
-    // Lanes with a stacked summary (the cue lanes) can collapse their rows
-    // The Facing lane has no rows to fold: it shows the selection's (#1315)
-    const folds = lane.cueType !== undefined && id !== "facing";
     const name = t(lane.labelKey);
     return createPortal(
         <DropdownMenu.Root
@@ -320,19 +313,6 @@ function LaneNameMenu({
                     >
                         {t("cues.lane.hideNamed", { lane: name })}
                     </DropdownMenu.Item>
-                    {folds && (
-                        <DropdownMenu.Item
-                            data-testid="lane-name-menu-fold"
-                            onSelect={() => setLaneFolded(id, !folded)}
-                            className={MENU_ITEM_CLASS}
-                        >
-                            {t(
-                                folded
-                                    ? "cues.lane.expandRows"
-                                    : "cues.lane.collapseRows",
-                            )}
-                        </DropdownMenu.Item>
-                    )}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     <DropdownMenu.Sub>
                         <DropdownMenu.SubTrigger

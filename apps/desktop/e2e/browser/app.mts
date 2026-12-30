@@ -32,6 +32,48 @@ export type DrawnMarcher = {
 // (`window.fieldTest`, `src/field/fieldTestApi.ts`), so the scenarios run
 // against any field renderer.
 
+/**
+ * Shows a workspace mode with the switch at the toolbar's end. Write (the mode a show opens in)
+ * places performers; Animate has the cue tabs in the toolbar and the cue lanes on the timeline.
+ */
+export async function showWorkspaceMode(
+    page: Page,
+    mode: "write" | "animate" | "preview",
+) {
+    const segment = page.getByTestId(`workspace-view-${mode}`);
+    // Where the touch title bar's row is narrow the switch is one button and a menu
+    const menu = page.getByTestId("workspace-view-menu");
+    if (await menu.isVisible()) {
+        await menu.click();
+        await page.getByTestId(`workspace-view-menu-${mode}`).click();
+    } else await segment.click();
+    await expect(segment).toHaveAttribute("aria-checked", "true");
+}
+
+/** Shows Animate: the cue tabs and the cue lanes. It opens on Position, the first tab (UI-36) */
+export const showAnimate = (page: Page) => showWorkspaceMode(page, "animate");
+
+/** The names of Animate's cue tabs, in their order */
+export type CueTabName =
+    | "Position"
+    | "Posture"
+    | "Facing"
+    | "Equipment"
+    | "Visible";
+
+/** Opens one of Animate's cue tabs, with the mouse toolbar */
+export async function openCueTab(page: Page, name: CueTabName) {
+    const tab = page.getByRole("tab", { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Shows Animate with `tab` open, for a scenario about that kind of cue */
+export async function showAnimateOn(page: Page, tab: CueTabName) {
+    await showAnimate(page);
+    await openCueTab(page, tab);
+}
+
 /** Waits until the field shows a page and its test API is installed. */
 export const waitForField = (page: Page) =>
     page.waitForFunction(() => window.fieldTest?.pageId() != null);

@@ -414,7 +414,7 @@ test.describe("at full quality", () => {
             page,
             1500,
             undefined,
-            '[data-testid="workspace-view-editor"]',
+            '[data-testid="workspace-view-write"]',
         );
         glided(leaving, inPreview);
         await landsOn(() => openingView(show));
@@ -659,7 +659,7 @@ test("Preview fits the whole field, and leaving it centers the field again", asy
         (box.width / field.width) * 0.87 + 1e-6,
     );
 
-    await page.getByTestId("workspace-view-editor").click();
+    await page.getByTestId("workspace-view-write").click();
     await openedView(show);
 });
 

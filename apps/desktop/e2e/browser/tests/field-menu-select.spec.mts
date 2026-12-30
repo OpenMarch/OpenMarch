@@ -250,7 +250,8 @@ async function openGuardEquipmentOnTheLeft(
     // It did open to the left of the Holding submenu that opened it
     const holding = (await submenu(page, "Holding").boundingBox())!;
     const guard = (await submenu(page, "Guard equipment").boundingBox())!;
-    expect(guard.x + guard.width).toBeLessThanOrEqual(holding.x + 1);
+    // (they overlap by a pixel and a fraction: the touch layout's wider rows land on part pixels)
+    expect(guard.x + guard.width).toBeLessThanOrEqual(holding.x + 2);
 }
 
 /** The middle of an entry, in viewport pixels */

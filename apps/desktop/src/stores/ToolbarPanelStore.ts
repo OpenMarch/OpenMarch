@@ -6,6 +6,10 @@ import { create } from "zustand";
  * top of the field. Tapping a tab opens its panel, tapping the open tab (or the chevron)
  * closes it. The panel starts closed, and the tab and whether it's open are remembered.
  *
+ * These are Write's tabs. In Animate (`WorkspaceModeStore`) the row has the cue tabs, whose open
+ * one is `ToolbarTabStore`'s as with a mouse, and Select (`animateSelect`); the panel's `open`
+ * is the same one in both modes.
+ *
  * The mouse layout doesn't use this: its toolbar always shows and opens on Alignment.
  */
 export const TOOLBAR_TABS = [
@@ -84,6 +88,12 @@ const save = (state: ToolbarPanelState) => {
 };
 
 interface ToolbarPanelStore extends ToolbarPanelState {
+    /**
+     * In Animate, Select is the open tab and not a cue tab. Not remembered: Animate opens on its
+     * cue tab
+     */
+    animateSelect: boolean;
+    setAnimateSelect: (animateSelect: boolean) => void;
     /** Shows a tab without opening or closing the panel (keyboard focus on the tab list) */
     setTab: (tab: ToolbarTab) => void;
     setOpen: (open: boolean) => void;
@@ -97,6 +107,8 @@ export const useToolbarPanelStore = create<ToolbarPanelStore>((set, get) => {
     };
     return {
         ...load(),
+        animateSelect: false,
+        setAnimateSelect: (animateSelect) => set({ animateSelect }),
         setTab: (tab) => update({ tab, open: get().open }),
         setOpen: (open) => update({ tab: get().tab, open }),
         pressTab: (tab, wasOpenOnIt) =>

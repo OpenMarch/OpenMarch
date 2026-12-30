@@ -305,6 +305,72 @@ function buildEquipmentActions(): Record<EquipmentActionId, ActionDefinition> {
     return result;
 }
 
+/**
+ * The cue library's Position and Posture values (core's `CUE_LIBRARY`; docs/timeline/ui.md,
+ * UI-36), by key: `hornUp` is `builtin:horn.up` (`valueKey`). The definitions test checks they
+ * match the library, so a value added there gets its command here.
+ */
+export const POSITION_VALUE_KEYS = [
+    "hornUp",
+    "hornDown",
+    "hornTrail",
+    "batteryPlaying",
+    "batterySticksIn",
+    "batterySticksDown",
+    "flagSet",
+    "flagPort",
+    "flagDropSpin",
+    "flagToss1",
+    "riflePortArms",
+    "riflePresent",
+    "rifleDropSpin",
+    "rifleToss1",
+    "rifleToss2",
+    "sabreSet",
+    "sabreToss1",
+] as const;
+export type PositionValueKey = (typeof POSITION_VALUE_KEYS)[number];
+export const POSTURE_VALUE_KEYS = ["postureNeutral", "postureKneel"] as const;
+export type PostureValueKey = (typeof POSTURE_VALUE_KEYS)[number];
+
+type PoseActionId = `position${Capitalize<PositionValueKey>}` | PostureValueKey;
+
+/** The action that sets Position value `key` for the selection at the playhead */
+export const positionActionOf = (key: PositionValueKey): ActionId =>
+    `position${capitalize(key)}`;
+/** The action that sets Posture value `key`: its key is the action's id ("postureKneel") */
+export const postureActionOf = (key: PostureValueKey): ActionId => key;
+
+/**
+ * Position and Posture cues (ADR 0015 D-3; UI-36): how the selected performers hold what they
+ * hold, and their body's posture, from the paused playhead, one action per library value. A
+ * Position value is set only for the selected it fits (who hold the thing it names). Unbound
+ */
+function buildPoseActions(): Record<PoseActionId, ActionDefinition> {
+    const result = {} as Record<PoseActionId, ActionDefinition>;
+    for (const key of POSITION_VALUE_KEYS)
+        result[`position${capitalize(key)}`] = {
+            labelKey: "actions.cues.setPosition",
+            labelItemKey: `cues.pose.${key}`,
+            keywordsKey: "actions.cues.positionKeywords",
+            category: "batchEdit",
+            scope: "canvas",
+            defaultBindings: [],
+            args: { pose: key },
+        };
+    for (const key of POSTURE_VALUE_KEYS)
+        result[key] = {
+            labelKey: "actions.cues.setPosture",
+            labelItemKey: `cues.pose.${key}`,
+            keywordsKey: "actions.cues.postureKeywords",
+            category: "batchEdit",
+            scope: "canvas",
+            defaultBindings: [],
+            args: { pose: key },
+        };
+    return result;
+}
+
 type FieldLineNudgeActionId =
     `fieldEditNudge${keyof typeof NUDGE_KEYS}${"" | "Fine"}`;
 
@@ -684,6 +750,23 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // Who a change to the picked cue is for, when it was made for more than the selection: only
+    // the selected, who get a cue of their own, or everyone in it (docs/timeline/ui.md UI-30). The
+    // cue tab's Only/All switch runs these. Unbound
+    cueChangeOnlySelected: {
+        labelKey: "actions.cues.changeOnlySelected",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueChangeWholeCue: {
+        labelKey: "actions.cues.changeWholeCue",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     cueMakeLasting: {
         labelKey: "actions.cues.makeLasting",
         keywordsKey: "actions.cues.cueKeywords",
@@ -715,6 +798,92 @@ const STATIC_ACTIONS = {
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: [],
+    },
+    // The picked cue again on the playhead's count, for its performers (docs/timeline/ui.md
+    // UI-32): the same value, settings, length and turn, as one undo step. While the cue tab's
+    // switch is on Only, for the selected performers alone. As Duplicate is in other editors
+    cueCopyToPlayhead: {
+        labelKey: "actions.cues.copyToPlayhead",
+        keywordsKey: "actions.cues.copyKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["$mod+D"],
+    },
+    // Picks every other cue like the picked one with it (the same thing for the same performers),
+    // so one change reaches them all (UI-32). Unbound
+    cuePickAlike: {
+        labelKey: "actions.cues.pickAlike",
+        keywordsKey: "actions.cues.pickAlikeKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Step entry (docs/timeline/ui.md UI-34): a switch in Animate's cue tabs. While it is on, the
+    // playhead moves on after each entry made at it, by the counts typed or one count, so a run of
+    // changes is typed without touching the timeline. Not saved. Unbound: no free key plainly
+    // says "step", and it is one click beside the Type box
+    cueStepEntry: {
+        labelKey: "actions.cues.stepEntry",
+        toggleOnKey: "actions.cues.stepEntryOn",
+        toggleOffKey: "actions.cues.stepEntryOff",
+        keywordsKey: "actions.cues.stepEntryKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    // Repeat (docs/timeline/ui.md, UI-37): the picked toss or spin written again and again, back
+    // to back, in one undo step. `times` is the total, the cue itself counted; without it (a key,
+    // a menu) the command bar asks. Beside Copy cue to playhead's key
+    cueRepeat: {
+        labelKey: "actions.cues.repeat",
+        keywordsKey: "actions.cues.repeatKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["$mod+Shift+D"],
+        ignoreRepeat: true,
+        params: [
+            {
+                key: "times",
+                labelKey: "actions.cues.params.times",
+                unit: "count",
+                default: 4,
+                range: { min: 2 },
+            },
+        ],
+    },
+    // The Toss tool (UI-38), a mode like Step entry in Animate's Position tab: while it's on, a
+    // drag along the Position lane writes a toss from release to catch for everyone selected who
+    // can toss. T is free on the field (Tap tempo's T is the tempo editor's)
+    cueTossTool: {
+        labelKey: "actions.cues.tossTool",
+        toggleOnKey: "actions.cues.tossToolOn",
+        toggleOffKey: "actions.cues.tossToolOff",
+        keywordsKey: "actions.cues.tossKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["T"],
+        ignoreRepeat: true,
+    },
+    // A toss of its own counts on the playhead, without a drag: Enter while the tool is on
+    // (`TossToolKeys`), and the tool's button on a tablet. Unbound
+    cueTossAtPlayhead: {
+        labelKey: "actions.cues.tossAtPlayhead",
+        keywordsKey: "actions.cues.tossKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // The tool's Rotations: a double for the groups that have one (rifles), or a single. Unbound
+    cueTossDouble: {
+        labelKey: "actions.cues.tossDouble",
+        toggleOnKey: "actions.cues.tossDoubleOn",
+        toggleOffKey: "actions.cues.tossDoubleOff",
+        keywordsKey: "actions.cues.tossKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
     },
     // Visible (fork #1245): the selection off the field, or back on, from the playhead. Unbound
     hideFromPlayhead: {
@@ -814,6 +983,20 @@ const STATIC_ACTIONS = {
         keywordsKey: "actions.cues.cueKeywords",
         category: "batchEdit",
         scope: "canvas",
+        defaultBindings: [],
+    },
+    togglePositionLane: {
+        labelKey: "actions.cues.togglePositionLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    togglePostureLane: {
+        labelKey: "actions.cues.togglePostureLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
         defaultBindings: [],
     },
     toggleEquipmentLane: {
@@ -937,6 +1120,37 @@ const STATIC_ACTIONS = {
         category: "batchEdit",
         scope: "cueLane",
         defaultBindings: ["Alt+ArrowRight"],
+    },
+    // The cue behind what the selected performers do at the playhead, of the kind named in `args`
+    // (`kind`: equipment, facing or visible): opens the kind's tab and picks the cue, or opens
+    // the tab alone where they don't all do the same. The entries of the field's selection
+    // readout in Animate run it (docs/timeline/ui.md UI-31). It needs its kind, so the palette
+    // leaves it out. Unbound
+    cueShowInEffect: {
+        labelKey: "actions.cues.showInEffect",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    // The playhead to the count before or after it where a cue of the selected performers starts
+    // (Equipment, Facing or Visible; any cue with nobody selected), as an editor steps between
+    // keyframes (docs/timeline/ui.md UI-31). Paused only. The comma and period keys, which sit
+    // side by side and are free on the desktop and the web
+    cuePreviousChange: {
+        labelKey: "actions.navigation.previousChange",
+        keywordsKey: "actions.navigation.changeKeywords",
+        category: "navigation",
+        scope: "global",
+        defaultBindings: ["Comma"],
+    },
+    cueNextChange: {
+        labelKey: "actions.navigation.nextChange",
+        keywordsKey: "actions.navigation.changeKeywords",
+        category: "navigation",
+        scope: "global",
+        defaultBindings: ["Period"],
     },
     setAllMarchersToNextPage: {
         labelKey: "actions.batchEdit.moveAllToNextSpots",
@@ -1314,7 +1528,25 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
-    // Preview: watch the show without editing it (the workspace switch's other mode)
+    // The workspace switch's modes. Write places performers: the toolbar's File, Alignment, Shapes
+    // and Paths tabs. Animate is the same screen with the cue tools: the cue tabs and cue lanes
+    showWriteMode: {
+        labelKey: "actions.ui.showWriteMode",
+        keywordsKey: "actions.ui.showWriteModeKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: ["Alt+W"],
+        ignoreRepeat: true,
+    },
+    showAnimateMode: {
+        labelKey: "actions.ui.showAnimateMode",
+        keywordsKey: "actions.ui.showAnimateModeKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: ["Alt+A"],
+        ignoreRepeat: true,
+    },
+    // Preview: watch the show without editing it (the workspace switch's third mode)
     togglePreview: {
         labelKey: "actions.ui.togglePreview",
         keywordsKey: "actions.ui.togglePreviewKeywords",
@@ -2371,6 +2603,7 @@ export const ACTIONS = {
     ...buildNudgeActions(),
     ...buildFieldLineNudgeActions(),
     ...buildEquipmentActions(),
+    ...buildPoseActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;

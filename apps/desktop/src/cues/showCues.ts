@@ -52,6 +52,23 @@ export const usualCarryOf = (section: string): PerformerCarry =>
     sectionCueCarry(section);
 
 /**
+ * The compile's counts: the timed beats in order. Count `c` is `beatIds[c]`. For what needs only
+ * where each cue is (the Cues row), without compiling the cues.
+ */
+export function cueCounts<B extends ShowCueBeat>(
+    beats: readonly B[],
+): Pick<ShowCues, "beatIds" | "countOfBeat"> & { readonly timed: B[] } {
+    const timed = beats
+        .filter((b) => b.duration > 0)
+        .sort((a, b) => a.position - b.position);
+    return {
+        timed,
+        beatIds: timed.map((b) => b.id),
+        countOfBeat: new Map(timed.map((b, c) => [b.id, c])),
+    };
+}
+
+/**
  * Compiles the stored cues over the performers and timed beats. `values` are the ones the show
  * adds to the built-in library: its flags (`flagCueValues`, fork #985). `propIds` are the props'
  * marcher ids: a prop's turn is its Facing (ADR 0015, 2026-12-05 amendment), so the compile turns
@@ -64,9 +81,7 @@ export function compileShowCues(
     values: readonly CueValue[] = [],
     propIds: ReadonlySet<number> = NO_PROPS,
 ): ShowCues {
-    const timed = beats
-        .filter((b) => b.duration > 0)
-        .sort((a, b) => a.position - b.position);
+    const { timed, beatIds, countOfBeat } = cueCounts(beats);
     const usual = new Map(marchers.map((m) => [m.id, usualCarryOf(m.section)]));
     const sections = cueSectionsOf(
         marchers.map((m) => ({
@@ -107,11 +122,5 @@ export function compileShowCues(
         sections,
         values,
     });
-    return {
-        compiled,
-        beatIds: timed.map((b) => b.id),
-        countOfBeat: new Map(timed.map((b, c) => [b.id, c])),
-        usual,
-        usualValue,
-    };
+    return { compiled, beatIds, countOfBeat, usual, usualValue };
 }

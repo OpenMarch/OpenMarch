@@ -1,4 +1,5 @@
-import { equipmentCatalog } from "@openmarch/core";
+import { CUE_LIBRARY, equipmentCatalog } from "@openmarch/core";
+import { valueKey } from "@/cues/libraryCues";
 import { describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionLabel } from "../labels";
@@ -10,6 +11,10 @@ import {
     ACTION_IDS,
     NUDGE_ACTION_IDS,
     EQUIPMENT_ITEM_KEYS,
+    POSITION_VALUE_KEYS,
+    POSTURE_VALUE_KEYS,
+    positionActionOf,
+    postureActionOf,
     type ActionId,
 } from "../definitions";
 
@@ -82,6 +87,41 @@ describe("ACTIONS", () => {
             expect(ACTIONS[id as keyof typeof ACTIONS]?.args).toEqual({
                 equipment: key,
             });
+        }
+    });
+
+    // The lists are written out in definitions.ts, which the main process bundles too: a
+    // value added to the cue library fails here until its action is added (UI-36)
+    it("has a Position and a Posture action for every library value, and only those", async () => {
+        await tolgee.run();
+        const t = (key: string, params?: Record<string, unknown>) =>
+            tolgee.t(key, params as never);
+        const keysOf = (type: string) =>
+            CUE_LIBRARY.filter((v) => v.type === type).map((v) =>
+                valueKey(v.id),
+            );
+        expect([...POSITION_VALUE_KEYS]).toEqual(keysOf("position"));
+        expect([...POSTURE_VALUE_KEYS]).toEqual(keysOf("posture"));
+        const names = en.cues.pose as Record<string, string>;
+        for (const key of POSITION_VALUE_KEYS) {
+            const action = ACTIONS[positionActionOf(key)];
+            expect(action.args).toEqual({ pose: key });
+            expect(action.defaultBindings).toEqual([]);
+            expect(getActionLabel(positionActionOf(key), t)).toBe(
+                `Position: ${names[key]}`,
+            );
+        }
+        for (const key of POSTURE_VALUE_KEYS) {
+            expect(ACTIONS[postureActionOf(key)].args).toEqual({ pose: key });
+            expect(getActionLabel(postureActionOf(key), t)).toBe(
+                `Posture: ${names[key]}`,
+            );
+        }
+        // Each value has a name and typed short forms of its own in the translations
+        const words = en.cues.poseWords as Record<string, string>;
+        for (const key of [...POSITION_VALUE_KEYS, ...POSTURE_VALUE_KEYS]) {
+            expect(names[key], key).toBeTruthy();
+            expect(words[key], key).toBeTruthy();
         }
     });
 

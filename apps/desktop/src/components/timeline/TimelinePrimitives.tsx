@@ -25,6 +25,7 @@ import { prefersReducedMotion } from "./reducedMotion";
 import {
     TRANSPORT_SHORTCUTS,
     TransportButton,
+    TransportChangeButton,
     TransportNavigationButton,
     TransportPlayButton,
 } from "./TransportButtons";
@@ -84,6 +85,7 @@ import {
 import { MOVE_NAME_MAX_LENGTH } from "@/timeline/timelineViewModel";
 import { AddPageFlagMenu } from "./AddPageFlagMenu";
 import { useIsTouchMode } from "@/stores/InputModeStore";
+import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { useTouchPressOutside } from "@/components/ui/useTouchPressOutside";
 import { TimelineTouchTransport } from "./TimelineTouchTransport";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
@@ -234,6 +236,8 @@ export const TimelineTransport = memo(function TimelineTransport({
 }) {
     const { t } = useTranslate();
     const isTouch = useIsTouchMode();
+    // Animate steps between the selection's cue changes too (UI-31)
+    const animate = useIsAnimateMode();
     const rowRef = useRef<HTMLDivElement>(null);
     const width = useElementWidth(rowRef);
     const folded = width > 0 && width < TRANSPORT_FOLD_PX;
@@ -419,6 +423,7 @@ export const TimelineTransport = memo(function TimelineTransport({
                 className="border-stroke flex h-32 min-w-0 shrink-0 items-center gap-6 border-b px-6"
             >
                 <div className="flex shrink-0 items-center gap-2">
+                    {animate && <TransportChangeButton direction="previous" />}
                     <TransportNavigationButton
                         direction="previous"
                         onNavigate={onNavigate}
@@ -435,6 +440,7 @@ export const TimelineTransport = memo(function TimelineTransport({
                         direction="next"
                         onNavigate={onNavigate}
                     />
+                    {animate && <TransportChangeButton direction="next" />}
                 </div>
                 {(accessories != null || (secondary != null && !folded)) && (
                     <>

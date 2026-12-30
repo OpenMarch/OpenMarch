@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { TimelineBeatRange } from "./TimelineViewModel";
 
 /**
@@ -25,6 +25,25 @@ export interface TimelineBandGeometry {
      * a move's clip does. Absent where the timeline can't select.
      */
     onSelectRange?: (range: TimelineBeatRange) => void;
+    /**
+     * Moves the playhead to a beat on the view axis, as a click on the ruler does (while the show
+     * plays, playback jumps there). Absent where the timeline can't seek.
+     */
+    onSeek?: (beat: number) => void;
+    /**
+     * The scroller the surface is in, for a lane that draws only what is in view (the cue lanes,
+     * UI-33): x 0 is `leadingInset` px into its content. Absent: the lane draws all of itself.
+     */
+    viewportRef?: RefObject<HTMLElement | null>;
+    /**
+     * Zooms the timeline to `pixelsPerBeat` (kept within its limits), keeping view beat `beat`
+     * under the pointer at `clientX`. The playhead and the selection stay. Absent where the
+     * timeline doesn't own its zoom.
+     */
+    onZoom?: (
+        pixelsPerBeat: number,
+        anchor: { beat: number; clientX: number },
+    ) => void;
 }
 
 /**

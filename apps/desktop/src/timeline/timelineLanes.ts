@@ -24,7 +24,13 @@ import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { allCuesQueryOptions } from "@/hooks/queries/useCues";
 import { useDatabaseReady } from "@/hooks/useDatabaseReady";
 
-export type TimelineLaneId = "moves" | "equipment" | "facing" | "visible";
+export type TimelineLaneId =
+    | "moves"
+    | "position"
+    | "posture"
+    | "facing"
+    | "equipment"
+    | "visible";
 
 export interface TimelineLaneDefinition {
     readonly id: TimelineLaneId;
@@ -38,7 +44,10 @@ export interface TimelineLaneDefinition {
     readonly familyKey?: string;
 }
 
-/** The lanes, in the order the menus list them and the timeline draws them. */
+/**
+ * The lanes, in the order the menus list them and the timeline draws them: Moves, then the cue
+ * lanes in the order of Animate's tabs (`CUE_TABS`; docs/timeline/ui.md, UI-36).
+ */
 export const TIMELINE_LANES: readonly TimelineLaneDefinition[] = [
     {
         id: "moves",
@@ -46,11 +55,19 @@ export const TIMELINE_LANES: readonly TimelineLaneDefinition[] = [
         toggleAction: "toggleMovesLane",
     },
     {
-        id: "equipment",
-        labelKey: "cues.lane.equipment",
-        toggleAction: "toggleEquipmentLane",
-        cueType: "equipment",
+        id: "position",
+        labelKey: "cues.lane.position",
+        toggleAction: "togglePositionLane",
+        cueType: "position",
+        // How equipment is held: Equipment's family (ADR 0015 D-3)
         familyKey: "cues.laneFamily.equipment",
+    },
+    {
+        id: "posture",
+        labelKey: "cues.lane.posture",
+        toggleAction: "togglePostureLane",
+        cueType: "posture",
+        familyKey: "cues.laneFamily.body",
     },
     {
         id: "facing",
@@ -58,6 +75,13 @@ export const TIMELINE_LANES: readonly TimelineLaneDefinition[] = [
         toggleAction: "toggleFacingLane",
         cueType: "facing",
         familyKey: "cues.laneFamily.facing",
+    },
+    {
+        id: "equipment",
+        labelKey: "cues.lane.equipment",
+        toggleAction: "toggleEquipmentLane",
+        cueType: "equipment",
+        familyKey: "cues.laneFamily.equipment",
     },
     {
         id: "visible",
@@ -184,22 +208,6 @@ export function setLaneShown(id: TimelineLaneId, shown: boolean): void {
     setUiSettings({
         ...uiSettings,
         timelineLanes: { ...uiSettings.timelineLanes, [id]: shown },
-    });
-}
-
-/** Whether lane `id` is folded into its summary row (cue lanes). */
-export const useLaneFolded = (id: TimelineLaneId): boolean =>
-    useUiSettingsStore((s) => s.uiSettings.timelineFoldedCueLanes.includes(id));
-
-/** Folds or opens lane `id`. */
-export function setLaneFolded(id: TimelineLaneId, folded: boolean): void {
-    const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
-    const list = uiSettings.timelineFoldedCueLanes;
-    setUiSettings({
-        ...uiSettings,
-        timelineFoldedCueLanes: folded
-            ? [...new Set([...list, id])]
-            : list.filter((t) => t !== id),
     });
 }
 

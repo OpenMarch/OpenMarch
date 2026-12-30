@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { compileShowCues } from "../showCues";
 import { planVisibleSet, visibleAlready } from "../visible";
-import { visibleLane } from "../equipmentLane";
+import { cueHistory, kindRows } from "../kindRows";
 import { planCueChange } from "../equipment";
 import { propShown } from "@/items/propTurns";
 import { offFieldAt } from "../offField";
@@ -105,41 +105,60 @@ describe("props off the field in the 3D View (fork #1245)", () => {
 });
 
 describe("the Visible lane (fork #1245)", () => {
-    it("draws a row per group that goes off and on together, with on the field before", () => {
+    /** The Visible lane's rows for `takers` (performers and props), with `selectedIds` selected */
+    const rowsFor = (
+        cues: ReturnType<typeof stored>[],
+        takers: number[],
+        propIds: number[],
+        selectedIds: number[] = [],
+    ) => {
+        const show = compileShowCues(
+            MARCHERS,
+            BEATS,
+            cues,
+            [],
+            new Set(propIds),
+        );
+        return kindRows({
+            type: "visible",
+            cues,
+            history: cueHistory({
+                type: "visible",
+                compiled: show.compiled,
+                usual: new Map(takers.map((id) => [id, "on" as const])),
+            }),
+            countOfBeat: show.countOfBeat,
+            selectedIds,
+            sections: [],
+            tags: [],
+        });
+    };
+
+    it("draws when the selected performers and props go off and come back on", () => {
         const off = stored(4, false, [1, 20]);
         const on = stored(10, true, [1, 20]);
-        const cues = [off, on];
-        const show = compileShowCues(MARCHERS, BEATS, cues, [], new Set([20]));
-        const lane = visibleLane({
-            compiled: show.compiled,
-            cues,
-            takers: [1, 2, 20],
-        });
-        // Trumpet 2 is never hidden, so it isn't in the lane
-        expect(lane.marcherIds).toEqual([1, 20]);
-        expect(lane.rows).toHaveLength(1);
-        expect(
-            lane.rows[0].pieces.map((p) => [p.from, p.to, p.holds, p.cueId]),
-        ).toEqual([
-            [0, 4, "on", null],
+        const rows = rowsFor([off, on], [1, 2, 20], [20], [1, 20]);
+        // On the field before their first cue: nothing drawn there
+        expect(rows.main.map((p) => [p.from, p.to, p.holds, p.cueId])).toEqual([
             [4, 10, "off", off.id],
             [10, 16, "on", on.id],
         ]);
-        // Folded: how many are off, on top
-        expect(lane.summary.find((s) => s.from === 4)?.counts).toEqual([
-            { holds: "off", count: 2 },
-        ]);
+        // With nobody selected the row is everyone's: Trumpet 2 is never hidden, so the cues
+        // are for part of them, marked on their counts and drawn on a row of their own
+        const everyone = rowsFor([off, on], [1, 2, 20], [20]);
+        expect(everyone.main).toEqual([]);
+        expect(everyone.marks.map((m) => m.count)).toEqual([4, 10]);
+        expect(everyone.parts).toHaveLength(1);
+        expect(everyone.parts[0]!.marcherIds).toEqual([1, 20]);
     });
 
     it("leaves out marchers that don't take Visible cues", () => {
-        const cues = [stored(4, false, [1, 2])];
-        const show = compileShowCues(MARCHERS, BEATS, cues, [], new Set());
-        const lane = visibleLane({
-            compiled: show.compiled,
-            cues,
-            takers: [1],
-        });
-        expect(lane.marcherIds).toEqual([1]);
+        const rows = rowsFor([stored(4, false, [1, 2])], [1], []);
+        expect(rows.subject).toEqual([1]);
+        // Made for everyone who takes it here: their own bar, not a wider cue's
+        expect(rows.main).toMatchObject([
+            { from: 4, holds: "off", quiet: false },
+        ]);
     });
 
     it("moving a Visible cue onto one that does the same joins it", () => {

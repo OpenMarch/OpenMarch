@@ -52,6 +52,8 @@ describe("Preview, which edits nothing", () => {
             "nextPlaybackSpeed",
             "launchSaveFileDialogue",
             "togglePreview",
+            "showWriteMode",
+            "showAnimateMode",
         ];
         const handlers = ids.map(handle);
         usePreviewModeStore.setState({ isPreview: true });
@@ -68,6 +70,9 @@ describe("Preview, which edits nothing", () => {
             nextPlaybackSpeed: true,
             launchSaveFileDialogue: true,
             togglePreview: true,
+            // The switch's other segments leave Preview
+            showWriteMode: true,
+            showAnimateMode: true,
         });
         expect(runAction("performUndo")).toBe(false);
 

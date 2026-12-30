@@ -29,9 +29,12 @@ import {
     CUE_TABS,
     isCueTab,
     MOUSE_TOOLBAR_TABS,
+    useToolbarTab,
     useToolbarTabStore,
     type MouseToolbarTab,
 } from "@/stores/ToolbarTabStore";
+import { isAnimateMode, useIsAnimateMode } from "@/stores/WorkspaceModeStore";
+import { runAction } from "@/shortcuts/registry";
 import CueTab from "./cues/CueTab";
 import WhoButton from "./who/WhoButton";
 
@@ -43,32 +46,126 @@ import WhoButton from "./who/WhoButton";
 const touchTabRowClassName = "[&>div]:flex-wrap [&>div>*]:max-w-full";
 
 /**
- * The touch title bar row is a size container (`row`). Below 480 px all the tabs, the
- * chevron and the row's end don't fit side by side, so the tabs get shorter (Alignment → Align,
+ * The touch title bar row is a size container (`row`). The row's end gives way first: below
+ * 680 px the 3D View button is its icon alone, and below 600 px the workspace switch is one
+ * button with a menu (`WorkspaceViewSwitch`). Below 500 px all the tabs, the chevron and that
+ * shorter end still don't fit side by side, so the tabs get shorter (Alignment → Align,
  * smaller text, less padding) and the chevron goes: tapping a tab opens the panel, and tapping
  * the open tab closes it. On the iPad web build (no window buttons) the row is about 400 px at
  * 744 px portrait and 467 px at 1024 px landscape, where the full tabs miss by a few pixels.
+ *
+ * Animate has six tabs where Write has five, about 106 px more of them, so there each step
+ * comes that much sooner (docs/timeline/ui.md, UI-36): the 3D View button is its icon below
+ * 786 px, the switch is one button below 706 px, and below 606 px the tabs get shorter
+ * (Equipment → Equip, smaller text, less padding still) and the chevron goes.
  */
 // Written out in full in each class, so Tailwind finds them
 const narrowTabsClassName =
-    "@max-[480px]/row:[&>button]:px-6 @max-[480px]/row:[&>button]:text-sub";
+    "@max-[500px]/row:[&>button]:px-6 @max-[500px]/row:[&>button]:text-sub";
+const narrowCueTabsClassName =
+    "@max-[606px]/row:[&>button]:px-4 @max-[606px]/row:[&>button]:text-sub";
 
 const isToolbarTab = (value: string): value is ToolbarTab =>
     TOOLBAR_TABS.includes(value as ToolbarTab);
 
+/**
+ * A tab of the touch toolbar: Write's (`ToolbarPanelStore`), or in Animate a cue tab or Select.
+ * The touch layout has no who button, so Select stays a tab in both modes.
+ */
+type TouchTab = ToolbarTab | CueKind;
+
+const isTouchTab = (value: string): value is TouchTab =>
+    isToolbarTab(value) || isCueTab(value);
+
+/** The touch toolbar's open tab in the mode on screen */
+function touchTab(): TouchTab {
+    const panel = useToolbarPanelStore.getState();
+    if (!isAnimateMode()) return panel.tab;
+    return panel.animateSelect
+        ? "select"
+        : useToolbarTabStore.getState().cueTab;
+}
+
+/** Shows a tab of the touch toolbar, without opening or closing its panel */
+function showTouchTab(value: TouchTab): void {
+    const panel = useToolbarPanelStore.getState();
+    if (isCueTab(value)) {
+        useToolbarTabStore.getState().setTab(value);
+        panel.setAnimateSelect(false);
+    } else if (isAnimateMode()) {
+        // Select: Animate's only tab that isn't a cue's
+        panel.setAnimateSelect(true);
+    } else panel.setTab(value);
+}
+
+/** A tab of the touch toolbar was tapped: it opens on that tab, or closes if it was open on it */
+function pressTouchTab(value: TouchTab, wasOpenOnIt: boolean): void {
+    const panel = useToolbarPanelStore.getState();
+    if (!isAnimateMode() && isToolbarTab(value)) {
+        panel.pressTab(value, wasOpenOnIt);
+        return;
+    }
+    showTouchTab(value);
+    panel.setOpen(!wasOpenOnIt);
+}
+
 function ToolbarTabsList({
     tabProps,
     touch = false,
+    animate = false,
 }: {
     tabProps?: (
-        value: ToolbarTab,
+        value: TouchTab,
     ) => Omit<React.ComponentProps<typeof TabItem>, "value" | "children">;
     /** In the touch title bar: shorter tabs when the row is narrow */
     touch?: boolean;
+    /** Animate's tabs: one for each kind of cue, then Select */
+    animate?: boolean;
 }) {
     const { t } = useTranslate();
-    const props = (value: ToolbarTab) =>
-        tabProps ? tabProps(value) : undefined;
+    const props = (value: TouchTab) => (tabProps ? tabProps(value) : undefined);
+    if (animate)
+        return (
+            <TabsList
+                className={clsx(
+                    "gap-0 border-none",
+                    touch && narrowCueTabsClassName,
+                )}
+            >
+                {CUE_TABS.map((kind) =>
+                    touch && kind === "equipment" ? (
+                        // The longest name: short where the row is narrow, as Alignment is in
+                        // Write. The tab keeps its full name
+                        <TabItem
+                            key={kind}
+                            value={kind}
+                            data-testid={`toolbar-${kind}-tab`}
+                            aria-label={t("cues.lane.equipment")}
+                            {...props(kind)}
+                        >
+                            <span className="@max-[606px]/row:hidden">
+                                {t("cues.lane.equipment")}
+                            </span>
+                            <span className="hidden @max-[606px]/row:inline">
+                                <T keyName="toolbar.equipmentTabShort" />
+                            </span>
+                        </TabItem>
+                    ) : (
+                        <TabItem
+                            key={kind}
+                            value={kind}
+                            data-testid={`toolbar-${kind}-tab`}
+                            {...props(kind)}
+                        >
+                            {t(`cues.lane.${kind}`)}
+                        </TabItem>
+                    ),
+                )}
+                <TabItem value="select" {...props("select")}>
+                    <T keyName="inspector.shape.selectTab" />
+                </TabItem>
+            </TabsList>
+        );
     return (
         <TabsList
             className={clsx("gap-0 border-none", touch && narrowTabsClassName)}
@@ -83,10 +180,10 @@ function ToolbarTabsList({
                     aria-label={t("inspector.shape.alignmentTab")}
                     {...props("alignment")}
                 >
-                    <span className="@max-[480px]/row:hidden">
+                    <span className="@max-[500px]/row:hidden">
                         <T keyName="inspector.shape.alignmentTab" />
                     </span>
-                    <span className="hidden @max-[480px]/row:inline">
+                    <span className="hidden @max-[500px]/row:inline">
                         <T keyName="toolbar.alignmentTabShort" />
                     </span>
                 </TabItem>
@@ -117,7 +214,27 @@ function ToolbarTabsList({
     );
 }
 
-function ToolbarTabContents({ className }: { className?: string }) {
+function ToolbarTabContents({
+    className,
+    animate = false,
+}: {
+    className?: string;
+    /** Animate's tabs (touch): the cue tabs, then Select */
+    animate?: boolean;
+}) {
+    if (animate)
+        return (
+            <>
+                {CUE_TABS.map((kind) => (
+                    <TabContent key={kind} value={kind} className={className}>
+                        <CueTab kind={kind} />
+                    </TabContent>
+                ))}
+                <TabContent value="select" className={className}>
+                    <SelectTab />
+                </TabContent>
+            </>
+        );
     return (
         <>
             <TabContent value="file" className={className}>
@@ -144,7 +261,7 @@ function ToolbarTabContents({ className }: { className?: string }) {
 }
 
 /**
- * The 3D View button and the Editor/Preview switch, at the toolbar's right end. In the touch
+ * The 3D View button and the workspace switch (Write, Animate, Preview), at the toolbar's right end. In the touch
  * title bar the 3D View button keeps its icon however narrow the row (tablet plan 2.2)
  */
 function ToolbarEnd({
@@ -154,6 +271,7 @@ function ToolbarEnd({
     className?: string;
     touch?: boolean;
 }) {
+    const animate = useIsAnimateMode();
     return (
         <div className={className}>
             {/* Its words go first, then the whole button, so it never covers the tabs at the
@@ -161,7 +279,12 @@ function ToolbarEnd({
             <View3dButton
                 className={touch ? undefined : "@max-[480px]:hidden"}
                 labelClassName={
-                    touch ? "@max-[600px]:sr-only" : "@max-[1000px]:sr-only"
+                    !touch
+                        ? "@max-[1000px]:sr-only"
+                        : // Animate's six tabs need the room sooner (UI-36)
+                          animate
+                          ? "@max-[786px]:sr-only"
+                          : "@max-[680px]:sr-only"
                 }
             />
             <WorkspaceViewSwitch />
@@ -228,22 +351,22 @@ export function PreviewToolbar() {
 }
 
 /**
- * The mouse toolbar, in the order it's read: who is selected, then what they do. The first tabs
- * place them (Alignment, Shapes, Paths); after the line, one tab for each kind of cue, the same
- * list as the timeline's cue lanes. A cue picked on the timeline opens its kind's tab.
+ * The mouse toolbar, in the order it's read: who is selected, then what they do, by the workspace's
+ * mode (`WorkspaceModeStore`). Write has the tabs that place them (File, Alignment, Shapes,
+ * Paths); Animate has one tab for each kind of cue, the same list as the timeline's cue lanes.
+ * Each mode keeps its own open tab. A cue picked on the timeline opens its kind's tab, and
+ * Animate with it.
  */
 function MouseToolbar() {
     const { t } = useTranslate();
-    const tab = useToolbarTabStore((s) => s.tab);
+    const animate = useIsAnimateMode();
+    const tab = useToolbarTab();
     const { setTab, setMounted } = useToolbarTabStore.getState();
     useEffect(() => {
         setMounted(true);
         return () => setMounted(false);
     }, [setMounted]);
-    const picked = usePickedCueKind();
-    useEffect(() => {
-        if (picked.kind) setTab(picked.kind);
-    }, [picked.kind, picked.cueId, setTab]);
+    useShowPickedCueTab();
     const tabRow = useSelectedTabInView(tab);
     // The Collisions tab (CollisionsTab.tsx) is hidden for now, with collision detection
     // unmounted (TimelineResolverHost): the field never drew the markers it reviews.
@@ -263,48 +386,55 @@ function MouseToolbar() {
                     className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]"
                 >
                     <TabsList className="w-max gap-0 border-none @max-[900px]:[&>button]:px-6">
-                        <TabItem value="file">
-                            <T keyName="inspector.shape.fileTab" />
-                        </TabItem>
-                        <TabItem value="alignment">
-                            <T keyName="inspector.shape.alignmentTab" />
-                        </TabItem>
-                        <TabItem
-                            value="shapes"
-                            data-testid="toolbar-shapes-tab"
-                        >
-                            <T keyName="inspector.shape.shapesTab" />
-                        </TabItem>
-                        {/* Pathways: how a marcher walks its move, apart from shapes */}
-                        <TabItem value="paths" data-testid="toolbar-paths-tab">
-                            <T
-                                keyName="toolbar.pathsTab"
-                                defaultValue="Paths"
-                            />
-                        </TabItem>
-                        <span
-                            aria-hidden
-                            className="bg-stroke mx-8 h-16 w-px shrink-0 self-center"
-                        />
-                        {CUE_TABS.map((kind) => (
-                            <TabItem
-                                key={kind}
-                                value={kind}
-                                data-testid={`toolbar-${kind}-tab`}
-                            >
-                                {t(`cues.lane.${kind}`)}
-                            </TabItem>
-                        ))}
+                        {animate ? (
+                            CUE_TABS.map((kind) => (
+                                <TabItem
+                                    key={kind}
+                                    value={kind}
+                                    data-testid={`toolbar-${kind}-tab`}
+                                >
+                                    {t(`cues.lane.${kind}`)}
+                                </TabItem>
+                            ))
+                        ) : (
+                            <>
+                                <TabItem value="file">
+                                    <T keyName="inspector.shape.fileTab" />
+                                </TabItem>
+                                <TabItem value="alignment">
+                                    <T keyName="inspector.shape.alignmentTab" />
+                                </TabItem>
+                                <TabItem
+                                    value="shapes"
+                                    data-testid="toolbar-shapes-tab"
+                                >
+                                    <T keyName="inspector.shape.shapesTab" />
+                                </TabItem>
+                                {/* Pathways: how a marcher walks its move, apart from shapes */}
+                                <TabItem
+                                    value="paths"
+                                    data-testid="toolbar-paths-tab"
+                                >
+                                    <T
+                                        keyName="toolbar.pathsTab"
+                                        defaultValue="Paths"
+                                    />
+                                </TabItem>
+                            </>
+                        )}
                     </TabsList>
                 </div>
                 <ToolbarEnd className="flex shrink-0 items-center gap-8" />
             </div>
-            <ToolbarTabContents />
-            {CUE_TABS.map((kind) => (
-                <TabContent key={kind} value={kind}>
-                    <CueTab kind={kind} />
-                </TabContent>
-            ))}
+            {animate ? (
+                CUE_TABS.map((kind) => (
+                    <TabContent key={kind} value={kind}>
+                        <CueTab kind={kind} />
+                    </TabContent>
+                ))
+            ) : (
+                <ToolbarTabContents />
+            )}
         </Tabs>
     );
 }
@@ -324,6 +454,28 @@ function useSelectedTabInView(tab: string) {
 const isMouseTab = (value: string): value is MouseToolbarTab =>
     (MOUSE_TOOLBAR_TABS as readonly string[]).includes(value);
 
+/**
+ * A cue picked on the timeline opens its kind's tab, and Animate with it. `onShown` runs after,
+ * each time a cue is picked: it must be the same function every render.
+ */
+function useShowPickedCueTab(onShown?: () => void) {
+    const picked = usePickedCueKind();
+    useEffect(() => {
+        if (!picked.kind) return;
+        useToolbarTabStore.getState().setTab(picked.kind);
+        // The mode's own action, as the switch runs (docs/conventions/tablet-parity.md)
+        if (!isAnimateMode()) runAction("showAnimateMode");
+        onShown?.();
+    }, [picked.kind, picked.cueId, onShown]);
+}
+
+/** The touch toolbar's panel opens on the picked cue's tab: its settings are in there */
+function openTouchCuePanel(): void {
+    const panel = useToolbarPanelStore.getState();
+    panel.setAnimateSelect(false);
+    panel.setOpen(true);
+}
+
 /** The kind of the cue picked on the timeline, when a tab changes it */
 function usePickedCueKind(): { kind: CueKind | null; cueId: number | null } {
     const cueId = useCueSelectionStore((s) => s.cueId);
@@ -340,6 +492,10 @@ function usePickedCueKind(): { kind: CueKind | null; cueId: number | null } {
  * no layout space, so opening it never resizes the field, and it covers the field only,
  * short of the field display bar, so the sidebar and the display bar stay reachable. The
  * controls inside are the same as the mouse toolbar's and run the same actions.
+ *
+ * The tabs go by the workspace's mode as the mouse toolbar's do: Write's, or in Animate one for
+ * each kind of cue. Select is a tab in both, where the mouse toolbar has the who button. A cue
+ * picked on the timeline opens the panel on its kind's tab.
  */
 // eslint-disable-next-line max-lines-per-function
 function TouchToolbar({
@@ -348,9 +504,24 @@ function TouchToolbar({
     tempoModeClass,
 }: { tabsSlot: HTMLElement } & TempoLock) {
     const { t } = useTranslate();
-    const tab = useToolbarPanelStore((s) => s.tab);
+    const animate = useIsAnimateMode();
+    const writeTab = useToolbarPanelStore((s) => s.tab);
+    const animateSelect = useToolbarPanelStore((s) => s.animateSelect);
+    const cueTab = useToolbarTabStore((s) => s.cueTab);
+    const tab: TouchTab = !animate
+        ? writeTab
+        : animateSelect
+          ? "select"
+          : cueTab;
     const open = useToolbarPanelStore((s) => s.open);
-    const { setTab, setOpen, pressTab } = useToolbarPanelStore.getState();
+    const { setOpen } = useToolbarPanelStore.getState();
+    // The field shows what the open cue tab is about, as with a mouse; not while Select is open
+    const { setMounted } = useToolbarTabStore.getState();
+    useEffect(() => {
+        setMounted(!animateSelect);
+        return () => setMounted(false);
+    }, [setMounted, animateSelect]);
+    useShowPickedCueTab(openTouchCuePanel);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const insets = usePanelInsets(root, open);
     const panelLayerRef = useFieldLayerRef<HTMLDivElement>();
@@ -358,11 +529,9 @@ function TouchToolbar({
     // The tab list selects a tab as the press begins, so whether the tapped tab was already
     // open is read then, before the tap ends
     const pressedOpenTab = useRef<boolean | null>(null);
-    const isOpenOn = (value: ToolbarTab) => {
-        const state = useToolbarPanelStore.getState();
-        return state.open && state.tab === value;
-    };
-    const tabProps = (value: ToolbarTab) => ({
+    const isOpenOn = (value: TouchTab) =>
+        useToolbarPanelStore.getState().open && touchTab() === value;
+    const tabProps = (value: TouchTab) => ({
         "aria-expanded": open && tab === value,
         onPointerDown: () => {
             pressedOpenTab.current = isOpenOn(value);
@@ -373,7 +542,7 @@ function TouchToolbar({
         },
         onClick: () => {
             // A keyboard click (Enter, Space) has no press before it
-            pressTab(value, pressedOpenTab.current ?? isOpenOn(value));
+            pressTouchTab(value, pressedOpenTab.current ?? isOpenOn(value));
             pressedOpenTab.current = null;
         },
     });
@@ -386,7 +555,7 @@ function TouchToolbar({
             <Tabs
                 value={tab}
                 onValueChange={(value) => {
-                    if (isToolbarTab(value)) setTab(value);
+                    if (isTouchTab(value)) showTouchTab(value);
                 }}
                 className="gap-0"
             >
@@ -407,7 +576,11 @@ function TouchToolbar({
                                 ref={tabRow}
                                 className="min-w-0 overflow-x-auto [scrollbar-width:none]"
                             >
-                                <ToolbarTabsList tabProps={tabProps} touch />
+                                <ToolbarTabsList
+                                    tabProps={tabProps}
+                                    touch
+                                    animate={animate}
+                                />
                             </div>
                             <button
                                 type="button"
@@ -420,7 +593,12 @@ function TouchToolbar({
                                 )}
                                 onClick={() => setOpen(!open)}
                                 data-testid="toolbar-panel-toggle"
-                                className="hover:text-accent text-text focus-visible:text-accent flex size-44 shrink-0 cursor-pointer items-center justify-center rounded-full outline-hidden duration-150 ease-out @max-[480px]/row:hidden"
+                                className={clsx(
+                                    "hover:text-accent text-text focus-visible:text-accent flex size-44 shrink-0 cursor-pointer items-center justify-center rounded-full outline-hidden duration-150 ease-out",
+                                    animate
+                                        ? "@max-[606px]/row:hidden"
+                                        : "@max-[500px]/row:hidden",
+                                )}
                             >
                                 {open ? (
                                     <CaretUpIcon size={18} />
@@ -448,7 +626,10 @@ function TouchToolbar({
                     // Under an open sidebar panel, which sits over the field's left side
                     className="rounded-6 border-stroke bg-modal backdrop-blur-32 shadow-modal absolute top-0 z-40 border p-8"
                 >
-                    <ToolbarTabContents className={touchTabRowClassName} />
+                    <ToolbarTabContents
+                        className={touchTabRowClassName}
+                        animate={animate}
+                    />
                 </div>
             </Tabs>
         </div>

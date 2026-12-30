@@ -57,7 +57,10 @@ export interface UiSettings {
      * its default (`timeline/timelineLanes.ts`: Moves shows, the cue lanes are hidden)
      */
     timelineLanes: Record<string, boolean>;
-    /** The cue lanes folded into their summary row (fork #991, option E), by cue type */
+    /**
+     * No longer read: the cue lanes once folded into a summary row (fork #991, option E). The open
+     * cue tab decides what unfolds now (docs/timeline/ui.md, UI-30). Kept so saved settings parse
+     */
     timelineFoldedCueLanes: string[];
     /** The Equipment items last chosen, newest first, at most four (the field menu's recent) */
     recentEquipment: string[];

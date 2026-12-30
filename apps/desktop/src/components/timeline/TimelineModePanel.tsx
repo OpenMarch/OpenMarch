@@ -102,6 +102,8 @@ import { useBasicLocksStore } from "@/timeline/basicLocks";
 import { useBasicPoints } from "./useBasicPoints";
 import type Page from "@/global/classes/Page";
 import { useEquipmentLaneBand } from "./cues/EquipmentLane";
+import { useCuesRowBand } from "./cues/CuesRow";
+import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { MovesHiddenStrip, MovesLaneHeader } from "./cues/MovesLaneHeader";
 import { useLaneShown } from "@/timeline/timelineLanes";
 
@@ -230,8 +232,12 @@ export default function TimelineModePanel() {
     // Expert parts (clips, the loop, isolation, moves): docs/timeline/research/basic-mode
     // Tempo mode: the timeline shows the tempo lanes in place of the clips, in Basic too
     const tempoMode = useTempoModeStore((s) => s.on);
-    // The cue lanes under the drill rows (ADR 0015 D-7), hidden until shown
+    // The cue lanes under the drill rows (ADR 0015 D-7), hidden until shown: Animate's. Write
+    // shows the Cues row in their place, one mark per cue (UI-28)
+    const animate = useIsAnimateMode();
     const equipmentLane = useEquipmentLaneBand();
+    const cuesRow = useCuesRowBand();
+    const cueLanes = animate ? equipmentLane : cuesRow;
     // Moves is a lane too (fork #992): hidden, the move tracks fold into a "Moves hidden" strip
     // that shows them again; the drill doesn't change
     const movesShown = useLaneShown("moves");
@@ -619,7 +625,7 @@ export default function TimelineModePanel() {
                         movesShown ? undefined : MOVES_HIDDEN_STRIP
                     }
                     band={tempoMode ? TEMPO_BAND : undefined}
-                    lanes={tempoMode ? undefined : equipmentLane}
+                    lanes={tempoMode ? undefined : cueLanes}
                     pageMoves={pageMoves}
                     transportAccessories={
                         basic || tempoMode ? SPEED_BUTTON : LOOP_BUTTONS

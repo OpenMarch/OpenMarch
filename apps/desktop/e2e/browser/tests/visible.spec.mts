@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { test, expect, type Show } from "../fixtures.mjs";
-import { clickMarcher, drawnMarchers, goTo, waitForIdle } from "../app.mjs";
+import {
+    clickMarcher,
+    drawnMarchers,
+    goTo,
+    showAnimate,
+    waitForIdle,
+} from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Visible cues (fork #1245): a marcher or prop goes off the field from a count, or comes back on.
@@ -51,7 +57,14 @@ test("hides a marcher from the playhead, faint while selected, gone once not", a
     await expect
         .poll(() => visibleCues(show))
         .toEqual([{ beat_id: 9, value: "builtin:visible.off", marcher_id: 1 }]);
-    // The first Visible cue makes its lane appear
+    // The menu's entry adds the cue without leaving Write, where the Cues row marks it
+    await expect(page.getByTestId("workspace-view-write")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+    await expect(page.getByTestId("cues-row-visible")).toBeVisible();
+    // The first Visible cue makes its lane appear, in Animate
+    await showAnimate(page);
     await expect(page.getByTestId("visible-lane-cue")).toHaveAttribute(
         "data-holds",
         "off",
@@ -140,9 +153,18 @@ test.describe("with T2 off the field from measure 3", () => {
     }) => {
         const { page } = show;
         await waitForIdle(page);
+        await showAnimate(page);
         const lane = page.getByTestId("visible-lane");
         await expect(lane).toBeVisible();
-        await expect(lane.getByTestId("visible-lane-row")).toHaveAttribute(
+        // One row while its tab is closed (UI-30): a cue for one of the two is a mark on its count
+        await expect(lane.getByTestId("visible-lane-part")).toHaveCount(0);
+        await expect(lane.getByTestId("visible-lane-marks")).toHaveAttribute(
+            "data-counts",
+            "8",
+        );
+        // A click on the lane's name opens its tab, and the cue has a row of its own
+        await lane.getByTestId("visible-lane-name").click();
+        await expect(lane.getByTestId("visible-lane-part")).toHaveAttribute(
             "data-marchers",
             "2",
         );
@@ -153,10 +175,13 @@ test.describe("with T2 off the field from measure 3", () => {
         // Lasting only: no end to drag
         await bar.hover();
         await expect(bar.getByTestId("visible-lane-cue-end")).toHaveCount(0);
-        // The usual bar before it (on the field) is 8 counts wide: drag the cue 2 counts later
-        const before = lane.getByTestId("visible-lane-default");
-        const perCount = (await before.boundingBox())!.width / 8;
+        // The cue starts 8 counts into its row: drag it 2 counts later
+        const row = (await lane
+            .getByTestId("visible-lane-part")
+            .boundingBox())!;
         const box = (await bar.boundingBox())!;
+        const perCount = (box.x - row.x) / 8;
+        expect(perCount).toBeGreaterThan(4);
         const from = { x: box.x + perCount / 2, y: box.y + box.height / 2 };
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();

@@ -162,8 +162,10 @@ import MarchersLayer from "./layers/MarchersLayer";
 import ItemsLayer, { ITEMS_RENDER_ORDER } from "./layers/ItemsLayer";
 import LabelsLayer, { type LabelStyle } from "./layers/LabelsLayer";
 import FacingCaretsLayer from "./layers/FacingCaretsLayer";
+import EquipmentPipsLayer from "./layers/EquipmentPipsLayer";
 import { useEquipmentIcons } from "@/cues/useEquipmentIcons";
 import { useFieldFacing } from "@/cues/useFieldFacing";
+import { useEquipmentPips } from "@/cues/useEquipmentPips";
 import { useFieldPresence } from "@/cues/useFieldPresence";
 import { useShowCues } from "@/cues/useShowCues";
 import { usePreviewedCues } from "@/cues/cuePreview";
@@ -411,6 +413,22 @@ function ThreeFieldView() {
         facingCarets || performerFigures !== "off",
     );
     const facing = facingCarets ? turning : null;
+    // The Equipment tab open shows what a cue has each performer hold, as a pip by their dot
+    // in the color of that cue's bar (UI-35); the Position and Posture tabs, who a cue has in
+    // something other than the usual (UI-36)
+    const equipmentTab = useCueTabOpen("equipment");
+    const positionTab = useCueTabOpen("position");
+    const postureTab = useCueTabOpen("posture");
+    const equipmentPips = useEquipmentPips(
+        showCues,
+        equipmentTab
+            ? "equipment"
+            : positionTab
+              ? "position"
+              : postureTab
+                ? "posture"
+                : null,
+    );
     // the show's own figures (ADR 0019); dots until they're baked (#1370)
     const showFigures = useShowFigures(
         marcherRows,
@@ -582,6 +600,7 @@ function ThreeFieldView() {
         fieldProperties,
         equipmentIcons,
         facing,
+        equipmentPips,
     });
     latest.current = {
         saveItem,
@@ -596,6 +615,7 @@ function ThreeFieldView() {
         fieldProperties,
         equipmentIcons,
         facing,
+        equipmentPips,
     };
     // #315: where a right-click opens the field's menu (`useFieldMenu`, below
     // the editor), and the press that closes it, which does nothing more
@@ -781,6 +801,9 @@ function ThreeFieldView() {
                 equipmentIcons: () =>
                     latest.current.equipmentIcons?.at(marchers.drawnBeat)
                         .icons ?? new Map(),
+                equipmentPips: () =>
+                    latest.current.equipmentPips?.at(marchers.drawnBeat)
+                        .tones ?? new Map(),
                 facing: (id) => {
                     const beat = marchers.drawnBeat;
                     const source = latest.current.facing;
@@ -1042,6 +1065,14 @@ function ThreeFieldView() {
                             facing={facing}
                             icons={equipmentIcons}
                             iconPlace={equipmentIconPlace}
+                        />
+                        {/* What a cue has each performer hold, as a pip by their dot (UI-35) */}
+                        <EquipmentPipsLayer
+                            marchers={marchers}
+                            dimming={dimming}
+                            theme={fieldProperties.theme}
+                            pips={equipmentPips}
+                            appTheme={appTheme}
                         />
                         <LabelsLayer
                             marchers={marchers}

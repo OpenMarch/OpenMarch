@@ -35,6 +35,11 @@ import FieldContextMenu, {
 import type { FieldMarchers } from "../fieldMarchers";
 import { useInputModeStore } from "@/stores/InputModeStore";
 import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
+import {
+    showWorkMode,
+    useWorkspaceModeStore,
+    workspaceMode,
+} from "@/stores/WorkspaceModeStore";
 import { PATH_FIELD_MENU } from "@/pathways/pathPenMode";
 import { resetKeyboardSeen } from "@/stores/KeyboardSeenStore";
 import {
@@ -465,8 +470,34 @@ describe("FieldContextMenu", () => {
         expect(item("timelineHoldStyleMarkTime")).toHaveTextContent(
             /^Mark time/,
         );
+    });
+
+    it("a tab's entry shows the tab's mode, then opens the tab", () => {
+        for (const id of FIELD_MENU_ACTIONS) handle(id);
+        // The modes' actions, as the app handles them
+        for (const mode of ["write", "animate"] as const)
+            handlers.push(
+                registerActionHandler(
+                    mode === "write" ? "showWriteMode" : "showAnimateMode",
+                    { run: () => showWorkMode(mode), isEnabled: () => true },
+                ),
+            );
+        open({ selectedCount: 2 });
+        expect(workspaceMode()).toBe("write");
         fireEvent.click(screen.getByTestId("field-menu-tab-facing"));
-        expect(useToolbarTabStore.getState().tab).toBe("facing");
+        expect(workspaceMode()).toBe("animate");
+        expect(useToolbarTabStore.getState().cueTab).toBe("facing");
+
+        cleanup();
+        useToolbarTabStore.setState({ writeTab: "shapes" });
+        open({ selectedCount: 2 });
+        fireEvent.click(screen.getByTestId("field-menu-tab-alignment"));
+        expect(workspaceMode()).toBe("write");
+        expect(useToolbarTabStore.getState().writeTab).toBe("alignment");
+        // Animate keeps its own tab for the next time
+        expect(useToolbarTabStore.getState().cueTab).toBe("facing");
+        useWorkspaceModeStore.setState({ workMode: "write" });
+        useToolbarTabStore.setState({ cueTab: "equipment" });
     });
 
     it("with a mouse and nobody selected, leaves picking groups to the who button", () => {

@@ -12,7 +12,6 @@ import {
 } from "../equipment";
 import { describePerformers, type LabelMarcher } from "../cueLabel";
 import { equipmentIconsAt, type EquipmentIcons } from "../equipmentIcons";
-import { equipmentLane, countToSpecBeat } from "../equipmentLane";
 
 /**
  * The show from the lane prototype (fork #991): a guard of 12 over 96 counts, a Rifle section
@@ -473,6 +472,116 @@ describe("equipment cues (#992)", () => {
             });
         });
 
+        // Position and Posture (UI-36): a lasting cue wins over the lasting one where it lands,
+        // a toss or spin over the other toss, whatever their counts
+        describe("a Position or Posture cue", () => {
+            const pose = (
+                id: number,
+                value: string,
+                beatId: number,
+                marcherIds: number[],
+                over: {
+                    length?: number | null;
+                    transition?: number | null;
+                } = {},
+            ) => ({
+                ...stored(id, "x", beatId, marcherIds, over.length ?? null),
+                type: "position",
+                value: `builtin:${value}`,
+                transition: over.transition ?? null,
+            });
+
+            it("moved, takes its performers out of the lasting cue there and leaves the toss", () => {
+                const cues = [
+                    pose(1, "flag.port", 5, [1, 2]),
+                    pose(2, "flag.set", 9, [1, 2, 3]),
+                    pose(3, "flag.toss1", 9, [1, 2], { length: 2 }),
+                ];
+                expect(
+                    planCueChange({
+                        cues,
+                        cueId: 1,
+                        change: { beatId: 9 },
+                        relabelFor,
+                    }),
+                ).toEqual({
+                    ...none,
+                    modifiedCues: [
+                        { id: 2, marcherIds: [3], label: "now 3" },
+                        { id: 1, beatId: 9 },
+                    ],
+                });
+            });
+
+            it("a toss moved onto another toss replaces it, of any counts", () => {
+                const cues = [
+                    pose(1, "flag.toss1", 5, [1, 2], { length: 4 }),
+                    pose(2, "flag.dropSpin", 9, [1, 2], { length: 2 }),
+                    pose(3, "flag.port", 9, [1, 2]),
+                ];
+                expect(
+                    planCueChange({
+                        cues,
+                        cueId: 1,
+                        change: { beatId: 9 },
+                        relabelFor,
+                    }),
+                ).toEqual({
+                    ...none,
+                    modifiedCues: [{ id: 1, beatId: 9 }],
+                    deletedCueIds: [2],
+                });
+            });
+
+            it("merges with the cue there only when it changes the same way", () => {
+                const slow = pose(1, "flag.port", 5, [1], { transition: 5 });
+                const there = pose(2, "flag.port", 9, [2]);
+                // Another lead-in: both stay, each for its own performers
+                expect(
+                    planCueChange({
+                        cues: [slow, there],
+                        cueId: 1,
+                        change: { beatId: 9 },
+                        relabelFor,
+                    }),
+                ).toEqual({ ...none, modifiedCues: [{ id: 1, beatId: 9 }] });
+                expect(
+                    planCueChange({
+                        cues: [pose(1, "flag.port", 5, [1]), there],
+                        cueId: 1,
+                        change: { beatId: 9 },
+                        relabelFor,
+                    }),
+                ).toEqual({
+                    ...none,
+                    deletedCueIds: [2],
+                    modifiedCues: [
+                        {
+                            id: 1,
+                            beatId: 9,
+                            marcherIds: [1, 2],
+                            label: "now 1+2",
+                        },
+                    ],
+                });
+            });
+
+            it("changes only how many counts its change takes, in place", () => {
+                const cues = [pose(1, "flag.port", 5, [1, 2])];
+                expect(
+                    planCueChange({
+                        cues,
+                        cueId: 1,
+                        change: { transition: 5 },
+                        relabelFor,
+                    }),
+                ).toEqual({
+                    ...none,
+                    modifiedCues: [{ id: 1, transition: 5 }],
+                });
+            });
+        });
+
         it("a start edge moves the start and shortens it in one write, its performers winning there", () => {
             const cues = [
                 stored(1, "rifle", 5, [1, 2], 8),
@@ -555,83 +664,5 @@ describe("describePerformers", () => {
         expect(name([7, 8, 9])).toBe("G7–G9");
         expect(name([1, 4, 9])).toBe("G1, G4, G9");
         expect(name([1, 4, 9, 11])).toBe("4 performers");
-    });
-});
-
-describe("equipmentLane (fork #991 option E)", () => {
-    const prototypeCues = () => [
-        cue(24, "rifle", range(1, 6), { label: "Rifles" }),
-        cue(40, "sabre", [7, 8, 9]),
-        cue(56, "sabre", [10, 11, 12], { length: 8 }),
-        cue(72, "flag", range(1, 12), { label: "Guard" }),
-    ];
-    const laneOf = (cues: ReturnType<typeof prototypeCues>) => {
-        const show = compileShowCues(MARCHERS, BEATS, cues);
-        return equipmentLane({
-            compiled: show.compiled,
-            cues: cues.map((c) => ({
-                ...c,
-                settings: {},
-                length: c.length ?? null,
-                transition: null,
-                marcherIds: [...c.marcherIds],
-                notes: null,
-                createdAt: "",
-                updatedAt: "",
-            })),
-            usual: show.usual,
-        });
-    };
-
-    it("has a row per group with the same history, only for performers with a cue", () => {
-        const lane = laneOf(prototypeCues());
-        expect(lane.rows.map((r) => [r.marcherIds, r.label])).toEqual([
-            [range(1, 6), "Rifles"],
-            [[7, 8, 9], null],
-            [[10, 11, 12], null],
-        ]);
-        expect(lane.marcherIds).toEqual(range(1, 12));
-        const rifles = lane.rows[0].pieces;
-        expect(rifles.map((p) => [p.from, p.to, p.kind, p.holds])).toEqual([
-            [0, 24, "default", "rifle"],
-            [24, 72, "lasting", "rifle"],
-            [72, 96, "lasting", "flag"],
-        ]);
-        const momentary = lane.rows[2].pieces.find(
-            (p) => p.kind === "momentary",
-        );
-        expect(momentary).toMatchObject({ from: 56, to: 64, holds: "sabre" });
-    });
-
-    it("re-forms the rows when a performer is added to a cue", () => {
-        const cues = prototypeCues();
-        cues[1] = { ...cues[1], marcherIds: [7, 8, 9, 10] };
-        const lane = laneOf(cues);
-        expect(lane.rows.map((r) => r.marcherIds)).toEqual([
-            range(1, 6),
-            [7, 8, 9],
-            [10],
-            [11, 12],
-        ]);
-    });
-
-    it("folds into a summary of how many hold each thing", () => {
-        const lane = laneOf(prototypeCues());
-        const at = (count: number) =>
-            lane.summary.find((s) => s.from <= count && count < s.to)?.counts;
-        expect(at(60)).toEqual([
-            { holds: "rifle", count: 6 },
-            { holds: "sabre", count: 6 },
-        ]);
-        expect(at(80)).toEqual([{ holds: "flag", count: 12 }]);
-        expect(lane.marks.map((m) => m.count)).toEqual([24, 40, 56, 72]);
-    });
-
-    it("turns counts into spec beats", () => {
-        const ids = BEATS.slice(1).map((b) => b.id);
-        const specOf = new Map(BEATS.map((b, i) => [b.id, i]));
-        expect(countToSpecBeat(0, ids, specOf)).toBe(1);
-        expect(countToSpecBeat(24, ids, specOf)).toBe(25);
-        expect(countToSpecBeat(96, ids, specOf)).toBe(97);
     });
 });

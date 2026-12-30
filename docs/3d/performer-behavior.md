@@ -186,11 +186,11 @@ Facing alone.
 | Group     | Cue type  | Parameter                 | Values                                                                     | Default                  | Built                                     |
 | --------- | --------- | ------------------------- | -------------------------------------------------------------------------- | ------------------------ | ----------------------------------------- |
 | Equipment | Equipment | What the performer holds  | A catalog item (guard, brass, woodwinds, drums), their own, nothing        | The section's usual      | End to end (fork #992)                    |
-| Equipment | Position  | How it is held            | Horn up, down, trail; sticks playing, in, down; set, port, present; tosses | Up, playing or set       | Compile; 3D horn holds. No editor         |
+| Equipment | Position  | How it is held            | Horn up, down, trail; sticks playing, in, down; set, port, present; tosses | Up, playing or set       | Compile; 3D horn holds. Tab and lane      |
 | Equipment | Silk      | A held flag's design      | Plain color; artwork later                                                 | The section's color      | Compile only                              |
 | Looks     | Look      | Which uniform look        | A look from #972                                                           | The band or guard look   | Compile only; waits on #972               |
 | Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point | Front; bass drums side 2 | Compile; 3D headings. No editor           |
-| Body      | Posture   | The body's posture        | Neutral, kneel; body visuals later                                         | Neutral                  | Compile; the 3D feet stand. No kneel pose |
+| Body      | Posture   | The body's posture        | Neutral, kneel; body visuals later                                         | Neutral                  | Compile; 3D feet stand, no pose. Tab+lane |
 
 - Equipment, Look and Facing are naturally lasting; a toss is momentary only.
   The choice stays open wherever it makes sense.
@@ -411,15 +411,20 @@ lasting cue draws as a bar to the next one and a momentary cue as a block of
 its length. There is no separate workspace: cues are timed against the drill,
 so the drill stays in view (ADR 0015 D-7).
 
-The **Equipment lane** is built (`cues/equipmentLane.ts`,
-`components/timeline/cues/EquipmentLane.tsx`; fork #991's option E):
+The **Equipment lane** is built (`cues/kindRows.ts`,
+`components/timeline/cues/EquipmentLane.tsx`; docs/timeline/ui.md UI-30, which
+replaced fork #991's option E):
 
-- one row per group of performers with the same Equipment history, folding
-  into a stacked summary of how many hold each thing;
-- only performers with an Equipment cue are in it; a section's usual (not a
-  cue) draws as a dashed bar;
+- one row about the selected performers (everyone, with nobody selected): a
+  bar for each cue made for all of them, drawn quiet with whose it is when it
+  was made for more, and a thin mark for a cue made for some of them;
+- while the Equipment tab is open, a row under it per section or saved group
+  with a cue of its own, and shared rows for cues made for performers picked
+  by hand;
+- a section's usual (not a cue) draws nothing;
 - click a cue to pick it for the commands above; right-click or long-press it
-  for its menu; click a row's name to select its performers;
+  for its menu; click the lane's name to open its tab, or a part row's name to
+  select its performers;
 - drag a cue sideways to move it to another count, as a move's clip moves
   (whole beats, pulled to page lines, `snapRangeOffset`), and drag a momentary
   cue's end to change its length; each drag is one undo step, and a cue that

@@ -10,7 +10,7 @@
  */
 import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";
-import { VISIBLE_OFF, VISIBLE_ON } from "@openmarch/core";
+import { cueLibraryValue, VISIBLE_OFF, VISIBLE_ON } from "@openmarch/core";
 import type { EditorCues } from "./useShowCues";
 import {
     equipmentSetIsEmpty,
@@ -29,6 +29,15 @@ import {
 import { partOf, planFacingEdit } from "./facingSplit";
 import { cueNeighbours } from "./cueEdges";
 import { planVisibleSet, visibleAlready } from "./visible";
+import {
+    isLibraryKind,
+    isMomentaryValue,
+    libraryAlready,
+    planLibrarySet,
+    storedTransition,
+    tossCounts,
+    type LibraryKind,
+} from "./libraryCues";
 
 /** What a cue tab or its typed box chooses */
 export type CueChoice =
@@ -44,9 +53,32 @@ export type CueChoice =
           /** The stored turn length; null instant. Left out: instant, or as the cue has it */
           readonly transition?: number | null;
       }
-    | { readonly kind: "visible"; readonly on: boolean };
+    | { readonly kind: "visible"; readonly on: boolean }
+    | {
+          /** Position or Posture: a value of the cue library (`libraryCues.ts`, UI-36) */
+          readonly kind: LibraryKind;
+          /** The library value's id */
+          readonly value: string;
+          /**
+           * How it is set (Horns up's angle). Left out: the value's own for a new cue, as it is
+           * for a cue being changed, and either way when asked whether it is in effect
+           */
+          readonly settings?: Readonly<Record<string, unknown>>;
+          /** A toss or spin: its counts. Left out: the value's own, or as the cue has it */
+          readonly length?: number;
+          /**
+           * A lasting value: the stored transition; null the value's own. Left out: the value's
+           * own, or as the cue has it
+           */
+          readonly transition?: number | null;
+      };
 
 export type CueKind = CueChoice["kind"];
+
+/** A choice of a Position or Posture value */
+export type LibraryChoice = Extract<CueChoice, { kind: LibraryKind }>;
+export const isLibraryChoice = (choice: CueChoice): choice is LibraryChoice =>
+    isLibraryKind(choice.kind);
 
 type Show = Pick<EditorCues, "cues" | "compiled" | "countOfBeat" | "beatIds">;
 
@@ -68,6 +100,9 @@ export function choiceSetting(choice: CueChoice): {
                 value: choice.on ? VISIBLE_ON : VISIBLE_OFF,
                 settings: {},
             };
+        case "position":
+        case "posture":
+            return { value: choice.value, settings: { ...choice.settings } };
     }
 }
 
@@ -169,6 +204,20 @@ export function choiceInEffect({
                 marcherIds: ids,
                 count,
             });
+        case "position":
+        case "posture": {
+            const value = cueLibraryValue(choice.value);
+            return (
+                value !== undefined &&
+                libraryAlready({
+                    compiled,
+                    value,
+                    settings: choice.settings,
+                    marcherIds: ids,
+                    count,
+                })
+            );
+        }
     }
 }
 
@@ -182,8 +231,45 @@ function planCueRevalue(
     ids: readonly number[],
     relabelFor: Relabel,
 ): CueEdit | null {
-    const setting = choiceSetting(choice);
     const part = partOf(cue, ids);
+    if (isLibraryChoice(choice)) {
+        // A toss or spin has counts and no lead-in; a lasting value the reverse. Changing one
+        // into the other changes which the cue is
+        const value = cueLibraryValue(choice.value);
+        const momentary = value ? isMomentaryValue(value) : cue.length !== null;
+        return planFacingEdit({
+            cues,
+            cueId: cue.id,
+            part,
+            change: {
+                length: momentary
+                    ? tossCounts(value, choice.length ?? cue.length)
+                    : null,
+                transition: momentary
+                    ? null
+                    : storedTransition(
+                          value,
+                          choice.transition !== undefined
+                              ? choice.transition
+                              : cue.length === null
+                                ? cue.transition
+                                : null,
+                      ),
+            },
+            set: {
+                value: choice.value,
+                // The cue's own settings stay while it keeps its value
+                settings:
+                    choice.settings !== undefined
+                        ? { ...choice.settings }
+                        : cue.value === choice.value
+                          ? cue.settings
+                          : {},
+            },
+            relabelFor,
+        });
+    }
+    const setting = choiceSetting(choice);
     if (choice.kind === "facing")
         return planFacingEdit({
             cues,
@@ -252,6 +338,18 @@ export function planCueChoice({
         return planCueRevalue(cues, editing, choice, ids, relabelFor);
     if (beatId === null || ids.length === 0) return null;
     const common = { cues, marcherIds: ids, beatId, labelFor, relabelFor };
+    if (isLibraryChoice(choice)) {
+        const value = cueLibraryValue(choice.value);
+        if (value?.type !== choice.kind) return null;
+        const made = planLibrarySet({
+            ...common,
+            value,
+            settings: choice.settings,
+            length: choice.length,
+            transition: choice.transition,
+        });
+        return equipmentSetIsEmpty(made) ? null : made;
+    }
     const plan =
         choice.kind === "equipment"
             ? planEquipmentSet({

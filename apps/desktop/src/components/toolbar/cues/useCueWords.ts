@@ -1,6 +1,18 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslate } from "@tolgee/react";
-import { equipmentCatalog, type EquipmentFamily } from "@openmarch/core";
+import { equipmentCatalog } from "@openmarch/core";
+import {
+    libraryGroups,
+    valueKey,
+    type LibraryGroupKey,
+    type LibraryKind,
+} from "@/cues/libraryCues";
+import {
+    libraryGroupName,
+    libraryValueName,
+    libraryValueWords,
+    type Say,
+} from "@/cues/libraryValueName";
 import { itemKeyOf } from "@/cues/equipmentItems";
 import type { CueWord } from "@/cues/cueText";
 import type { CueChoice } from "@/cues/cueChoice";
@@ -19,10 +31,30 @@ export interface CueOption {
     readonly flag?: ShowFlag;
 }
 
+/** Choices folded into one chip with a menu: a family of instruments, or a Position group */
 export interface EquipmentFamilyOptions {
-    readonly family: EquipmentFamily;
+    /** An Equipment family, or a Position group (what is held) */
+    readonly family: string;
     readonly label: string;
     readonly options: readonly CueOption[];
+}
+
+/** A Position or Posture group's choices (`libraryGroups`), with what each can be typed as */
+export interface LibraryGroupOptions extends EquipmentFamilyOptions {
+    readonly family: LibraryGroupKey;
+    readonly words: readonly CueWord[];
+}
+
+/**
+ * The app's translator as one that falls back (`Say`): a Position or Posture value the
+ * translations don't know yet is called what the cue library calls it
+ */
+export function useSay(): Say {
+    const { t } = useTranslate();
+    return useCallback(
+        (key, fallback) => t(key as never, fallback as never),
+        [t],
+    );
 }
 
 const equipment = (key: string, label: string, choice: string): CueOption => ({
@@ -34,9 +66,39 @@ const equipment = (key: string, label: string, choice: string): CueOption => ({
 /** Everything the cue tabs offer, by kind, and the names the typed box knows them by */
 export function useCueWords(flags: readonly ShowFlag[] | undefined) {
     const { t } = useTranslate();
+    const say = useSay();
     const side1 = useSideNamesStore((s) => s.side1);
     const side2 = useSideNamesStore((s) => s.side2);
     return useMemo(() => {
+        // Position and Posture: every group the library holds (UI-36). A tab shows the groups
+        // that fit who it is about, and the typed box knows only those groups' names
+        const poseOf = (kind: LibraryKind): LibraryGroupOptions[] =>
+            libraryGroups(kind).map((group) => {
+                const options = group.values.map(
+                    (value): CueOption => ({
+                        key: valueKey(value.id),
+                        label: libraryValueName(value.id, say),
+                        choice: { kind, value: value.id },
+                    }),
+                );
+                return {
+                    family: group.key,
+                    label: libraryGroupName(group.key, say),
+                    options,
+                    words: group.values.flatMap((value, i) =>
+                        libraryValueWords(value, say).map((text) => ({
+                            text,
+                            choice: options[i]!.choice,
+                            // A short form is said back as the value it stands for
+                            name: options[i]!.label,
+                        })),
+                    ),
+                };
+            });
+        const pose: Record<LibraryKind, readonly LibraryGroupOptions[]> = {
+            position: poseOf("position"),
+            posture: poseOf("posture"),
+        };
         const families: EquipmentFamilyOptions[] = EQUIPMENT_FAMILY_KEYS.map(
             (family) => ({
                 family,
@@ -101,8 +163,17 @@ export function useCueWords(flags: readonly ShowFlag[] | undefined) {
             { text: t("toolbar.cues.typedHide"), choice: visible[0]!.choice },
             { text: t("toolbar.cues.typedShow"), choice: visible[1]!.choice },
         ];
-        return { families, usual, nothing, showFlags, facing, visible, words };
-    }, [t, flags, side1, side2]);
+        return {
+            families,
+            usual,
+            nothing,
+            showFlags,
+            facing,
+            visible,
+            pose,
+            words,
+        };
+    }, [t, say, flags, side1, side2]);
 }
 
 /** The picked-cue entries the toolbar shows only while they can run */

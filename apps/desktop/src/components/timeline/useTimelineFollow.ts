@@ -1,6 +1,7 @@
 import { prefersReducedMotion } from "./reducedMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLatestCallback } from "./useLatestCallback";
+import { takePlayheadInView } from "@/timeline/playheadReveal";
 import {
     beatX,
     followPageRanges,
@@ -69,7 +70,9 @@ const afterTwoFrames = (then: () => void) => {
  *   lands on what was under it. Hovering never holds the view.
  * - Stopped, navigating to a playhead out of view brings it in, and a page selected from outside
  *   the timeline (the page list, the field) moves the least to show it. A selection made with the
- *   pointer on the timeline never moves it, and stopping leaves the view where it is.
+ *   pointer on the timeline never moves it, and stopping leaves the view where it is. A seek that
+ *   asks for the playhead (`requestPlayheadInView`, Step entry) brings the playhead in and leaves
+ *   its window alone.
  * - Zooming while following keeps the playhead in place (`zoomAnchor`).
  *
  * The scroll is read from scroll events and the size from props, so a frame reads no layout.
@@ -524,6 +527,9 @@ export function useTimelineFollow({
         const before = previous.current;
         previous.current = { positionBeat, selectionRange };
         const s = state.current;
+        // A step of Step entry (UI-34) asks for the playhead itself, whatever its window
+        const toPlayhead =
+            before.positionBeat !== positionBeat && takePlayheadInView();
         if (isPlaying) return;
         // Settling after a stop: the frame looks once it has settled
         const settling = performance.now() - s.stoppedAt < STOP_SETTLE_MS;
@@ -539,7 +545,7 @@ export function useTimelineFollow({
                 selectionRange.startBeatIndex ||
                 before.selectionRange?.endBeatIndex !==
                     selectionRange.endBeatIndex);
-        if (selectionMoved) {
+        if (selectionMoved && !toPlayhead) {
             revealBeats(
                 selectionRange.startBeatIndex,
                 selectionRange.endBeatIndex,

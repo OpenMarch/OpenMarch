@@ -5,6 +5,9 @@ import { hiddenLaneCount, laneStates, lanesMenuModel } from "../timelineLanes";
 const NAMES: Record<string, string> = {
     "timeline.lanes.moves": "Moves",
     "cues.lane.equipment": "Equipment",
+    "cues.lane.position": "Position",
+    "cues.lane.posture": "Posture",
+    "cues.laneFamily.body": "Body",
     "cues.laneFamily.equipment": "Equipment",
 };
 const nameOf = (key: string) => NAMES[key] ?? key;
@@ -20,8 +23,10 @@ describe("timeline lanes in use (#992)", () => {
             byId(laneStates({ saved: {}, cueCounts: counts(), expert: true })),
         ).toEqual({
             moves: { inShow: true, shown: true },
-            equipment: { inShow: false, shown: false },
+            position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
+            equipment: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
         expect(
@@ -34,8 +39,10 @@ describe("timeline lanes in use (#992)", () => {
             ),
         ).toEqual({
             moves: { inShow: false, shown: false },
-            equipment: { inShow: true, shown: true },
+            position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
+            equipment: { inShow: true, shown: true },
             visible: { inShow: false, shown: false },
         });
     });
@@ -54,8 +61,10 @@ describe("timeline lanes in use (#992)", () => {
         });
         expect(byId(hidden)).toEqual({
             moves: { inShow: true, shown: false },
-            equipment: { inShow: true, shown: false },
+            position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
+            equipment: { inShow: true, shown: false },
             visible: { inShow: false, shown: false },
         });
         expect(hiddenLaneCount(hidden)).toBe(2);
@@ -83,7 +92,10 @@ describe("the Lanes menu (#992)", () => {
         expect(
             model.add.map((f) => [f.familyKey, f.lanes.map((s) => s.lane.id)]),
         ).toEqual([
-            ["cues.laneFamily.equipment", ["equipment"]],
+            // Position sits with Equipment, as the cue types are grouped (ADR 0015, D-3); the
+            // lanes themselves come in the cue tabs' order (UI-36)
+            ["cues.laneFamily.equipment", ["position", "equipment"]],
+            ["cues.laneFamily.body", ["posture"]],
             ["cues.laneFamily.facing", ["facing"]],
             ["cues.laneFamily.visible", ["visible"]],
         ]);
@@ -97,6 +109,8 @@ describe("the Lanes menu (#992)", () => {
                     ["equipment", 1],
                     ["facing", 2],
                     ["visible", 1],
+                    ["position", 3],
+                    ["posture", 1],
                 ]),
                 expert: true,
             }),
@@ -105,11 +119,13 @@ describe("the Lanes menu (#992)", () => {
         );
         expect(model.inShow.map((s) => s.lane.id)).toEqual([
             "moves",
-            "equipment",
+            "position",
+            "posture",
             "facing",
+            "equipment",
             "visible",
         ]);
-        expect(model.inShow[1].cueCount).toBe(1);
+        expect(model.inShow[1].cueCount).toBe(3);
         expect(model.add).toEqual([]);
     });
 
@@ -121,9 +137,14 @@ describe("the Lanes menu (#992)", () => {
         });
         const equip = lanesMenuModel(states, "EQUIP", nameOf);
         expect(equip.inShow).toEqual([]);
+        // By a lane's name or its family's: Position is in Equipment's family
         expect(equip.add.flatMap((f) => f.lanes.map((s) => s.lane.id))).toEqual(
-            ["equipment"],
+            ["position", "equipment"],
         );
+        const posture = lanesMenuModel(states, "post", nameOf);
+        expect(
+            posture.add.flatMap((f) => f.lanes.map((s) => s.lane.id)),
+        ).toEqual(["posture"]);
         const moves = lanesMenuModel(states, "mov", nameOf);
         expect(moves.inShow.map((s) => s.lane.id)).toEqual(["moves"]);
         expect(moves.add).toEqual([]);

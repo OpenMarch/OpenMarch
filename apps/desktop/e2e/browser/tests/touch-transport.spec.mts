@@ -288,6 +288,18 @@ test('on a short screen (744 × 500) the "…" panel fits on screen and scrolls'
 }) => {
     const { page } = show;
     await page.setViewportSize({ width: 744, height: 500 });
+    // The row lays out again over a few frames after the resize, and a tap goes to where the
+    // "…" was read to be: wait until it has stopped moving
+    const more = page.getByTestId("timeline-touch-more");
+    let was = "";
+    await expect
+        .poll(async () => {
+            const now = JSON.stringify(await more.boundingBox());
+            const still = now === was;
+            was = now;
+            return still;
+        })
+        .toBe(true);
     const panel = await openMore(page);
     const box = (await panel.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);

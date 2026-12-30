@@ -500,6 +500,9 @@ The Visible lane is the Equipment lane's view drawn from Visible cues
 (`visibleLane` in `cues/equipmentLane.ts`): a row per group with one on-and-off
 history, a striped "Hidden" bar while hidden, and drags and menus as on
 Equipment bars, without an end edge or momentary lengths (lasting only).
+Since 2026-12-23 both lanes' rows come from `cues/kindRows.ts` instead: one row
+about the selection, and a row per part while the lane's tab is open
+(docs/timeline/ui.md, UI-30).
 
 The eye is gone (step 3). Opening a file whose section style or tag appearance
 hides its marchers (`visible` = 0) moves them into Visible cues

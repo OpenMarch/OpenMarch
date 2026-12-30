@@ -1428,7 +1428,7 @@ test("change: playing hides an open box until it stops, and Preview until the Ed
     await page.getByTestId("workspace-view-preview").click();
     await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
     await expect(awayChip(page)).toBeHidden();
-    await page.getByTestId("workspace-view-editor").click();
+    await page.getByTestId("workspace-view-write").click();
     await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
     expect(await openBox(page)).toEqual(before);
 

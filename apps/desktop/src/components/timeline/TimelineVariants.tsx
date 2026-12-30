@@ -407,6 +407,8 @@ const useTimelineZoom = ({
     return {
         fit,
         fitted: isFitted,
+        /** Zooms to a zoom about a point of the viewport; absent without a zoom owner */
+        zoomTo: onPixelsPerBeatChange ? zoomTo : undefined,
         clampZoom: onPixelsPerBeatChange ? clampZoom : undefined,
         navigate,
         /** The zoom the view is drawn at, or about to be */
@@ -905,6 +907,24 @@ const TimelineSurface = memo(function TimelineSurface({
         onFittedChange: props.onZoomFittedChange,
         followAnchor,
     });
+    // A busy band in a cue lane zooms in about the count clicked (UI-33)
+    const zoomTo = zoom.zoomTo;
+    const laneZoom = useMemo(
+        () =>
+            zoomTo
+                ? (next: number, anchor: { beat: number; clientX: number }) => {
+                      const viewport = viewportRef.current;
+                      if (!viewport) return;
+                      zoomTo(
+                          next,
+                          anchor.clientX -
+                              viewport.getBoundingClientRect().left,
+                          anchor.beat,
+                      );
+                  }
+                : undefined,
+        [zoomTo],
+    );
     const isTouch = useIsTouchMode();
     const touchZoom =
         isTouch && props.onPixelsPerBeatChange !== undefined && !showTransport;
@@ -1370,6 +1390,11 @@ const TimelineSurface = memo(function TimelineSurface({
                             // A click on a cue's bar selects its counts, as a clip's click does
                             // (Basic has no clips and selects no ranges)
                             onSelectRange: basic ? undefined : commitSelection,
+                            onSeek: props.onSeek
+                                ? (beat) => void props.onSeek?.(beat)
+                                : undefined,
+                            viewportRef,
+                            onZoom: laneZoom,
                         })}
                     </div>
                     {/* The clips dropping out of a page box (`useClipDrops`), over the pinned

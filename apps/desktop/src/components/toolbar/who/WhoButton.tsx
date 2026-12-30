@@ -16,7 +16,8 @@ import Shortcut from "@/components/ui/Shortcut";
 import { TagButtons } from "@/components/inspector/marcher/TagEditor";
 import { tagDisplayName } from "@/components/tags/tagDisplayName";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { describePerformers } from "@/cues/cueLabel";
+import { useWhoTags } from "@/cues/useWhoNamer";
+import { whoName } from "@/cues/whoName";
 import { itemKeyOf } from "@/cues/equipmentItems";
 import { useCueCommands } from "@/cues/useCueCommands";
 import { getTranslatedSectionName } from "@/global/classes/Sections";
@@ -45,19 +46,22 @@ export default function WhoButton() {
     const [open, setOpen] = useState(false);
     const selected = useSelectedMarchers()?.selectedMarchers ?? NOBODY;
     const by = useSelectBy();
+    const tags = useWhoTags();
+    // Named as the cue lanes and the cue tabs name them (`whoName`): a saved group by its name
     const name = useMemo(
         () =>
             selected.length === 0
                 ? null
-                : describePerformers({
+                : whoName({
                       ids: selected.map((m) => m.id),
                       marchers: by.unlocked,
+                      tags,
                       words: {
                           performers: (count) =>
                               t("toolbar.who.selectedCount", { count }),
                       },
-                  }),
-        [selected, by.unlocked, t],
+                  }).name,
+        [selected, by.unlocked, tags, t],
     );
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>

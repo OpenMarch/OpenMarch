@@ -1403,6 +1403,900 @@ from it. The spec still wins on the model; this file decides presentation.
   - **After.** The new move before the playhead becomes the window (its clip selected, the Move
     card on it), ending any isolation (_lead default_, V-342), with **Undo** on the toast as for
     Delete move.
+- **UI-28: Animate mode, and where the cue lanes show (project owner, 2026-12-23).** Writing
+  drill and writing cues are two jobs, and the cue lanes took timeline height from the first.
+  The workspace now has three modes, **Write**, **Animate** and **Preview**, and the cue lanes
+  belong to Animate. This is the mode shell only: no new cue kinds, no change to how lane rows
+  are computed, nothing saved.
+  - **The modes.** The switch at the end of the toolbar (the title bar in the tablet layout)
+    has three segments. Write is drill: the File, Alignment, Shapes and Paths tabs. Animate is
+    cues: the Equipment, Facing and Visible tabs (since UI-36: Position, Posture, Facing,
+    Equipment and Visible, in that order). Preview is as before. The mode isn't saved
+    with the show or the app, and OpenMarch opens in Write. Drill stays editable in Animate:
+    marchers drag and pages edit as in Write, only the toolbar and the timeline change. The who
+    button stays in both.
+  - **Getting there.** `showWriteMode` (Alt+W) and `showAnimateMode` (Alt+A) sit next to
+    `togglePreview` (Alt+P), in ⌘K too (_lead default_ for the keys: both were free on desktop
+    and web). Both work from Preview. Preview goes back to the mode it was entered from, with
+    Alt+P or Esc. Each mode remembers its own open tab: Write opens on Alignment, Animate on
+    Equipment (since UI-36: on Position, its first tab).
+  - **In Write the timeline has one Cues row.** Where Animate has the cue lanes, Write has one
+    thin row labeled "Cues" with a small mark for each cue at its count, in three levels, one
+    per kind: equipment (yellow), facing (accent), visible (green) (_lead default_ for the
+    colors, which follow each lane's own color where it has one). (UI-36: a level for each of
+    the five kinds, in the tabs' order.) No labels, nothing drags, and
+    the row isn't there in a show without cues or in tempo mode. Cues of one kind on one count
+    share a mark. The Lanes button is with the lanes, so it is in Animate only.
+  - **Clicking the Cues row** shows Animate and moves the playhead to the cue under the pointer
+    (within 6 px of its mark), or else to the count clicked (_lead default_). Clicking the
+    label, or pressing the row from the keyboard, shows Animate and leaves the playhead.
+  - **Cues pull the mode along.** Picking a cue shows Animate with its tab open. A field menu
+    entry that opens a tab shows that tab's mode first, so "Equipment…" from Write lands in
+    Animate with Equipment open. Menu entries that add a cue directly (hide from here, for one)
+    work in Write and stay in Write; the new cue shows on the Cues row. Going to Write lets go
+    of a picked cue (_lead default_), so nothing is picked that the toolbar can't show.
+  - **Tablet.** The touch toolbar goes by the mode too: in Animate its title bar row has the
+    Equipment, Facing and Visible tabs (UI-36: the five cue tabs in their order), then Select,
+    which stays a tab in both modes because the touch layout has no who button. A cue tab's panel has the same controls as the mouse
+    toolbar's row, wrapped onto lines, with finger-sized steppers. Picking a cue on the timeline
+    shows Animate and opens the panel on its tab, since its settings are in there
+    (_lead default_). The field follows the open cue tab as with a mouse, but not while Select
+    is the open tab. Three segments don't fit beside the tabs on an iPad, so the row's end gives
+    way first: under 680 px of row the 3D View button is its icon, under 600 px the switch is
+    one button naming the mode with a menu of the three (_lead default_), and under 500 px the
+    tabs get shorter and the chevron goes. Measured in the browser target, the tabs fit without
+    scrolling at every width from 744 px to 1600 px in both modes. (UI-36: Animate's six tabs
+    take each step 106 px sooner, and fit from 787 px.)
+  - **What Write hides.** With no cue tab on screen in Write, whatever follows the open cue tab
+    (the facing carets on the field, who a cue tab is about) behaves as if none is open.
+  - **How.** `PreviewModeStore.isPreview` still says whether Preview is on, so everything that
+    read it is unchanged; `WorkspaceModeStore.workMode` holds Write or Animate under it, and
+    the mode is Preview when `isPreview`, else `workMode`. `ToolbarTabStore` keeps one tab per
+    mode, and `useCueTabOpen` is false outside Animate. The touch toolbar shares
+    `ToolbarTabStore.cueTab`; `ToolbarPanelStore.animateSelect` says Select is open over it. The row is `useCuesRowBand` (a
+    `TimelineBand`); `cuesRowMarks` and `cuesRowPath` draw each kind as one SVG path, so a show
+    with thousands of cues is three elements. `TimelineBandGeometry.onSeek` is how a band moves
+    the playhead.
+- **UI-30: A cue lane is one row about the selection (project owner, 2026-12-23).** The
+  Equipment and Visible lanes drew a row for every group of performers with the same cues over
+  the show, so a band with many cues had many rows, most of them about people the user wasn't
+  working on. Each of those lanes is now one row, about who is selected, and only the kind being
+  worked on shows more. No schema, migration or file format change. The Facing lane joined the
+  rule in UI-31.
+  - **Who a row is about.** The selected performers; with nobody selected, everyone who can
+    take that kind of cue. The lane's name says so after a dot: "Equipment · Trumpet 12". With
+    nobody selected it is the lane's name alone.
+  - **The one row.** A cue made for everyone the row is about is a bar. If it was made for
+    exactly them it is drawn as a cue always was. If it was made for more (the whole brass,
+    seen with only the trumpets selected) it is drawn **quiet**: a flat, lower-contrast fill
+    with no stripes, and whose it is after its value ("Nothing · Brass"). A cue made for only
+    some of them is not a bar: it is a thin mark under the row at its count, drawn as the Cues
+    row draws its marks (UI-28). Stretches with no cue draw nothing; a lane with no cue at all
+    says how to make one beside its name.
+  - **How long a bar runs** (_lead default_). A bar runs while anyone the row is about is still
+    doing what that cue set, so it ends where the last of them moves on. Read strictly ("only
+    while all of them do"), a cue for some of them would cut every wider bar short, and the
+    rest of the row would then say nothing about what most of them are doing. Every cue that
+    reaches anyone in the row is therefore a bar or a mark, never neither.
+  - **Only the kind being worked on unfolds.** While a kind's tab is open in the toolbar, its
+    lane has more rows under the first, one per part: a **section** or a **saved group** whose
+    members are exactly the performers of a cue, when they are some but not all of who the row
+    is about. Its name is the group's and how many: "Soloists 2", or "Soloists 1 of 12" with
+    12 selected. Cues made for performers picked by hand share rows named **Hand-picked**,
+    packed into as few rows as their bars fit without overlapping, each bar saying whose it is.
+    Sections come first, then saved groups, then the hand-picked rows. A section wins over a
+    saved group with the same members. A part's bar runs for as long as any of its own
+    performers keep it, whoever is selected. Every other kind stays one row, with "+3" after
+    its name for the rows it would show (_lead default_).
+  - **A bar is the cue.** In any row a bar is the real cue: a click picks it, it drags and
+    resizes, and its menu is the same. A click on a lane's name opens its tab (and shows
+    Animate from Write), which is also what unfolds it. A click on a part's name selects its
+    performers. Hide (the eye), the Lanes button and its menu, clicking empty lane space to
+    move the playhead, and every cue action and shortcut are as before.
+  - **What went.** Rows by shared history, the collapsed summary with its counts and diamonds,
+    the collapse arrow, and Collapse rows / Expand rows in the lane's name menu. The saved
+    setting that remembered collapsed lanes is still read from old settings and ignored.
+  - **Names** (_lead default_). Wherever the app says who something is for (the who button, a
+    lane's name, a quiet bar, a part row, the toolbar's line and switch below), the same
+    performers get the same name: one whole section by its name; exactly a saved group's
+    members by the group's name; a cue's own label where it says something else; otherwise as
+    cues are labeled (a few whole sections, a run of drill numbers, up to three drill numbers,
+    or "12 performers"). A section or group name takes how many beside it ("Brass 26"); drill
+    numbers and a count already say.
+  - **The toolbar says what a choice will do.** With no cue being changed and a choice
+    possible, a quiet line follows the chips: "Adds to Trumpet 12 at Page 4 count 3" (where,
+    in the timeline's own words; left off at the start of the show). While a choice can't be
+    made the chips keep their reason tooltip and the line isn't there. While a choice changes
+    the picked cue, the chips are outlined in the accent color and start with "Change to".
+    The toolbar stays one row: the line has only the room the chips leave, is cut short before
+    a chip folds into More, and isn't drawn at all under 120 px (_lead default_).
+  - **Who a change is for.** When the cue being changed was made for more than the selected
+    performers, its settings have a two-way switch: "Only Trumpet 12 | All Brass 26". It
+    starts on **Only** each time a cue is picked. **All** changes the picked cue for everyone
+    in it. **Only** makes the selected a cue of their own on that cue's count with the change,
+    leaves the wider cue to the others, and picks the new cue, in one undo step; the switch
+    then goes, since the picked cue is all theirs. It governs the chips, the typed box, how
+    long an Equipment cue lasts and a Facing cue's turn. Drags in the lanes are as they were
+    (_lead default_): a bar in the Equipment or Visible lane moves the whole cue, and a drag in
+    the Facing lane follows the selection. The two choices are the actions
+    `cueChangeOnlySelected` and `cueChangeWholeCue`, unbound, in ⌘K.
+  - **How Only is stored.** The selected leave the wider cue and a new cue is written for
+    them, in one write. Not a newer cue laid over the wider one: the compile's rule for two
+    cues of one type on one count for one performer is "the newest wins, flagged as a clash"
+    (`winnersByCount` in `packages/core/src/cues/compile.ts`), and every write in the app
+    keeps a performer in at most one cue of a kind on a count.
+  - **Tablet.** The same rows and the same switch. A kind unfolds while its tab is the open
+    one in the title bar, with its panel open or closed, and not while Select is. A tap on a
+    lane's name makes its tab the open one in place of Select and leaves the panel as it was
+    (_lead default_). In a cue tab's panel the "Adds to" line takes a line of its own.
+  - **Facing.** The Facing lane follows the same rule since UI-31, with diamonds for its one
+    row. Its picked cue gets the Only / All switch in the toolbar.
+  - **How.** `cues/kindRows.ts` is the rule, pure: `cueHistory` turns a compile into each
+    performer's pieces once, and `kindRows` makes the main row, its marks and the part rows
+    for a selection. `cues/whoName.ts` is the naming rule (`useWhoNamer` gives it the show's
+    marchers and saved groups). `EquipmentLane.tsx` draws both lanes; `useCueTabOpen` says
+    which one unfolds. The switch's choice is `scope` in `cueSelectionStore`, read by
+    `useCueCommands` (`part`, `scope`); a split is `planCueRevalue` for a value and
+    `planFacingEdit` for a length or a turn.
+
+- **UI-31: Facing's one row, what the trash removes, what they do, and stepping by change
+  (project owner, 2026-12-23).** Four things that make Animate read and work like Write, and
+  the fix for UI-30's known gap. No schema, migration or file format change.
+  - **Facing is one row too.** The Facing lane's first row is always there: a diamond on each
+    count where a Facing cue changes who the row is about (the selected performers; with
+    nobody selected, everyone who turns). The lane's name is on its own line above the
+    diamonds and says who, as the other lanes' do ("Facing · Trumpet 12"); a click on it opens
+    the Facing tab. A diamond is **solid** where the cues on its count change exactly them,
+    **quiet** (an outline around a faint flat fill, never stripes) where those cues were made
+    for more, with whose they are in its tooltip ("Made for Brass 26"), and a **thin mark
+    under the row** where the cues there change only some of them. Cues on one count still
+    share one diamond, and its tooltip still lists each.
+  - **The rule is asked of a count, not of a cue** (_lead default_). Two cues on one count that
+    together change everyone in the row are one solid diamond, not two marks: read cue by cue,
+    a click on a stacked diamond (which selects everyone it changes) would turn that diamond
+    into marks under the user's pointer. Quiet is "the cues here reach beyond the row"; a mark
+    is "they don't reach all of it".
+  - **Nobody selected** (_lead default_). Every change is a solid diamond, as before, and there
+    are no marks: a mark can't be pressed, and with nobody selected each diamond is how a
+    change is found and its performers selected.
+  - **The selection's rows show only while the Facing tab is open.** Under the diamonds, one
+    row per group of the selection that turns alike, with its turn bars, its name and the rest
+    of a split, exactly as before. With the tab closed the lane is the one diamond row, with
+    "+3" after its name for the rows it would show. The diamond row is the old keyframe row,
+    so an open lane is as tall as the lane was (_lead default_).
+  - **Editing a turn is as it was.** A click on a diamond selects who changes there and picks
+    its cue (Shift adds them); a drag moves its cues as before; the menu, the turn popover on
+    a double-click, a turn's start handle, the rest row and its "Add selected to this cue" are
+    unchanged. One difference: with a
+    selection, a change that reaches none of the selected performers is no longer drawn (it
+    used to be a dimmed diamond). Clear the selection to see every change.
+  - **A click on a quiet diamond** (_lead default_) picks its cue, keeps the selection and
+    moves the playhead to the cue's count, as a click on a quiet bar in the Equipment lane
+    does, so quiet means the same thing in every lane: the Only / All switch then says who a
+    change is for. (The playhead has to rest on a picked cue for a choice to change it.)
+    Shift adds the rest of who the cue was made for, and Enter on the diamond picks, then opens
+    Move to count. A quiet diamond with several cues on its count has no one cue to pick, so
+    its click still selects everyone they change. A solid diamond selects who changes there
+    and leaves the playhead, as it always has.
+  - **Names.** The Facing lane's name and its rows' names come from the one naming rule
+    (UI-30, "Names"); they used to be worked out on their own.
+  - **The switch decides what the trash removes.** While the Only / All switch shows (UI-30),
+    the cue settings' trash follows it. On **Only** it takes the selected performers out of
+    the cue and leaves the cue to the rest; its tooltip and name say so ("Remove Trumpet 12
+    from this cue"), and the cue is then no longer picked, so a second press can't delete it
+    for the others (_lead default_). On **All** it deletes the cue ("Delete this cue"). The
+    separate "Remove selected" button isn't drawn while the switch shows; with no switch the
+    trash and that button are as they were. Each is one undo step.
+  - **One rule for every way to delete.** The rule is in the `cueDelete` action's handler, so
+    the trash, ⌘K (where the action's name follows the switch too) and any key a user binds
+    to it agree. `cueDelete` has no default key (_lead default_): Delete and Backspace belong
+    to other actions (`shapeRemoveLastPoint`, `fieldEditDeleteLines`), and a cue is picked
+    while performers are selected, so a bare Delete would be read two ways. "Delete cue" in a
+    lane's menu always deletes the whole cue, since "Remove selected from this cue" is the
+    item above it.
+  - **The readout says what they do.** In Animate the field's selection readout drops its
+    step-size part for one short entry per kind of cue that isn't at its default for the
+    selected performers at the playhead: what they hold ("Rifle", or "No equipment"), where
+    they face ("Back", or the angle between directions), and "Hidden". Where they don't all do
+    the same, the kind says how they are split ("Flag 8 · Rifle 4"; "Equipment: mixed" until UI-35). With everything at its default there are
+    no entries. Each entry is a button: it opens that kind's tab, and picks the cue behind it
+    when one cue sets it for all of them; a mixed entry opens the tab and picks nothing. Write's
+    readout is unchanged, and the details popover is the same in both modes.
+  - **Readout on a tablet** (_lead default_). The touch layout has no readout in Write (the
+    Inspector says the same there). In Animate it shows the same entries beside "12 selected"
+    at the bottom of the field, only while there is an entry, without the popover. Entries are
+    cut short with an ellipsis rather than cover the zoom control.
+  - **Previous change, Next change.** Two actions (`cuePreviousChange`, `cueNextChange`) move
+    the playhead to the previous or next count where a cue of any kind that reaches the
+    selected performers starts; with nobody selected, any cue. Each is off, with its reason,
+    when there is no earlier or later change and while the show plays. They are in ⌘K, and in
+    Animate only they are two buttons in the transport row, outside Previous page and Next
+    page; on a tablet they are in the transport's "…" panel under Go to, as "Change back" and
+    "Change on". Not in Write or Preview.
+  - **Their keys** (_lead default_). `,` and `.`: free on desktop and on the web, on a Mac and
+    not, next to each other, and under "<" and ">" on a US keyboard. Page Up and Page Down
+    were free too and passed over, since a page here is a drill page.
+  - **A name never hides a bar** (UI-30's known gap). A row's pinned name gives way to the
+    short bars at the start of its row: with the timeline at its start it is cut short to end
+    before the first one in its way, or starts after it where that leaves too little to read.
+    Where the start is too full for the whole name, it is cut to its shortest and may sit over
+    the start of a bar wide enough to show past it. A bar that could hide whole under the name
+    is also drawn above it, on a solid ground, so one that scrolls to where the name is pinned
+    shows over the name instead of going under it. The same holds for the names of the Facing
+    lane's rows; the Facing lane's own name is on a line with no bars.
+  - **How.** `cues/kindRows.ts` gained `keyRow` (the diamond row: its keys and marks),
+    `cueReach` and `changeCounts` / `changeFrom` (the counts the two actions step through).
+    `cues/selectionDoes.ts` is the readout's rule and `canvas/display/SelectionDoes.tsx` draws
+    it; each entry runs `cueShowInEffect`, an unbound action kept out of ⌘K because it needs
+    its kind. `deleteRemoves` in `cues/useCueCommands.ts` is what the trash takes.
+    `timeline/cues/laneNameRoom.ts` is where a name goes (`nameRoom`, `drawsOverName`).
+
+- **UI-32: Copy to playhead, Pick all like this, and one More menu (project owner,
+  2026-12-24).** Three ways to make and change many cues without picking them one at a time.
+  No schema, migration or file format change.
+  - **Copy to playhead.** One action (`cueCopyToPlayhead`) writes the picked cue again on the
+    playhead's count: the same kind, value, settings, length and turn. It is one undo step,
+    and the copy is then the picked cue, so the next copy or change starts from it. The cue's
+    name goes with it when the copy is for the same performers; its stored notes, which
+    nothing in the app shows yet, stay behind (_lead default_).
+  - **Who gets the copy** (_lead default_). As with every change to a cue made for more than
+    the selection (UI-30), the selected performers alone, and the command's name then says who
+    ("Copy to playhead for Trumpet 12"), as the trash does (UI-31). Everyone in the cue when
+    they are all selected, when none of them is, or when the cue's switch was set to **All**
+    before the playhead moved on (the switch shows only while the playhead rests on the cue,
+    and its setting stays with the pick). "Select its performers", in the same menu, is the
+    other way to copy for all of them.
+  - **Where it lands.** By the rule every cue write follows (`landOn`, the rule a chip set at
+    the playhead follows): a performer is in at most one cue of a kind on a count, so they
+    leave their other cues of that kind there (a cue left with nobody is deleted), and where a
+    cue there already sets the same thing the same way they join it rather than a second one
+    being made. No second rule.
+  - **Off, with its reason.** While the playhead is still on the cue's own counts ("The cue
+    already covers the playhead's count. Move the playhead to where the copy goes."): a
+    lasting cue from its start up to and on its end, a momentary one from its start to before
+    its end (_lead default_). Inside those counts the performers already do what the cue
+    sets, and a lasting cue's end is where their next cue starts and where a click on its bar
+    leaves the playhead, so a copy there would replace that next cue without the user having
+    chosen the count. Also off where there is no count at the playhead, while the show plays,
+    while several cues are picked, and where the copy would change nothing because they are
+    all in that same cue there already.
+  - **Its key** (_lead default_). `$mod+D`: free in the field's scope on a Mac and not, and
+    not one of the native menu's keys. In a browser it is the bookmark key: the app takes it
+    when the command runs, and otherwise leaves it to the browser.
+  - **"Again right after" is not built** (_lead default_). None of the three kinds repeats in
+    a way a single extra command would serve: a lasting Equipment or Visible cue copied to its
+    own end changes nothing a viewer sees, a Facing cue repeated turns nobody, and a momentary
+    cue's end is where a click on its bar already leaves the playhead, so Copy to playhead is
+    that command.
+  - **Pick all like this.** One action (`cuePickAlike`) adds to the picked cue every other cue
+    that does the same thing for exactly the same performers: the same kind, value and
+    settings (a Facing cue's angle is in its settings). Where a cue is, how long it lasts and
+    how many counts its turn takes don't matter (_lead default_). The command's name says how
+    many it picks, the picked one counted ("Pick all 3 like this"); with no other such cue it
+    is off and says so. It writes nothing, so it runs while the show plays, and once they are
+    all picked it shows as chosen rather than off (_lead default_). No default key
+    (_lead default_).
+  - **The pick.** `cueSelectionStore` keeps the cue picked first as the lead (`cueId`, as
+    before) and the others beside it (`alike`). Any new pick of one cue ends it, the same
+    cue's included: a click on a bar or a diamond, a right-click, Done, a press on empty lane
+    space, going to Write. Escape doesn't unpick a cue today, so it doesn't end this either.
+    A picked cue that leaves the show (deleted, undone) leaves the pick, and the rest stay;
+    when the lead leaves, the whole pick ends (_lead default_).
+  - **In the lanes** every picked cue is drawn picked, with the outline one picked cue has, in
+    Equipment, Visible and Facing.
+  - **The settings line with several.** It says how many ("3 cues") in place of the one
+    cue's count, beside who as before, and keeps what reaches them all: the Only / All switch,
+    how long they last (Equipment) or how many counts they turn over (Facing), the trash and
+    Done. What acts on one cue isn't drawn: the More button, Add selected and Remove selected.
+    Where their lengths differ the length says "Mixed lengths", and where their turns differ
+    the field is empty with its steppers off, until a length is chosen or a number typed,
+    which they all then take (_lead default_). The trash says how many it deletes ("Delete 3
+    cues"), or on Only who it takes out of how many ("Remove Trumpet 12 from 3 cues").
+  - **One change, one undo step.** A chip, a typed change, a length, a turn or the trash
+    applies to every picked cue in one write (`planEach`). Each cue's change is planned on the
+    show as the changes before it left it, so the result is what making them one at a time
+    would give, and the cues can't trip over each other.
+  - **The switch stays with several** (_lead default_). It could have been hidden, with every
+    change for the whole of each cue. It is kept because Only is safe to apply to each cue in
+    the one write: the picked cues were all made for the same performers, so the selected are
+    the same part of each, and `planEach` splits them off one cue after another exactly as
+    doing it by hand would. After a change on Only, the cues split off for the selected are
+    the picked ones, as after the same change to one cue.
+  - **When a choice adds instead** (_lead default_). The rule for one cue holds (UI-30): a
+    choice changes the picked cues only while the playhead rests on the lead and nobody
+    outside it is selected. Otherwise the pick stays, plainly not being edited (no accent
+    outline, and the chips say they add): the alternative, dropping the pick the moment the
+    playhead moves, would lose it to a stray click on the timeline. A choice then adds a new
+    cue at the playhead and picks it, which ends the pick of several. The length and the trash
+    reach every picked cue either way, as they reach one picked cue that isn't being edited.
+  - **Commands for one cue are off while several are picked**, and say so ("Several cues are
+    picked. Pick one first."): Move cue to playhead, End cue at playhead, Copy to playhead,
+    Add selected, Remove selected and Edit turn. Make lasting, Make momentary and Delete
+    reach them all.
+  - **One More menu, two ways in.** A cue's commands are one menu
+    (`timeline/cues/CueMenu.tsx`), which replaces the Equipment and Facing lanes' two. A lane
+    opens it where a cue is right-clicked or long-pressed, and the picked cue's settings line
+    opens the same menu from a More button (three dots, "More cue commands"), so the commands
+    are in reach without finding the bar. It gained Copy to playhead and Pick all like this.
+    From the toolbar it has no heading, since the line it opens from names the cue
+    (_lead default_). A right-click on one of several picked cues picks that one, so the menu
+    is always about one cue (_lead default_). On a tablet the button and each entry are 44 px.
+  - **Room at 1100 px.** Nothing had to fold: the chips give way first (their own More chip),
+    and the More button, the trash and Done stay.
+  - **A reason never covers its entry.** A greyed-out entry's reason opens beside the menu: on
+    its right, or on its left when the menu sits at the window's right edge, where the
+    toolbar's menu usually is. (It used to flip onto the entry there.) One Escape closes the
+    reason and the cue's menu together.
+  - **Alt+Left and Alt+Right are not built** (_lead default_). They would have moved the
+    picked cue a count earlier or later (`cueMoveEarlier`, `cueMoveLater`). In the field's
+    scope those keys already nudge the selected performers, and a picked cue's performers are
+    usually selected, so the keys would be read two ways. The two actions also belong to a
+    focused Facing diamond (`cueLane` scope) and move Facing cues only, so it would have
+    needed a new scope rule and an Equipment and Visible version, not a small change.
+  - **How.** `cues/cueCopy.ts` plans a copy (`planCueCopy`) and finds where it landed
+    (`copiedCueIn`). `cues/cueAlike.ts` says which cues are alike (`isAlike`, `alikeCues`) and
+    turns one change to each into one write (`planEach`). `cueSelectionStore` gained `alike`,
+    `pickAlike`, `keepAlike`, `pickedCuesIn` and `usePickedCueIds`; `useCueCommands` gained
+    `picked`, `alike`, `pickAlike`, `copyFor`, `canCopy` and `copyToPlayhead`.
+
+- **UI-33: A cue lane never draws more than fits (project owner, 2026-12-24).** The worst case
+  that set this off: 48 performers, 64 counts, and on every count a cue of their own for each
+  performer in Equipment and in Facing, 6,144 cues. An open kind unfolded 48 rows and pushed
+  the field off the screen, bars a few px wide carried cut-off pieces of names, the one row
+  was a dotted line of marks, Facing was a wall of diamonds and grips, and every bar was its
+  own element (19,222 elements in the window). Owner: "We want a very clear way to show
+  this." Three rules, the same in Equipment, Visible and Facing. A show with few cues draws
+  and works exactly as before: nothing here applies until cues are too close, a name doesn't
+  fit, or a kind has more than eight rows. No schema, migration or file format change.
+  - **The busy band.** Where a row's bars, marks or diamonds start too close together to tell
+    apart or press, that stretch of the row is one band instead: a rounded strip in the row's
+    place, drawn darker where more changes. Things with room are drawn as they always were,
+    beside the bands.
+  - **Too close, in numbers** (_lead default_; `cues/busyBands.ts`). Two neighbors run
+    together when the second starts less than **14 px** after the first with a mouse and
+    **28 px** on a touch screen (`BUSY_MIN_PX`). A turn in a Facing row has a diamond and a
+    tab to press as well as its bar, so there it is **28 px** and **44 px** (`BUSY_TURN_PX`).
+    A mark or diamond that stands for three or more cues on its count (`BUSY_STACK`) is
+    already several things in no room, so it needs **42 px** and **56 px** (`BUSY_STACK_PX`);
+    without this the worst case would stay a row of marks at the zoom that fits the show
+    (21 px a count in a 1440 px window). A run is a band when it holds at least **3**
+    changes, a change being a count where something starts (`BUSY_RUN`); a shorter run stays
+    as it is. In a row of bars, a run's last bar that is itself wide enough stays a bar, and
+    the band ends where it starts.
+  - **Which rows.** The one row's bars, the one row's marks, each part row, the Facing
+    lane's diamonds and each of its turn rows. A band of marks takes the row's height, and
+    its words, where no bar is over it; under a bar it stays in the marks' 4 px strip with no
+    words (_lead default_). Write's Cues row is left as it is: it was already one drawn path
+    per kind, never an element per cue, and it is read-only (_lead default_).
+  - **How dark** (_lead default_). Four levels, by how many times closer than the spacing the
+    changes there are (under 2, under 4, under 12, more), as the text color mixed in at 13,
+    21, 31 and 43 %. So it follows the theme in light and dark and uses no color of a
+    kind. The whole band is one element with one gradient, whatever it holds.
+  - **Its words.** "64 changes", drawn only where they fit whole. On the one row they also
+    say why it is busy: "64 changes · Each of 48 differs" when every performer the row is
+    about has cues of their own there, or "64 changes · 3 parts differ" when the cues are for
+    that many different sets of them. A cue for everyone the row is about splits nobody off
+    and isn't counted. In a hand-picked row that holds different performers' cues the band
+    says whose its cues are when they are all one performer's or group's ("6 changes · T1").
+    The tooltip and the accessible name always say it all, with where, in the words the cues'
+    own tooltips use: "64 changes, Count 0 to Page 4 count 15. Each of 48 differs. Click to
+    zoom in." ("Tap" on a touch screen). The tooltip is the browser's own
+    (`title`), as on the lanes' other controls (_lead default_).
+  - **A click zooms in, and does nothing else.** A click, a tap or Enter on a band zooms the
+    timeline in about the count pressed, which stays under the pointer, until the changes
+    there (the nearest and two either side) each have **48 px** (`BUSY_OPEN_PX`: room for a
+    bar with its name), or as far as the zoom goes. A band in a Facing turn row zooms to
+    **64 px** (`BUSY_TURN_OPEN_PX`), since a turn's diamond and tab take some of its bar and
+    this leaves room for the angle (_lead default_). The playhead, the selection and the
+    picked cue stay as they were. A band has no menu, no drag and no edges; a right-click or a
+    long press does nothing. **Space stays Play** on a focused band, as on the timeline's other
+    controls (UI-14, "Keys on the move controls"), so Enter is its one key (_lead default_). The pointer over it is
+    the zoom-in one. Where a timeline can't zoom, a band is a picture with the same name.
+  - **A picked cue inside a band** stays picked, and the band shows a 3 px line in the accent
+    color where it starts (_lead default_). `,` and `.` (UI-31) still step through every
+    change inside a band, since they read the cues and not what is drawn.
+  - **Diamonds and the keyboard.** A band of diamonds stands beside the Facing lane's list of
+    diamonds, not in it: the arrow keys step along the diamonds that are drawn and past a
+    band, and Tab reaches the band (_lead default_).
+  - **A name only when it fits.** A bar draws its name whole or not at all, never a cut-off
+    piece of it. An Equipment or Visible bar draws what it sets, then whose it is only if that
+    fits as well. A Facing turn keeps its three forms (with its counts, without, the arrow
+    alone). A Facing hold says where they face and the angle ("Side 2 · 90°"), or the angle
+    alone where that is all there is room for, and keeps clear of the next cue's diamond and
+    tab (_lead default_). The tooltip always has the whole name. The deliberate shortening of
+    row names (`laneNameRoom.ts`, UI-31) is unchanged.
+  - **Eight rows at most.** An open kind unfolds at most **8** part rows (`MAX_PART_ROWS`):
+    the first seven as before, and where there are more an eighth, "+41 more", that draws
+    the rest's changes together as ticks and, where they are too close, bands. Its tooltip:
+    "41 more parts. Select fewer performers to see each." The row is not a control beyond its
+    bands' zoom: no pick, no menu, no drag. The Facing lane's turn rows follow the same cap,
+    and the closed lane's "+N" says at most 8. With this an open kind is never taller than its
+    one row and eight more, 20 px each, so the timeline in the worst case is 394 px of a
+    1440 by 900 window, where it was the whole window.
+  - **A row's name when its row is full** (_lead default_; this changes one case of UI-31).
+    Where a row's start has short bars wall to wall, so that even the shortest name finds no
+    room between them, the name used to stay put with the short bars drawn over it, and in a
+    row that is short bars from end to end it was never seen. Such a row now keeps its name on
+    top. Rows with room for the name are placed as UI-31 says.
+  - **A hand-picked row that is one performer's** (_lead default_). A hand-picked row whose
+    several cues are all for the same performers is named for them ("T1") instead of
+    "Hand-picked"; its name selects them, as a section row's does, and its bars don't repeat
+    whose they are. Without this the worst case's rows were seven rows called "Hand-picked".
+    A hand-picked row with one cue, or with cues for different performers, is as before.
+  - **Only what is in view is drawn.** A lane draws the bars, marks, diamonds and bands that
+    reach into the window the timeline's canvases already use (the view and half a view
+    either side), so the element count follows the window and not the show. A diamond that
+    has the keyboard focus, is the list's tab stop or is being dragged is drawn wherever it
+    is. In the worst case at 1440 by 900 the window holds about 2,700 elements with Equipment
+    open (19,222 before) and about 4,400 zoomed in to 48 px a count.
+  - **The row model is linear.** `kindRows` looked every bar up in every cue and packed rows
+    by scanning all of them; with 150 performers and 1,500 counts (225,000 cues) it took 4.1
+    s with nobody selected and 0.3 s with 12. It now indexes bars by cue and packs with a
+    heap: about 0.28 s and 0.04 s on the same machine (`kindRowsDense.test.ts` prints the
+    times and asserts none).
+  - **What stays as it was at a mouse's usual zoom** (_lead default_). Bars that start 14 px
+    or more apart are still bars, so the worst case with a mouse at 1440 px (21 px a count)
+    shows each of seven performers' rows as a row of small colored bars without names, under
+    a one row that is one band. On a touch screen, or in a narrower window, the same rows are
+    bands.
+  - **How.** `cues/busyBands.ts` is the rule (`busyBands`, `busyRow`, `busyStretches`,
+    `busyZoom`, `itemsInView`). `cues/kindRows.ts` gained `MAX_PART_ROWS`, `foldRows` (the
+    eighth row) and `partsOf` (a band's "Each of 48 differs"). `timeline/cues/cueLaneParts.tsx`
+    draws a band (`BusyBandView`), the eighth row (`MoreRow`) and holds the whole-or-nothing
+    name (`WHOLE_ONLY_CLASS`) and the window (`useLaneWindow`). `TimelineBandGeometry` gained
+    `viewportRef` and `onZoom`, which `useTimelineZoom`'s `zoomTo` serves.
+    `laneNameRoom.ts` gained `nameHasNoRoom` and `nameOnTop`. `bandSeed.mts` gained
+    `denseSeedSql()`, the worst case as a seed, and `cue-dense.spec.mts` holds it to these
+    rules.
+- **UI-34: Step entry (project owner, 2026-12-25).** Writing a run of changes used to be one
+  trip to the timeline per change: choose, move the playhead, choose again. With the **Step**
+  switch on, an entry that adds a cue moves the playhead on by itself, so a sequence is typed
+  or pressed without leaving the toolbar: "flag", Enter, "rifle", Enter, "sabre", Enter. No
+  schema, migration or file format change.
+  - **The switch.** A chip beside the Type box in every cue tab, with an arrow-to-a-line icon
+    and the word **Step**; pressed, it has the accent tint the chosen chips have. It is off
+    when the app opens and is not saved (it lives for the session), and the cue tabs share
+    it. Its command is **Step entry** in the palette ("Turn Step entry on" / "off"), with no
+    key of its own (_lead default_: nothing obviously fitting was free). The button says
+    "Step" and not "Step on", which while off would read as the state it isn't in
+    (_lead default_). Outside Animate the command is unavailable and says why.
+  - **How far.** After an entry the playhead moves on by the entry's own counts, or by **1
+    count** when it has none:
+    - Equipment typed with counts ("rifle 8") steps those counts, past what was just written.
+    - A Facing turn typed with counts ("back 4") steps those counts. A turn leads into its
+      cue's count, so two turns of 4 typed one after the other run back to back.
+    - A Position or Posture change typed with counts ("down 4") steps those counts, as a turn
+      does (UI-36).
+    - **A toss or spin steps its own counts** (UI-36), from a chip too: two counts unless
+      counts were typed ("toss 4"). It is the one entry with a length of its own, so the next
+      entry lands as it ends.
+    - Everything else steps 1: a chip, a typed word alone, Angle…, show and hide. Apart from
+      a toss or spin, a chip never carries counts today (the length and turn controls only act
+      on a picked cue), so there is no setting for a chip to take a length from
+      (_lead default_).
+  - **What counts as an entry.** Any way of setting something at the playhead in Animate: a
+    chip, the Type box, Angle…, and the same commands run from the palette or by a
+    shortcut. The playhead moves as soon as the entry is made, not when it has been saved,
+    so a fast run lands on the right counts. An entry that finds the same cue already on that
+    count writes nothing and still steps (_lead default_).
+  - **Chips always add.** While Step is on the cue just made is not left picked, so the next
+    choice adds at the new count instead of changing the last one; an entry that adds also
+    drops whatever was picked before, or the playhead could land on that cue's start and the
+    next choice would change it (_lead default_). A cue **the user picks** is as before
+    (UI-30): the choices change it and nothing steps, with Step on or off.
+  - **The strip says it.** "Adds to Trumpet 12 at Page 2 count 12, then steps 1 count". The
+    number is the real one and follows what is typed or pointed at ("…, then steps 8
+    counts"), where the brief's example said "then steps on" (_lead default_). The strip is
+    cut from its end, so the step is the part that gives way first. Because the Equipment
+    tab's chips leave the strip little room, the Type box's own line says it too while Step is
+    on: "Rifle for 8 counts" and under it "Then steps 8 counts".
+  - **Typing a run.** Enter already made the entry, emptied the box and left the cursor in
+    it, so nothing changed there. **A number alone is not a rest.** In the Facing tab a bare
+    number already means an angle ("90"), so the same keys can't also mean "move on that many
+    counts"; to leave a gap, move the playhead (_lead default_; a rest needs its own words and
+    the owner's call).
+  - **The end of the show.** The playhead never steps past where playing stops (the last
+    page's end, or the music's or the last move's where that is later). Near the end it stops
+    there, and the strip says the counts that are left; on the last count the entry still
+    lands, the playhead stays, and the strip drops the step.
+  - **In view.** The timeline keeps the playhead in sight as it steps, by the rule navigation
+    already uses for a playhead out of view (UI-23). One thing had to change for it: stopped,
+    a seek shows its edit window, and a window wider than the view shows its _start_, so with
+    the start flag at the top of the show and the timeline zoomed in every step took the view
+    back there. A step now asks for the playhead instead. Other seeks are as they were.
+  - **Not while playing, and only in Animate.** While playing nothing steps and the switch
+    keeps its state. In Write and Preview the cue tabs aren't there and the commands that set
+    cues behave as before.
+  - **Undo.** One entry is one undo step, as before. Undo does not move the playhead back:
+    undo's focus is a page, and a cue write carries none, so it was not a small change
+    (_lead default_). In the Type box Ctrl/Cmd+Z is the box's own undo, as before; Escape
+    leaves the box.
+  - **Tablet and narrow windows.** The switch is in the touch toolbar's panel beside the Type
+    box, 44 px tall. At 1100 px wide it stays where it is and the chips fold into More first.
+  - **With Step off** everything is as it was.
+  - **How.** `cues/cueStep.ts` is the rule (`stepCounts`, `entryStep`) and
+    `cues/cueStepStore.ts` the switch. `useCueCommands` gained `stepAfter` (what an entry
+    would do, which the strip and the Type box read) and routes every entry at the playhead
+    through one function that writes, drops the pick and seeks. `timeline/playheadReveal.ts`
+    is the request `useTimelineFollow` takes to bring the playhead in. The switch is
+    `StepToggle` in `toolbar/cues/CueTab.tsx`, on the `cueStepEntry` action.
+    `cue-step.spec.mts` holds it to these rules.
+- **UI-35: Who has what on a count (project owner, 2026-12-25).** In a show where the
+  performers differ, the lanes said that they differ ("Each of 48 differs") and the readout
+  said "mixed", but nothing said _who has what_ without unfolding rows. Now the cue tab's own
+  chips answer it: each one is the legend for its color in the lanes, says how many have it on
+  the playhead's count, and selects them. No schema, migration or file format change, and no
+  new command.
+  - **The chips are the legend.** A chip whose value the lanes draw in a color starts with a
+    small dot in exactly that color: Flag, Swing flag and Double swing flags the flags' violet,
+    Rifle yellow, Sabre green, Nothing the pale gray of an empty hand; in the Visible tab,
+    Visible green and Hidden the striped gray. The dot is always there, whether or not anyone
+    has that value, and it keeps its color while the chip is grayed out with nobody selected,
+    since it explains the lanes either way (_lead default_). One table holds the colors
+    (`cues/laneTones.ts`); the lanes' bars, the dots and the field's pips all read it, so none
+    can drift from the others.
+    - The entries of the Brass, Woodwinds and Drums menus have the dot too, and so has each
+      menu's own chip, since everything in it shares one color (_lead default_).
+    - **No dot** on Their own instrument (each performer's bar there has their own section's
+      color, so there is no one color to show), on a show's own flag (it has its picture, and
+      its bar takes the performer's color), or anywhere in the Facing tab, whose lane has no
+      colors (_lead default_ for the first two).
+  - **The chips count.** The count is about the lanes' _subject_: the selected who take that
+    kind of cue, or everyone who does with none of them selected. While they are split between
+    two or more values, each chip that someone has ends with how many ("Flag 12"); a chip
+    nobody has shows no number. While they all have the same, no chip shows a number, so a
+    show with few cues looks as it did apart from the dots.
+    - **Equipment.** A performer counts under what a cue hands them. With no Equipment cue in
+      effect, or one that says "Their own instrument", they count under **Their own
+      instrument**, whatever their section holds. So a guard handed a flag by a cue counts
+      under Flag (as their bar says), a guard with no cue counts under Their own instrument,
+      and a show with no Equipment cue has nothing to count (_lead default_: the other reading,
+      by what is in their hands, would split every untouched show into trumpets, tubas and
+      flags).
+    - **A menu's chip** shows the sum of its entries, and each entry its own. Where the row
+      is short and chips fold into **More**, More shows the sum of what is folded into it
+      as a plain number; the chips inside it have their own numbers (_lead default_).
+    - **Facing.** Front, Back, Side 1 and Side 2 each count who faces that way, an angle cue
+      that lands on one of the four included. During a turn a performer counts under where the
+      turn takes them, as the readout says it. Turn left, Turn right and Angle… show no
+      number, and performers at any other angle are in no chip's count (the readout still
+      names them).
+    - **Visible.** Hidden and Visible count who is off and on the field.
+    - **Not while playing.** The numbers go while the show plays, as the field's readout does,
+      and come back when it stops.
+    - **Cost.** Each performer's value on a count is found by a binary search in the compile
+      the lanes already have, so moving the playhead costs the number of performers (times the
+      logarithm of their cues), never the number of cues.
+  - **A number selects those performers.** The number is its own button on the chip's end,
+    with a line between, its own fill and its own hover (it turns the accent color), so it
+    reads as a second control: the chip still sets the value, the number never does. Its
+    tooltip and name say what it does ("Select the 12 with Flag", "Select the 6 with their own
+    instrument", "Select the 12 facing Back", "Select the 4 hidden"). It selects exactly those
+    of the subject, replacing the selection. The numbers then go, since the selected now all
+    have the same.
+    - **No Shift to add** (_lead default_, against the brief's suggestion). A count is always
+      of people who are already selected, or of everyone when nobody is, so adding them to the
+      selection could never change it.
+    - **Keyboard.** Tab reaches the number right after its chip; Enter or Space selects, and
+      the focus moves to the chip, since the number is gone.
+    - **With nobody selected** a chip can't set anything and is grayed out, but its number
+      works: it is how its performers get selected.
+    - **In a menu** each entry is the same two-part chip, so it has its own number; no new
+      menu pattern was needed. Using one closes the menu.
+    - **Tablet.** The number is 44 px wide and tall in the touch toolbar's panel.
+  - **The readout stops saying "mixed".** Where the selected differ, the entry says how: two
+    values as "Flag 8 · Rifle 4", the larger first; three or more as "Equipment: 4 different",
+    whose tooltip names each ("Sabre 3, No equipment 3, Rifle 3, Flag 3"; the six largest,
+    then "2 more"). Those with no cue read "Own instrument". The entry still opens its
+    tab. Which kinds have an entry is unchanged (UI-31): a kind at its default for all of them
+    has none, even where the chips count them (bass drums facing side 2 beside trumpets
+    facing the front). The readout's open list is the performers' details and never listed
+    cues, so the worst case has nothing to overflow there.
+  - **The field shows it.** While the Equipment tab is open in Animate, each performer a cue
+    hands something on the playhead's count has a small **pip** beside their dot in that
+    value's color. Performers on their own instrument have none, so a show with few cues stays
+    clean. It follows the playhead as the facing arrows do, previews a chip that is pointed
+    at as they do, and is not drawn in Write, in Preview, or with another tab open.
+    - **Where and how** (_lead default_). A round disc, down and to the left of the dot on
+      screen whichever way the field is turned: clear of the drill number (above or to the
+      right) and outside a selection ring, which it moves out past. Half the dot's size
+      zoomed in; never under 5.5 px across, the dot's own size at 100%, where anything smaller
+      has no color left. Its fill is the lane's color over the field, with a darker rim and a
+      thin edge of the field's color, so the pale ones (Nothing, a horn) still read and none
+      melts into a yard line. It fades with a dimmed performer and is not drawn for a hidden
+      one or a prop.
+    - **Colors.** The same table as the bars and the dots. The field keeps its own light
+      colors when the app goes dark, so in the dark theme a pip has the dark theme's lighter
+      colors on the light field: the same hue as the chip's dot, paler than in the light
+      theme. The gray ones take the field's own ink.
+    - **Cost.** One instanced draw for every pip, as the arrows are. What each performer
+      holds is worked out again only when the count changes.
+    - **Visible tab.** Nothing was added: with that tab open the field already draws hidden
+      performers faint (UI-31), which is the same answer for on and off.
+  - **What gave way.** The dots take 14 px a chip. At 1100 px wide with a few-cue show the
+    row now holds the seven chips up to Sabre and folds Brass into More with Woodwinds and
+    Drums, one chip earlier than before; the numbers are not the cause, since an unsplit row
+    has none. With numbers showing, one more chip folds, and More says how many it holds.
+  - **Also fixed.** Choosing an entry in the Brass, Woodwinds or Drums menu left the field
+    previewing that entry for whoever was selected next, until the pointer crossed another
+    chip. The pips made it plain; the menu now ends its preview when it closes on a choice.
+  - **How.** `cues/whoHasWhat.ts` is the rule (`whoHasWhat`, `idsWith`, `choiceKey`,
+    `equipmentPipsAt`, `segmentOn`) and `cues/doesNow.ts` reads it for the tab and the readout
+    (`hasNow`). `cues/laneTones.ts` is the one table of colors. `toolbar/cues/ChipParts.tsx`
+    has the dot (`LegendDot`) and the number (`ChipCount`); `CueChip` and `CueTab` place
+    them, and `ChipRow` measures them and sums More. `canvas/display/SelectionDoes.tsx` words
+    the split. The pips are `cues/useEquipmentPips.ts`, `field/three/fieldPips.ts` (sizes and
+    colors) and `field/three/layers/EquipmentPipsLayer.tsx`; the field test API reports each
+    performer's pip (`equipmentPip`). `cue-counts.spec.mts` holds it to these rules.
+- **UI-36: Position and Posture tabs (project owner, 2026-12-26).** The cue model has had
+  position cues (how the equipment is held: horns up, sticks in, a rifle toss) and posture cues
+  (the body: a kneel) since ADR 0015, and the 3D View reads them, but nothing in the app could
+  write them. Animate now has a tab and a lane for each, built on the parts the other three
+  use. No schema, migration, file format or core type change: the values, who each one
+  fits, its default change and its settings all come from core's cue library
+  (`CUE_LIBRARY`), so a value added there shows up here.
+  - **The order, and where Animate opens** (project owner). The tabs are **Position, Posture,
+    Facing, Equipment, Visible**: what performers do while they move comes first, and the two
+    that are closer to set-up go last. Animate opens on Position. The lanes, the Cues row's
+    levels in Write, the field readout's entries and the touch toolbar's tabs are in the same
+    order. ADR 0015 D-7 says lanes are "grouped as in D-3"; that grouping is kept where it
+    was already used, as the families under **Add a lane** in the Lanes menu (Position is
+    filed under Equipment's family, listed before Equipment; Posture under a new family,
+    **Body**), and no rule fixed the order the lanes draw in (_lead default_).
+  - **Position shows what fits who is selected.** A position belongs to what is in the hands:
+    horns, drums, a flag, a rifle or a sabre. The tab goes by what the lanes' subject (the
+    selected, or everyone with nobody selected) holds **on the playhead's count**, Equipment
+    cues included, so a guard handed a rifle on count 32 gets the rifle's positions from there
+    on.
+    - **One group** shows its values as plain chips: Horns up, Horns down, Trail.
+    - **Several groups** show one chip per group with a menu of its values (Horns, Drums,
+      Flag, Rifle, Sabre), as Equipment's Brass, Woodwinds and Drums menus do. While everyone
+      in the group has the same value the chip says that value ("Horns up"), and the group's
+      name only while they are split (_lead default_, the existing menu chips' rule). The
+      chips fold into **More** where the row is short, as everywhere.
+    - **Nobody holds anything** (guards handed "Nothing", for one): the tab has one line in
+      place of chips, "They hold nothing on this count, so there is no position to
+      choose" ("Nobody holds anything…" with nobody selected).
+  - **A choice is written for the performers it fits, and nobody else.** Horns down with the
+    whole band selected makes a cue for the winds only; the strip says who it reaches. A
+    choice that fits none of them can't be chosen and says why ("Nobody selected holds what
+    this is for"). A picked cue is edited among its own group's values.
+  - **The pressed chip is what they have now, defaults included.** Core gives everyone a
+    position without a cue (horns up, playing, flag set, port arms, sabre set) and a neutral
+    posture, so with no cue at all Horns up is the pressed chip. The home value of each group
+    has the pale gray dot Equipment's "Nothing" has, and the others take the next colors in
+    the lanes' table by their place in the group (_lead default_: slots, not a color per
+    value, so a new library value has a color without a code change). The dots, the counts
+    and the numbers that select (UI-35) work here as in the other tabs: "Horns up 12 · Horns
+    down 4", "Select the 4 on Horns down".
+  - **A lasting position takes counts to get there.** Each lasting value has its own default
+    (a snap for most; a kneel takes two counts to get down). With a cue picked, the settings line has
+    **Snap** or **Over N counts**; N is the counts before the cue's count, as a Facing turn's
+    are, so "Over 4" stores a transition of 5 and "Snap" a transition of 1 (_lead default_:
+    one convention for both kinds). Setting it back to the value's own default stores nothing.
+    - **In the lane** the change draws as a pale dashed lead-in before the bar, in the bar's
+      color, with a handle at its start: dragging it sets the counts, and it can't start
+      before that performer's previous cue of the kind (_lead default_). _Since UI-38:_ where
+      that cue is a toss or a spin, not before its end either (its catch).
+    - **Typed:** "down 4" is Horns down over 4 counts; "kneel 4" in the Posture tab. _Since
+      UI-38:_ a typed change has the limit the lane's drag has, so "port 4" two counts after
+      a catch is written over 2 counts, and the box says it was shortened.
+    - **One limit everywhere** (_since UI-38_, _lead default_). The settings line and the
+      chips have that limit too (`leadRoom`). In the settings line **+** is greyed out once
+      the change reaches back to the cue before it, and says "It can't start before the cue
+      before it ends"; quick clicks can't pass it, and a number typed past it is shortened
+      to it. A chip, a word typed alone and a Position or Posture command write the value's
+      own counts cut to the room there is (a kneel one count after another cue changes over
+      one count, not its own two), and the typed box says so ("Kneel over 1 count",
+      "Shortened from 2 counts: …"). With Step on a chip still steps one count. With several
+      cues picked a chip doesn't cut: each cue keeps the change it has.
+    - Lasting position and posture cues have no end to drag and can't be made momentary; they
+      last until the next one, and the commands say so (_lead default_).
+  - **Tosses and spins are momentary.** A toss or a drop spin takes its counts and then the
+    position before it is back. A chip writes it for the library's length (two counts); the
+    settings line has **For N counts**, the bar's end drags, and "toss 4", "double toss" and
+    "drop spin 2" type it. It can't be made lasting, and the command says why (_lead default_).
+    _Since UI-37 and UI-38:_ a toss draws as an arc, the Toss tool writes one with a drag, and
+    Repeat writes a run of either.
+  - **Settings a value has.** Horns up has an **Angle** (Box or +10°). The settings line
+    builds one control per setting from the library's own description of the value, so the
+    next value with a setting needs no code here (_lead default_ for the shape: a small
+    two-way switch per setting).
+  - **Typing.** Each value's words are in the translations (`cues.poseWords.*`): "up", "down",
+    "trail", "in", "port", "present", "toss", "double toss", "spin", "kneel", "stand" and the
+    full names. A short word is said back as the value it chose ("Rifle double toss"). In a
+    selection with several groups a word that more than one group has ("toss", "set", "port")
+    goes to the first group in the tab's order that fits someone (_lead default_, and a known
+    gap: type the full name, or select one group). _Amended by UI-38:_ a toss or spin word
+    ("toss", "single toss", "spin", "drop spin") is written for **every** group selected that
+    has it, each its own value, in one undo step, and the box names them all ("Flag single
+    toss and Rifle single toss for 3 counts"). The lasting words ("set", "port") keep the
+    first-group rule: a position that lasts is one group's stance, and two groups' "port"
+    are different things to leave them in (_lead default_).
+  - **Step entry** (UI-34). A lasting value steps one count, or the counts typed for its
+    change; a toss or spin steps its own counts, so a run of tosses lands back to back.
+  - **Everything the other lanes do.** The lanes are the Equipment lane's own component with
+    another kind, so one row about the selection and the Only / All switch (UI-30), bands
+    where bars don't fit and the eight-row cap (UI-33), Copy to playhead and Pick all like
+    this (UI-32), the bar's menu, the trash and stepping by change (UI-31) hold without a
+    separate rule.
+  - **A cue that can't play as written is dimmed and says why.** The compiler reports three
+    cases for these kinds, and the lane names each in the bar's tooltip instead of hiding it:
+    a toss or spin cut short by the next one, a change that would start before the previous
+    cue (so it gets fewer counts than it asks for), and two cues on one count for the same
+    performers. Only the cue the words are about is dimmed (_lead default_). A cue that fits
+    nobody it names has no bar, since no performer's row carries it.
+  - **The field and the readout.** With the Position or the Posture tab open, each performer
+    a cue has in something other than their home value has the pip UI-35 added, in that
+    value's color; it follows the playhead and previews a chip that is pointed at. The
+    readout gains "Position" and "Posture" entries where the selected are off their defaults,
+    split the way UI-35 words it ("Horns down 8 · Trail 4").
+  - **Posture.** Two chips, Neutral and Kneel, for everyone who isn't a prop. A kneel only
+    shows on counts where the performer holds; while they travel they stand. The tab says so
+    in one line beside the chips whenever Kneel is the pressed or picked value, since nothing
+    in the lane can show it (_lead default_ for when the line shows).
+  - **Commands.** Each lane has its show/hide command, and every value has a command in ⌘K
+    ("Position: Horns down", "Posture: Kneel"), unbound (_lead default_: nineteen keys had no
+    obvious homes). They follow the chips' rules: paused, on a count, someone it fits, not
+    already so; otherwise greyed out with the reason. The chips and the settings line call
+    the same cue commands directly, as the other tabs' do.
+  - **Tablet.** The panels have the same chips, the settings line's steppers at 44 px, and a
+    picked cue's lead-in handle has the bar edges' touch target. Six tabs (the five and
+    Select) are about 106 px wider than Write's five, so in Animate each step of UI-28's
+    narrowing comes that much sooner (_lead default_): the 3D View button is its icon under
+    786 px of row, the switch is one button under 706 px, and under 606 px the tabs get
+    shorter and the chevron goes. Shorter here is smaller text, 4 px of padding, and
+    **Equipment** shown as **Equip** (it keeps its full name for screen readers), as
+    Alignment is Align in Write. Measured in the browser target every 7 px, the six tabs fit
+    without scrolling from 787 px to 1353 px of window (a row of 391 px and up), at 1366 px and at
+    1600 px. That target draws the desktop title bar, so its row at 744 px is 348 px, where
+    the tabs are 43 px too wide and scroll (the open tab is kept in view); an iPad's own row
+    at 744 px is about 400 px, which fits by this measure but was not measured on a device.
+    This narrows UI-28's "744 px to 1600 px in both modes": Write still fits from 744 px.
+  - **In 3D.** Horn positions play in the 3D View (up, down and trail, over the cue's counts).
+    Under a kneel the 3D View stands the performer still on their holds; the kneel pose itself
+    isn't animated yet (docs/3d/performer-behavior.md, Posture). Guard and drum positions,
+    tosses and spins, and the Horns up angle are written and saved but don't animate there
+    yet.
+  - **How.** `cues/libraryCues.ts` is the rule for both kinds (which groups fit, what a
+    choice writes and for whom, a value's lead and toss counts, its tone) and
+    `cues/libraryValueName.ts` its words. `CueChoice` gained a library variant
+    (`cueChoice.ts`); `whoHasWhat.ts` counts it and gives the pips (`posePipsAt`);
+    `kindRows.ts` turns the compile's transition segments into a bar's lead-in.
+    `ToolbarTabStore.CUE_TABS` is the order everything follows. `EquipmentLane.tsx` draws the
+    lanes, `CueTab.tsx` the tabs, `CueSettings.tsx` (`PoseCounts`) and `CueValueSettings.tsx`
+    the settings line. `cue-position.spec.mts` and `cue-posture.spec.mts` hold it to these
+    rules.
+
+- **UI-37: Repeat (project owner, 2026-12-26).** The owner asked for tools that make guard
+  work in Animate easier to write. A run of drop spins or tosses used to be one entry per
+  spin; Repeat writes the run in one gesture: "Drop spin for 2" on count 1, repeated four
+  times, is drop spins back to back up to count 9. The design details below are _lead
+  defaults_ from a sketch the owner has seen. No schema, migration, file format or core type
+  change: the copies are plain cues.
+  - **What repeats.** A picked cue with a length in the Position lane: a toss or a spin. A
+    lasting cue has no Repeat (there is nothing to put back to back), nor has a cue of
+    another kind, and the command says so ("Only a toss or a spin repeats").
+  - **Each copy** is the cue again (its value, settings and length), starting where the one
+    before it ends, and lands by the rule every cue write follows (`planCueCopy`). Afterwards
+    they are separate cues: moving or deleting one leaves the others.
+  - **Where copies stop.** Before the next cue any of their performers has in that lane (a
+    lasting one, a toss or a spin alike), and at the end of the show. A copy is written whole
+    or not at all (_lead default_).
+  - **Who.** The rule Copy to playhead has (UI-32): on Only, the selected part of a cue made
+    for more; on All, everyone in it.
+  - **In the lane.** A small round handle with the repeat icon sits just past the picked
+    bar's right end, where one more fits; it isn't the bar's end, which still drags the
+    length. Dragged right, each copy shows as a dashed outline once the pointer passes its
+    middle, never more than fit, with a label over them: "×4 · to Page 3 count 12" (the total,
+    this one counted, and where the last one ends). Letting go writes them all as one undo
+    step; Escape gives the drag up and keeps the cue picked. On a tablet the handle has the
+    bar edges' touch target.
+  - **Without dragging.** The settings line has **Times** (a number: the total, this one
+    counted, starting on 4 and never more than fit; its tooltip says how many fit and what
+    stops them) and a **Repeat** button. With no room the number is greyed out and the button
+    says why ("No room to repeat it: their next cue starts too soon after it", or "the show
+    ends too soon after it"). **Repeat cue…** is in the bar's menu and in ⌘K, and asks the
+    number in the command bar. Its key is ⇧⌘D, beside Copy to playhead's ⌘D (_lead default_).
+  - **Several picked.** With several cues picked (Pick all like this, or the cues one toss
+    made for several groups, UI-38), Repeat reaches every picked toss or spin, each as far as
+    it has room, in one undo step. Repeating a run of different cues at different counts is
+    out of scope: nothing picks such a run yet.
+  - **Typed.** "x4" or "×4" after a toss or spin writes it four times back to back: "drop 2
+    x4" is four 2-count drop spins. The box says it back ("Rifle drop spin for 2 counts ×4")
+    and, where fewer fit, how many ("Only 2 fit before the end of the show"). With Step on
+    (UI-34) the playhead ends after the last one. A lasting word with "x4" isn't written, and
+    the box says why ("Only a toss or a spin repeats"). An entry with "x" always adds at the
+    playhead; it never changes the picked cue (_lead default_).
+  - **Step.** Repeat by the handle, the button or the command leaves the playhead where it is,
+    Step on or off: the cue stays picked, so it can be repeated further (_lead default_).
+  - **How.** `cues/cueRepeat.ts` is the rule (`repeatRoom`, `planCueRepeat`,
+    `planCuesRepeat`), pure and unit-tested; `useCueCommands` (`repeatRoom`, `repeat`,
+    `planEntry`, `enterTyped`) and the `cueRepeat` action call it; `EquipmentLane.tsx` draws
+    the handle and the outlines, `CueSettings.tsx` (`Repeat`) the control, `cueText.ts` reads
+    "x4". `cue-repeat.spec.mts` holds it to these rules.
+
+- **UI-38: The Toss tool, and tosses as arcs (project owner, 2026-12-26).** From the same
+  request as UI-37. A toss is two moments, the release and the catch, and the lane is where
+  both can be pointed at: with the **Toss** tool on, a drag along the Position lane from the
+  release count to the catch count writes the toss. The design details are _lead defaults_.
+  No schema, migration, file format or core type change.
+  - **The chip.** **Toss** sits beside Step in the Position tab, with an arc icon, while
+    someone the tab is about holds a flag, a rifle or a sabre on the playhead's count (and
+    for as long as the tool is on). It is a mode as Step is: pressed while on, pressed again
+    or Escape to leave, not saved. Its command is **Toss tool** in ⌘K, and its key is T
+    (_lead default_: free on the field; Tap tempo's T is the tempo tools' own).
+  - **The drag.** While the tool is on, in Animate, paused, with someone selected, the
+    selection's row in the Position lane takes a press: down on the release count, dragged
+    to the catch count, let go. One undo step writes a toss for everyone selected who holds
+    something to toss **on the release count**, each group its own single toss (flag, rifle,
+    sabre), for the counts dragged, never fewer than one. A click with no drag writes the
+    library's length (two counts). Dragged from the catch back to the release reads the
+    same. The catch can't pass the end of the show. While dragging, a dashed arc and a label
+    show what will be written: "Release 5 · catch 7 · 2 counts" (the page's counts; each
+    with its page where the drag crosses a page line). Where nobody selected can toss on
+    that count the label says so and nothing is written. Escape gives up the drag and keeps
+    the tool. The drag never moves the playhead and never starts a selection box.
+  - **The lane shows while the tool is on**, with no Position cue in the show yet or hidden
+    in the Lanes menu, since the drag needs its row; an empty lane says what the row takes
+    ("Drag from the release count to the catch count").
+  - **Rotations.** While the tool is on the settings line has **Rotations** (1× or 2×) when a
+    selected group has a double (rifles). On 2× those groups toss their double and the
+    others their single. Rotations are chosen, never read from how long the toss is. Beside a
+    picked cue's settings the mouse toolbar keeps only the switch, so the row still fits at
+    1100 px.
+  - **After a toss.** The cues it made are picked (all of them, where it made one per group,
+    so a length, Repeat or the trash is for the whole toss), and the tool stays on. With Step
+    on (UI-34) nothing stays picked and the playhead moves to the catch, so the next toss
+    starts there.
+  - **Without dragging.** Enter, with the focus not in a text box, writes a toss of the
+    library's length on the playhead's count; **Toss here** in the settings line does the
+    same, which is how a tablet does it. The command is **Toss at playhead**.
+  - **Typed.** "toss" is every selected group's toss (UI-36, amended). The Toss tool need not
+    be on.
+  - **A toss draws as an arc.** Every toss cue in the Position lane (not a drop spin, which
+    keeps its bar): a filled dot on the release count, a curve up to the top of the row, an
+    open ring on the catch count, in the color the bar had, with the library's short name
+    ("1×", "2×") under the curve where there is room. It is still the cue's bar: the whole
+    box picks it, it has the picked outline, it drags to move, its catch end drags the
+    length, a cue that can't play as written is dimmed with its reason, and the tooltip,
+    the menu and the Repeat handle are the bar's. Bands where bars don't fit (UI-33) are
+    unchanged.
+  - **Add selected reaches who the cue fits.** On a Position cue, Add selected adds only the
+    selected performers its value fits on its count (the ones holding a rifle, for a rifle
+    toss). When none of them do it is greyed out and says "Nobody selected holds what this
+    is for". Before, it added everyone selected and the compile dropped the ones it didn't
+    fit.
+  - **Rows by what is held** (_lead default_). A toss for flags and rifles together is two
+    cues for hand-picked performers, which unfolded as two rows both named "Hand-picked". In
+    the Position and Posture lanes the cues for hand-picked performers who all hold the same
+    thing on their cue's count now share rows of their own, one thing to a row, named by it
+    and how many they are, as that group's chip is: **Flag 12**, **Rifle 4**. The rows come
+    in the Position tab's order (horns, drums, flag, rifle, sabre), after the sections and
+    saved groups. The number is everyone the row's cues are for; where its cues are for
+    different performers each bar still says whose it is. The name selects them. A cue whose
+    performers hold different things, or nothing, stays on a row named "Hand-picked", after
+    the others. This goes before UI-33's rule for a hand-picked row that is one set of
+    performers' own, which still names the rows it leaves. Each thing held packs its own
+    cues, so a lane has at most as many more rows as there are things held (four more).
+    The Equipment, Facing and Visible lanes are unchanged.
+  - **Tablet.** The chip is in the Position panel at a finger's size, a finger's drag along
+    the row writes the toss, and Toss here is how it is done without a keyboard. A finger on
+    the playhead's line takes the playhead, as everywhere on the timeline: press beside it.
+    The row is 24 px tall and drawn no taller, with a finger's height (44 px) to press: ten
+    px above and below it a press on bare lane is the row's. A bar, a row's name or a button
+    there keeps its own press, and where another target's hit area reaches the same spot
+    (the playhead's, a picked cue's edges) the nearer one has it, as everywhere on the
+    timeline (`pickTouchTarget`).
+  - **How.** `cues/cueToss.ts` is the rule (`tossGroupsAt`, `planToss`), pure and
+    unit-tested, with `isTossValue` and `leadRoom` in `cues/libraryCues.ts`;
+    `cues/cueTossStore.ts` holds the mode and `cues/TossToolKeys.ts` its Enter and Escape;
+    `useCueCommands` (`tossGroups`, `tossAt`, `addable`) and the `cueTossTool`,
+    `cueTossAtPlayhead` and `cueTossDouble` actions call them; `EquipmentLane.tsx` takes the
+    drag and draws the arcs (`TossArc`), `CueTab.tsx` the chip and its settings. The rows by
+    what is held are `kindRows`' `byHeld` with `sharedCarry` (`cues/libraryCues.ts`); the
+    settings line's limit is `CueCommands.leadRoom`. `cue-toss.spec.mts` holds it to these
+    rules.
 
 ## Mapping the spec onto the view model
 

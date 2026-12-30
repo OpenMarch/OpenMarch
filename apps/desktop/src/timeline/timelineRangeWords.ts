@@ -75,6 +75,21 @@ export function beatWhere(
 }
 
 /**
+ * The page and count the moment at `beat` is, as `beatWhere` words it, for a label with room for
+ * the count alone ("Release 5 · catch 7"). `null` at home, past the last flag, or where a count
+ * has no named page.
+ */
+export function pageCountAt(
+    beat: number,
+    boxes: readonly NamedPageBox[],
+): { readonly page: string; readonly count: number } | null {
+    const at = getPageCountAt(countModel(boxes), beat);
+    return named(at) && !at.after
+        ? { page: at.pageLabel, count: at.count }
+        : null;
+}
+
+/**
  * The beat that ends count `count` of the page named `page` ("3", "2A"; case doesn't matter), the
  * inverse of `beatWhere` for a typed "page 3 count 2" (fork #1381), among beats 1 to `last`. Only
  * a page's own counts, not those after the last flag. `null` when the page has no such count.

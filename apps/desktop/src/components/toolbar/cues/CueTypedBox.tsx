@@ -2,21 +2,46 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
 import { Input } from "@openmarch/ui";
 import clsx from "clsx";
-import type { CueChoice, CueKind } from "@/cues/cueChoice";
-import { parseCueText, type CueWord } from "@/cues/cueText";
+import { isLibraryChoice, type CueKind } from "@/cues/cueChoice";
+import { parseCueText, type CueWord, type ParsedCueText } from "@/cues/cueText";
 import { formatDegrees } from "@/cues/facing";
+import type { CueEntry, EntryPlan } from "@/cues/useCueCommands";
+import { formatAndList } from "@/utilities/formatList";
 import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
 
 /** Each tab's example, so the box shows how it's written */
 const EXAMPLE = {
-    equipment: "toolbar.cues.typeEquipment",
+    position: "toolbar.cues.typePosition",
+    posture: "toolbar.cues.typePosture",
     facing: "toolbar.cues.typeFacing",
+    equipment: "toolbar.cues.typeEquipment",
     visible: "toolbar.cues.typeVisible",
 } as const satisfies Record<CueKind, string>;
 
+/** Why what was typed can't be entered, in words */
+const WRONG = {
+    unknown: "toolbar.cues.typedUnknown",
+    noCounts: "toolbar.cues.typedNoCounts",
+    noRepeat: "toolbar.cues.typedNoRepeat",
+} as const;
+
+/** What was understood, as the commands take it */
+const entryOf = (read: ParsedCueText | null): CueEntry | null =>
+    read && "choice" in read
+        ? {
+              choice: read.choice,
+              also: read.also.map((other) => other.choice),
+              times: read.times,
+          }
+        : null;
+
 /**
- * The cue tabs' typed box: "back 4", "rifle", "hide" (`parseCueText`), in any cue tab. What it
- * understood shows under it, and on the field, as it's typed; Enter sets it.
+ * The cue tabs' typed box: "back 4", "rifle", "hide", "down 4", "toss", "drop 2 x4"
+ * (`parseCueText`), in any cue tab. What it understood shows under it, and on the field, as it's
+ * typed; Enter sets it, empties the box and leaves the cursor in it, so a run of entries is typed
+ * without the pointer. Quieter lines under it say what else will happen: how far the playhead
+ * then moves with Step entry on (UI-34), that a change was shortened to the room it has (UI-36),
+ * and that fewer of a repeat fit than were asked for (UI-37).
  */
 export default function CueTypedBox({
     kind,
@@ -24,12 +49,15 @@ export default function CueTypedBox({
     disabledReason,
     onTyped,
     onChoose,
+    planOf,
 }: {
     kind: CueKind;
     words: readonly CueWord[];
     disabledReason?: string;
-    onTyped: (choice: CueChoice | null) => void;
-    onChoose: (choice: CueChoice) => void;
+    onTyped: (entry: CueEntry | null) => void;
+    onChoose: (entry: CueEntry) => void;
+    /** What entering it now would do (`CueCommands.planEntry`), for the lines under the box */
+    planOf?: (entry: CueEntry) => EntryPlan;
 }) {
     const { t } = useTranslate();
     const [text, setText] = useState("");
@@ -46,32 +74,48 @@ export default function CueTypedBox({
     );
     const change = (next: string) => {
         setText(next);
-        const read = parseCueText(next, words, kind);
-        onTyped(read && "choice" in read ? read.choice : null);
+        onTyped(entryOf(parseCueText(next, words, kind)));
     };
+    const entry = entryOf(parsed);
+    const plan = entry && planOf ? planOf(entry) : null;
     const said = (() => {
         if (!parsed) return null;
-        if ("error" in parsed)
-            return t(
-                parsed.error === "noCounts"
-                    ? "toolbar.cues.typedNoCounts"
-                    : "toolbar.cues.typedUnknown",
-            );
-        const { choice, word, counts } = parsed;
-        const name =
+        if ("error" in parsed) return t(WRONG[parsed.error]);
+        const { choice, word, also, times } = parsed;
+        const first =
             word ??
             (choice.kind === "facing" && choice.choice.kind === "angle"
                 ? formatDegrees(choice.choice.degrees)
                 : "");
-        if (!counts) return name;
-        return t(
-            choice.kind === "facing"
-                ? "toolbar.cues.typedTurn"
-                : "toolbar.cues.typedFor",
-            { name, count: counts },
-        );
+        // Every group's toss or spin, where the word is more than one group's (UI-38)
+        const name =
+            also.length > 0
+                ? formatAndList([first, ...also.map((other) => other.word)])
+                : first;
+        // A change shortened to the room it has is said as it will be written
+        const counts = plan?.lead ?? parsed.counts;
+        const said = !counts
+            ? name
+            : t(
+                  choice.kind === "facing"
+                      ? "toolbar.cues.typedTurn"
+                      : // A lasting position or posture changes over its counts (typed, or
+                        // its own cut to the room it has); a toss takes them
+                        isLibraryChoice(choice) &&
+                          (choice.transition !== undefined ||
+                              plan?.lead != null)
+                        ? "toolbar.cues.typedOver"
+                        : "toolbar.cues.typedFor",
+                  { name, count: counts },
+              );
+        return times > 1
+            ? t("toolbar.cues.typedTimes", { entry: said, times })
+            : said;
     })();
     const wrong = parsed !== null && "error" in parsed;
+    const steps = plan?.step && plan.step.to !== null ? plan.step.counts : null;
+    // The counts the change would have taken (typed, or the value's own), where it was shortened
+    const cutFrom = plan?.lead != null ? plan.leadFrom : null;
     return (
         <div className="relative shrink-0">
             <Input
@@ -92,9 +136,8 @@ export default function CueTypedBox({
                         change("");
                         e.currentTarget.blur();
                     }
-                    if (e.key !== "Enter" || !parsed || "error" in parsed)
-                        return;
-                    onChoose(parsed.choice);
+                    if (e.key !== "Enter" || !entry) return;
+                    onChoose(entry);
                     change("");
                 }}
                 onBlur={() => onTyped(null)}
@@ -111,6 +154,35 @@ export default function CueTypedBox({
                     )}
                 >
                     {said}
+                    {cutFrom !== null && (
+                        <span
+                            data-testid="cue-typed-cut"
+                            className="text-text-subtitle block"
+                        >
+                            {t("toolbar.cues.typedLeadCut", { count: cutFrom })}
+                        </span>
+                    )}
+                    {plan?.stoppedBy != null && (
+                        <span
+                            data-testid="cue-typed-fits"
+                            className="text-text-subtitle block"
+                        >
+                            {t(
+                                plan.stoppedBy === "next"
+                                    ? "toolbar.cues.typedFitsNext"
+                                    : "toolbar.cues.typedFitsEnd",
+                                { count: plan.times },
+                            )}
+                        </span>
+                    )}
+                    {steps !== null && (
+                        <span
+                            data-testid="cue-typed-steps"
+                            className="text-text-subtitle block"
+                        >
+                            {t("toolbar.cues.typedSteps", { count: steps })}
+                        </span>
+                    )}
                 </span>
             )}
         </div>

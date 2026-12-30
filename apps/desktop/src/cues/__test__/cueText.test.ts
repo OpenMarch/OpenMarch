@@ -17,6 +17,8 @@ const WORDS: CueWord[] = [
 ];
 const facing = (text: string) => parseCueText(text, WORDS, "facing");
 const equipment = (text: string) => parseCueText(text, WORDS, "equipment");
+const equipmentIn = (words: CueWord[], text: string) =>
+    parseCueText(text, words, "equipment");
 
 describe("parseCueText", () => {
     it("reads a direction and the counts its turn takes", () => {
@@ -25,6 +27,8 @@ describe("parseCueText", () => {
             choice: { kind: "facing", choice: { kind: "back" }, transition: 5 },
             word: "Back",
             counts: 4,
+            also: [],
+            times: 1,
         });
         expect(facing("  Back   4 cts ")).toEqual(facing("back 4"));
     });
@@ -71,5 +75,231 @@ describe("parseCueText", () => {
         expect(facing("")).toBeNull();
         expect(facing("banana")).toEqual({ error: "unknown" });
         expect(facing("hide 4")).toEqual({ error: "noCounts" });
+    });
+});
+
+describe("parseCueText: Position and Posture (UI-36)", () => {
+    const DOWN = "builtin:horn.down";
+    const KNEEL = "builtin:posture.kneel";
+    const NEUTRAL = "builtin:posture.neutral";
+    const TOSS = "builtin:rifle.toss1";
+    const DOUBLE = "builtin:rifle.toss2";
+    const SPIN = "builtin:rifle.dropSpin";
+    // The names and short forms of what fits the subject, as the tab hands them over
+    const POSE: CueWord[] = [
+        ...WORDS,
+        { text: "Horns down", choice: { kind: "position", value: DOWN } },
+        { text: "down", choice: { kind: "position", value: DOWN } },
+        {
+            text: "Rifle single toss",
+            choice: { kind: "position", value: TOSS },
+        },
+        { text: "toss", choice: { kind: "position", value: TOSS } },
+        {
+            text: "Rifle double toss",
+            choice: { kind: "position", value: DOUBLE },
+        },
+        {
+            text: "double toss",
+            choice: { kind: "position", value: DOUBLE },
+            name: "Rifle double toss",
+        },
+        { text: "Rifle drop spin", choice: { kind: "position", value: SPIN } },
+        { text: "drop spin", choice: { kind: "position", value: SPIN } },
+        { text: "Kneel", choice: { kind: "posture", value: KNEEL } },
+        { text: "Neutral", choice: { kind: "posture", value: NEUTRAL } },
+        { text: "stand", choice: { kind: "posture", value: NEUTRAL } },
+    ];
+    const position = (text: string) => parseCueText(text, POSE, "position");
+    const posture = (text: string) => parseCueText(text, POSE, "posture");
+
+    it("reads a lasting value alone, with the value's own change", () => {
+        expect(position("down")).toEqual({
+            choice: { kind: "position", value: DOWN },
+            word: "down",
+            counts: null,
+            also: [],
+            times: 1,
+        });
+        expect(posture("kneel")).toMatchObject({
+            choice: { kind: "posture", value: KNEEL },
+            counts: null,
+        });
+        expect(posture("stand")).toMatchObject({
+            choice: { kind: "posture", value: NEUTRAL },
+        });
+        expect(posture("neutral")).toMatchObject({
+            choice: { kind: "posture", value: NEUTRAL },
+        });
+    });
+
+    it("reads the counts a lasting value's change takes, stored as a turn's is", () => {
+        expect(position("down 4")).toMatchObject({
+            choice: { kind: "position", value: DOWN, transition: 5 },
+            counts: 4,
+        });
+        expect(posture("kneel 4")).toMatchObject({
+            choice: { kind: "posture", value: KNEEL, transition: 5 },
+            counts: 4,
+        });
+        // "kneel 0" is a snap
+        expect(posture("kneel 0")).toMatchObject({
+            choice: { transition: 1 },
+        });
+        expect(position("down 4")).not.toHaveProperty("choice.length");
+    });
+
+    it("reads the counts a toss or spin takes, and never a lead-in", () => {
+        expect(position("toss 4")).toMatchObject({
+            choice: { kind: "position", value: TOSS, length: 4 },
+            counts: 4,
+        });
+        // A short form is said back as the value it stands for
+        expect(position("double toss")).toEqual({
+            choice: { kind: "position", value: DOUBLE },
+            word: "Rifle double toss",
+            counts: null,
+            also: [],
+            times: 1,
+        });
+        expect(position("double 4")).toMatchObject({
+            choice: { value: DOUBLE, length: 4 },
+            word: "Rifle double toss",
+        });
+        expect(position("drop spin 2")).toMatchObject({
+            choice: { kind: "position", value: SPIN, length: 2 },
+        });
+        // A toss takes at least a count
+        expect(position("toss 0")).toMatchObject({ choice: { length: 1 } });
+        expect(position("toss 4")).not.toHaveProperty("choice.transition");
+    });
+
+    it("reads them from another tab too, after that tab's own words", () => {
+        expect(equipmentIn(POSE, "kneel 2")).toMatchObject({
+            choice: { kind: "posture", value: KNEEL, transition: 3 },
+        });
+        // "r" is a Rifle in Equipment and a rifle toss in Position
+        expect(equipmentIn(POSE, "r")).toMatchObject({ word: "Rifle" });
+        expect(position("r")).toMatchObject({ word: "Rifle single toss" });
+    });
+
+    it("repeats a toss or spin with x4, and nothing else (UI-37)", () => {
+        expect(position("drop spin 2 x4")).toMatchObject({
+            choice: { kind: "position", value: SPIN, length: 2 },
+            counts: 2,
+            times: 4,
+        });
+        // The sign, a space after it, and the counts spelled out all read the same
+        expect(position("drop spin 2 ×4")).toEqual(position("drop spin 2 x4"));
+        expect(position("drop spin 2 x 4")).toEqual(position("drop spin 2 x4"));
+        expect(position("drop spin 2 counts x4")).toEqual(
+            position("drop spin 2 x4"),
+        );
+        expect(position("toss x3")).toMatchObject({
+            choice: { value: TOSS },
+            counts: null,
+            times: 3,
+        });
+        // Once is what it is without it; a slip is held to the most it repeats
+        expect(position("toss x1")).toMatchObject({ times: 1 });
+        expect(position("toss x0")).toMatchObject({ times: 1 });
+        expect(position("toss x4000")).toMatchObject({ times: 64 });
+        // A lasting value holds until the next cue: there is nothing to repeat
+        expect(position("down x4")).toEqual({ error: "noRepeat" });
+        expect(position("down 4 x4")).toEqual({ error: "noRepeat" });
+        expect(posture("kneel x2")).toEqual({ error: "noRepeat" });
+        expect(facing("back 4 x2")).toEqual({ error: "noRepeat" });
+        // An x that is the end of a name is not a repeat
+        expect(
+            equipmentIn(
+                [
+                    ...WORDS,
+                    {
+                        text: "Alto sax",
+                        choice: { kind: "equipment", choice: "altoSax" },
+                    },
+                ],
+                "alto sax 4",
+            ),
+        ).toMatchObject({
+            choice: { kind: "equipment", choice: "altoSax", length: 4 },
+            times: 1,
+        });
+    });
+
+    it("gives a toss or spin to every group whose word it is (UI-38)", () => {
+        const FLAG_TOSS = "builtin:flag.toss1";
+        const SABRE_TOSS = "builtin:sabre.toss1";
+        const FLAG_SPIN = "builtin:flag.dropSpin";
+        const FLAG_SET = "builtin:flag.set";
+        const SABRE_SET = "builtin:sabre.set";
+        const pose = (value: string, text: string, name?: string): CueWord => ({
+            text,
+            choice: { kind: "position", value },
+            ...(name && { name }),
+        });
+        // Flags, rifles and sabres selected: the groups in the tab's order
+        const MIXED: CueWord[] = [
+            pose(FLAG_SET, "Flag set"),
+            pose(FLAG_SET, "set", "Flag set"),
+            pose(FLAG_SPIN, "Flag drop spin"),
+            pose(FLAG_SPIN, "spin", "Flag drop spin"),
+            pose(FLAG_TOSS, "Flag single toss"),
+            pose(FLAG_TOSS, "toss", "Flag single toss"),
+            pose(SPIN, "Rifle drop spin"),
+            pose(SPIN, "spin", "Rifle drop spin"),
+            pose(TOSS, "Rifle single toss"),
+            pose(TOSS, "toss", "Rifle single toss"),
+            pose(DOUBLE, "double toss", "Rifle double toss"),
+            pose(SABRE_SET, "Sabre set"),
+            pose(SABRE_SET, "set", "Sabre set"),
+            pose(SABRE_TOSS, "toss", "Sabre single toss"),
+        ];
+        const mixed = (text: string) => parseCueText(text, MIXED, "position");
+        expect(mixed("toss")).toEqual({
+            choice: { kind: "position", value: FLAG_TOSS },
+            word: "Flag single toss",
+            counts: null,
+            also: [
+                {
+                    choice: { kind: "position", value: TOSS },
+                    word: "Rifle single toss",
+                },
+                {
+                    choice: { kind: "position", value: SABRE_TOSS },
+                    word: "Sabre single toss",
+                },
+            ],
+            times: 1,
+        });
+        // The counts and the repeat go to each of them
+        expect(mixed("toss 4 x2")).toMatchObject({
+            choice: { value: FLAG_TOSS, length: 4 },
+            also: [
+                { choice: { value: TOSS, length: 4 } },
+                { choice: { value: SABRE_TOSS, length: 4 } },
+            ],
+            times: 2,
+        });
+        // A spin is the same: every group that has one
+        expect(mixed("spin")).toMatchObject({
+            choice: { value: FLAG_SPIN },
+            also: [{ choice: { value: SPIN }, word: "Rifle drop spin" }],
+        });
+        // Only the rifles have a double, and a full name is one group's
+        expect(mixed("double toss")).toMatchObject({
+            choice: { value: DOUBLE },
+            also: [],
+        });
+        expect(mixed("rifle single toss")).toMatchObject({
+            choice: { value: TOSS },
+            also: [],
+        });
+        // A lasting word shared by two groups still goes to the first in the tab's order
+        expect(mixed("set")).toMatchObject({
+            choice: { value: FLAG_SET },
+            word: "Flag set",
+            also: [],
+        });
     });
 });

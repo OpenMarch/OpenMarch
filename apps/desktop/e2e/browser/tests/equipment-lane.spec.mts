@@ -2,6 +2,8 @@ import { test, expect, type Show } from "../fixtures.mjs";
 import type { Locator, Page } from "@playwright/test";
 import {
     emulateTouchScreen,
+    showAnimateOn,
+    showWorkspaceMode,
     tap,
     waitForField,
     waitForSettledField,
@@ -62,6 +64,12 @@ const savedLength = async (show: Show) => {
     );
     return row?.length;
 };
+
+// The cue lanes are Animate's; Write shows the Cues row in their place (below)
+test.beforeEach(async ({ show }) => {
+    await waitForField(show.page);
+    await showAnimateOn(show.page, "Equipment");
+});
 
 test("dragging a cue's end edge sets where it ends, and one undo puts it back", async ({
     show,
@@ -164,6 +172,100 @@ test("a finger's tap on empty lane space moves the playhead there; a tap on the 
     }
 });
 
+/** The Cues row's one mark (the rifle cue), and the row, in viewport pixels */
+async function cuesRowSpots(page: Page) {
+    const row = page.getByTestId("cues-row");
+    await expect(row).toBeVisible();
+    await waitForIdle(page);
+    const mark = (await page.getByTestId("cues-row-equipment").boundingBox())!;
+    const box = (await row.boundingBox())!;
+    return { row, mark, y: box.y + box.height / 2 };
+}
+/**
+ * How near the playhead's box is to a count's line, in px: its grab area isn't centered on the
+ * line in every state. A tenth of a count here, so the count is never in doubt
+ */
+const NEAR = 6;
+const expectMode = (page: Page, mode: "write" | "animate") =>
+    expect(page.getByTestId(`workspace-view-${mode}`)).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+
+// Write (UI-28): the cue lanes and the Lanes button go, and one read-only Cues row marks where the
+// cues are. A click on it shows Animate with the playhead on the clicked count
+test("Write shows the cues as one Cues row; a click on it shows Animate with the playhead on the clicked count", async ({
+    show,
+}) => {
+    const { page } = show;
+    // In Animate: where the cue's bar starts, and a count's width
+    const { box, perCount } = await laneSpots(page);
+    await expect(page.getByTestId("cues-row")).toHaveCount(0);
+
+    await showWorkspaceMode(page, "write");
+    await expect(page.getByTestId("equipment-lane")).toHaveCount(0);
+    await expect(page.getByTestId("timeline-lanes-button")).toHaveCount(0);
+    const { mark, y } = await cuesRowSpots(page);
+    // The mark is on the cue's count, small, with nothing to read or drag
+    expect(Math.abs(mark.x - box.x)).toBeLessThanOrEqual(1);
+    expect(mark.width).toBeLessThanOrEqual(4);
+    await page.screenshot({
+        path: test.info().outputPath("cues-row.png"),
+    });
+
+    // A click beside the mark lands on the cue's count
+    await page.mouse.click(mark.x + mark.width + 3, y);
+    await expectMode(page, "animate");
+    await expect(page.getByTestId("equipment-lane-cue").first()).toBeVisible();
+    await expect(page.getByTestId("cues-row")).toHaveCount(0);
+    await expectPlayheadNear(page, box.x, NEAR);
+    // Nothing is picked or changed by it
+    expect(await savedLength(show)).toBe(2);
+
+    // Away from every mark: the nearest whole count
+    await showWorkspaceMode(page, "write");
+    const again = await cuesRowSpots(page);
+    const x = again.mark.x + perCount * 9.3;
+    await page.mouse.click(x, again.y);
+    await expectMode(page, "animate");
+    await expectPlayheadNear(page, again.mark.x + perCount * 9, NEAR);
+});
+
+test("a show with no cues has no Cues row", async ({ show }) => {
+    const { page } = show;
+    await showWorkspaceMode(page, "write");
+    await expect(page.getByTestId("cues-row")).toBeVisible();
+    // The show's only cue, deleted from its tab in Animate
+    await showAnimateOn(page, "Equipment");
+    await page.getByTestId("equipment-lane-cue").first().click();
+    await page.getByTestId("cue-settings-delete").click();
+    await expect.poll(() => show.query("SELECT id FROM cues")).toHaveLength(0);
+    await showWorkspaceMode(page, "write");
+    await waitForIdle(page);
+    await expect(page.getByTestId("cues-row")).toHaveCount(0);
+});
+
+test("on a tablet, a tap on the Cues row shows Animate at the tapped count", async ({
+    show,
+}) => {
+    const { page } = show;
+    const stop = await emulateTouchScreen(page);
+    try {
+        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await waitForSettledField(page);
+        const { box } = await laneSpots(page);
+        await tapOn(page, page.getByTestId("workspace-view-write"));
+        await expectMode(page, "write");
+        await expect(page.getByTestId("equipment-lane")).toHaveCount(0);
+        const { mark, y } = await cuesRowSpots(page);
+        await tap(page, { x: mark.x + 1, y });
+        await expectMode(page, "animate");
+        await expectPlayheadNear(page, box.x, NEAR);
+    } finally {
+        await stop();
+    }
+});
+
 // The Lanes button (#992): an icon in the timeline's bottom-left corner. It is found by its name,
 // the count beside its icon follows the hidden lanes, and it stays in the corner while the timeline scrolls.
 test("the Lanes button sits in the bottom-left corner, counts hidden lanes, stays put while the timeline scrolls, and never covers a lane label", async ({
@@ -217,7 +319,8 @@ test("the Lanes button sits in the bottom-left corner, counts hidden lanes, stay
             .boundingBox())!;
         return box.x + box.width;
     };
-    for (const id of ["equipment-lane-header", "equipment-lane-row-name"]) {
+    // The lane's own name, and a part row's (the tab is open: the cue for T1 and T2 has a row)
+    for (const id of ["equipment-lane-header", "equipment-lane-part-name"]) {
         await expect
             .poll(async () => {
                 const contentLeft = await page
@@ -278,9 +381,9 @@ test("a finger's tap just off the Lanes button's tile opens the lanes list", asy
     }
 });
 
-// On a tablet the lane's labels are drawn at their desktop size, so the heading stays in its own
-// row above the row names, and a finger's press just off the eye button still hides the lane
-test("on a tablet the lane heading keeps its row, and a tap just off its eye button hides the lane", async ({
+// On a tablet the lane's labels are drawn at their desktop size, so the lane's name stays in its own
+// row above the part rows' names, and a finger's press just off the eye button still hides the lane
+test("on a tablet the lane's name keeps its row, and a tap just off its eye button hides the lane", async ({
     show,
 }) => {
     const { page } = show;
@@ -292,7 +395,7 @@ test("on a tablet the lane heading keeps its row, and a tap just off its eye but
             .getByTestId("equipment-lane-header")
             .boundingBox())!;
         const rowName = (await page
-            .getByTestId("equipment-lane-row-name")
+            .getByTestId("equipment-lane-part-name")
             .first()
             .boundingBox())!;
         expect(header.height).toBeLessThan(44);

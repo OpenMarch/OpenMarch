@@ -5,6 +5,7 @@ import {
     expectCanvasMatchesShow,
     goTo,
     readField,
+    showAnimate,
     waitForIdle,
 } from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
@@ -288,11 +289,15 @@ test("turns a prop over the move to the playhead, not on its last count (report 
     expect(await facingCues(show)).toEqual([
         { beat_id: 9, degrees: -90, transition: 9, marcher_id: 10 },
     ]);
-    // The turn shows in the Facing lane, the selected prop's row and its keyframe on count 8
-    await expect(page.getByTestId("facing-lane-row")).toHaveCount(1);
+    // The turn shows in the Facing lane (Animate's): its keyframe on count 8, and the selected
+    // prop's row once the Facing tab is open (a click on the lane's name opens it, UI-31)
+    await showAnimate(page);
     await expect(
         page.locator('[data-testid="facing-lane-key"][data-count="8"]'),
     ).toHaveCount(1);
+    await expect(page.getByTestId("facing-lane-row")).toHaveCount(0);
+    await page.getByTestId("facing-lane-name").click();
+    await expect(page.getByTestId("facing-lane-row")).toHaveCount(1);
     // Halfway through the move it's halfway round
     await goTo(page, "m2");
     await waitForIdle(page);

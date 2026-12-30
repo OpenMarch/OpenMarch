@@ -26,6 +26,12 @@ export type FieldTestMarcher = {
      */
     equipmentIcon: string;
     /**
+     * The pip drawn beside the dot while the Equipment tab is open (UI-35): the lane tone of what
+     * a cue has them hold on the count shown ("flag", "rifle", "none"); "" for no pip (on their
+     * own instrument, the tab closed, or hidden).
+     */
+    equipmentPip: string;
+    /**
      * Which way the field's facing caret points for them (fork #1316), in unwrapped degrees (0
      * front, 90 side 2), or null for no caret (Show facing off, a prop, or hidden)
      */

@@ -38,8 +38,8 @@ export function partOf(
 const SPLIT_ID = -1;
 
 /**
- * The newest other Facing cue on `cue`'s count that sets the same thing the same way (angle and
- * turn), which `cue`'s performers join
+ * The newest other cue of `cue`'s type on its count that sets the same thing the same way (a
+ * Facing cue's angle and turn), which `cue`'s performers join
  */
 function matchOnCount(
     cues: readonly DatabaseCue[],
@@ -49,7 +49,7 @@ function matchOnCount(
         .filter(
             (c) =>
                 c.id !== cue.id &&
-                c.type === "facing" &&
+                c.type === cue.type &&
                 c.beatId === cue.beatId &&
                 c.length === cue.length &&
                 sameSetting(c, cue),
@@ -62,7 +62,8 @@ function matchOnCount(
 
 /**
  * One edit to Facing cue `cueId`: `change` (its count, its turn's length) and `set` (where it
- * turns them to). With `part` (some of its performers, `partOf`), only they change: they split
+ * turns them to). A cue of another type splits the same way (how long an Equipment cue lasts,
+ * for only the selected: UI-30). With `part` (some of its performers, `partOf`), only they change: they split
  * off into a cue of their own with the edit applied, and the rest keep the old cue. Where the
  * edited cue lands, its performers win as a lane drag's do (`planCueChange`), and a cue on that
  * count that sets the same thing the same way is joined. One write, so one undo step. Null when
@@ -147,7 +148,7 @@ export function planFacingEdit({
 }
 
 /** The write that turns `before` into `after` (a cue with a negative id is new) */
-function diffCues(
+export function diffCues(
     before: readonly DatabaseCue[],
     after: readonly DatabaseCue[],
 ): CueEdit | null {
@@ -271,19 +272,21 @@ export function useSplitRest(
 const EMPTY_IDS: readonly number[] = [];
 
 /**
- * The Facing cue on `beatId` that turns every one of `ids` and none of `rest` (the newest, when
- * there are two). Until a split's write lands, the old cue still holds both, so it's not this.
+ * The Facing cue (or the cue of `type`) on `beatId` that turns every one of `ids` and none of
+ * `rest` (the newest, when there are two). Until a split's write lands, the old cue still holds
+ * both, so it's not this.
  */
 export function cueLandedFor(
     cues: readonly DatabaseCue[],
     ids: readonly number[],
     beatId: number,
     rest: readonly number[] = [],
+    type = "facing",
 ): DatabaseCue | null {
     return cues
         .filter(
             (c) =>
-                c.type === "facing" &&
+                c.type === type &&
                 c.beatId === beatId &&
                 ids.every((id) => c.marcherIds.includes(id)) &&
                 !rest.some((id) => c.marcherIds.includes(id)),

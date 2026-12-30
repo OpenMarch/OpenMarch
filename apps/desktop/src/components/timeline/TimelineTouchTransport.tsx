@@ -47,6 +47,7 @@ import {
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { useIsPreviewMode } from "@/stores/PreviewModeStore";
+import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import {
     MENU_BUTTON_CLASS,
@@ -59,7 +60,11 @@ import {
     TimelineSpeedButton,
 } from "./TimelineControls";
 import { TimelineTouchZoom } from "./TimelineTouchZoom";
-import { playGuideRows, playOnlyGuide } from "./TransportButtons";
+import {
+    ChangeStepIcon,
+    playGuideRows,
+    playOnlyGuide,
+} from "./TransportButtons";
 import { touchPlayVariants } from "./touchPlayMenu";
 import { START_INK } from "./startFlagInk";
 
@@ -312,7 +317,8 @@ function MoreCell({
 
 /**
  * The "…": what the desktop row shows beside Play and its modifier clicks reach. The groups:
- * Go to (the show's start, a count back or on, its end), Playback (Loop, speed, sound), View
+ * Go to (the show's start, a count back or on, its end, and in Animate the change before or
+ * after the playhead), Playback (Loop, speed, sound), View
  * (Fit, Edit music) and At the playhead (a new page or subset). Each shows where the desktop row
  * has it: no Loop in Basic or tempo mode, nothing to add or edit in Preview or tempo mode.
  */
@@ -328,6 +334,7 @@ function TouchTransportMore({
     const close = useCallback(() => setOpen(false), []);
     const basic = useIsBasicMode();
     const preview = useIsPreviewMode();
+    const animate = useIsAnimateMode();
     const tempoMode = useTempoModeStore((s) => s.on);
     const isolated = useTimelineSelectionStore((s) => s.isolation !== null);
     const looping = useTimelineSelectionStore(
@@ -395,6 +402,38 @@ function TouchTransportMore({
                         >
                             <ArrowLineRightIcon size={20} />
                         </ActionButton>
+                        {animate && (
+                            // Animate: between the selection's cue changes too (UI-31), where
+                            // the desktop row has them beside Previous and Next
+                            <>
+                                <ActionButton
+                                    action="cuePreviousChange"
+                                    caption={t(
+                                        "timeline.touchTransport.changeBack",
+                                    )}
+                                    data-testid="timeline-touch-previous-change"
+                                    className={CELL_CLASS}
+                                >
+                                    <ChangeStepIcon
+                                        direction="previous"
+                                        size={20}
+                                    />
+                                </ActionButton>
+                                <ActionButton
+                                    action="cueNextChange"
+                                    caption={t(
+                                        "timeline.touchTransport.changeOn",
+                                    )}
+                                    data-testid="timeline-touch-next-change"
+                                    className={CELL_CLASS}
+                                >
+                                    <ChangeStepIcon
+                                        direction="next"
+                                        size={20}
+                                    />
+                                </ActionButton>
+                            </>
+                        )}
                     </MoreGroup>
                     <MoreGroup label={t("timeline.touchTransport.playback")}>
                         {!basic && !tempoMode && !preview && (

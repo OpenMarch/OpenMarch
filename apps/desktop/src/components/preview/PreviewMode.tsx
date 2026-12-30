@@ -9,15 +9,19 @@ import {
     usePreviewModeStore,
 } from "@/stores/PreviewModeStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { showWorkMode } from "@/stores/WorkspaceModeStore";
 
 /**
- * Runs Preview (`PreviewModeStore`), the workspace switch's other mode: **Alt+P** turns it on and
- * off and **Esc** leaves it, back to the Editor. Going in
+ * Runs the workspace switch's modes (`WorkspaceModeStore`). **Alt+W** shows Write and **Alt+A**
+ * Animate, from Preview too. **Alt+P** turns Preview (`PreviewModeStore`) on and off and **Esc**
+ * leaves it, back to the mode it was entered from. Going in
  * leaves anything mid-edit: an isolated move or a line drag. Playback that loops or plays a window once plays on instead, as
  * Preview always does. Mount once, in the editor.
  */
 export function PreviewModeHost() {
     const preview = useIsPreviewMode();
+    useActionHandler("showWriteMode", () => showWorkMode("write"));
+    useActionHandler("showAnimateMode", () => showWorkMode("animate"));
     useActionHandler("togglePreview", () =>
         usePreviewModeStore.getState().togglePreview(),
     );

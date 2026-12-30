@@ -154,3 +154,161 @@ describe("the preview of a choice", () => {
         expect(does([1, 2], "flag", 9)).toBe(false);
     });
 });
+
+describe("Position and Posture choices (UI-36)", () => {
+    const DOWN = "builtin:horn.down";
+    const TRAIL = "builtin:horn.trail";
+    const UP = "builtin:horn.up";
+    const KNEEL = "builtin:posture.kneel";
+    const TOSS = "builtin:flag.toss1";
+    const PORT = "builtin:flag.port";
+    const pose = (over: Partial<DatabaseCue>) =>
+        cue({ type: "position", value: PORT, beatId: 9, ...over });
+    const position = (value: string, over = {}): CueChoice => ({
+        kind: "position",
+        value,
+        ...over,
+    });
+
+    it("adds a lasting cue at the playhead, and a toss with its counts", () => {
+        expect(plan([], position(PORT), [1, 2], null)!.newCues).toEqual([
+            {
+                type: "position",
+                beatId: 9,
+                value: PORT,
+                settings: {},
+                marcherIds: [1, 2],
+                label: "1+2",
+            },
+        ]);
+        expect(
+            plan([], position(TOSS, { length: 4 }), [1, 2], null)!.newCues[0],
+        ).toMatchObject({ value: TOSS, length: 4 });
+        expect(
+            plan(
+                [],
+                { kind: "posture", value: KNEEL, transition: 5 },
+                [1],
+                null,
+            )!.newCues[0],
+        ).toMatchObject({ type: "posture", value: KNEEL, transition: 5 });
+    });
+
+    it("refuses a value of the other kind", () => {
+        expect(
+            plan([], { kind: "posture", value: PORT }, [1], null),
+        ).toBeNull();
+    });
+
+    /** The picked cue as a plan leaves it: its own fields, with the plan's changes over them */
+    const after = (
+        cues: DatabaseCue[],
+        choice: CueChoice,
+        picked: DatabaseCue,
+    ) => {
+        const edit = plan(cues, choice, [], picked)!;
+        expect(edit.newCues).toEqual([]);
+        expect(edit.deletedCueIds).toEqual([]);
+        expect(edit.modifiedCues).toHaveLength(1);
+        return { ...picked, ...edit.modifiedCues[0] };
+    };
+
+    it("changes the picked cue in place, keeping how its change runs", () => {
+        const down = pose({ value: DOWN, transition: 5 });
+        expect(after([down], position(TRAIL), down)).toMatchObject({
+            id: 1,
+            value: TRAIL,
+            transition: 5,
+            length: null,
+        });
+        // Counts typed with it replace the cue's
+        expect(
+            after([down], position(TRAIL, { transition: 3 }), down),
+        ).toMatchObject({ value: TRAIL, transition: 3 });
+    });
+
+    it("keeps the cue's own settings while it keeps its value, and takes new ones", () => {
+        const up = pose({ value: UP, settings: { angle: "plus10" } });
+        expect(after([up], position(UP, { transition: 3 }), up)).toMatchObject({
+            transition: 3,
+            settings: { angle: "plus10" },
+        });
+        expect(
+            after([up], position(UP, { settings: {} }), up).settings,
+        ).toEqual({});
+        // Another value starts from its own
+        expect(after([up], position(DOWN), up)).toMatchObject({
+            value: DOWN,
+            settings: {},
+        });
+    });
+
+    it("turns a lasting cue into a toss and back: counts for one, a lead-in for the other", () => {
+        const port = pose({ transition: 5 });
+        expect(after([port], position(TOSS), port)).toMatchObject({
+            value: TOSS,
+            length: 2,
+            transition: null,
+        });
+        const toss = pose({ value: TOSS, length: 4 });
+        expect(after([toss], position(PORT), toss)).toMatchObject({
+            value: PORT,
+            length: null,
+            transition: null,
+        });
+        // Another toss keeps the cue's counts
+        expect(
+            after([toss], position("builtin:flag.dropSpin"), toss),
+        ).toMatchObject({ value: "builtin:flag.dropSpin", length: 4 });
+    });
+
+    it("splits off the selected part of the picked cue", () => {
+        const port = pose({ marcherIds: [1, 2, 3] });
+        const edit = plan([port], position(TOSS), [1], port)!;
+        expect(edit.modifiedCues).toMatchObject([
+            { id: 1, marcherIds: [2, 3] },
+        ]);
+        expect(edit.newCues).toMatchObject([
+            { value: TOSS, length: 2, marcherIds: [1] },
+        ]);
+    });
+
+    it("is in effect when they all have the value, set the same way", () => {
+        const cues = [
+            pose({ id: 1, value: PORT, marcherIds: [1, 2] }),
+            cue({
+                id: 2,
+                type: "posture",
+                beatId: 9,
+                value: KNEEL,
+                transition: 1,
+                marcherIds: [1],
+            }),
+        ];
+        const show = showOf(cues);
+        const inEffect = (choice: CueChoice, ids: number[], beatId: number) =>
+            choiceInEffect({
+                show,
+                choice,
+                ids,
+                count: show.countOfBeat.get(beatId)!,
+                usualValue: show.usualValue,
+            });
+        expect(inEffect(position(PORT), [1, 2], 9)).toBe(true);
+        expect(inEffect(position(PORT), [1, 3], 9)).toBe(false);
+        // The default counts, with no cue
+        expect(inEffect(position("builtin:flag.set"), [3, 4], 9)).toBe(true);
+        expect(inEffect(position("builtin:flag.set"), [1, 2], 4)).toBe(true);
+        expect(inEffect({ kind: "posture", value: KNEEL }, [1], 9)).toBe(true);
+        expect(inEffect({ kind: "posture", value: KNEEL }, [1, 2], 9)).toBe(
+            false,
+        );
+        expect(
+            inEffect(
+                { kind: "posture", value: "builtin:posture.neutral" },
+                [2, 3],
+                9,
+            ),
+        ).toBe(true);
+    });
+});

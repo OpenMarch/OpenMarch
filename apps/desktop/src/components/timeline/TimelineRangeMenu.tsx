@@ -4,6 +4,7 @@ import {
     useContext,
     useEffect,
     useId,
+    useLayoutEffect,
     useRef,
     useState,
     type MouseEvent,
@@ -80,6 +81,9 @@ const MenuSwitch = () => (
  */
 export const TimelineMenuClose = createContext<(() => void) | null>(null);
 
+/** The room a reason's tip needs beside its entry's ?: its widest, its gap and its margins, in px */
+const REASON_TIP_ROOM = 240 + 8 + 16;
+
 /**
  * A menu entry that may be unavailable (`reason` says why). An unavailable entry stays in the
  * menu's arrow-key order, as menus keep disabled entries, but does nothing: its words dim and a
@@ -113,6 +117,23 @@ export function MenuItemWithReason({
     const [open, setOpen] = useState(false);
     const closeMenu = useContext(TimelineMenuClose);
     const unavailable = reason !== null;
+    const mark = useRef<HTMLSpanElement>(null);
+    // The reason opens beside the menu, never over the entry it explains: on the right, or on
+    // the menu's left when the menu sits at the window's right edge (the picked cue's More menu)
+    const [tipLeft, setTipLeft] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        if (!open || !unavailable) return;
+        const at = mark.current?.getBoundingClientRect();
+        const menu = mark.current
+            ?.closest('[role="menu"]')
+            ?.getBoundingClientRect();
+        if (!at || !menu) return;
+        setTipLeft(
+            window.innerWidth - at.right < REASON_TIP_ROOM
+                ? at.left - menu.left
+                : null,
+        );
+    }, [open, unavailable]);
     // One element either way, so a reason that comes or goes while the menu is open (playback
     // stopping) keeps the entry, and the keyboard focus on it
     return (
@@ -156,6 +177,7 @@ export function MenuItemWithReason({
                             <Tooltip.Root open={open} onOpenChange={() => {}}>
                                 <Tooltip.Trigger asChild>
                                     <span
+                                        ref={mark}
                                         aria-hidden="true"
                                         data-testid={`${reasonTestId}-icon`}
                                         className="text-text-subtitle ml-auto pl-16"
@@ -167,8 +189,10 @@ export function MenuItemWithReason({
                                     <Tooltip.Content
                                         {...{ [MENU_PART_ATTRIBUTE]: "" }}
                                         data-testid={`${reasonTestId}-tip`}
-                                        side="right"
-                                        sideOffset={8}
+                                        side={
+                                            tipLeft === null ? "right" : "left"
+                                        }
+                                        sideOffset={tipLeft ?? 8}
                                         onEscapeKeyDown={() =>
                                             closeMenu
                                                 ? closeMenu()

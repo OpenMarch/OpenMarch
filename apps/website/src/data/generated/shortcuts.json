@@ -300,6 +300,40 @@
                             ]
                         }
                     ]
+                },
+                {
+                    "label": "Previous change",
+                    "other": [
+                        {
+                            "keys": [
+                                ","
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                ","
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Next change",
+                    "other": [
+                        {
+                            "keys": [
+                                "."
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "."
+                            ]
+                        }
+                    ]
                 }
             ]
         },
@@ -1446,6 +1480,63 @@
                     ]
                 },
                 {
+                    "label": "Copy to playhead",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Repeat cue…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "Shift",
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "⌘",
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Toss tool",
+                    "other": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Facing: Front",
                     "other": [
                         {
@@ -2164,6 +2255,44 @@
                     ]
                 },
                 {
+                    "label": "Show Write mode",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "W"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "W"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show Animate mode",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "A"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "A"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Preview the show",
                     "other": [
                         {
@@ -2524,6 +2653,40 @@
                             "keys": [
                                 "⇧",
                                 "Q"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Previous change",
+                    "other": [
+                        {
+                            "keys": [
+                                ","
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                ","
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Next change",
+                    "other": [
+                        {
+                            "keys": [
+                                "."
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "."
                             ]
                         }
                     ]
@@ -3637,6 +3800,63 @@
                     ]
                 },
                 {
+                    "label": "Copy to playhead",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Repeat cue…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "Shift",
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "⌘",
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Toss tool",
+                    "other": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Facing: Front",
                     "other": [
                         {
@@ -4350,6 +4570,44 @@
                         {
                             "keys": [
                                 "F1"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show Write mode",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "W"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "W"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show Animate mode",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "A"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "A"
                             ]
                         }
                     ]

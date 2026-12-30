@@ -156,6 +156,7 @@ export function landOn({
     matches = (c) => c.value === value,
     marcherIds,
     except,
+    sameKind: sameKindOf,
     relabelFor,
     plan,
 }: {
@@ -169,15 +170,21 @@ export function landOn({
     matches?: (cue: DatabaseCue) => boolean;
     marcherIds: readonly number[];
     except?: number;
+    /**
+     * Whether a cue there is of the kind being set, so the performers leave it; the same length
+     * by default. Position's tosses and spins are one kind whatever their counts (UI-36)
+     */
+    sameKind?: (cue: DatabaseCue) => boolean;
     relabelFor: (marcherIds: readonly number[]) => string | null;
     plan: EquipmentSet;
 }): DatabaseCue | null {
+    const ofKind = sameKindOf ?? ((c: DatabaseCue) => c.length === length);
     const sameKind = cues.filter(
         (c) =>
             c.id !== except &&
             c.type === type &&
             c.beatId === beatId &&
-            c.length === length,
+            ofKind(c),
     );
     const target = sameKind
         .filter(matches)
@@ -274,6 +281,16 @@ export interface CueChange {
     readonly settings?: Record<string, unknown>;
 }
 
+/**
+ * Position and Posture cues (UI-36): the kinds whose values come from the library
+ * (`libraryCues.ts`). A lasting one and a toss or spin are two kinds on a count, and tosses and
+ * spins one kind whatever their counts.
+ */
+const isPoseType = (type: string): boolean =>
+    type === "position" || type === "posture";
+const sameSortAs = (length: number | null) => (cue: DatabaseCue) =>
+    (cue.length === null) === (length === null);
+
 /** Two cues that set the same thing: the same value, settings and turn */
 export const sameSetting = (a: DatabaseCue, b: DatabaseCue): boolean =>
     a.value === b.value &&
@@ -326,15 +343,18 @@ export function planCueChange({
         ...(value !== cue.value && { value }),
         ...(!sameSettings && { settings }),
     };
+    const library = isPoseType(cue.type);
     if (
         cue.type !== "equipment" &&
         cue.type !== "facing" &&
-        cue.type !== "visible"
+        cue.type !== "visible" &&
+        !library
     ) {
         plan.modifiedCues.push(fields);
         return plan;
     }
-    // A Facing cue joins one that sets the same angle and turn (#993)
+    // A Facing cue joins one that sets the same angle and turn (#993); a Position or Posture
+    // cue one that sets the same thing over the same counts (UI-36)
     const moved = { ...cue, transition, value, settings };
     const target = landOn({
         cues,
@@ -342,10 +362,13 @@ export function planCueChange({
         beatId,
         length,
         value,
+        ...(library && { sameKind: sameSortAs(length) }),
         matches:
             cue.type === "facing"
                 ? (c) => sameSetting(c, moved)
-                : (c) => c.value === value,
+                : library
+                  ? (c) => sameSetting(c, moved) && c.length === length
+                  : (c) => c.value === value,
         marcherIds: cue.marcherIds,
         except: cue.id,
         relabelFor,
@@ -541,6 +564,8 @@ function whoLeaves(
         if (other.id === cue.id || other.type !== cue.type) return false;
         if (cue.type === "equipment" || cue.type === "visible")
             return other.beatId === cue.beatId && other.length === cue.length;
+        if (isPoseType(cue.type))
+            return other.beatId === cue.beatId && sameSortAs(cue.length)(other);
         if (cue.type !== "facing") return false;
         const there = countOf(other.beatId);
         return (

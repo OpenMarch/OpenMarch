@@ -4,6 +4,11 @@ import { usePreviewModeStore } from "@/stores/PreviewModeStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useBasicModeGuards } from "@/timeline/useBasicModeGuards";
 import { navigateTimelinePages } from "@/timeline/timelineTransport";
+import { runAction } from "@/shortcuts/registry";
+import {
+    useWorkspaceModeStore,
+    workspaceMode,
+} from "@/stores/WorkspaceModeStore";
 import { PreviewModeHost } from "../PreviewMode";
 
 vi.mock("@/components/timeline/audio/AudioPlayer", () => ({
@@ -29,7 +34,63 @@ beforeEach(() => {
     store().selectRange(8, 16);
 });
 
-afterEach(() => usePreviewModeStore.setState({ isPreview: false }));
+afterEach(() => {
+    usePreviewModeStore.setState({ isPreview: false });
+    useWorkspaceModeStore.setState({ workMode: "write" });
+});
+
+const run = (id: Parameters<typeof runAction>[0]) => {
+    let ran = false;
+    act(() => {
+        ran = runAction(id);
+    });
+    return ran;
+};
+const pressEscape = () =>
+    act(() => {
+        window.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+        );
+    });
+
+describe("the workspace modes' actions", () => {
+    it("show Write and Animate", () => {
+        render(<PreviewModeHost />);
+        expect(workspaceMode()).toBe("write");
+        expect(run("showAnimateMode")).toBe(true);
+        expect(workspaceMode()).toBe("animate");
+        expect(run("showWriteMode")).toBe(true);
+        expect(workspaceMode()).toBe("write");
+    });
+
+    it("Preview goes back to the mode it was entered from, by its action or Escape", () => {
+        render(<PreviewModeHost />);
+        run("showAnimateMode");
+        run("togglePreview");
+        expect(workspaceMode()).toBe("preview");
+        run("togglePreview");
+        expect(workspaceMode()).toBe("animate");
+
+        run("togglePreview");
+        pressEscape();
+        expect(workspaceMode()).toBe("animate");
+
+        run("showWriteMode");
+        run("togglePreview");
+        pressEscape();
+        expect(workspaceMode()).toBe("write");
+    });
+
+    it("Write and Animate leave Preview, as the switch's other segments do", () => {
+        render(<PreviewModeHost />);
+        run("togglePreview");
+        expect(run("showAnimateMode")).toBe(true);
+        expect(workspaceMode()).toBe("animate");
+        run("togglePreview");
+        expect(run("showWriteMode")).toBe(true);
+        expect(workspaceMode()).toBe("write");
+    });
+});
 
 describe("Preview's start flag", () => {
     it("follows the playhead, so a pause or click before it doesn't swap the two", () => {
