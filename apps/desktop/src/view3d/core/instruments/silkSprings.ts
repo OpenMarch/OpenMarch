@@ -100,6 +100,8 @@ export const SILK_SPRINGS = {
      */
     opensWide: 20,
     opensWideAt: [0.3, 1.2],
+    /** The part of the lean around a hand (`bend`) one spread that way keeps. */
+    bendWide: 0.5,
     /** How much harder it is flung out then: 1 is twice as hard. */
     steady: 1,
     /**
@@ -1421,6 +1423,15 @@ export class SilkSprings {
         if (arms) this.freeHands(cloth, to, oB);
         const held =
             1 - (arms ? inPlane * Math.min(this.free[0], this.free[1]) : 0);
+        // square to the pole in that plane, on the side a silk trails a turning
+        // pole on, and how firmly one in the air is spread that way
+        const Sx = Nz * Yy - Ny * Yz;
+        const Sy = Nx * Yz - Nz * Yx;
+        const Sz = Ny * Yx - Nx * Yy;
+        let opensBy =
+            Math.max(to[oB + 13] - 1, 0) *
+            (1 - held) *
+            ramp(P.opensWideAt[0], P.opensWideAt[1], turn);
         const lean = 1 - Yy * Yy;
         const climbs =
             lean > 1e-6
@@ -1456,12 +1467,17 @@ export class SilkSprings {
             // and where the pole is slow, its weight: to the pole's low side
             const falls = P.rollsDown;
             const w = 1 - carried;
+            // (spread in the air, to that side all the way)
+            const o = 1 - opensBy;
             this.roll(
                 state,
                 q,
-                carried * (cx / cl) + w * (ownX + falls * Yy * Yx),
-                carried * (cy / cl) + w * (ownY - falls * lean),
-                carried * (cz / cl) + w * (ownZ + falls * Yy * Yz),
+                opensBy * Sx +
+                    o * (carried * (cx / cl) + w * (ownX + falls * Yy * Yx)),
+                opensBy * Sy +
+                    o * (carried * (cy / cl) + w * (ownY - falls * lean)),
+                opensBy * Sz +
+                    o * (carried * (cz / cl) + w * (ownZ + falls * Yy * Yz)),
                 Yx,
                 Yy,
                 Yz,
@@ -1494,16 +1510,8 @@ export class SilkSprings {
             planar *
             Math.max(to[oB + 13] - 1, 0) *
             ramp(P.fast[0], P.fast[1], turn);
-        // square to the pole in that plane, on the side it trails on, and how
-        // firmly a silk in the air is spread that way: not until it is there,
-        // or replays from two starts could spread it to either side
-        const Sx = Nz * Yy - Ny * Yz;
-        const Sy = Nx * Yz - Nz * Yx;
-        const Sz = Ny * Yx - Nx * Yy;
-        let opensBy =
-            Math.max(to[oB + 13] - 1, 0) *
-            (1 - held) *
-            ramp(P.opensWideAt[0], P.opensWideAt[1], turn);
+        // (not until it is there, or the replays from two starts could be spread
+        // to either side)
         if (opensBy > 0) {
             let trails = 0;
             for (let r = 0; r < rows; r++) {
@@ -1734,13 +1742,14 @@ export class SilkSprings {
                 let ex = dx + h * sx;
                 let ey = dy + h * sy;
                 let ez = dz + h * sz;
+                let bent = 0;
                 if (stays > 0) {
                     // (what of its swing and its way leaves the plane the pole sweeps dies)
                     const swings = stays * (sx * Nx + sy * Ny + sz * Nz);
                     sx -= swings * Nx;
                     sy -= swings * Ny;
                     sz -= swings * Nz;
-                    const bent = bends
+                    bent = bends
                         ? (1 - held) * this.bendAt(state, i, to, oB)
                         : 0;
                     const leaves = stays * (dx * Nx + dy * Ny + dz * Nz - bent);
@@ -1749,9 +1758,12 @@ export class SilkSprings {
                     ez = dz + h * sz - leaves * Nz;
                 }
                 if (spread > 0) {
-                    ex += spread * (Sx - ex);
-                    ey += spread * (Sy - ey);
-                    ez += spread * (Sz - ez);
+                    // (and still around a hand in the way: a swing flag is
+                    // caught by its butt, clear of its silk)
+                    const around = cloth.loose ? 0 : P.bendWide * bent;
+                    ex += spread * (Sx + around * Nx - ex);
+                    ey += spread * (Sy + around * Ny - ey);
+                    ez += spread * (Sz + around * Nz - ez);
                     // (and its swing goes with the pole's turn, or it would
                     // gather against this until it won)
                     sx += spread * (Wy * dz - Wz * dy - sx);

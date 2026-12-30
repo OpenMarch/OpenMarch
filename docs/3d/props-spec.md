@@ -757,8 +757,11 @@ How it is built:
   pole on average, 37% at worst. The toss and the 45 toss now say `silkOpens`, and while
   no hand has the pole the cloth is spread square to it (`opensWide`), only ever toward
   the side it trails on: spread to whichever side it lay, the two replays a frame blends
-  could settle on opposite sides and cancel out. From half a count after the release
-  until half a count before the catch every strip reaches at least 93% of the way out.
+  could settle on opposite sides and cancel out. From half a count after the release until
+  just over half a count before the catch every strip reaches at least 93% of the way out.
+  A swing flag's toss does the same, its sleeve set to that side too; its silk had folded
+  in half in the air. A pop toss, which hardly leaves the hands, and a parallel toss, its
+  pole level, are as they were.
 - **A swing flag's sleeve goes round its pole** (owner, 2026-12-22: "Momentum looks all
   wrong"; `SilkSpec.loose`). The side the cloth is pulled to is one the sleeve has of its
   own (`roll`): the side away from where the pole goes, swung on ahead as the pole brakes

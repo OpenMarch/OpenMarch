@@ -589,6 +589,8 @@ function swingToss(family: GuardFamilyId): GuardMove {
             key(0, 45),
         ],
         ends: "swing.down45",
+        silkInPlane: 0.125,
+        silkOpens: 0.125,
         air: {
             turns: "setting",
             turnSign: 1,

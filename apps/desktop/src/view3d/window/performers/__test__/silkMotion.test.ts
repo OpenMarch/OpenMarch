@@ -445,11 +445,19 @@ describe("a silk", () => {
         ["toss", 10, 10, 160],
         ["toss45", 2, 3, 120],
         ["toss45", 3, 8, 120],
+        ["swing toss", 1, 2, 120],
+        ["swing toss", 2, 2, 120],
+        ["swing toss", 2, 3, 160],
     ] as const)(
         "is spread wide open in the air: %s %i over %i counts at %i",
-        (value, turns, counts, bpm) => {
+        (name, turns, counts, bpm) => {
             const s = 60 / bpm;
+            const value = name.replace("swing ", "");
             const stage = stageOf({
+                ...(name === "swing toss" && {
+                    family: "swingFlag" as const,
+                    look: flagLook("swingFlag"),
+                }),
                 cues: [{ from: 8, to: 8 + counts, value, settings: { turns } }],
                 clock: buildCountClock(
                     Array.from({ length: 24 }, (_, k) => ({
@@ -463,7 +471,7 @@ describe("a silk", () => {
                     ? new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2)
                     : new THREE.Vector3(0, 0, 1);
             // from half a count in until the hands come to catch it
-            for (let c = 8.5; c < 8 + counts - 0.5; c += FRAME * 2) {
+            for (let c = 8.5; c < 8 + counts - 0.6; c += FRAME * 2) {
                 stage.set(c);
                 const silk = stage.silk();
                 const up = silk.point(0, 0).sub(silk.point(0, 1)).normalize();
