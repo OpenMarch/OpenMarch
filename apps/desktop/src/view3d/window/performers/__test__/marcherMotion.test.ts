@@ -26,6 +26,7 @@ import {
     planHornChannel,
 } from "@/view3d/core/marchers/hornChannel";
 import { planMarcher } from "@/view3d/core/marchers/planner";
+import { BODY_WORK_CLIP, bodyWorkOf } from "@/view3d/core/guard/bodyWork";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import type { MarcherBodies } from "../marchers/marcherBodies";
 import type { MarcherClip } from "@/view3d/render/instanced-marchers.js";
@@ -1333,5 +1334,94 @@ describe("playing a built direction change (fork #1682)", () => {
         ready.build();
         ready.walk(site.from - 3, site.from + 0.25);
         expect(ready.m.stats).toEqual({ built: 1, snapped: 0, failed: 0 });
+    });
+});
+
+describe("a guard's body work", () => {
+    // holds for counts 0-4, marches 4-12, holds; tosses released on 2, 8 and 14 of a longer hold
+    const events = [2, 8].map((release) => ({
+        from: release - 1.5,
+        to: release + 2,
+        state: "up" as const,
+        fromState: "up" as const,
+        work: { move: "rifle.toss", release, length: 2, nudge: 0, turns: 4 },
+    }));
+    const legs = bodyWorkOf(events, "rifle", () => 0.5);
+    const planned = (dy: number) =>
+        planShow(
+            [1],
+            show([track(800, 500, dy)]),
+            [1],
+            clock,
+            fp,
+            manifest,
+            null,
+        ).plans[0]!;
+
+    function motion(dy: number) {
+        const plan = planned(dy);
+        const rows: Record<
+            string,
+            { row: number; frames: number; counts: number }
+        > = { attention: { row: 0, frames: 30, counts: 1 } };
+        for (const e of plan.events)
+            for (const r of eventRows(e))
+                if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
+        rows[BODY_WORK_CLIP] = { row: 500, frames: 30, counts: 1 };
+        let clip: MarcherClip | null = null;
+        const m = new MarcherMotion(
+            [plan],
+            manifest,
+            {
+                bake: { rows },
+                setClip: (_: number, c: MarcherClip) => (clip = c),
+                setHorn() {},
+            } as unknown as MarcherBodies,
+            [{ family: "rifle", events, legs }],
+            ["attention"],
+            [],
+            [],
+            [],
+            [],
+            null,
+            { [BODY_WORK_CLIP]: [BODY_WORK_CLIP] },
+        );
+        const at = (count: number, closed = false) => {
+            if (closed) m.updateClosed(count);
+            else m.update(count, new Float32Array(2), Uint8Array.from([1]));
+            return clip as unknown as MarcherClip;
+        };
+        return { m, at, rows };
+    }
+
+    it("bends the knees of a performer who stands, and only for the toss", () => {
+        const { m, at, rows } = motion(0);
+        const down = at(1.4);
+        expect(down.row).toBe(rows[BODY_WORK_CLIP]);
+        expect(down.rate).toBe(0);
+        expect(down.phase).toBeGreaterThan(0.6);
+        // a silk that reads the past gets the same
+        expect(m.feetPlayAt(0, 1.4)).toEqual(down);
+        // back on the standing clip once the legs are done
+        expect(at(6.45).row).toBe(rows.attention);
+        // and paused, closed, the same knees
+        expect(at(1.4, true)).toEqual(down);
+        expect(at(6.45, true).row).toBe(rows.attention);
+    });
+
+    it("leaves the feet to the drill while the performer marches", () => {
+        const { at, rows } = motion(90);
+        for (let c = 4; c < 11; c += 0.125)
+            expect(at(c).row).not.toBe(rows[BODY_WORK_CLIP]);
+    });
+
+    it("is standing in the drill's own step as it comes", () => {
+        const { at, rows } = motion(90);
+        // the plan steps off on count 3's click
+        for (const c of [2.98, 2.99]) {
+            const clip = at(c);
+            if (clip.row === rows[BODY_WORK_CLIP])
+                expect(clip.phase).toBeCloseTo(0.5, 1);
+        }
     });
 });
