@@ -238,6 +238,32 @@ describe("horns as their own meshes", () => {
         set.dispose();
     });
 
+    it("draws the low tier from the one body it loads, whoever wears another", async () => {
+        // The window loads a single body when every marcher is a block
+        // (`neededBodies` in `Performers.tsx`), whatever body each one has
+        const bodies = await loadedBodies();
+        const bake = bakeForBodies(
+            bodies,
+            { "8to5": await clip8to5() },
+            "left",
+        );
+        const looks = ["Trumpet", "Color Guard"].map((section, i) => ({
+            body: {
+                ...defaultPerformerBody(i + 1),
+                bodyType: "masculine-slim" as const,
+            },
+            uniform: sectionUniform(section),
+        }));
+        expect(bodies.has("masculine-slim")).toBe(false);
+        const set = new MarcherBodies(bodies, bake, looks, "low");
+        expect(
+            set.group.children.some((o) =>
+                o.name.startsWith("view3d-marchers-"),
+            ),
+        ).toBe(true);
+        set.dispose();
+    });
+
     it("skins the body and the horn from the same slot's composed bones", async () => {
         const { set, bake } = await trumpetAndDrumMajor("high");
         const row = bake.rows["8to5"];
