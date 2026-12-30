@@ -72,7 +72,7 @@ import {
 import { poseArms } from "./armPose";
 import { WornSet, hairMaterial } from "./wornSet";
 import { HornSet, heldLooks } from "./hornSet";
-import { buildHands, hasFingers, withoutMitts } from "./handSet";
+import { buildHands, hasFingers, sleevedWrists, withoutMitts } from "./handSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
 import { NO_FLAG_TILES, type FlagTiles } from "./flagDesigns";
 import {
@@ -182,9 +182,13 @@ export function visibleIndex(
     );
 }
 
+/** Names an attribute that belongs to one mesh, not to the body it was made from. */
+const OWN = "own";
+
 /**
  * `disposeInstancedGeometry` for a geometry with its own index: frees the
- * per-instance buffers and that index, never the body's shared buffers.
+ * per-instance buffers, that index and any attribute named {@link OWN},
+ * never the body's shared buffers.
  */
 function disposeMarcherGeometry(
     g: THREE.BufferGeometry,
@@ -194,10 +198,10 @@ function disposeMarcherGeometry(
         disposeInstancedGeometry(g);
         return;
     }
-    for (const k of Object.keys(g.attributes))
+    for (const [k, a] of Object.entries(g.attributes))
         if (
-            !(g.attributes[k] as THREE.InstancedBufferAttribute)
-                .isInstancedBufferAttribute
+            !(a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute &&
+            (a as THREE.BufferAttribute).name !== OWN
         )
             g.deleteAttribute(k);
     g.dispose();
@@ -609,6 +613,11 @@ export class MarcherBodies {
         const own: MeshEntry["own"] = filtered ? "index" : "shared";
         const geometry = composedGeometry(source, g.slots.length);
         if (filtered) geometry.setIndex(filtered);
+        if (g.fingers) {
+            const parts = sleevedWrists(source);
+            parts.name = OWN;
+            geometry.setAttribute("_part", parts);
+        }
         const mesh = new THREE.InstancedMesh(
             geometry,
             material,

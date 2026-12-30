@@ -337,10 +337,16 @@ describe("everyone else", () => {
                 quality,
             );
             const meshes = bodies.group.children as THREE.Mesh[];
+            const drawn = meshes.find((m) =>
+                m.name.startsWith("view3d-marchers-"),
+            )!.geometry;
+            const parts = new Set<number>();
+            for (let i = 0; i < drawn.index!.count; i++)
+                parts.add(drawn.attributes._part.getX(drawn.index!.getX(i)));
             const got = {
                 hands: meshes.filter((m) => m.name === "view3d-hands").length,
-                body: meshes.find((m) => m.name.startsWith("view3d-marchers-"))!
-                    .geometry.index!.count,
+                body: drawn.index!.count,
+                gloves: parts.has(5),
             };
             bodies.dispose();
             return got;
@@ -353,10 +359,16 @@ describe("everyone else", () => {
             sectionUniform("Color Guard"),
         ];
         expect(flag.options.carry!.family).toBe("flag");
-        expect(build(trumpet)).toEqual({ hands: 0, body: whole(trumpet) });
+        expect(build(trumpet)).toEqual({
+            hands: 0,
+            body: whole(trumpet),
+            gloves: true,
+        });
         const guard = build(flag);
         expect(guard.hands).toBe(1);
         expect(guard.body).toBeLessThan(whole(flag));
+        // what joins the hand to the sleeve is the sleeve's color, not points of skin up it
+        expect(guard.gloves).toBe(false);
         // the block bodies keep their box hands
         expect(build(flag, "low").hands).toBe(0);
     });

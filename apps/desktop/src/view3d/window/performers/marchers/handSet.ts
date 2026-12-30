@@ -21,6 +21,7 @@ import { WornSet } from "./wornSet";
 
 /** The bodies' gloves part (`uniform-shader.js`). */
 const GLOVES = 5;
+const SLEEVES = 2;
 /** The hand bones, right then left, and the way each hand's X runs. */
 const HANDS = [
     ["DEF-handR", 1],
@@ -59,6 +60,22 @@ export function withoutMitts(
         if (!tri.every(onHand)) keep.push(...tri);
     }
     return new THREE.BufferAttribute(new Uint16Array(keep), 1);
+}
+
+/**
+ * The bodies' parts with the gloves' part in the sleeve's color, for a body
+ * without its mitts: what is left of that part runs up the forearm in
+ * points, which would show as spikes of skin on the sleeve. The copy is the
+ * caller's to free.
+ */
+export function sleevedWrists(
+    source: THREE.BufferGeometry,
+): THREE.BufferAttribute {
+    const part = source.attributes._part;
+    const own = Float32Array.from({ length: part.count }, (_, i) =>
+        Math.round(part.getX(i)) === GLOVES ? SLEEVES : part.getX(i),
+    );
+    return new THREE.BufferAttribute(own, 1);
 }
 
 /** Both hands as one geometry, each vertex on its hand bone. */
