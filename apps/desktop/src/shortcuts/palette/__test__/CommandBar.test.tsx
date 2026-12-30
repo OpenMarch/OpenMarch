@@ -409,15 +409,25 @@ describe("commands with typed parameters (an action's `params`)", () => {
         expect(run).toHaveBeenCalledWith({ counts: 8, interval: 3, turn: 90 });
     });
 
-    it.each(["45", "-45°", "½", "45 degrees", "4 80", "-", "4.", "0"])(
-        "take a one-liner's numbers, right or not: %s",
-        (typed) => {
-            const { takes } = paramsCommand(["Turn"], params, vi.fn());
-            expect(takes!(typed.split(" "))).toBe(true);
-        },
-    );
+    it.each([
+        "45",
+        "-45°",
+        "+45",
+        "−45",
+        ".5",
+        "½",
+        "４５",
+        "45 degrees",
+        "4 80",
+        "-",
+        "4.",
+        "0",
+    ])("take a one-liner's numbers, right or not: %s", (typed) => {
+        const { takes } = paramsCommand(["Turn"], params, vi.fn());
+        expect(takes!(typed.split(" "))).toBe(true);
+    });
 
-    it.each(["front", "angle 45", "角度"])(
+    it.each(["front", "angle 45", "角度", "/ stop", ": turn"])(
         "don't take a word, as in a search for another command: %s",
         (typed) => {
             const { takes } = paramsCommand(["Turn"], params, vi.fn());
