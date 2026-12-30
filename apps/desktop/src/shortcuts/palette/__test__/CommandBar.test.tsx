@@ -418,18 +418,17 @@ describe("commands with typed parameters (an action's `params`)", () => {
     );
 
     it.each(["front", "angle 45", "角度"])(
-        "don't take a word, as in another command's name: %s",
+        "don't take a word, as in a search for another command: %s",
         (typed) => {
             const { takes } = paramsCommand(["Turn"], params, vi.fn());
             expect(takes!(typed.split(" "))).toBe(false);
         },
     );
 
-    it("are a one-liner for a number, not for another command's name", () => {
-        const turn = vi.fn();
+    it("are a one-liner for a number, not in a search for another command", () => {
         offs.push(
             registerActionHandler("facingAngle", {
-                run: turn,
+                run: vi.fn(),
                 isEnabled: () => true,
             }),
         );

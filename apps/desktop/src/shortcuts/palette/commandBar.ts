@@ -108,7 +108,7 @@ export function paramsCommand(
             );
         });
     return {
-        // Every param is a number, so a word is another command's name: "face front". A number
+        // Every param is a number, so a word is a search for another command: "face front". A number
         // that's unfinished or out of range is left for the bar to say so
         takes: ([first = ""]) => !/^\p{L}/u.test(first),
         begin: () => ({
