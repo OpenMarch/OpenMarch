@@ -40,8 +40,8 @@ function conversionErrorText(error: Error): string {
 }
 
 /**
- * Why a backup failed, for the dialog. Its messages say themselves that the file wasn't changed,
- * except when the backup was stopped: the dialog adds it there.
+ * Why a backup failed, for the dialog. The messages say themselves that the file wasn't changed,
+ * except for a backup that was stopped, where it's added here, and a file that isn't there.
  */
 function backupErrorText(
     failure: Parameters<ConvertOnOpenDialogs["backupFailed"]>[1],
