@@ -1256,6 +1256,11 @@
             "videoTitle": "Export Video"
         },
         "coordinateSheetsExported": "{count, plural, one {Coordinate sheets exported for # marcher} other {Coordinate sheets exported for # marchers}}",
+        "coordinateSheetsWebMissing": "These coordinate sheets are no longer available. Export them again.",
+        "coordinateSheetsWebReady": "Your coordinate sheet PDF is ready.",
+        "coordinateSheetsWebReadyZip": "Your {count} coordinate sheet PDFs are ready, in one zip file.",
+        "coordinateSheetsWebSave": "Save coordinate sheets",
+        "coordinateSheetsWebSaved": "Coordinate sheets saved",
         "checkFieldProperties": "Field Properties: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Marcher: {status, select, ok {✓} other {✗}}",
         "checkPage": "Page: {status, select, ok {✓} other {✗}}",
@@ -3677,6 +3682,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} is in a shape} other {{shapeNames} are in a shape}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, and }}}}{leaderCount, plural, =0 {} one {{leaderNames} follows the leader} other {{leaderNames} follow the leader}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, and }}} other {, and }}}}{orderCount, plural, =0 {} one {{orderNames} shares a curved move with a follow-the-leader order} other {{orderNames} share a curved move with a follow-the-leader order}}, so {count, plural, one {it keeps its} other {they keep their}} move here.",
+            "shapeLocked": "{count, plural, one {{names} is locked, so the shape wasn't changed. To change it, unlock {names} first.} other {{names} are locked, so the shape wasn't changed. To change it, unlock them first.}}",
             "shapePartlyHeld": "These marchers aren't all Held from the same keyframe here. Hold all of them from one keyframe, or none, to place or change a shape.",
             "passThrough": {
                 "catchUp": "Now catches up to the set at the end of {caughtUp}",
@@ -4596,6 +4602,7 @@
             "showNote": "Saved with this show. Undo in the editor reverts a change.",
             "computerNote": "Saved on this computer only. Not part of the show.",
             "shortcuts": "Keyboard shortcuts",
+            "highlightSelected": "Highlight selected marchers when paused",
             "followTurns": "Following: turn with the performer",
             "povShowsBody": "Point of view: show their arms and instrument",
             "customUniforms": "Custom uniforms (preview)",

@@ -95,12 +95,18 @@ export function fromEntry(
 
 /**
  * The worker's `web:openShow` arguments for reopening a handed-off show:
- * not forced, and backed up only if it really was.
+ * not forced, backed up only if it really was, and for this page, which stays.
  */
 export function openShowArgs(
     show: HandedOffShow,
-): [Uint8Array, string, boolean, boolean] {
-    return [show.bytes, show.name, false, show.backedUp];
+): [
+    bytes: Uint8Array,
+    name: string,
+    force: boolean,
+    backedUp: boolean,
+    pageStays: boolean,
+] {
+    return [show.bytes, show.name, false, show.backedUp, true];
 }
 
 /** Keeps `show` for this tab's next page. Throws if the browser won't. */

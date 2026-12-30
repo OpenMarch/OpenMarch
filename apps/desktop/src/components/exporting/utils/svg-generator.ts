@@ -16,6 +16,7 @@ import {
     type DrillChartWalk,
 } from "./drillChartSvg";
 import { drillChartEdges } from "./drillChartEdges";
+import { imageMimeType } from "./drillChartPdfFiles";
 import type { OffFieldAt } from "@/cues/offField";
 import { drillChartProps, type DrillChartItems } from "./drillChartProps";
 import { loadPitPlans } from "@/view3d/core/pit/pitPlan";
@@ -366,16 +367,6 @@ export async function getFieldPropertiesImage(): Promise<Uint8Array | null> {
 export const OPENMARCH_FIELD_IMAGE_PLACEHOLDER =
     "OPENMARCH_FIELD_IMAGE_PLACEHOLDER";
 
-/** The image type from its first bytes; PNG unless it's a JPEG, GIF or WebP */
-const imageMimeType = (bytes: Uint8Array): string => {
-    if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
-    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46)
-        return "image/gif";
-    if (bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42)
-        return "image/webp";
-    return "image/png";
-};
-
 /**
  * The show's field image for a drill chart: a data URL and its natural size, once it has
  * loaded. Undefined when the show has no image; size 0 when the browser can't decode it.
@@ -390,7 +381,7 @@ export const getFieldImageForExport = async (): Promise<
             .map((byte) => String.fromCharCode(byte))
             .join(""),
     );
-    const href = `data:${imageMimeType(bytes)};base64,${base64}`;
+    const href = `data:${imageMimeType(bytes) ?? "image/png"};base64,${base64}`;
     const img = new Image();
     img.src = href;
     try {

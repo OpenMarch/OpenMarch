@@ -244,8 +244,10 @@ of the main process (`renderer/drillChartExport.ts`):
   sanitize-html imports but the notes never need) at a stub. That code is
   a separate chunk (`renderer/drillChartRender.ts`, about 540 KB gzipped),
   loaded on the first export.
-- The field image is read from the show in the page. The PDFs are kept in
-  memory until saved (tens of MB for a large show with a chart per
+- The field image is read from the show in the page. One that isn't a PNG or
+  JPEG is converted there as the export starts, as in Electron
+  (`src/components/exporting/utils/fieldImageForPdf.ts`): PDFKit draws no
+  others. The PDFs are kept in memory until saved (tens of MB for a large show with a chart per
   marcher).
 - As with video, saving needs a fresh tap: the dialog shows **Save drill
   charts** when they're done. On iPads it opens the share sheet (Save to
