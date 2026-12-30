@@ -47,7 +47,12 @@ import {
 import { bakeChannels, type ChannelBake } from "../channelBake";
 import { Composer, PASS_FRAG } from "../composer";
 import { feetBoneOrigin } from "../composeMath";
-import { bakeLimits, lerpBone } from "../bakeFormat";
+import {
+    bakeLimits,
+    lerpBone,
+    readBone,
+    type BakeExcerpt,
+} from "../bakeFormat";
 
 const ASSETS = path.resolve(__dirname, "../../assets/om-pose");
 
@@ -446,6 +451,19 @@ describe("the bake and its composition, bit for bit", async () => {
         );
         // what the CPU keeps: the neck, head, chest and turn data's bone
         expect(device.cpuBytes).toBeLessThan(device.bytes / 5);
+        // and what it leaves out of them: a fourth row of 0, 0, 0, 1, but for the turn data
+        const kept = device.cpu as BakeExcerpt;
+        expect(kept.turnBone).toBe(device.turn!.root);
+        const odd = new Set<string>();
+        for (let row = 0; row < bake.layout.total; row++)
+            kept.slot.forEach((s, bone) => {
+                if (s < 0) return;
+                const m = readBone(bake.image!, bake.bones, row, bone);
+                const turn = bone === kept.turnBone;
+                if (m[15] !== 1 || (!turn && (m[3] || m[7] || m[11])))
+                    odd.add(`${bone} in row ${row}`);
+            });
+        expect([...odd]).toEqual([]);
         const full = mainComposer(bake);
         const ex = mainComposer(device);
         const heads = ex.cpuBones!;
