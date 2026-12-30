@@ -19,7 +19,10 @@
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
     createResolver,
+    lineUpToKeep,
+    validatePathParams,
     validateRouteGeometry,
+    type PathParams,
     type RouteGeometry,
     type XY,
 } from "@openmarch/core";
@@ -46,6 +49,7 @@ import {
 } from "./timelineRouteGeometry";
 import {
     firstLanedRow,
+    markKeptCornerInTransaction,
     markTrailModelInTransaction,
     sweepOrphanRoutesInTransaction,
 } from "./timelineLanes";
@@ -175,19 +179,30 @@ export interface MoveTrail {
     /** Whether the members end along the way (R-13″, step 4b) */
     along: boolean;
     geometry: RouteGeometry;
+    /** The line it starts along, when that keeps an earlier trail's corner (R-9″) */
+    lineUp: XY[] | null;
     /** The marchers in the line, by slot: the tail first, or the leader first when reversed */
     marcherIds: number[];
 }
 
+const paramsOf = (transition: TransitionDbRow): PathParams =>
+    transition.path_params === null
+        ? {}
+        : (JSON.parse(transition.path_params) as PathParams);
+
 const isReversed = (transition: TransitionDbRow): boolean =>
-    transition.path_params !== null &&
-    (JSON.parse(transition.path_params) as { reverse?: boolean }).reverse ===
-        true;
+    paramsOf(transition).reverse === true;
+
+/** A trail's `path_params`, checked (I-T2) */
+function trailParams(params: PathParams): string {
+    const full: PathParams = { waypoints: [], ...params };
+    assertValid(validatePathParams(FTL, full), "path_params");
+    return JSON.stringify(full);
+}
 
 /** Whether a follow move's members end along the way (R-13″, pathways step 4b) */
 export const isAlong = (transition: TransitionDbRow): boolean =>
-    transition.path_params !== null &&
-    (JSON.parse(transition.path_params) as { ends?: string }).ends === "along";
+    paramsOf(transition).ends === "along";
 
 /** A trail's last drawn point, where a route with its ends along the way runs to (AP-T8) */
 const lastPoint = (
@@ -254,8 +269,23 @@ export async function readTrails(
         reverse: isReversed(transition),
         along: isAlong(transition),
         geometry: JSON.parse(geometry) as RouteGeometry,
+        lineUp: paramsOf(transition).lineUp ?? null,
         marcherIds: [...new Set(lines.get(transition.id) ?? [])],
     }));
+}
+
+/**
+ * The line a trail that `line` starts at `beat` keeps to (R-9″, ADR 0030): the one the last trail
+ * brought them along, when it left a corner between two of them. Null for most lines. The Follow
+ * tool's drawing and the write both ask this, so what's drawn is what plays.
+ */
+export async function keptLineUpAt(
+    db: DbConnection | DbTransaction,
+    line: readonly number[],
+    beat: number,
+): Promise<XY[] | null> {
+    const { snapshot } = await readTimelineTables(db);
+    return lineUpToKeep(snapshot, createResolver(snapshot), line, beat);
 }
 
 /** The follow-the-leader transition that carries trail `routeId`, or a refusal. */
@@ -612,6 +642,38 @@ export async function followTrailRefusal(
 }
 
 /**
+ * A trail drawn again keeps the corners the line stands round now (R-9″), as a new one would. Its
+ * end spots stay, as a redraw leaves them.
+ */
+async function redrawLineUpInTransaction(
+    tx: DbTransaction,
+    transitionId: number,
+    line: readonly number[],
+): Promise<void> {
+    const T = schema.timeline_transitions;
+    const transition = (await tx
+        .select()
+        .from(T)
+        .where(eq(T.id, transitionId))
+        .get())!;
+    const { lineUp: before, ...rest } = paramsOf(transition);
+    const lineUp = await keptLineUpAt(tx, line, transition.start_beat);
+    if (JSON.stringify(before ?? null) === JSON.stringify(lineUp)) return;
+    await mapDbErrors(async () => {
+        await tx
+            .update(T)
+            .set({
+                path_params: trailParams({
+                    ...rest,
+                    ...(lineUp ? { lineUp } : {}),
+                }),
+            })
+            .where(eq(T.id, transitionId));
+        if (lineUp) await markKeptCornerInTransaction(tx);
+    });
+}
+
+/**
  * AP-T1 (spec Appendix K): marchers `marcherIds` of move `timelineId` follow the leader along
  * `points` (the trail's drawn part, in walking order; none for a straight way in).
  *
@@ -668,6 +730,7 @@ export async function followTrailInTransaction({
             routeId: plan.routeId,
             points,
         });
+        await redrawLineUpInTransaction(tx, plan.transitionId, plan.line);
         return {
             routeId: plan.routeId,
             transitionId: plan.transitionId,
@@ -693,6 +756,11 @@ export async function followTrailInTransaction({
           })
         : followOrder(starts, ends);
     const leader = order[order.length - 1]!;
+    const lineUp = await keptLineUpAt(
+        tx,
+        order.map((i) => chosen[i]!.assignment.marcher_id),
+        chosen[0]!.timeline.start_beat,
+    );
     const geometry = trailGeometry(points, null, {
         from: starts[leader]!,
         to: along ? lastPoint(points, starts[leader]!) : ends[order[0]!]!,
@@ -719,11 +787,10 @@ export async function followTrailInTransaction({
                 timeline_id: timeline.id,
                 dest_shape_id: null,
                 path_style: FTL,
-                path_params: JSON.stringify(
-                    along
-                        ? { waypoints: [], ends: "along" }
-                        : { waypoints: [] },
-                ),
+                path_params: trailParams({
+                    ...(along ? { ends: "along" } : {}),
+                    ...(lineUp ? { lineUp } : {}),
+                }),
                 route_id: route.id,
                 order_mode: "slot",
                 slot_count: order.length,
@@ -752,6 +819,7 @@ export async function followTrailInTransaction({
             })),
         });
         await markTrailModelInTransaction(tx);
+        if (lineUp) await markKeptCornerInTransaction(tx);
         await trailEditedInTransaction(tx, transition);
         const line = order.map((i) => chosen[i]!.assignment.marcher_id);
         return {
@@ -859,16 +927,18 @@ export async function reverseTrailInTransaction({
     // end; reversed, everyone would walk back through the line. Drag out of the other end instead
     if (isAlong(transition)) refuse(trailRefusal.reverseAlong());
     const reverse = !isReversed(transition);
+    const kept = paramsOf(transition).lineUp;
     const T = schema.timeline_transitions;
     return await mapDbErrors(async () => {
         const updated = (await tx
             .update(T)
             .set({
-                path_params: JSON.stringify({
-                    waypoints: [],
+                path_params: trailParams({
                     ...(reverse ? { reverse: true } : {}),
                     // AP-T10: Reverse keeps the ends along the way
                     ...(isAlong(transition) ? { ends: "along" } : {}),
+                    // R-9″: the line stands round the same corners, whoever leads
+                    ...(kept ? { lineUp: kept } : {}),
                 }),
             })
             .where(eq(T.id, transition.id))

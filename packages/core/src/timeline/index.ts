@@ -56,6 +56,7 @@ export {
     groupSchedule,
     groupMemberWalk,
     groupPoint,
+    lineUpThrough,
     makeAlongTrail,
     makeTrail,
     pointsPath,
@@ -194,6 +195,8 @@ export type {
     ExactPathConverter,
     ExactPathsOptions,
 } from "./exactPathConvert";
+
+export { lineUpToKeep } from "./keptLineUp";
 
 /** The uncached reference oracle (spec section 8), for tests and debug checks only. */
 export function createTimelineOracleForTesting(host: TimelineSnapshot): Oracle {

@@ -120,6 +120,7 @@ function computeView(s: PathSession): TrailCornersView | null {
         corners: trailCornerCounts({
             origins,
             route,
+            lineUp: trail.lineUp,
             ends,
             counts,
             // TC-2: a founder taken over partway turns at no corner after it leaves

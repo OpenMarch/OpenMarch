@@ -107,8 +107,15 @@ const rotate = (u: XY, a: number): XY => [
     u[0] * Math.sin(a) + u[1] * Math.cos(a),
 ];
 
-/** Straight stretches through `pts` from distance `d0`, skipping repeated points */
-function polylineStretches(pts: readonly XY[], d0: number): Stretch[] {
+/**
+ * Straight stretches through `pts` from distance `d0`, skipping repeated points. `stands` says
+ * whether someone stands on a point (everyone does when absent).
+ */
+function polylineStretches(
+    pts: readonly XY[],
+    d0: number,
+    stands: (i: number) => boolean = () => true,
+): Stretch[] {
     const out: Stretch[] = [];
     const cum = cumOf(pts);
     for (let i = 1; i < pts.length; i++) {
@@ -120,7 +127,7 @@ function polylineStretches(pts: readonly XY[], d0: number): Stretch[] {
             a: pts[i - 1]!,
             dirIn: dir,
             dirOut: dir,
-            standing: true,
+            standing: stands(i - 1) && stands(i),
         });
     }
     return out;
@@ -173,8 +180,12 @@ export function wayCorners(
     endLine: readonly XY[] | null,
     minTurn = CORNER_MIN_TURN,
 ): WayCorner[] {
-    const stretches: Stretch[] = polylineStretches(origins, 0);
-    const lineLen = trail.cum[origins.length - 1] ?? 0;
+    // R-9″: a kept corner has nobody on it, so its legs aren't standing and it takes the plain rule
+    const stood = new Set(trail.startDist);
+    const stretches: Stretch[] = origins.length
+        ? polylineStretches(trail.lineUp, 0, (i) => stood.has(trail.cum[i]!))
+        : [];
+    const lineLen = trail.startDist.at(-1) ?? 0;
     if (trail.drawn)
         stretches.push(...drawnStretches(trail.drawn.path, trail.drawn.start));
     else if (endLine?.length && origins.length)
@@ -297,22 +308,23 @@ export type TrailEnds =
 export function trailCornerCounts(input: {
     origins: readonly XY[];
     route: RouteWalk | null;
+    /** R-9″: `path_params.lineUp`, the corners the line-up keeps */
+    lineUp?: readonly XY[] | null;
     ends: TrailEnds;
     counts: number;
     /** Each member's founding span end in counts (`WayWalk.until`), tail first */
     until?: readonly (number | undefined)[];
     minTurn?: number;
 }): CornerCount[] {
-    const { origins, route, ends, counts } = input;
+    const { origins, route, lineUp, ends, counts } = input;
     if (origins.length === 0) return [];
-    const startDist = (trail: FtlTrail) => origins.map((_, q) => trail.cum[q]!);
     const untilOf = (q: number) => {
         const u = input.until?.[q];
         return u === undefined ? {} : { until: u };
     };
     if (ends.kind === "along") {
-        const trail = makeAlongTrail(origins, route);
-        const s = startDist(trail);
+        const trail = makeAlongTrail(origins, route, lineUp);
+        const s = trail.startDist;
         const e = alongEnds(trail, ends.spots, s);
         return cornerCounts(
             wayCorners(trail, origins, null, input.minTurn),
@@ -326,8 +338,8 @@ export function trailCornerCounts(input: {
         );
     }
     const line = ends.endLine.length ? ends.endLine : [origins.at(-1)!];
-    const trail = makeTrail(origins, [], pointsPath(line), route);
-    const s = startDist(trail);
+    const trail = makeTrail(origins, [], pointsPath(line), route, lineUp);
+    const s = trail.startDist;
     const along = cumOf(line);
     return cornerCounts(
         wayCorners(trail, origins, line, input.minTurn),

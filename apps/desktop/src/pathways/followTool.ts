@@ -13,7 +13,11 @@ import {
     type TrailWindow,
 } from "@/db-functions/timelineTrailDrag";
 import { withTimelineWriteLock } from "@/db-functions/history";
-import { endSpotsInMove, readTrails } from "@/db-functions/timelineTrails";
+import {
+    endSpotsInMove,
+    keptLineUpAt,
+    readTrails,
+} from "@/db-functions/timelineTrails";
 import { rippleFormAt } from "@/db-functions/timelineTrailRipple";
 import {
     rippleFormProblem,
@@ -29,7 +33,7 @@ import { basicPageBox } from "@/timeline/timelineCoordinateWrites";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { currentShapeField } from "@/shapes/field/shapeField";
 import type { XY } from "@/shapes/types";
-import { groupMoveAt, type PathTarget } from "./pathTarget";
+import { groupMoveAt, type PathTarget, type TrailTarget } from "./pathTarget";
 import { usePathPenStore } from "./pathPenStore";
 import type { FollowDrag, FollowKeep } from "./followDrag";
 import type { RippleForm } from "@/db-functions/timelineTrailRipplePlan";
@@ -109,6 +113,7 @@ export async function followKeepAt(
     const stored = await withTimelineWriteLock(() =>
         endSpotsInMove(database, move.timelineId, sorted),
     );
+    const lineThere = along ? tailFirstOf(along).map((i) => sorted[i]!) : [];
     return {
         timelineId: move.timelineId,
         start: move.start,
@@ -128,7 +133,10 @@ export async function followKeepAt(
                               { x: at[i]![0], y: at[i]![1] },
                           ]),
                       ),
-                      order: tailFirstOf(along).map((i) => sorted[i]!),
+                      order: lineThere,
+                      lineUp: await withTimelineWriteLock(() =>
+                          keptLineUpAt(database, lineThere, move.start),
+                      ),
                   },
               }
             : {}),
@@ -184,6 +192,7 @@ function followTarget(
     order: readonly number[],
     at: ReadonlyMap<number, XY>,
     drills: ReadonlyMap<number, string>,
+    lineUp: TrailTarget["lineUp"],
 ): PathTarget {
     const members = order.map((m) => ({
         marcherId: m,
@@ -204,7 +213,12 @@ function followTarget(
         points: [],
         ends: null,
         group: null,
-        trail: { members, leaderId: leader.marcherId, reverse: false },
+        trail: {
+            members,
+            leaderId: leader.marcherId,
+            reverse: false,
+            lineUp,
+        },
     };
 }
 
@@ -248,6 +262,10 @@ export async function openFollowTool(
     const keep = await followKeepAt(db, resolver, sorted, beat);
     // Ripple in (step 9, RP-2): the form those end spots make, in its own order, and why not
     const { form, formWhy } = await followFormOf(sorted, keep);
+    // The corner an earlier trail left in the line, which this one follows round (R-9″)
+    const lineUp = await withTimelineWriteLock(() =>
+        keptLineUpAt(db, order, window.start),
+    );
     if (!wanted()) return null;
     const at = new Map<number, XY>(
         sorted.map((m, i) => [m, { x: starts[i]![0], y: starts[i]![1] }]),
@@ -257,6 +275,7 @@ export async function openFollowTool(
         ids: sorted,
         order,
         starts: at,
+        lineUp,
         grabbed: null,
         spacing: { kind: "keep" },
         ends: "trail",
@@ -268,7 +287,7 @@ export async function openFollowTool(
     usePathPenStore.setState({
         session: {
             phase: "drawing",
-            target: followTarget(window, order, at, drills),
+            target: followTarget(window, order, at, drills, lineUp),
             drill: `${sorted.length}`,
             points: [],
             pointer: null,

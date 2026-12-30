@@ -8,6 +8,7 @@ import type {
 } from "@/field/editor/fieldEditor";
 import { CLICK_SLOP } from "@/field/editor/fieldEditor";
 import {
+    lineUpThrough,
     placeAdjustKey,
     pruneZeroKeys,
     type AdjustProfile,
@@ -1792,7 +1793,10 @@ const pathLineOf = (s: PathSession): FieldModeDrawing["pathLine"] => {
  * ring on each member, the leader's saying so.
  */
 function trailParts(trail: NonNullable<PathTarget["trail"]>): LaneParts {
-    const lineUp = trail.members.map((m) => m.from);
+    const lineUp = lineUpThrough(
+        trail.members.map((m) => [m.from.x, m.from.y]),
+        trail.lineUp,
+    ).points.map(([x, y]) => ({ x, y }));
     // The line is entered at the tail's end spot and runs on to the leader's
     const endLine = trail.members.map((m) => m.to);
     return {
