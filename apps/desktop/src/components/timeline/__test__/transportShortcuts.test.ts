@@ -7,6 +7,7 @@ import {
     type ActionId,
 } from "@/shortcuts/definitions";
 import {
+    EXPORT_MENU_ACTION,
     HELP_MENU_ACTIONS,
     PLAYBACK_MENU_ACTIONS,
     SHOW_ON_FIELD_MENU_ACTIONS,
@@ -60,6 +61,7 @@ describe("app menu actions (docs/adr/0003-menu-actions-ipc.md)", () => {
         ...PLAYBACK_MENU_ACTIONS,
         ...VIEW_MENU_ACTIONS,
         ...HELP_MENU_ACTIONS,
+        EXPORT_MENU_ACTION,
     ];
 
     it("lists Play, Play from Playhead / Pause and Loop (Play On and Loop Expert only), plus the shortcuts list (UI-17)", () => {

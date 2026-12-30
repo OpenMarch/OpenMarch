@@ -7,6 +7,7 @@ import {
     CHECK_FOR_UPDATES_MENU_ACTION,
     FIELD_VIEW_MENU_ACTIONS,
     EDIT_MENU_ACTIONS,
+    EXPORT_MENU_ACTION,
     type MenuHistoryLabels,
     FILE_MENU_ACTIONS,
     ROTATE_VIEW_MENU_ACTIONS,
@@ -80,6 +81,8 @@ const linkItem = (label: string, url: string): MenuItemConstructorOptions => ({
 
 /** File ▸ Close's id, for `buildApplicationMenu` to find it */
 export const FILE_CLOSE_ID = "fileClose";
+/** File ▸ Export's id, for `buildApplicationMenu` to find it */
+export const FILE_EXPORT_ID = "fileExport";
 /** View ▸ Reload's id, for `buildApplicationMenu` to find it */
 export const VIEW_RELOAD_ID = "viewReload";
 
@@ -96,6 +99,7 @@ export function buildApplicationMenu({
     history = { undo: null, redo: null },
     recentFiles = [],
     closeEnabled,
+    exportEnabled,
     reloadEnabled,
 }: {
     basic?: boolean;
@@ -105,6 +109,8 @@ export function buildApplicationMenu({
     recentFiles?: readonly MenuRecentFile[];
     /** Whether File ▸ Close would close anything in the window in front, asked each time */
     closeEnabled?: () => boolean;
+    /** Whether a show is open for File ▸ Export… to export, asked each time */
+    exportEnabled?: () => boolean;
     /** Whether View ▸ Reload may reload the window in front, asked each time */
     reloadEnabled?: () => boolean;
 } = {}): Menu {
@@ -120,12 +126,13 @@ export function buildApplicationMenu({
             isWindows: process.platform === "win32",
         }),
     );
-    // Close is greyed out where it would do nothing (the start page, the new show steps), and Reload
-    // in the new show steps, where it would delete the show being set up. That changes with the
-    // window in front and the open show, so the items work it out whenever Electron asks, when the
-    // menu opens or their key is pressed, instead of when the menu is built.
+    // Close and Export are greyed out where they would do nothing (the start page, the new show
+    // steps), and Reload in the new show steps, where it would delete the show being set up. That
+    // changes with the window in front and the open show, so the items work it out whenever Electron
+    // asks, when the menu opens or their key is pressed, instead of when the menu is built.
     for (const [id, enabled] of [
         [FILE_CLOSE_ID, closeEnabled],
+        [FILE_EXPORT_ID, exportEnabled],
         [VIEW_RELOAD_ID, reloadEnabled],
     ] as const) {
         const item = menu.getMenuItemById(id);
@@ -287,6 +294,10 @@ export function applicationMenuTemplate({
                         }
                         void mainProcess.saveFile();
                     },
+                },
+                {
+                    id: FILE_EXPORT_ID,
+                    ...rendererActionItem(isMacOS)(EXPORT_MENU_ACTION),
                 },
                 { type: "separator" },
                 {

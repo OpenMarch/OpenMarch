@@ -89,6 +89,9 @@
                     "label": "Save As Copy"
                 },
                 {
+                    "label": "Export…"
+                },
+                {
                     "separator": true
                 },
                 {
@@ -409,6 +412,9 @@
                 },
                 {
                     "label": "Save As Copy"
+                },
+                {
+                    "label": "Export…"
                 },
                 {
                     "separator": true
