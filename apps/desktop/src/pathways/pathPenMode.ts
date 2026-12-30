@@ -1457,6 +1457,7 @@ function followDrawing(session: PathSession): FieldModeDrawing {
     const line = trailLine(follow);
     const grabbed = follow.grabbed !== null;
     const starts = line.map((id) => lineOf(follow).starts.get(id)!);
+    const lineUp = lineUpDrawn(starts, lineOf(follow).lineUp);
     const shape = shapeOf(session);
     // Keep end spots (AP-T9): the spots the line has, step 4's trail running on into the tail's;
     // Ripple in (step 9): the next form's spots as dealt, the trail running on into its entrance;
@@ -1499,7 +1500,7 @@ function followDrawing(session: PathSession): FieldModeDrawing {
         addHandles: [],
         selectedHandles: [],
         rings: [],
-        lanes: [starts, ...(trail ? [spots] : [])].filter((l) => l.length > 1),
+        lanes: [lineUp, ...(trail ? [spots] : [])].filter((l) => l.length > 1),
         memberRings: line.map((id, q) => {
             const end = ends.includes(id);
             return {
@@ -1786,6 +1787,16 @@ const pathLineOf = (s: PathSession): FieldModeDrawing["pathLine"] => {
     return laneInFocus(s) !== null ? "context" : "edited";
 };
 
+/** The line through `starts`, tail first, round the corners it keeps (R-9″) */
+const lineUpDrawn = (
+    starts: readonly XY[],
+    kept: NonNullable<PathTarget["trail"]>["lineUp"],
+): XY[] =>
+    lineUpThrough(
+        starts.map((p) => [p.x, p.y]),
+        kept,
+    ).points.map(([x, y]) => ({ x, y }));
+
 /**
  * A trail's parts of the drawing (pathways step 4): the line-up through the line's starts, tail
  * to leader, and the line through its end spots, from the entrance to the leader's, both thin
@@ -1793,10 +1804,10 @@ const pathLineOf = (s: PathSession): FieldModeDrawing["pathLine"] => {
  * ring on each member, the leader's saying so.
  */
 function trailParts(trail: NonNullable<PathTarget["trail"]>): LaneParts {
-    const lineUp = lineUpThrough(
-        trail.members.map((m) => [m.from.x, m.from.y]),
+    const lineUp = lineUpDrawn(
+        trail.members.map((m) => m.from),
         trail.lineUp,
-    ).points.map(([x, y]) => ({ x, y }));
+    );
     // The line is entered at the tail's end spot and runs on to the leader's
     const endLine = trail.members.map((m) => m.to);
     return {

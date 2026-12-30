@@ -145,6 +145,41 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(line).toEqual(KEPT);
     });
 
+    it("is null for a corner too slight to be off straight, and otherwise always valid", () => {
+        // two marchers half a unit before and after a corner of `degrees`
+        const corner = (degrees: number) => {
+            const a = (degrees * Math.PI) / 180;
+            const out = (d: number): XY => [
+                10 + d * Math.cos(a),
+                d * Math.sin(a),
+            ];
+            return keptIn(
+                show(
+                    [
+                        [0, 0],
+                        [1, 0],
+                    ],
+                    [
+                        {
+                            trail: [[10, 0], out(0.5)],
+                            spots: [[9.5, 0], out(0.5)],
+                        },
+                    ],
+                ),
+                [1, 2],
+            );
+        };
+        expect(corner(2)).toBeNull();
+        const line = corner(4);
+        expect(line).toHaveLength(3);
+        expect(
+            validatePathParams("follow_the_leader", {
+                waypoints: [],
+                lineUp: line!,
+            }),
+        ).toEqual({ ok: true });
+    });
+
     it("is null when a marcher stands on the corner, when none is between them, or nobody followed", () => {
         // one step on, the second marcher is at the corner
         const onCorner: Leg = {

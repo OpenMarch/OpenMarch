@@ -163,7 +163,10 @@ export function lineUpToKeep(
             kept += corners.length;
             points.push(...corners.map((c) => c.at), b.at);
         }
-        return kept > 0 ? withoutStraight(points) : null;
+        if (kept === 0) return null;
+        // a slight corner close to its marchers may be straight enough to store nothing
+        const simple = withoutStraight(points);
+        return simple.length > 2 ? simple : null;
     }
     return null;
 }

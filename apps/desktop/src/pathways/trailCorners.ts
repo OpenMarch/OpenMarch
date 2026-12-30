@@ -19,7 +19,12 @@ import {
     type XY as CoreXY,
 } from "@openmarch/core";
 import type { XY } from "@/shapes/types";
-import { followDrawnPlanOf, keepsEndSpots } from "./followDrag";
+import {
+    followDrawnPlanOf,
+    keepsEndSpots,
+    rippleDrawnPlanOf,
+    ripplesIn,
+} from "./followDrag";
 import { shapeOf, storedPoints, type PathSession } from "./pathPenStore";
 
 /** A trail's corners as the field shows them */
@@ -56,6 +61,22 @@ function computeView(s: PathSession): TrailCornersView | null {
     const f = s.follow;
     if (f) {
         if (f.grabbed === null) return null;
+        if (ripplesIn(f)) {
+            // Ripple in (AP-T12): the drawing's own plan, on through the next form (R-13′)
+            const plan = rippleDrawnPlanOf(s);
+            if (!plan) return null;
+            return {
+                corners: cornerCounts(
+                    wayCorners(plan.trail, origins, plan.spots),
+                    plan.startDist.map((d, q) => ({
+                        startDist: d,
+                        endDist: plan.endDist[q]!,
+                    })),
+                    counts,
+                ),
+                drills,
+            };
+        }
         if (!keepsEndSpots(f)) {
             // From trail (AP-T8): the drawing's own plan, the pointer's spot included (DL-20)
             const plan = followDrawnPlanOf(s);
