@@ -35,8 +35,6 @@ function createDb(filePath: string) {
         // One transaction: a commit per row waits on the disk each time.
         db.exec("BEGIN");
         // Many pages, so an edit of them all spills past a tiny cache.
-        // One transaction: saved one by one, each row waits for the disk.
-        db.exec("BEGIN");
         for (let i = 0; i < 2000; i++)
             insert.run(`Marcher ${i} `.padEnd(200, "."));
         db.exec("COMMIT");
