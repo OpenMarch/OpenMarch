@@ -10,11 +10,10 @@ import { compileShowCues } from "../showCues";
 import { positionLane } from "../equipmentLane";
 import {
     leastLengthFor,
-    naturalSpinLength,
     planPositionValue,
     positionAfter,
     positionAlready,
-    positionValuesFor,
+    positionValuesForAll,
     wholeLengthAt,
     whoFits,
 } from "../position";
@@ -156,8 +155,13 @@ describe("Change to, with a spin", () => {
             cues: [target],
             cueId: target.id,
             valueId: to,
+            // two counts for a spin, a toss of one
             natural: (valueId) =>
-                naturalSpinLength({ valueId }) ?? (valueId === TOSS ? 1 : null),
+                valueId === SPIN || valueId === DOUBLE
+                    ? 2
+                    : valueId === TOSS
+                      ? 1
+                      : null,
             relabelFor: () => null,
         }).modifiedCues;
         return edit!.length === undefined ? target.length : edit!.length;
@@ -201,7 +205,7 @@ describe("swing flags", () => {
     );
 
     it("have nine values: four positions, four figures and a toss", () => {
-        const ids = positionValuesFor(["swing"]).map((v) => v.id);
+        const ids = positionValuesForAll(["swing"]).map((v) => v.id);
         expect(ids).toHaveLength(9);
         expect(ids.every((id) => id.startsWith("builtin:swing."))).toBe(true);
     });

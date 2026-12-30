@@ -20,7 +20,7 @@ import {
     positionAlready,
     positionKeyOf,
     positionValueId,
-    positionValuesFor,
+    positionValuesForAll,
     POSITION_VALUES,
     tossNumberOf,
     tossTurnsField,
@@ -98,26 +98,24 @@ describe("Position values (fork #1297)", () => {
     it("offers only the values that fit what the selection holds", () => {
         const { compiled } = compile([]);
         expect(carriesAt(compiled, [1, 2], 4)).toEqual(["rifle"]);
-        const rifle = positionValuesFor(["rifle"]).map((v) => v.id);
+        const rifle = positionValuesForAll(["rifle"]).map((v) => v.id);
         expect(rifle).toContain(RIFLE_TOSS);
         expect(rifle.every((id) => id.startsWith("builtin:rifle."))).toBe(true);
-        expect(positionValuesFor(["winds"]).map((v) => v.id)).toEqual([
+        expect(positionValuesForAll(["winds"]).map((v) => v.id)).toEqual([
             "builtin:horn.up",
             "builtin:horn.down",
             "builtin:horn.trail",
         ]);
-        expect(positionValuesFor(["battery"]).map((v) => v.id)).toEqual([
+        expect(positionValuesForAll(["battery"]).map((v) => v.id)).toEqual([
             "builtin:battery.playing",
             "builtin:battery.sticksIn",
             "builtin:battery.sticksDown",
         ]);
-        expect(positionValuesFor(["none"])).toEqual([]);
-        expect(
-            positionValuesFor(carriesAt(compiled, [3, 4], 4)).map((v) => v.id),
-        ).toEqual([
-            ...positionValuesFor(["winds"]).map((v) => v.id),
-            ...positionValuesFor(["flag"]).map((v) => v.id),
-        ]);
+        expect(positionValuesForAll(["none"])).toEqual([]);
+        // nothing fits both a horn and a flag
+        expect(positionValuesForAll(carriesAt(compiled, [3, 4], 4))).toEqual(
+            [],
+        );
     });
 
     it("fits a value to who holds its equipment on that count, after an Equipment cue too", () => {

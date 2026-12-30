@@ -1338,7 +1338,7 @@ describe("playing a built direction change (fork #1682)", () => {
 });
 
 describe("a guard's body work", () => {
-    // holds for counts 0-4, marches 4-12, holds; tosses released on 2, 8 and 14 of a longer hold
+    // holds for counts 0-4, marches 4-12, holds; tosses released on 2 and 8
     const events = [2, 8].map((release) => ({
         from: release - 1.5,
         to: release + 2,

@@ -76,14 +76,6 @@ export function positionKeyOf(valueId: string | null): string | null {
 /** The value id of the Position value `key`. */
 export const positionValueId = (key: string): string => `${PREFIX}${key}`;
 
-/** The Position values that fit someone holding any of `carries`, in the library's order. */
-export const positionValuesFor = (
-    carries: Iterable<PerformerCarry>,
-): readonly CueValue[] => {
-    const held = new Set(carries);
-    return POSITION_VALUES.filter((v) => v.fits.some((c) => held.has(c)));
-};
-
 /** What each of `marcherIds` holds on `count`, each carry once. */
 export const carriesAt = (
     compiled: CompiledCues,
@@ -763,25 +755,6 @@ export function wholeSpinCounts({
     return Math.ceil(
         wholeLoopCounts(move, { from: hold(from), to: hold(to) }) - 1e-9,
     );
-}
-
-/**
- * The natural length in counts of the spin or figure `valueId` over the position `from`: the
- * library's starting length, or more where one whole loop needs more there (`wholeSpinCounts`).
- * Never under the value's least length. Null for a value that is not a spin with a move.
- */
-export function naturalSpinLength(at: {
-    valueId: string;
-    from?: string | null;
-}): number | null {
-    const whole = wholeSpinCounts(at);
-    return whole === null
-        ? null
-        : Math.max(
-              cueLibraryValue(at.valueId)?.defaultLength ?? 1,
-              minLengthOf(at.valueId),
-              whole,
-          );
 }
 
 /**
