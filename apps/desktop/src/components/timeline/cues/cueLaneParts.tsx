@@ -13,6 +13,13 @@ import type { LanePiece } from "@/cues/equipmentLane";
 
 export const HEADER = 20;
 export const ROW = 20;
+
+/**
+ * A button in a lane's header. On touch it is wider to tap than it looks, but no taller than the
+ * header: the bars in the rows right above and below it need their own taps.
+ */
+export const LANE_HEADER_BUTTON_CLASS =
+    "hover:text-text touch:before:absolute touch:before:-inset-x-14 touch:before:-inset-y-2 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full";
 export const SUMMARY = 24;
 export const EMPTY = 22;
 export const PAD = 4;

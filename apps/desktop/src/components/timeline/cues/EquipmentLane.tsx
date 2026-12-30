@@ -146,6 +146,7 @@ import {
     HEADER,
     PAD,
     ROW,
+    LANE_HEADER_BUTTON_CLASS,
     ROW_NAME_GAP,
     SUMMARY,
     barName,
@@ -818,7 +819,7 @@ export function EquipmentLaneView({
                             : "cues.lane.collapseRows",
                     )}
                     aria-expanded={!folded}
-                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
+                    className={LANE_HEADER_BUTTON_CLASS}
                     onClick={() => setLaneFolded(kind, !folded)}
                 >
                     {folded ? (
@@ -843,7 +844,7 @@ export function EquipmentLaneView({
                     data-testid={`${testId}-hide`}
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
+                    className={LANE_HEADER_BUTTON_CLASS}
                     onClick={() => runAction(parts.toggle)}
                 >
                     <EyeSlashIcon size={12} />
