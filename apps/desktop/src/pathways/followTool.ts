@@ -34,7 +34,7 @@ import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { currentShapeField } from "@/shapes/field/shapeField";
 import type { XY } from "@/shapes/types";
 import { groupMoveAt, type PathTarget, type TrailTarget } from "./pathTarget";
-import { usePathPenStore } from "./pathPenStore";
+import { nextDrawing, usePathPenStore } from "./pathPenStore";
 import type { FollowDrag, FollowKeep } from "./followDrag";
 import type { RippleForm } from "@/db-functions/timelineTrailRipplePlan";
 
@@ -295,6 +295,7 @@ export async function openFollowTool(
             dragging: null,
             object: false,
             byRoute: false,
+            drawing: nextDrawing(),
             follow,
         },
     });

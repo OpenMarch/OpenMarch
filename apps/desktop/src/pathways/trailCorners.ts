@@ -25,7 +25,12 @@ import {
     rippleDrawnPlanOf,
     ripplesIn,
 } from "./followDrag";
-import { shapeOf, storedPoints, type PathSession } from "./pathPenStore";
+import {
+    pointsToSave,
+    shapeOf,
+    storedPoints,
+    type PathSession,
+} from "./pathPenStore";
 
 /** A trail's corners as the field shows them */
 export interface TrailCornersView {
@@ -96,9 +101,9 @@ function computeView(s: PathSession): TrailCornersView | null {
             };
         }
     }
-    // The points as drawn now; while a trail is dragged out with Keep end spots, the pointer's
+    // The points as drawn now, with the leg a trail drawn again is saved with; while a trail is dragged out with Keep end spots, the pointer's
     // landed spot too, as the From trail drawing shows it
-    const points = storedPoints(s.points);
+    const points = storedPoints(pointsToSave(s));
     const p = s.pointer;
     const last = s.points.at(-1)?.at;
     if (

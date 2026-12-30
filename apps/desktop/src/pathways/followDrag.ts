@@ -21,6 +21,7 @@ import {
 import type { XY } from "@/shapes/types";
 import type { PathTarget, TrailTarget } from "./pathTarget";
 import {
+    nextDrawing,
     storedPoints,
     usePathPenStore,
     type PathSession,
@@ -447,6 +448,7 @@ export function grabEnd(id: number): void {
         const follow = { ...f, grabbed: id, hover: null };
         return {
             ...s,
+            drawing: nextDrawing(),
             follow,
             target: followTarget(s.target, follow, drillsOf(s)),
             points: [],

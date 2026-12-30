@@ -37,6 +37,8 @@ import {
 } from "../pathPenStore";
 import { usePathPenActions } from "../usePathPen";
 import { pathPenMode } from "../pathPenMode";
+import { cancelFollowDrawing, grabEnd } from "../followDrag";
+import { trailCornersOf } from "../trailCorners";
 
 keepFixturesInPageMode("its tests convert the show themselves");
 
@@ -312,7 +314,7 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         wrapper,
         marchersAndPages: _,
     }) => {
-        const { on, turned, lineUp, kept, drawAgain, route, undoSteps, step, routeId } =
+        const { on, turned, lineUp, kept, drawAgain, route, undoSteps, step } =
             await setUp(db, wrapper); // prettier-ignore
         const aside: XY = [on[0] + 2 * step, (on[1] + turned[1]) / 2];
         await drawAgain();
@@ -464,7 +466,8 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         const { on, turned, drawAgain, step } = await setUp(db, wrapper);
         await drawAgain();
         await waitFor(() => expect(session()!.replaced).toBeDefined());
-        act(() => addPoint({ x: on[0], y: on[1] }));
+        const saves: XY = [on[0], on[1] + step];
+        act(() => addPoint({ x: saves[0], y: saves[1] }));
         let done = () => {};
         const writing = new Promise<void>((resolve) => (done = resolve));
         const busy = withTimelineWriteLock(() => writing);
@@ -483,6 +486,91 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         });
         expect(session()!.phase).toBe("drawing");
         expect(session()!.points).toHaveLength(1);
+
+        // Escape from it shows what was saved, not the trail from before
+        act(() => closePath());
+        await waitFor(() => {
+            expect(session()!.phase).toBe("closed");
+            expect(session()!.points.map((q) => [q.at.x, q.at.y])).toEqual([
+                saves,
+                on,
+            ]);
+        });
+    });
+
+    it("nor does a late save of the Follow tool's drag end the next one", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, step, routeId } = await setUp(db, wrapper);
+        await act(async () => {
+            await removeTrail({ db, routeId });
+            await timelineResolverSettled();
+        });
+        await waitFor(() => expect(session()).toBeNull());
+        act(() => {
+            useTimelineSelectionStore.setState({
+                selection: { kind: "range", ...SECOND },
+            });
+        });
+        act(() => void runAction("followTrail"));
+        await waitFor(() => expect(session()?.follow).toBeTruthy());
+        let done = () => {};
+        const writing = new Promise<void>((resolve) => (done = resolve));
+        const busy = withTimelineWriteLock(() => writing);
+        let saved!: Promise<void>;
+        act(() => {
+            grabEnd(6);
+            addPoint({ x: on[0], y: on[1] });
+            saved = finishDrawing();
+            cancelFollowDrawing();
+            grabEnd(6);
+            addPoint({ x: turned[0], y: turned[1] - 2 * step });
+            addPoint({ x: turned[0] + step, y: turned[1] - 4 * step });
+        });
+        await act(async () => {
+            done();
+            await busy;
+            await saved;
+        });
+        expect(session()!.follow!.grabbed).toBe(6);
+        expect(session()!.points).toHaveLength(2);
+
+        // Out of the tool, the trail saved meanwhile shows
+        act(() => {
+            cancelFollowDrawing();
+            closePath();
+        });
+        await waitFor(() => expect(session()?.phase).toBe("closed"));
+        expect(session()!.target.trail).toBeTruthy();
+    });
+
+    it("shows the turning counts it will be saved with", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, lineUp, drawAgain, step } = await setUp(
+            db,
+            wrapper,
+        );
+        await drawAgain();
+        await waitFor(() =>
+            expect(session()!.target.trail!.lineUp).toEqual(lineUp),
+        );
+        const aside = { x: on[0] + 3 * step, y: (on[1] + turned[1]) / 2 };
+        act(() => addPoint(aside));
+        const counts = () =>
+            trailCornersOf(session()!)!.corners.map((c) =>
+                c.turns.map((t) => Number(t.count.toFixed(6))),
+            );
+        const drawn = counts();
+        expect(drawn.length).toBeGreaterThan(1);
+        await act(async () => finishDrawing());
+        await waitFor(() => expect(session()!.points[0]!.id).toBeDefined());
+        expect(session()!.phase).toBe("closed");
+        expect(counts()).toEqual(drawn);
     });
 
     it("keeps a corner it has when the earlier trail is gone or a marcher has moved", async ({
