@@ -191,6 +191,17 @@ export function overRuler(
     return axis === "x" ? point.y <= ruler : point.x <= ruler;
 }
 
+/** Whether a drag that starts on an axis's ruler goes out into the field more than along it */
+export function pullsLine(
+    axis: FieldAxis,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+): boolean {
+    const right = to.x - from.x;
+    const down = to.y - from.y;
+    return axis === "x" ? down > Math.abs(right) : right > Math.abs(down);
+}
+
 /**
  * Whether a line drag at `point` is over its ruler, where letting go deletes it. A drag that
  * starts on a ruler tab is already over the ruler, and sliding the tab along its ruler moves the

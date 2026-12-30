@@ -10,6 +10,7 @@ import {
     lineLabel,
     lineReadout,
     lineScreen,
+    pullsLine,
     linesInBox,
     linesOn,
     overRuler,
@@ -358,5 +359,17 @@ describe("plans", () => {
             reason: "invalid",
         });
         expect(resizeField(college, "x", 160)).toEqual({ ok: true, edits: [] });
+    });
+
+    it("tells a drag out into the field from one along the ruler, on both rulers", () => {
+        const from = { x: 100, y: 100 };
+        const out = { x: 104, y: 110 };
+        const along = { x: 110, y: 104 };
+        expect(pullsLine("x", from, out)).toBe(true);
+        expect(pullsLine("x", from, along)).toBe(false);
+        expect(pullsLine("y", from, along)).toBe(true);
+        expect(pullsLine("y", from, out)).toBe(false);
+        // Off the edge of the screen isn't into the field
+        expect(pullsLine("x", from, { x: 100, y: 90 })).toBe(false);
     });
 });
