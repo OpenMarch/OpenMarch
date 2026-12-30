@@ -432,6 +432,65 @@ describe("a silk", () => {
         },
     );
 
+    // The owner, 2026-12-30: in the air a silk fully expands, so the audience
+    // can see what is on the flag.
+    it.each([
+        ["toss", 1, 2, 120],
+        ["toss", 2, 3, 120],
+        ["toss", 4, 4, 120],
+        ["toss", 6, 5, 120],
+        ["toss", 3, 5, 160],
+        ["toss", 5, 6, 200],
+        // (long enough in the air that both replays behind a frame start there)
+        ["toss", 10, 10, 160],
+        ["toss45", 2, 3, 120],
+        ["toss45", 3, 8, 120],
+        ["swing toss", 1, 2, 120],
+        ["swing toss", 2, 2, 120],
+        ["swing toss", 2, 3, 160],
+    ] as const)(
+        "is spread wide open in the air: %s %i over %i counts at %i",
+        (name, turns, counts, bpm) => {
+            const s = 60 / bpm;
+            const value = name.replace("swing ", "");
+            const stage = stageOf({
+                ...(name === "swing toss" && {
+                    family: "swingFlag" as const,
+                    look: flagLook("swingFlag"),
+                }),
+                cues: [{ from: 8, to: 8 + counts, value, settings: { turns } }],
+                clock: buildCountClock(
+                    Array.from({ length: 24 }, (_, k) => ({
+                        timestamp: k * s,
+                        duration: s,
+                    })),
+                ),
+            });
+            const across =
+                value === "toss45"
+                    ? new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2)
+                    : new THREE.Vector3(0, 0, 1);
+            // from half a count in until the hands come to catch it
+            for (let c = 8.5; c < 8 + counts - 0.6; c += FRAME * 2) {
+                stage.set(c);
+                const silk = stage.silk();
+                const up = silk.point(0, 0).sub(silk.point(0, 1)).normalize();
+                const way = up.cross(across);
+                // every strip reaches straight out from the pole, one way
+                const reach = [0, 0.25, 0.5, 0.75, 1].map(
+                    (v) =>
+                        silk.point(1, v).sub(silk.point(0, v)).dot(way) /
+                        silk.fly,
+                );
+                const side = Math.sign(reach[2]);
+                expect(
+                    Math.min(...reach.map((r) => r * side)),
+                    `count ${c.toFixed(2)}`,
+                ).toBeGreaterThan(0.93);
+            }
+        },
+    );
+
     it("stays in that plane from one spin into the next, and takes it up again after a rest", () => {
         const spins = (second: number): StageCue[] => [
             { from: 8, to: 12, value: "dropSpin" },
