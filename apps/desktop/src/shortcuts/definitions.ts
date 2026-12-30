@@ -843,7 +843,7 @@ const STATIC_ACTIONS = {
     facingFront: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.front",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingFrontKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+0"],
@@ -851,7 +851,7 @@ const STATIC_ACTIONS = {
     facingBack: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.back",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingBackKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+B"],
@@ -859,7 +859,7 @@ const STATIC_ACTIONS = {
     facingSide1: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.side1",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingSideKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+1"],
@@ -867,7 +867,7 @@ const STATIC_ACTIONS = {
     facingSide2: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.side2",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingSideKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+2"],

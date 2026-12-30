@@ -445,10 +445,13 @@ describe("commands with typed parameters (an action's `params`)", () => {
         renderBar();
         const input = openWith("openCommandPalette");
         // "facing" and "face" are words Facing: Angle… is found by
-        for (const query of ["facing angle", "face front"]) {
-            fireEvent.change(input, { target: { value: query } });
-            expect(optionLabels().join()).not.toMatch(/Angle… (angle|front)/);
-        }
+        fireEvent.change(input, { target: { value: "facing angle" } });
+        expect(optionLabels()).toEqual([
+            expect.stringMatching(/^Facing: Angle…(?! angle)/),
+        ]);
+        // It isn't one of the directions, so naming one doesn't find it at all
+        fireEvent.change(input, { target: { value: "face front" } });
+        expect(screen.queryAllByRole("option")).toEqual([]);
         for (const query of ["face 45", "face 45 degrees"]) {
             fireEvent.change(input, { target: { value: query } });
             expect(optionLabels()[0]).toContain("Facing: Angle… 45");
