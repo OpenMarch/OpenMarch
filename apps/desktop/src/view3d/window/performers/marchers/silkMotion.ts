@@ -19,7 +19,7 @@ import {
     secondsPerCount,
 } from "@/view3d/core/marchers/countClock";
 import { headingAt, type MarcherPlan } from "@/view3d/core/marchers/planner";
-import type { SilkMotionFrame } from "./silkSet";
+import type { SilkMotionFrame, SilkSet } from "./silkSet";
 import type { SilkHistory } from "./silkNets";
 import {
     STEP_AHEAD,
@@ -115,3 +115,16 @@ export class SilkMotion {
         return f;
     }
 }
+
+/** The silks' moment for the window's next frame: the live view may finish a jump over a few frames, a video never. */
+export const silkFrameFor = (
+    motion: Pick<SilkMotion, "update"> | null,
+    count: number,
+    exporting: boolean,
+): SilkMotionFrame | null => motion?.update(count, !exporting) ?? null;
+
+/** Whether the frame drawn with `frame` left some of `set`'s silks waiting, so that the window has to draw again. */
+export const silksWait = (
+    frame: SilkMotionFrame | null,
+    set: Pick<SilkSet, "left"> | null | undefined,
+): boolean => frame !== null && (set?.left ?? 0) > 0;

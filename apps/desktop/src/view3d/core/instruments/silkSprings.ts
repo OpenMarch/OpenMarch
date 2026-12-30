@@ -598,8 +598,8 @@ const MARKS = (SILK_SPRINGS.steps + SILK_SPRINGS.stay) / KEEP + 1;
 
 /** Reads of the pole a replay keeps: the most steps it runs, and the few before it the air is taken over. */
 const READS = SILK_SPRINGS.steps + SILK_SPRINGS.stay + 4;
-/** Steps of the cloth falling still into its hang before a window starts. */
-const SETTLE = 12;
+/** Steps of the cloth falling still into its hang before a window starts: what {@link SilkSprings.hung} takes. */
+export const SILK_SETTLE = 12;
 
 /** Where the marks of the replay that starts at step `from` are kept. */
 const startSlot = (from: number): number => {
@@ -854,7 +854,7 @@ export class SilkSprings {
         const was = Math.floor(r.at / stay) * stay - steps;
         const again = (from: number) => {
             const k = markBefore(r, from, m);
-            return m - from + (k < 0 ? SETTLE : -k * KEEP);
+            return m - from + (k < 0 ? SILK_SETTLE : -k * KEEP);
         };
         if (r.at < m && was === start) return 2 * (m - r.at);
         if (r.at < m && was === start - stay)
@@ -933,7 +933,7 @@ export class SilkSprings {
         state: Float64Array,
     ): void {
         this.start(cloth, reads, o, state);
-        for (let k = 0; k < SETTLE; k++) {
+        for (let k = 0; k < SILK_SETTLE; k++) {
             this.advance(
                 cloth,
                 reads,
