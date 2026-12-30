@@ -158,6 +158,34 @@ test("3D View marks selected marchers while paused", async ({
     const outline = await difference(editor, plain, marked, body);
     expect(outline.count).toBeGreaterThan(20);
 
+    // Turned off in 3D View settings: only the ring, until it's back on
+    const highlight = view3d.getByTestId("view3d-highlight-selected");
+    const setHighlight = async (on: boolean) => {
+        await view3d.getByTestId("view3d-settings-button").click();
+        await view3d.getByTestId("view3d-settings-tab-preferences").click();
+        await expect(highlight).toBeChecked({ checked: !on });
+        await highlight.click();
+        await expect(highlight).toBeChecked({ checked: on });
+        await view3d.getByTestId("view3d-settings-button").click();
+        await expect(highlight).toBeHidden();
+        // off the button, so it looks as it did before
+        await view3d.mouse.move(300, 300);
+        return settled();
+    };
+    const aboveFeet = {
+        ...mark.box,
+        height: Math.floor(mark.box.height * 0.8),
+    };
+    const ringOnly = await setHighlight(false);
+    expect((await difference(editor, plain, ringOnly, aboveFeet)).count).toBe(
+        0,
+    );
+    expect(
+        (await difference(editor, plain, ringOnly, mark.box)).count,
+    ).toBeGreaterThan(0);
+    const backOn = await setHighlight(true);
+    expect((await difference(editor, marked, backOn, mark.box)).count).toBe(0);
+
     // Playing: the diamond's part of the picture is as it was with nobody selected
     const diamond = { ...mark.box, height: Math.floor(mark.box.height / 4) };
     const paused = await difference(editor, plain, marked, diamond);
