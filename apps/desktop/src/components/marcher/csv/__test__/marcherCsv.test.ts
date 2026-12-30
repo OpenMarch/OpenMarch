@@ -162,7 +162,7 @@ describe("planMarcherCsv by drill number", () => {
         ]);
     });
 
-    it("treats prefix case as the same drill number", () => {
+    it("reads a section's prefix in any case as the same drill number", () => {
         const plan = planMarcherCsv(
             "drill_number\nf7\nF7\nF8\n",
             "drillNumber",
@@ -174,6 +174,52 @@ describe("planMarcherCsv by drill number", () => {
             "duplicateInShow",
         ]);
         expect(ok(plan)[0]?.drill_prefix).toBe("F");
+    });
+
+    it("keeps a prefix no section uses as it was typed, as the Add form does", () => {
+        const file = "drill_number,section\nAb1,Flute\n";
+        expect(ok(planMarcherCsv(file, "drillNumber", []))).toMatchObject([
+            { section: "Flute", drill_prefix: "Ab", drill_order: 1 },
+        ]);
+        // Ab1, added with the form, is already in the show
+        expect(
+            errors(
+                planMarcherCsv(file, "drillNumber", [
+                    { drill_prefix: "Ab", drill_order: 1 },
+                ]),
+            ),
+        ).toEqual(["duplicateInShow"]);
+    });
+
+    it("tells Ab1 and AB1 apart, as the Add form and the database do", () => {
+        const plan = planMarcherCsv(
+            "drill_number,section\nAb1,Flute\nAB1,Flute\nAb1,Flute\nAB2,Flute\n",
+            "drillNumber",
+            [{ drill_prefix: "Ab", drill_order: 2 }],
+        );
+        expect(errors(plan)).toEqual([
+            undefined,
+            undefined,
+            "duplicateInFile",
+            undefined,
+        ]);
+        expect(ok(plan).map((m) => m?.drill_prefix)).toEqual([
+            "Ab",
+            "AB",
+            undefined,
+            "AB",
+        ]);
+    });
+
+    it("gives a section's prefix in small letters its capitals, with or without a section column", () => {
+        for (const file of [
+            "drill_number\nb1\nbc1\n",
+            "drill_number,section\nb1,Baritone\nbc1,Bass Clarinet\n",
+        ])
+            expect(ok(planMarcherCsv(file, "drillNumber", []))).toMatchObject([
+                { section: "Baritone", drill_prefix: "B" },
+                { section: "Bass Clarinet", drill_prefix: "BC" },
+            ]);
     });
 
     it("accepts header aliases", () => {
