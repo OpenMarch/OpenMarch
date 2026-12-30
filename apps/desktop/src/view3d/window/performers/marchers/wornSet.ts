@@ -1,20 +1,14 @@
 /**
- * Small pieces some performers wear or hold, apart from their instruments: the
- * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`) and short
- * hair on a bare head (`core/marchers/hair.ts`). One instanced mesh per piece
- * for the whole band, skinned from the composer's bones like the
- * instruments, each instance riding its slot. A slot draws its piece only
- * while `show` says so; each instance can take its own color (hair) through
- * the composer's per-instance tone.
+ * Small pieces some performers hold or wear, apart from their instruments: the
+ * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`)
+ * and the guard's hands (`handSet.ts`). One instanced mesh per piece for the whole band, skinned from the composer's
+ * bones like the instruments, each instance riding its slot. A slot draws its
+ * piece only while `show` says so, and can take its own color (a hand's skin
+ * or glove) through the composer's per-instance tone.
  */
 import * as THREE from "three";
 import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
-import {
-    composedGeometry,
-    composedSkinning,
-    writeInstance,
-    type Composer,
-} from "@/view3d/render/composer";
+import { composedGeometry, writeInstance } from "@/view3d/render/composer";
 import { STAND_Y } from "../performerData";
 
 export class WornSet {
@@ -25,7 +19,7 @@ export class WornSet {
     /**
      * @param slots the slots that may wear it, in order
      * @param colors sRGB per slot of `slots`, for a material that reads the
-     *   instance tone (`hairMaterial`); none leaves the piece's own colors
+     *   instance tone (`handSet.ts`); none leaves the piece's own colors
      */
     constructor(
         source: THREE.BufferGeometry,
@@ -82,12 +76,7 @@ export class WornSet {
                 STAND_Y + (lift?.[slot] ?? 0),
             );
             if (changed)
-                writeInstance(
-                    this.mesh,
-                    i,
-                    slot,
-                    this.colors ? this.colors[colorOf[i]] : undefined,
-                );
+                writeInstance(this.mesh, i, slot, this.colors?.[colorOf[i]]);
         });
         this.mesh.count = list.length;
         this.mesh.instanceMatrix.needsUpdate = true;
@@ -99,30 +88,4 @@ export class WornSet {
         this.mesh.geometry.dispose();
         this.mesh.dispose();
     }
-}
-
-/** How rough hair is: a soft sheen, no mirror. */
-const HAIR_ROUGHNESS = 0.8;
-
-/**
- * Hair's material: matte, skinned from the composed bones, each instance in
- * its own color (written as its tone by `WornSet`).
- */
-export function hairMaterial(composer: Composer): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        metalness: 0,
-        roughness: HAIR_ROUGHNESS,
-        // the shell is open at the hairline: its inside must not show through
-        side: THREE.DoubleSide,
-    });
-    // composedSkinning chains onto this and declares vSkinTone, the instance's color
-    material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-            "#include <color_fragment>",
-            "#include <color_fragment>\n  diffuseColor.rgb = vSkinTone;",
-        );
-    };
-    material.customProgramCacheKey = () => "hair";
-    return composedSkinning(material, composer);
 }

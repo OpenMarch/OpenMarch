@@ -11,4 +11,6 @@ export const FIGURE_BODY: PerformerBody = {
     bodyType: "neutral-average",
     skinTone: 0xc68863,
     heightClass: 1,
+    // seen from straight above, one plain crop: figures don't tell performers apart
+    hair: { style: "crop", color: 0x2e211b, length: 1, volume: 1 },
 };

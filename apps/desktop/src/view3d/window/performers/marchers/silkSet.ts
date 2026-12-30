@@ -475,6 +475,8 @@ export interface SilkMotionFrame {
     distance: ArrayLike<number>;
     /** The show's past (`silkNets.ts`); without it their poles have always been where they are. */
     history?: SilkHistory;
+    /** Everyone stands closed for a paused show: their hair hangs still. */
+    closed?: boolean;
 }
 
 /** Where a slot's bones are at a count: the composer (`Composer.boneInto`), which gives several at once for less. */
