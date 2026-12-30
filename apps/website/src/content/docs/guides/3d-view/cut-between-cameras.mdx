@@ -84,7 +84,7 @@ The lane shows the transition as stripes. Drag the outer end of the stripes to c
 
 Drag in the 3D View, or choose a camera there, and it stops following the cuts and says <Ui k="view3d.director.free" plain />. The cuts don't change.
 
-- <Ui k="view3d.director.back" />, or <Kbd keys="D" /> in the 3D View, follows them again.
+- <Ui k="view3d.director.back" />, or <Kbd action="view3dBackToCameras" /> in the 3D View, follows them again.
 - <Ui k="view3d.director.update" values={{ camera: "Front row" }} /> saves the view as the camera named on the button: the one you selected in the list, or the one on air if you selected none. Every cut to that camera shows the new view, and undo doesn't take it back.
 
 The cameras are the ones in the 3D View's camera menu, so you can add your own first ([Save your own cameras](/guides/3d-view/cameras/#save-your-own-cameras)). If you remove a camera that a cut uses, or change to a venue without it, the cut says <Ui k="cameraLane.missingCamera" plain /> and shows a wide shot. Choose another with <Ui k="cameraLane.changeCamera" plain />.

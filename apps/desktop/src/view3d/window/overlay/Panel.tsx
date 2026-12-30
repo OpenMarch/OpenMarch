@@ -2,6 +2,7 @@
  * Building blocks shared by the overlay's floating panels (ui.md UI-2).
  */
 import { useEffect, useRef, type ReactNode } from "react";
+import type { ActionId } from "@/shortcuts/definitions";
 import { Button, ToggleGroup, ToggleGroupItem } from "@openmarch/ui";
 import clsx from "clsx";
 import { Tip } from "@/components/ui/Tip";
@@ -54,6 +55,7 @@ export function ToggleButton({
     tooltip,
     hint,
     shortcut,
+    action,
     tooltipSide = "bottom",
     iconOnly = false,
     disabled,
@@ -70,6 +72,8 @@ export function ToggleButton({
     hint?: string;
     /** A binding ("F") the tooltip shows after `tooltip`, as a `Shortcut` */
     shortcut?: string;
+    /** The action whose shortcut the tooltip shows, as the user bound it */
+    action?: ActionId;
     tooltipSide?: "top" | "bottom" | "left" | "right";
     iconOnly?: boolean;
     disabled?: boolean;
@@ -87,7 +91,11 @@ export function ToggleButton({
             aria-label={label}
             // A tooltip with a shortcut is the app's own (`Tip`), which can show it as a key
             tooltipText={
-                shortcut === undefined && hint === undefined ? tip : undefined
+                shortcut === undefined &&
+                action === undefined &&
+                hint === undefined
+                    ? tip
+                    : undefined
             }
             tooltipSide={tooltipSide}
             disabled={disabled}
@@ -108,10 +116,18 @@ export function ToggleButton({
             {!iconOnly && label}
         </Button>
     );
-    return shortcut === undefined && hint === undefined ? (
+    return shortcut === undefined &&
+        action === undefined &&
+        hint === undefined ? (
         button
     ) : (
-        <Tip label={tip} shortcut={shortcut} hint={hint} side={tooltipSide}>
+        <Tip
+            label={tip}
+            shortcut={shortcut}
+            action={action}
+            hint={hint}
+            side={tooltipSide}
+        >
             {button}
         </Tip>
     );

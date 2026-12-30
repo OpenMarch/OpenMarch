@@ -200,8 +200,3 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
             set({ headlessMarcherId: marcherId });
     },
 }));
-
-/** The key that turns picking a performer to follow on and off. */
-export const FOLLOW_KEY = "P";
-/** The key that switches between the third-person view and the point of view. */
-export const POV_KEY = "V";

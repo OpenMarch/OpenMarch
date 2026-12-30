@@ -101,7 +101,7 @@ export default function DirectorBanner() {
                     </span>
                     <Tip
                         label={t("view3d.director.backTooltip")}
-                        shortcut="D"
+                        action="view3dBackToCameras"
                         side="bottom"
                     >
                         <button

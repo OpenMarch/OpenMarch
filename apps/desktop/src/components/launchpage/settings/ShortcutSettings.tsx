@@ -78,6 +78,7 @@ const DISPLAY_GROUPS: readonly {
     { id: "path", categories: ["path"] },
     { id: "field", categories: ["field"] },
     { id: "ui", categories: ["ui"] },
+    { id: "view3d", categories: ["view3d"] },
 ];
 
 interface PendingConflict {

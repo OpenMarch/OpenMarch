@@ -51,6 +51,7 @@ const GROUPS: readonly (readonly [
     ["cursor", "shortcutsDialog.group.cursor", "Tools"],
     ["ui", "shortcutsDialog.group.ui", "View"],
     ["file", "shortcutsDialog.group.file", "File"],
+    ["view3d", "shortcutsDialog.group.view3d", "3D View"],
 ];
 
 interface Row {

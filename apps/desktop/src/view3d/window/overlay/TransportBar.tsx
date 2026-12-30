@@ -106,9 +106,6 @@ function SpeedButton() {
     );
 }
 
-/** The key that toggles the paused pose, in the overlay's shortcuts too */
-export const PAUSED_POSE_KEY = "S";
-
 /**
  * Pressed, a paused show draws the marchers as they are at that moment (mid
  * stride on a move); not pressed, they stand closed on their dots.
@@ -124,7 +121,7 @@ function PausedPoseButton() {
             icon={<Footprints size={18} />}
             label={t("view3d.pausedPose.label")}
             tooltip={t("view3d.pausedPose.tooltip")}
-            shortcut={PAUSED_POSE_KEY}
+            action="view3dPausedPose"
             tooltipSide="top"
             iconOnly
             testId="view3d-paused-pose"

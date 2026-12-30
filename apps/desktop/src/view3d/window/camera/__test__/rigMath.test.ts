@@ -7,7 +7,6 @@ import {
     openingCamera,
     ARC_LIFT_MAX,
     arcLift,
-    cameraIndexForKey,
     defaultCameraId,
     easeInOutCubic,
     FLY_MS,
@@ -300,16 +299,6 @@ describe("defaultCameraId", () => {
         expect(defaultCameraId(cams("frontRow", "geJudge"))).toBe("geJudge");
         expect(defaultCameraId(cams("blimp", "frontRow"))).toBe("blimp");
         expect(defaultCameraId([])).toBeNull();
-    });
-});
-
-describe("helpers", () => {
-    it("maps 1–9 to bar indexes", () => {
-        expect(cameraIndexForKey("1")).toBe(0);
-        expect(cameraIndexForKey("9")).toBe(8);
-        expect(cameraIndexForKey("0")).toBeNull();
-        expect(cameraIndexForKey("F")).toBeNull();
-        expect(cameraIndexForKey("10")).toBeNull();
     });
 });
 

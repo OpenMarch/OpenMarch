@@ -62,7 +62,12 @@ import { setSilkArtworkMutationOptions } from "@/hooks/queries/useSilkArtwork";
 import { silkArtworkImportSchema } from "@/view3d/core/silkArtwork";
 import { setUniformPackMutationOptions } from "@/hooks/queries/useUniformPack";
 import { storeUniformPackRequest } from "./uniformPackRequest";
-import { pressAction, type ReleaseReason } from "@/shortcuts/registry";
+import {
+    actionIgnoresRepeat,
+    pressAction,
+    type ReleaseReason,
+} from "@/shortcuts/registry";
+import { readShortcutContext } from "@/shortcuts/context";
 import { subscribeTimelineChanges } from "@/db-functions/timelineChanges";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { useView3dWindowStore } from "@/stores/View3dWindowStore";
@@ -576,6 +581,13 @@ export function relayTimelineChanges(send: () => void): () => void {
     };
 }
 
+/** The forwarded actions that would change or save the show behind an open dialog */
+const OFF_UNDER_DIALOG: ReadonlySet<View3dPlaybackAction> = new Set([
+    "performUndo",
+    "performRedo",
+    "saveNow",
+]);
+
 /** Mount point for `useView3dPublisher`; renders nothing. */
 /**
  * Playback buttons and shortcuts in the 3D View window run the same actions
@@ -613,6 +625,19 @@ export function useView3dPlaybackRequests() {
                     request.release === true ? "keyup" : "lost",
                 );
                 if (request.release === true) return;
+                // A held key's repeat, skipped where the editor's own would be
+                if (
+                    request.repeat === true &&
+                    actionIgnoresRepeat(request.action)
+                )
+                    return;
+                // Their keys do nothing over a dialog in the editor
+                // (ShortcutDispatcher), so neither do they from the window
+                if (
+                    OFF_UNDER_DIALOG.has(request.action) &&
+                    readShortcutContext().modalOpen
+                )
+                    return;
                 // The 3D View's keys and buttons arrive the same way
                 const release = pressAction(request.action, "other");
                 if (release) held.set(request.action, release);

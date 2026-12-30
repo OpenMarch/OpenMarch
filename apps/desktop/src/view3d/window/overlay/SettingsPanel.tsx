@@ -28,7 +28,13 @@ import {
 } from "@openmarch/ui";
 import clsx from "clsx";
 import Shortcut from "@/components/ui/Shortcut";
-import { FOLLOW_KEY, POV_KEY, useFollowStore } from "../camera/followStore";
+import { useFollowStore } from "../camera/followStore";
+import type { ActionId } from "@/shortcuts/definitions";
+import {
+    getEffectiveBindings,
+    type ShortcutOverrides,
+} from "@/shortcuts/keymap";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { setAutoOpen, useAutoOpenSetting } from "./autoOpenSetting";
 import { QUALITY_MODES } from "../qualityPreference";
@@ -535,8 +541,10 @@ function ControlsRow() {
  */
 type ShortcutKeys =
     | { readonly binding: string }
+    | { readonly action: ActionId }
     | { readonly keys: readonly string[] }
-    | { readonly pair: readonly [first: string, second: string] };
+    | { readonly pair: readonly [first: ActionId, second: ActionId] }
+    | { readonly cameras: true };
 
 type ShortcutRows = readonly (readonly [string, ShortcutKeys])[];
 
@@ -569,27 +577,63 @@ const SEAT_SHORTCUTS: ShortcutRows = [
 ];
 
 const SHORTCUTS: ShortcutRows = [
-    ["playPause", { binding: "Space" }],
-    ["previousNext", { pair: ["Q", "E"] }],
-    ["firstLast", { pair: ["Alt+Q", "Alt+E"] }],
-    ["cameras", { keys: ["1–9"] }],
-    ["followPerformer", { binding: FOLLOW_KEY }],
-    ["pointOfView", { binding: POV_KEY }],
-    ["fullscreen", { binding: "F" }],
-    ["crowd", { binding: "C" }],
-    ["pausedPose", { binding: "S" }],
-    ["escape", { binding: "Escape" }],
+    ["playPause", { action: "playPause" }],
+    ["previousNext", { pair: ["previousPage", "nextPage"] }],
+    ["firstLast", { pair: ["firstPage", "lastPage"] }],
+    ["cameras", { cameras: true }],
+    ["followPerformer", { action: "view3dFollowPerformer" }],
+    ["pointOfView", { action: "view3dPointOfView" }],
+    ["fullscreen", { action: "view3dFullscreen" }],
+    ["crowd", { action: "view3dCrowd" }],
+    ["pausedPose", { action: "view3dPausedPose" }],
+    ["escape", { action: "view3dBack" }],
+    ["undoRedo", { pair: ["performUndo", "performRedo"] }],
+    ["save", { action: "saveNow" }],
+    ["metronome", { action: "toggleMetronome" }],
 ];
 
+const CAMERA_ACTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(
+    (n) => `view3dCamera${n}` as ActionId,
+);
+
+/**
+ * The camera keys as bound: "1–9" while they're the defaults, else each camera's own key, in
+ * menu order (a camera with no key left out)
+ */
+export function cameraKeys(
+    overrides: ShortcutOverrides,
+): { readonly keys: readonly string[] } | { readonly actions: ActionId[] } {
+    const first = CAMERA_ACTIONS.map(
+        (id) => getEffectiveBindings(id, overrides)[0],
+    );
+    if (first.every((binding, i) => binding === String(i + 1)))
+        return { keys: ["1–9"] };
+    return { actions: CAMERA_ACTIONS.filter((_, i) => first[i] !== undefined) };
+}
+
+function CameraKeysCell() {
+    const overrides = useShortcutOverridesStore((s) => s.overrides);
+    const keys = cameraKeys(overrides);
+    if ("keys" in keys) return <Shortcut keys={keys.keys} />;
+    return (
+        <span className="flex flex-wrap gap-4">
+            {keys.actions.map((id) => (
+                <Shortcut key={id} action={id} />
+            ))}
+        </span>
+    );
+}
+
 function ShortcutKeysCell({ keys }: { keys: ShortcutKeys }) {
+    if ("cameras" in keys) return <CameraKeysCell />;
     if (!("pair" in keys)) return <Shortcut {...keys} />;
     const [first, second] = keys.pair;
     return (
         <T
             keyName="view3d.keyNames.pair"
             params={{
-                first: () => <Shortcut binding={first} />,
-                second: () => <Shortcut binding={second} />,
+                first: () => <Shortcut action={first} />,
+                second: () => <Shortcut action={second} />,
             }}
         />
     );

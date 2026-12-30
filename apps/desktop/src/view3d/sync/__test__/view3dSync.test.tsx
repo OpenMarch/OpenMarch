@@ -462,6 +462,38 @@ describe("useView3dPlaybackRequests", () => {
         expect(log).toEqual(["press", "release"]);
     });
 
+    it("skips undo, redo and save while the editor has a dialog open, as their keys are", () => {
+        const offs = (["performUndo", "performRedo", "saveNow"] as const).map(
+            (id) =>
+                registerActionHandler(id, {
+                    run: () => log.push(id),
+                    isEnabled: () => true,
+                }),
+        );
+        const dialog = document.createElement("div");
+        dialog.setAttribute("role", "alertdialog");
+        dialog.dataset.state = "open";
+        document.body.append(dialog);
+        // As Radix leaves the body under a modal
+        document.body.style.pointerEvents = "none";
+        try {
+            renderHook(() => useView3dPlaybackRequests());
+            onRequest?.({ action: "performUndo" });
+            onRequest?.({ action: "performRedo" });
+            onRequest?.({ action: "saveNow" });
+            expect(log).toEqual([]);
+
+            dialog.remove();
+            document.body.style.pointerEvents = "";
+            onRequest?.({ action: "performUndo" });
+            expect(log).toEqual(["performUndo"]);
+        } finally {
+            dialog.remove();
+            document.body.style.pointerEvents = "";
+            offs.forEach((off) => off());
+        }
+    });
+
     it("chooses a speed the window asks for, within the limits", () => {
         renderHook(() => useView3dPlaybackRequests());
         onRequest?.({ action: "setPlaybackSpeed", speed: 0.75 });
