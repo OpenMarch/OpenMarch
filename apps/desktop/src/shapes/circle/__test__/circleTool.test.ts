@@ -409,11 +409,19 @@ describe("resizing a circle keeps its radius on the grid (#1627)", () => {
         expect(radiusOf(down, 12)).toBeCloseTo(115, 9);
     });
 
-    it("steps the radius with the size shortcut", () => {
+    it("steps the radius a half step wider or tighter, not the interval", () => {
         const up = interval.widen!(onRim, 12, 0.5, env) as CircleParams;
         expect(radiusOf(up, 12)).toBeCloseTo(125, 9);
         const down = interval.widen!(onRim, 12, -0.5, env) as CircleParams;
         expect(radiusOf(down, 12)).toBeCloseTo(115, 9);
+        // A radius of 1.35 steps still has room, though its interval is only 0.7
+        const small = { ...onRim, interval: 7 };
+        const tighter = interval.widen!(small, 12, -0.5, env) as CircleParams;
+        expect(radiusOf(tighter, 12)).toBeCloseTo(10, 9);
+        // Then the least interval, and no further
+        const least = interval.widen!(tighter, 12, -0.5, env) as CircleParams;
+        expect(least.interval).toBe(5);
+        expect(interval.widen!(least, 12, -0.5, env)).toBeNull();
     });
 
     it("keeps a typed interval exactly", () => {
