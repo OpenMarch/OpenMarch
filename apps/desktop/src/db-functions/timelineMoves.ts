@@ -1,6 +1,10 @@
 import { and, eq, gt, gte, inArray, lt } from "drizzle-orm";
 import { createResolver, validateDestination, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
+import {
+    readEditPositions,
+    type EditPositions,
+} from "@/timeline/committedResolver";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { pageEndBeat } from "@/timeline/timelineCanvas";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
@@ -12,6 +16,7 @@ import { updateMarcherHomesInTransaction } from "./marcherHome";
 import {
     setTimelineTransitionDestinationInTransaction,
     updateTimelineSlotDestinationInTransaction,
+    updateTimelineSlotDestinationsInTransaction,
 } from "./timelineTransitions";
 import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
 import {
@@ -390,13 +395,15 @@ const writeSlotMoves = async ({
         result.convertedTransitionIds.push(transitionId);
     }
 
-    for (const { move, row } of plans) {
-        await updateTimelineSlotDestinationInTransaction({
-            tx,
+    await updateTimelineSlotDestinationsInTransaction({
+        tx,
+        moves: plans.map(({ move, row }) => ({
             transitionId: row.transitionId,
             slotIndex: row.slotIndex,
             point: [move.x, move.y],
-        });
+        })),
+    });
+    for (const { move, row } of plans) {
         result.slots.push({
             marcherId: move.marcherId,
             transitionId: row.transitionId,
@@ -860,10 +867,10 @@ export const moveMarchersInRangeInTransaction = async ({
     const box = isPageBox(grid, range);
 
     // Where the marchers are now, read once and only when needed, before anything is written
-    let resolver: ReturnType<typeof createResolver> | undefined;
+    let positions: EditPositions | undefined;
     const positionAt = async (marcherId: number, beat: number): Promise<XY> => {
-        resolver ??= createResolver((await readTimelineTables(tx)).snapshot);
-        return resolver.positionAt(marcherId, beat);
+        positions ??= await readEditPositions(tx);
+        return positions.positionAt(marcherId, beat);
     };
     // Each marcher's rows over the box: one with any there may be taken out of them
     const overBox = new Set(

@@ -1,7 +1,7 @@
 {
     "version": "6",
     "dialect": "sqlite",
-    "id": "9b29510d-6025-4eee-a8f6-972706645918",
+    "id": "d60e80e1-788a-4f37-9b61-723e72ab7700",
     "prevId": "8322e2b3-1e12-4975-a09b-d396fba90520",
     "tables": {
         "audio_files": {
@@ -1091,6 +1091,14 @@
                     "notNull": true,
                     "autoincrement": false,
                     "default": "'marcher'"
+                },
+                "locked": {
+                    "name": "locked",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false,
+                    "default": false
                 }
             },
             "indexes": {
@@ -2926,39 +2934,6 @@
                 "view3d_cameras_id_check": {
                     "name": "view3d_cameras_id_check",
                     "value": "id = 1"
-                }
-            }
-        },
-        "view3d_looks": {
-            "name": "view3d_looks",
-            "columns": {
-                "id": {
-                    "name": "id",
-                    "type": "integer",
-                    "primaryKey": true,
-                    "notNull": true,
-                    "autoincrement": false
-                },
-                "json_data": {
-                    "name": "json_data",
-                    "type": "text",
-                    "primaryKey": false,
-                    "notNull": true,
-                    "autoincrement": false
-                }
-            },
-            "indexes": {},
-            "foreignKeys": {},
-            "compositePrimaryKeys": {},
-            "uniqueConstraints": {},
-            "checkConstraints": {
-                "view3d_looks_id_check": {
-                    "name": "view3d_looks_id_check",
-                    "value": "id = 1"
-                },
-                "view3d_looks_json_data_check": {
-                    "name": "view3d_looks_json_data_check",
-                    "value": "json_valid(json_data) AND json_type(json_data) = 'object'"
                 }
             }
         },

@@ -51,6 +51,15 @@ export const CANVAS_EDIT_REFUSALS = {
         defaultMessage:
             "Some of these marchers are Held here and some aren't. Hold all of them here, or none, to place or change a shape.",
     },
+    /**
+     * Changing a placed shape with locked marchers in it (#1282): they stay where they are, so
+     * the others would move out of the shape. Its key's text names them (`refuseLockedMembers`)
+     */
+    shapeLocked: {
+        key: "timeline.edit.shapeLocked",
+        defaultMessage:
+            "Some of these marchers are locked, so the shape wasn't changed. To change it, unlock them first.",
+    },
 } as const;
 
 export type CanvasEditRefusal = keyof typeof CANVAS_EDIT_REFUSALS;

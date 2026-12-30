@@ -11,14 +11,10 @@ import {
     displayedBeat,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
-import { useSelectedMarchersStore } from "@/stores/SelectedMarchersStore";
-
-const setsAreEqual = (set1: Set<number>, set2: Set<number>) => {
-    return (
-        set1.size === set2.size &&
-        Array.from(set1).every((value) => set2.has(value))
-    );
-};
+import {
+    getSelectedMarchers,
+    useSelectedMarchersStore,
+} from "@/stores/SelectedMarchersStore";
 
 /**
  * Keeps the selection store (`SelectedMarchersStore`) in step with the open show: refreshes the
@@ -47,17 +43,15 @@ export function SelectedMarchersProvider({
         changeIndexAtBeat(changeBeats, displayedBeat(s)),
     );
 
-    // Update the selected marcher if the marchers list changes. This refreshes the information of the selected marcher
+    // When the marcher list changes, swap each selected marcher for its new row, keeping the
+    // selection's order. A deleted marcher has none, so it leaves the selection.
     useEffect(() => {
-        if (selectedMarchers && marchers) {
-            const newSelectedMarchers = selectedMarchers.filter((marcher) =>
-                marchers.some((m) => m.id === marcher.id),
-            );
-
-            setSelectedMarchers(newSelectedMarchers);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [marchers]);
+        if (!marchers) return;
+        const byId = new Map(marchers.map((m) => [m.id, m]));
+        setSelectedMarchers(
+            getSelectedMarchers().flatMap(({ id }) => byId.get(id) ?? []),
+        );
+    }, [marchers, setSelectedMarchers]);
 
     // Ensure that hidden marchers cannot be selected
     useEffect(() => {
@@ -71,18 +65,14 @@ export function SelectedMarchersProvider({
             appearanceSteps,
             displayedBeat(useTimelineSelectionStore.getState()),
         );
-        const currentSelectedMarcherIds = new Set(
-            selectedMarchers.map((marcher) => marcher.id),
-        );
-        const newSelectedMarchers = selectedMarchers.filter(
+        // Filter the store's selection, not this render's: the effect above may have just
+        // refreshed it, and writing the render's rows back would undo that. `selectedMarchers`
+        // is a dependency so this runs again when the selection changes
+        const current = getSelectedMarchers();
+        const shown = current.filter(
             (marcher) => !hiddenMarcherIds.has(marcher.id),
         );
-        const newSelectedMarcherIds = new Set(
-            newSelectedMarchers.map((marcher) => marcher.id),
-        );
-        if (!setsAreEqual(currentSelectedMarcherIds, newSelectedMarcherIds)) {
-            setSelectedMarchers(Array.from(newSelectedMarchers));
-        }
+        if (shown.length !== current.length) setSelectedMarchers(shown);
     }, [appearanceSteps, changeIndex, selectedMarchers, setSelectedMarchers]);
 
     return children;

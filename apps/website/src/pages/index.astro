@@ -1,26 +1,31 @@
 ---
 import Layout from "@/layouts/Layout.astro";
-import Landing from "@/components/home/Landing.astro";
+import Landing from "@/components/home/landing/Landing.astro";
 import Merch from "@/components/home/Merch.astro";
 import Blogs from "@/components/home/Blogs.astro";
-import Testimonials from "@/components/home/Testimonials.astro";
+import Testimonials from "@/components/home/testimonials/Testimonials.astro";
 import Partners from "@/components/home/Partners.astro";
-import Desktop from "@/components/home/Desktop.astro";
+import Editor from "@/components/home/editor/Editor.astro";
 import Mobile from "@/components/home/Mobile.astro";
+import Education from "@/components/home/Education.astro";
+import FAQ from "@/components/home/faq/FAQ.astro";
 ---
 
-<Layout title="Home">
-    <script>
-        import { Observer } from "tailwindcss-intersect";
-
-        Observer.start();
-    </script>
-
-    <Landing />
-    <Partners />
-    <Testimonials />
-    <Desktop />
-    <Mobile />
-    <Merch />
-    <Blogs />
+<Layout
+    fullTitle="OpenMarch | Free Drill Writing Software for Marching Band"
+    description="Professional drill writing software for marching bands, drum corps and indoor ensembles. Free and open source, with 3D preview, on Windows, Mac, Linux and the web."
+>
+    <div
+        class="flex w-full max-w-1200 flex-col items-center gap-96 max-[768px]:gap-64 max-[520px]:gap-48"
+    >
+        <Landing />
+        <Editor />
+        <Mobile />
+        <Education />
+        <Partners />
+        <Testimonials />
+        <Merch />
+        <Blogs />
+        <FAQ />
+    </div>
 </Layout>

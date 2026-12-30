@@ -9,6 +9,7 @@
  * Plain TypeScript only: the preloads import these types, and the window and
  * the editor share the pure helpers.
  */
+import { isPropHidden } from "../../items/propViewSettings";
 
 /** Editor → window. Hard-coded channel names; main relays only these. */
 export const VIEW3D_CLOCK_CHANNEL = "view3d:clock";
@@ -132,7 +133,7 @@ export interface View3dClock {
     playing: boolean;
     /** Show time at `anchorWallMs`, in milliseconds. */
     anchorShowMs: number;
-    /** `performance.timeOrigin + performance.now()` in the editor when sent. */
+    /** The system clock (`wallNowMs`) in the editor when sent. */
     anchorWallMs: number;
     /** Show milliseconds per wall millisecond while playing. */
     rate: number;
@@ -145,6 +146,8 @@ export interface View3dClock {
     chosenSpeed: number;
     /** Play loops (looping is on, or a move is isolated), for Play's tooltip */
     playLoops: boolean;
+    /** The playhead or the start flag is being dragged. Missing from an older editor tab. */
+    scrubbing?: boolean;
 }
 
 export interface View3dSelection {
@@ -157,15 +160,15 @@ export interface View3dHiddenProps {
     hiddenItemIds: number[];
 }
 
-/** The hidden props payload from `UiSettingsStore.hiddenPropIds`. */
+/** The hidden props payload: the open show's hidden `items.id`. */
 export function hiddenPropsOf(
     hiddenPropIds: Readonly<Record<string, boolean>>,
+    items: readonly { id: number; created_at: string }[],
 ): View3dHiddenProps {
     return {
-        hiddenItemIds: Object.entries(hiddenPropIds)
-            .filter(([, hidden]) => hidden)
-            .map(([id]) => Number(id))
-            .filter(Number.isFinite)
+        hiddenItemIds: items
+            .filter((item) => isPropHidden(hiddenPropIds, item))
+            .map((item) => item.id)
             .sort((a, b) => a - b),
     };
 }
@@ -290,25 +293,45 @@ export interface View3dPayloads {
 }
 
 /**
- * A wall clock both processes share: milliseconds since the Unix epoch, with
- * sub-millisecond precision and no jumps from system clock changes within a
- * process.
+ * The system clock, the only one two windows share. `performance.timeOrigin +
+ * performance.now()` isn't: each page reads the system clock once, as it loads,
+ * then counts on a timer that stops while a Mac or Linux computer sleeps, so
+ * pages loaded before and after a sleep disagree by its length (#1338).
+ *
+ * It jumps when it is corrected, so compare it across windows and time what
+ * happens within one with `performance.now()`.
  */
 export function wallNowMs(): number {
-    return performance.timeOrigin + performance.now();
+    return Date.now();
 }
 
 /**
- * The show time, in milliseconds, at wall time `nowWallMs`.
+ * The oldest a clock can be when the window reads it: the editor sends one
+ * every second while playing, so after a stall the newest is about that old.
+ */
+const MAX_CLOCK_AGE_MS = 1500;
+/** The furthest ahead a clock can start: the web preview schedules its music a moment ahead. */
+const MAX_CLOCK_LEAD_MS = 250;
+
+/**
+ * How long ago `clock` was sent, when it is read at `nowWallMs`: negative if it
+ * starts later. An age that can't be right means the windows' system times
+ * differ (one was corrected in between), so the clock counts as just sent.
+ */
+export function clockAgeMs(clock: View3dClock, nowWallMs: number): number {
+    const age = nowWallMs - clock.anchorWallMs;
+    return age >= -MAX_CLOCK_LEAD_MS && age <= MAX_CLOCK_AGE_MS ? age : 0;
+}
+
+/**
+ * The show time, in milliseconds, `elapsedMs` after the clock was sent.
  *
  * Paused, it's the anchor. Playing, it advances from the anchor at `rate`.
- * A wall time slightly before the anchor (clock skew between processes)
- * holds at the anchor rather than running backwards.
+ * Before the anchor it holds there rather than running backwards.
  */
-export function showTimeAt(clock: View3dClock, nowWallMs: number): number {
+export function showTimeAt(clock: View3dClock, elapsedMs: number): number {
     if (!clock.playing) return clock.anchorShowMs;
-    const elapsed = Math.max(0, nowWallMs - clock.anchorWallMs);
-    return clock.anchorShowMs + elapsed * clock.rate;
+    return clock.anchorShowMs + Math.max(0, elapsedMs) * clock.rate;
 }
 
 /**
@@ -340,7 +363,8 @@ export function isView3dClock(value: unknown): value is View3dClock {
         isFiniteNumber(value.rate) &&
         isFiniteNumber(value.speed) &&
         isFiniteNumber(value.chosenSpeed) &&
-        typeof value.playLoops === "boolean"
+        typeof value.playLoops === "boolean" &&
+        (value.scrubbing === undefined || typeof value.scrubbing === "boolean")
     );
 }
 

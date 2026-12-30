@@ -7,6 +7,7 @@ import {
 } from "@openmarch/drill-interop";
 import { db } from "@/global/database/db";
 import { setFieldImage } from "@/db-functions/fieldImage";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { getFieldProperties } from "@/global/classes/FieldProperties";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import {
@@ -272,10 +273,13 @@ export async function applyDrillAudio(
     if (!audio || audio.data.length === 0) return [];
     let response: Awaited<ReturnType<typeof window.electron.insertAudioBytes>>;
     try {
-        response = await window.electron.insertAudioBytes({
-            name: baseName(audio.name),
-            data: audio.data,
-        });
+        // Main refuses to write audio while an edit is open
+        response = await withTimelineWriteLock(() =>
+            window.electron.insertAudioBytes({
+                name: baseName(audio.name),
+                data: audio.data,
+            }),
+        );
     } catch (error) {
         console.error("The drill's music was not stored", error);
         return [MUSIC_NOT_STORED];

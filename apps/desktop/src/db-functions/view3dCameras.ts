@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@/global/database/db";
+import { withTimelineWriteLock } from "./history";
 import { DbConnection, DbTransaction } from "./types";
 import {
     EMPTY_SHOW_CAMERAS,
@@ -60,13 +61,16 @@ export async function updateShowCameras({
 }): Promise<ShowCameras> {
     const validated = showCamerasSchema.parse(cameras);
     const json_data = JSON.stringify(validated);
-    await db
-        .insert(schema.view3d_cameras)
-        .values({ id: VIEW3D_CAMERAS_ROW_ID, json_data })
-        .onConflictDoUpdate({
-            target: schema.view3d_cameras.id,
-            set: { json_data },
-        })
-        .run();
+    // Under the write lock: inside an open edit it would join it, and be lost if that rolls back
+    await withTimelineWriteLock(() =>
+        db
+            .insert(schema.view3d_cameras)
+            .values({ id: VIEW3D_CAMERAS_ROW_ID, json_data })
+            .onConflictDoUpdate({
+                target: schema.view3d_cameras.id,
+                set: { json_data },
+            })
+            .run(),
+    );
     return validated;
 }

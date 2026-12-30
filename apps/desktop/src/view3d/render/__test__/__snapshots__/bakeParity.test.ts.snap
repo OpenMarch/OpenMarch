@@ -179,6 +179,6 @@ exports[`the bake and its composition, bit for bit > composes the same bones fro
 
 exports[`the bake and its composition, bit for bit > composes the same bones from taller columns 2`] = `"ec047ab14c9f09351703ddb7b520f50dc8df550f3e1490e90246427036d65cec"`;
 
-exports[`the bake and its composition, bit for bit > runs the same GPU compose pass 1`] = `"99996e7c1dc5733de7289549c44b8949ae9cfc1fdace2c042a49edada695cdcb"`;
+exports[`the bake and its composition, bit for bit > runs the same GPU compose pass 1`] = `"0483a8fc280aff06098b9c5303f0beba8a13dc11eea5c09904e74959b5501f6c"`;
 
 exports[`the bake and its composition, bit for bit > samples the same bone origins for the upper body's sway 1`] = `"8953e50c2560fed8318b9f0214a1eb5f40ca958a79ebbdc58125baf1c0093dc0"`;

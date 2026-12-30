@@ -26,12 +26,7 @@ import {
     disposeInstancedGeometry,
     writeMatrix,
 } from "@/view3d/render/instanced-marchers.js";
-import {
-    bakeChannels,
-    type ChannelBake,
-    type ChannelBakeOptions,
-    type HornRowSpec,
-} from "@/view3d/render/channelBake";
+import type { ChannelBake } from "@/view3d/render/channelBake";
 import {
     Composer,
     composedGeometry,
@@ -71,6 +66,14 @@ import { poseArms } from "./armPose";
 import { WornSet } from "./wornSet";
 import { HairSet } from "./hairSet";
 import { HornSet, heldLooks } from "./hornSet";
+import {
+    buildHands,
+    closeHands,
+    hasFingers,
+    playsWithHands,
+    sleevedWrists,
+    withoutMitts,
+} from "./handSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
 import { NO_FLAG_TILES, type FlagTiles } from "./flagDesigns";
 import {
@@ -80,14 +83,6 @@ import {
     type PlumeSocket,
     type PlumeWearer,
 } from "./plumeSet";
-import { mirrorClip, mirrorName } from "./mirrorClip";
-import { plainRow } from "@/view3d/core/marchers/planner";
-import {
-    platformClip,
-    platformRig,
-    platformWeight,
-    type PlatformRig,
-} from "./platformClip";
 
 /** Where pieces built in the body's frame ride (`bodyFrames`). */
 type BodyFrames = ReturnType<typeof bodyFrames>;
@@ -188,9 +183,13 @@ export function visibleIndex(
     );
 }
 
+/** Names an attribute that belongs to one mesh, not to the body it was made from. */
+const OWN = "own";
+
 /**
  * `disposeInstancedGeometry` for a geometry with its own index: frees the
- * per-instance buffers and that index, never the body's shared buffers.
+ * per-instance buffers, that index and any attribute named {@link OWN},
+ * never the body's shared buffers.
  */
 function disposeMarcherGeometry(
     g: THREE.BufferGeometry,
@@ -200,10 +199,10 @@ function disposeMarcherGeometry(
         disposeInstancedGeometry(g);
         return;
     }
-    for (const k of Object.keys(g.attributes))
+    for (const [k, a] of Object.entries(g.attributes))
         if (
-            !(g.attributes[k] as THREE.InstancedBufferAttribute)
-                .isInstancedBufferAttribute
+            !(a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute &&
+            (a as THREE.BufferAttribute).name !== OWN
         )
             g.deleteAttribute(k);
     g.dispose();
@@ -267,86 +266,12 @@ export function slotHoldId(look: UniformLook): string {
     return c ? holdId(c.family, look.options.hold) : NO_HOLD;
 }
 
-/** Which foot the band steps off on. "right" plays every clip mirrored. */
-export type StepOffFoot = "left" | "right";
-
-/** Whether row `name` bakes mirrored, and the row it mirrors. */
-function mirrored(name: string, foot: StepOffFoot) {
-    const { row, mirrored: rightFootRow } = plainRow(name);
-    return { row, mirror: rightFootRow !== (foot === "right") };
-}
-
-/**
- * The clips to load for `names`: each mirrored row's partner too. A row
- * is mirrored when a right-foot move plays it (`mirrorRow`), or for every
- * row when the whole bake is on the right foot.
- */
-export function clipsToLoad(
-    names: readonly string[],
-    foot: StepOffFoot,
-): string[] {
-    const out = new Set(names);
-    for (const n of names) {
-        const { row, mirror } = mirrored(n, foot);
-        if (mirror) out.add(mirrorName(row));
-    }
-    return [...out];
-}
-
-/**
- * The clip a row bakes from: a mirrored row (a right-foot move's, or any
- * row on a right-foot bake) is the mirror of its partner (`mirrorName`), so
- * slides and built turns keep their travel direction while the feet swap;
- * then backward marching and closes go up on the platform of the foot
- * (`platformClip.ts`).
- */
-export function clipForBake(
-    name: string,
-    clips: Record<string, THREE.AnimationClip>,
-    foot: StepOffFoot,
-    rig: PlatformRig,
-): THREE.AnimationClip {
-    const { row, mirror } = mirrored(name, foot);
-    let clip = clips[name] ?? clips[row];
-    if (mirror) {
-        const partner = mirrorName(row);
-        const source = clips[partner];
-        if (!source)
-            throw new Error(
-                `3D View: clip ${partner} isn't loaded to mirror as ${name}`,
-            );
-        clip = mirrorClip(source, name);
-    }
-    const weight = platformWeight(name);
-    return weight ? platformClip(clip, rig, weight) : clip;
-}
-
-/**
- * Every v4u body shares one skeleton, so any of them bakes for all. The
- * Feet rows are the clips, each from `clipForBake`; the Horn/Equipment rows
- * are `horn` (holds and transitions, `hornRows.ts`). Rows add up across the
- * channels: a clip bakes once whatever the marchers carry.
- */
-export function bakeForBodies(
-    bodies: ReadonlyMap<BodyType, LoadedBody>,
-    clips: Record<string, THREE.AnimationClip>,
-    foot: StepOffFoot = "left",
-    horn: readonly HornRowSpec[] = [],
-    /** When given, only these Feet rows are baked: the ones marchers play. */
-    only?: ReadonlySet<string>,
-    /** The device's limits and what the CPU keeps (`bakeChannels`). */
-    opts: ChannelBakeOptions = {},
-): ChannelBake {
-    const first = bodies.values().next().value;
-    if (!first) throw new Error("3D View: no bodies to bake on");
-    const rig = platformRig(first.mesh.skeleton);
-    const feet: Record<string, THREE.AnimationClip> = {};
-    for (const name of Object.keys(clips)) {
-        if (only && !only.has(name)) continue;
-        feet[name] = clipForBake(name, clips, foot, rig);
-    }
-    return bakeChannels(first.scene, { feet, horn }, opts);
-}
+export {
+    bakeForBodies,
+    clipForBake,
+    clipsToLoad,
+    type StepOffFoot,
+} from "./bakeClips";
 
 export class MarcherBodies {
     readonly group = new THREE.Group();
@@ -366,6 +291,8 @@ export class MarcherBodies {
     /** The pit's mallets and sticks, in the hands of the slots playing what they play (`setPlaying`, `setGear`). */
     private readonly mallets: WornSet;
     private readonly sticks: WornSet;
+    /** The hands of the performers who handle guard equipment, at high quality (`handSet.ts`). */
+    private readonly hands: WornSet | null;
     /** The hair of everyone without a hat, one mesh per detail (`hairSet.ts`). */
     readonly hair: HairSet;
     /** Per slot: 1 while it holds the pit's playing pose (`setPlaying`). */
@@ -388,6 +315,10 @@ export class MarcherBodies {
     private readonly holdIds: string[];
     /** Per slot: which of its held looks draws (`heldLooks`). */
     private readonly heldOf: Uint8Array;
+    /** Per slot: 1 while its hands are on something other than guard equipment (`closeHands`). */
+    private readonly handsPlay: Uint8Array;
+    /** Per slot, per held look: whether it is such a thing. */
+    private readonly playsHeld: readonly (readonly boolean[])[];
     /** The count clock of the last `writeFrame`. */
     private count = 0;
     private headIndex: number | null = null;
@@ -427,6 +358,10 @@ export class MarcherBodies {
         this.headYawOf = new Float32Array(looks.length);
         this.holdIds = looks.map((l) => slotHoldId(l.uniform));
         this.heldOf = new Uint8Array(looks.length);
+        this.handsPlay = new Uint8Array(looks.length);
+        this.playsHeld = looks.map((look) =>
+            heldLooks(look).map((_, held) => playsWithHands(look, held)),
+        );
 
         this.contact = new BlobShadows(looks.length);
         this.group.add(this.contact.mesh);
@@ -437,14 +372,29 @@ export class MarcherBodies {
         // at low. Looks that differ only in what they carry share a mesh.
         const groups = new Map<
             string,
-            { type: BodyType; look: UniformLook; slots: number[] }
+            {
+                type: BodyType;
+                look: UniformLook;
+                slots: number[];
+                fingers: boolean;
+            }
         >();
         looks.forEach((l, i) => {
             const u = bodyKey(l.uniform);
-            const key = quality === "low" ? u : `${l.body.bodyType}|${u}`;
+            // the block bodies keep their box hands
+            const fingers = quality === "high" && hasFingers(l);
+            const key =
+                quality === "low"
+                    ? u
+                    : `${l.body.bodyType}|${u}${fingers ? "|fingers" : ""}`;
             let g = groups.get(key);
             if (!g) {
-                g = { type: l.body.bodyType, look: l.uniform, slots: [] };
+                g = {
+                    type: l.body.bodyType,
+                    look: l.uniform,
+                    slots: [],
+                    fingers,
+                };
                 groups.set(key, g);
             }
             g.slots.push(i);
@@ -521,6 +471,15 @@ export class MarcherBodies {
         const skeleton = anyBody.mesh.skeleton;
         const onBody = bodyFrames(skeleton, poseArms(skeleton, PIT_PLAYING));
         [this.mallets, this.sticks] = this.buildGear(onBody, looks.length);
+        const hands =
+            quality === "high"
+                ? buildHands(skeleton, looks, this.composer)
+                : null;
+        this.hands = hands?.set ?? null;
+        if (hands) {
+            this.materials.push(...hands.materials);
+            this.group.add(hands.set.mesh);
+        }
         // (the block bodies wear the simplest hair, on their block heads)
         this.hair = new HairSet(looks, this.composer, quality, bodies);
         this.materials.push(...this.hair.materials);
@@ -610,14 +569,29 @@ export class MarcherBodies {
     private buildMesh(
         bodies: ReadonlyMap<BodyType, LoadedBody>,
         material: THREE.Material,
-        g: { type: BodyType; look: UniformLook; slots: number[] },
+        g: {
+            type: BodyType;
+            look: UniformLook;
+            slots: number[];
+            fingers: boolean;
+        },
     ) {
-        const source = this.blockSource ?? bodies.get(g.type)!.mesh.geometry;
+        const body = bodies.get(g.type)!.mesh;
+        const source = this.blockSource ?? body.geometry;
         // the plume is drawn by `plumeSet.ts`, so the body leaves its own out
-        const filtered = visibleIndex(source, g.look, [PART.plume]);
+        let filtered = visibleIndex(source, g.look, [PART.plume]);
+        const index = filtered ?? source.index;
+        // and `handSet.ts` draws these hands
+        if (g.fingers && index)
+            filtered = withoutMitts(source, index, body.skeleton);
         const own: MeshEntry["own"] = filtered ? "index" : "shared";
         const geometry = composedGeometry(source, g.slots.length);
         if (filtered) geometry.setIndex(filtered);
+        if (g.fingers) {
+            const parts = sleevedWrists(source);
+            parts.name = OWN;
+            geometry.setAttribute("_part", parts);
+        }
         const mesh = new THREE.InstancedMesh(
             geometry,
             material,
@@ -648,11 +622,12 @@ export class MarcherBodies {
         return row;
     }
 
-    /** Draw calls this set issues per frame: a body mesh per group, plus the plumes, hair, mallets in use, instruments and silks. */
+    /** Draw calls this set issues per frame: a body mesh per group, plus the plumes, hair, hands, mallets in use, instruments and silks. */
     get drawCalls(): number {
         return (
             this.entries.length +
             (this.plumes?.drawCalls ?? 0) +
+            (this.hands ? 1 : 0) +
             this.hair.drawCalls +
             (this.mallets.mesh.count > 0 ? 1 : 0) +
             (this.sticks.mesh.count > 0 ? 1 : 0) +
@@ -832,6 +807,22 @@ export class MarcherBodies {
             mesh.instanceMatrix.needsUpdate = true;
         }
         this.plumes?.writeFrame(xz, heading, placed, this.scaleOf, lift);
+        if (this.hands) {
+            this.hands.writeFrame(
+                xz,
+                heading,
+                placed,
+                this.scaleOf,
+                lift,
+                null,
+            );
+            for (let i = 0; i < this.handsPlay.length; i++)
+                this.handsPlay[i] =
+                    this.playingOf[i] || this.playsHeld[i][this.heldOf[i]]
+                        ? 1
+                        : 0;
+            closeHands(this.hands, this.handsPlay);
+        }
         this.hair.writeFrame(
             xz,
             heading,
@@ -901,6 +892,7 @@ export class MarcherBodies {
             mesh.dispose();
         }
         this.plumes?.dispose();
+        this.hands?.dispose();
         this.hair.dispose();
         this.mallets.dispose();
         this.sticks.dispose();

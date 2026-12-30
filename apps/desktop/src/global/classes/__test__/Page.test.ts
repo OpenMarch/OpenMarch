@@ -7,7 +7,7 @@ import Page, {
 } from "../Page";
 import Measure from "../Measure";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import Beat from "../Beat";
+import Beat, { calculateTimestamps } from "../Beat";
 import { conToastError } from "@/utilities/utils";
 import { DatabasePage, FIRST_BEAT_ID, FIRST_PAGE_ID } from "@/db-functions";
 import tolgee from "@/global/singletons/Tolgee";
@@ -361,6 +361,58 @@ describe("Page", () => {
         it("returns the number when the last page is a subset", () => {
             expect(getLastPageNumber([false, false, true, true])).toBe(1);
             expect(getLastPageNumber([false, false, true, true], 10)).toBe(11);
+        });
+    });
+
+    describe("fromDatabasePages timestamps", () => {
+        // 92 bpm, where sums of the count's length aren't exact
+        const count = 60 / 92;
+        const build = (startBeats: number[], beatCount: number) => {
+            const beats = calculateTimestamps(
+                Array.from(
+                    { length: beatCount },
+                    (_, i) =>
+                        ({
+                            id: i,
+                            position: i,
+                            index: i,
+                            duration: i === FIRST_BEAT_ID ? 0 : count,
+                        }) as Beat,
+                ),
+            );
+            const pages = fromDatabasePages({
+                databasePages: startBeats.map(
+                    (start_beat, id) =>
+                        ({ id, start_beat, is_subset: false }) as DatabasePage,
+                ),
+                allMeasures: [],
+                allBeats: beats,
+                lastPageCounts: 8,
+            });
+            return { beats, pages };
+        };
+
+        it("starts every page with its first beat when counts before set 1 are in no page (#1018)", () => {
+            const { beats, pages } = build([0, 3, 7, 23, 39], 47);
+            expect(pages[1]!.timestamp).toBeCloseTo(2 * count, 9);
+            for (const page of pages)
+                expect(page.timestamp).toBeCloseTo(page.beats[0]!.timestamp, 9);
+            const last = pages.at(-1)!;
+            expect(last.timestamp + last.duration).toBeCloseTo(
+                beats.at(-1)!.timestamp + count,
+                9,
+            );
+        });
+
+        it("starts each page exactly where the last one ends when every count is in a page", () => {
+            const { pages } = build([0, 1, 5, 21, 37], 45);
+            // Exact: a rounding difference can add a frame to an exported video
+            let end = 0;
+            for (const page of pages) {
+                expect(page.timestamp).toBe(end);
+                end += page.duration;
+            }
+            expect(pages.map((page) => page.counts)).toEqual([0, 4, 16, 16, 8]);
         });
     });
 

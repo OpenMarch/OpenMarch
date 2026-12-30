@@ -25,8 +25,8 @@ import { bakeForBodies } from "@/view3d/window/performers/marchers/marcherBodies
 import { BakeRowWriter } from "../channelBake";
 import {
     BASE_LIMITS,
-    BONE_FLOATS,
     TEXEL_FLOATS,
+    boneElement,
     boneOffset,
     rowTexels,
     type BakeExcerpt,
@@ -265,16 +265,13 @@ describe("a change written into the pool", async () => {
         const f = full.rows[changes[1]];
         const cpu = excerpt.cpu as BakeExcerpt;
         for (let b = 0; b < bones; b++) {
-            const s = cpu.slot[b];
-            if (s < 0) continue;
+            if (cpu.slot[b] < 0) continue;
             for (let i = 0; i <= f.frames; i++) {
-                const o = ((r.row + i) * cpu.kept + s) * BONE_FLOATS;
-                const fo = boneOffset(full.image!, bones, f.row + i, b);
-                expect(
-                    Array.from(cpu.data.subarray(o, o + BONE_FLOATS)),
-                ).toEqual(
-                    Array.from(full.image!.data.subarray(fo, fo + BONE_FLOATS)),
-                );
+                for (let k = 0; k < 16; k++)
+                    if (k % 4 < 3)
+                        expect(boneElement(cpu, bones, r.row + i, b, k)).toBe(
+                            boneElement(full.image!, bones, f.row + i, b, k),
+                        );
             }
         }
     });

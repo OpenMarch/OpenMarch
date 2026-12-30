@@ -334,7 +334,7 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
     sized from the median body), amended 2026-11-24: see
     [uniform-artwork.md](uniform-artwork.md). Floor props use the floor resolution.
   - Cut outlines come from traced vendor silhouettes (research
-    `research/silk-cuts`); low-confidence shapes carry a "shape from vendor
+    [silk-cuts](../research/silk-cuts/silk-cuts.md)); low-confidence shapes carry a "shape from vendor
     photo" note. Templates mark the pole sleeve strip (about 3 in) with a
     dashed guide line. When a fixed safe-area inset doesn't fit a small
     item, it shrinks to a quarter of the shorter side, with a quiet note
@@ -447,7 +447,8 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
   click is never dead and a rage click unlocks nothing. Locking and
   unlocking write only the flag: the old "one position for the whole show"
   meaning (a drag set the home and cleared moves) is gone. Equipment starts
-  locked; drawn props start unlocked. A selected prop shows no resize or turn
+  locked; drawn props start unlocked. Performers lock the same way
+  (`marchers.locked`), and a pit preset's players start locked. A selected prop shows no resize or turn
   handles until its right-click menu's Resize and turn, since props are
   usually drawn at their real size; they go when the selection changes.
 - **Hidden** is a per-user view preference (`UiSettingsStore.hiddenPropIds`),
@@ -735,6 +736,11 @@ How it is built:
   The cloth can't tell from the pole alone: a carve and a slam start as a spin does. Every
   other move is as it was. The page that scrubs one move reads the same
   (`silkInPlaneAt`).
+- **Open in a double time** (2026-12-30, first take). Its fly lagged so far behind the
+  pole that it lay folded right back over the silk for as long as the spin lasted. The move
+  now says `silkOpens`: once its silk is in the plane, the air by the cloth goes round with
+  it (`fast`) and a sharp bend opens again (`unfolds`, `folded`) toward the outside of the
+  spin. No other move has it, at any tempo.
 - **In a toss** (owner, 2026-12-22: "in a toss the fabric is almost entirely parallel with
   the sideline"; it blew up to 3.6 ft toward the front and back). The toss and the 45 toss
   say `silkInPlane` too, counted from the release, and their silk stays in the plane the
@@ -769,9 +775,8 @@ How it is built:
   front, the silk is 2 ft ahead of its pole standing, level with it at 1 ft/s, and back
   along the performer and a raised arm at 8 to 5, 4 ft past their right side. Where the
   pole sweeps faster than they walk, the sweep is the wind and the walk has only its
-  share (`ahead`, `back`, `sweep`, `calm`, `gust`), so in a carve, a drop spin, double
-  time or a flutter the silk still flies ahead of its pole as it turns, a little less the
-  faster they march. One set of rules covers standing, traveling, spins, wags and stops.
+  share (`ahead`, `back`, `sweep`, `calm`, `gust`). One set of rules covers standing,
+  traveling, turning poles and stops.
 - **The same at every count.** Nothing is kept from one drawn frame to the next that the
   count doesn't give. The springs are replayed over the last 2 to 3 seconds of the show,
   through its tempo, in 1/40 s steps at fixed moments of show time, from a start that
@@ -779,8 +784,9 @@ How it is built:
   is read from the plan (the Feet, the Horn/Equipment channel, the heading, the travel),
   never from what was last drawn. Played, each frame goes on from the last step; scrubbed
   back, from the last of the states kept every quarter second; jumped to, the window is
-  replayed. The numbers are the same to the last bit, so playing, scrubbing, seeking and
-  a 3D video export draw the same silk for the same count. Before a show's first count the
+  replayed, over a few frames in the live view. The numbers are the same to the last bit, so playing, scrubbing, seeking and
+  a 3D video export draw the same silk for the same count, in the live view once those
+  frames have passed. Before a show's first count the
   pole is taken as held where it is at that count, and a piece just picked up as held all
   along. A performer who stands closed for a paused show keeps the silk they march with.
 - **Direction changes built while the show plays** (section 8.3 of
@@ -791,10 +797,10 @@ How it is built:
   marches through counts as near the playhead for those 3 seconds after it ends
   (`silkMemory`): it isn't let go or exchanged while the silk still shows it, and a
   paused show and an export build it too. So the silk is the same at a count once the
-  changes of the 3 seconds before it are built: always in an export, its first frame
-  included, and in a paused show once it has caught up. It isn't in the first 3 seconds of
+  changes of the 3 seconds before it are built: in an export from its first frame,
+  and in a paused show once it has caught up. It isn't in the first 3 seconds of
   play after a jump to just past a change, since a playing show builds only what is ahead,
-  nor past a change that had no room or couldn't be built. There the silk follows the
+  nor, in an export too, past a change that had no room or couldn't be built. There the silk follows the
   swap the performer was given, and it differs only in how it swings.
 - **The performer.** Each segment is stopped at a body about the performer's upright,
   given as shares of their height: a column from the feet to the shoulders (0.82), wider
@@ -812,8 +818,7 @@ How it is built:
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. Where it comes down it slides out to
   that place at most 3 m/s, so it doesn't jump. The surface bends up from it and stays
-  0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
-  at flat right and flat left, and its fly is 4 ft 6 in, so 7 in of it lie on the turf.
+  0.9 in above, so nothing is cut off at a floor.
 - **Surface (`silkNet.ts`).** A smooth sheet through the segments' ends, with folds where
   the strips come together and a traveling ripple that grows with the air. It is worked
   out in the vertex shader before skinning, in the silk's own frame, on a grid of 24 × 16
@@ -878,11 +883,32 @@ How it is built:
   As a drop spin stops, the cloth is carried about 30 degrees above its rest, the
   sleeve first and the fly last, and falls back into it in three quarters of a second.
 
-- **Cost**, CPU on an M1 Pro, a 60th of a second of play: 1.13 ms for 40 flags (0.74
-  at `low`) and 1.65 ms for 60 (1.12). A jump to a far count replays every silk once: 28
-  ms on average for 40 flags and 42 for 60, at most 49 and 74. Scrubbing back costs 3.6
-  ms for 40 and 5.4 for 60, and a long show (1,600 counts) no more than a short one by
-  more than a tenth.
+- **A jump is spread over frames** (`SILK_SPREAD`, `silkNets.ts`): 5 for 40 flags, 12 for 100,
+  45 for 400. A frame of the live view replays a fixed number of steps, about 10 silks from
+  nothing, and the view keeps drawing, paused or not, until each is exactly the silk of its
+  count. Those that have waited longest go first, and a third of the steps is theirs however
+  much the others take, so every silk gets its turn even where the show outruns the frames. A
+  waiting silk keeps the shape it was last drawn in and goes along with its pole, so a paused
+  show whose silks are worked out again doesn't stir. Once its pole leans more than 45
+  degrees from where it was, or if it wasn't on screen, it hangs still instead. A silk with
+  little to replay, as in play, is never put off. An export works out every silk in every
+  frame.
+- **Cost**, main-thread time in the silks alone, on an M1 Pro in Node 24 with a made-up band
+  whose flags spin, toss, cone, carve and flutter while they stand, march and turn (2026-12-30;
+  each moment's best of 2 runs):
+
+  |                                                                   | 40 flags | 60           | 100          |
+  | ----------------------------------------------------------------- | -------- | ------------ | ------------ |
+  | A frame of play at 60 fps, mean                                   | 1.0 ms   | 1.5 ms       | 2.7 ms       |
+  | The same at `low`                                                 | 0.75 ms  | not measured | not measured |
+  | A frame scrubbing back, mean                                      | 2.0 ms   | 3.0 ms       | 5.4 ms       |
+  | Longest frame after a jump, without guard moves                   | 10 ms    | 11 ms        | 12 ms        |
+  | Frames until every silk is exact                                  | 5        | 7            | 12           |
+  | Longest frame when all are picked up at once, without guard moves | 10 ms    | 11 ms        | 14 ms        |
+  | A whole jump in one frame, as an export's first, mean             | 42 ms    | 64 ms        | 115 ms       |
+
+  40 pairs of swing flags, 80 silks, take 2.1 ms a frame of play.
+
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
   - The hands that come to catch a toss go through its flat silk just before the catch:
@@ -904,6 +930,11 @@ How it is built:
   - At `low`, with fewer strips, a move into a slam or a pop passes its bar by up to 7
     degrees.
   - Cloth over the edge of a platform lies at the deck's height past the edge.
+  - After a jump, in a fast scrub, or when many flags are picked up on one count, some silks
+    wait stiff or hanging on their poles and then take their place in the swing at once. A
+    waiting silk can lie in its performer or the ground for those frames.
+  - Where the show outruns the frames, silks catch up slowly after a jump: up to 5 s for 100
+    flags at 5 frames a second, and 3 s for 400 at 30.
 
 ### On the 2D field
 
@@ -1163,7 +1194,7 @@ readout) [22].
   [26.11]. Amended 2026-10-16: a section without a 2D fill shows the guard
   uniform preset's patterned silk instead.
 - Swing flags grow to the real 44 × 66 in Cut [03, 10].
-- Silks stop shading like chrome, hang at rest and billow on the move, and
+- Silks stop shading like chrome, hang at rest and swing with momentum, and
   drop from a 56 × 36 to a 24 × 16 grid [02, 10].
 - What performers carry is unchanged [07].
 - A Base floor Artwork, once set, replaces the background-image tarp [26.18].

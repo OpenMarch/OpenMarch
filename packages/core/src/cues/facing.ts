@@ -11,6 +11,7 @@
  * Each performer turns from the angle they held: Front, Back, Side 1 and Side 2 go to the nearest equivalent angle from it, Turn left 45° and
  * Turn right 45° from it, and Angle to exactly the angle the cue says.
  */
+import { travelEnd, type TravelPath } from "./travel";
 import type { CueSegment } from "./types";
 
 /** The angle of Front, Back, Side 1 and Side 2, before the nearest equivalent is taken. */
@@ -45,8 +46,8 @@ export function nearestEquivalentDegrees(target: number, from: number): number {
 
 /**
  * Where a Facing value turns a performer facing `from`: Front, Back and the sides to the nearest
- * equivalent angle, the 45° turns from it, Angle to its `degrees`. Values not offered yet
- * (direction of travel, toward a point) need the drill, so here they keep `from`.
+ * equivalent angle, the 45° turns from it, Angle to its `degrees`. Values that depend on the drill
+ * (direction of travel, toward a point) are resolved separately, so here they keep `from`.
  */
 export function facingTargetDegrees(
     value: string | null,
@@ -78,6 +79,11 @@ export function facingDegreesAt(
     let at = segments[0]?.fromDegrees ?? segments[0]?.degrees ?? 0;
     for (const seg of segments) {
         if (seg.from > count) break;
+        if (seg.travelDegrees?.length) {
+            if (count < seg.to) return travelDegreesAt(seg, count);
+            at = seg.travelEnd ?? at;
+            continue;
+        }
         const to = seg.degrees ?? at;
         if (seg.kind === "transition" && count < seg.to) {
             const from = seg.fromDegrees ?? at;
@@ -87,4 +93,106 @@ export function facingDegreesAt(
         at = to;
     }
     return at;
+}
+
+/** A direction-of-travel segment's angle at `count`: where the path points then, unwrapped. */
+function travelDegreesAt(seg: CueSegment, count: number): number {
+    const c = Math.floor(count);
+    const step = seg.travelDegrees![c - seg.from]!;
+    const heading = seg.travelPath?.headingAt(count) ?? null;
+    return heading === null ? step : nearestEquivalentDegrees(heading, step);
+}
+
+/**
+ * Adds each performer's angle to their Facing segments (fork #993), which come from the same
+ * lasting timeline as every type's (`lastingTimeline`): `start`, their default, until their first
+ * cue (front, 0°, unless the section gives another: bass drums, side 2, 90°); a cue's turn leads
+ * into its count (`transitionSegment`) at an even speed, from the angle they held before to where
+ * the value takes them from there (`facingTargetDegrees`). `start` is passed in rather than read
+ * from the default segment, which isn't there when their first turn starts on count 0.
+ *
+ * Direction of travel follows `travel`, their path: a turn into it lands on the path's direction
+ * at its first step, a hold keeps the direction they arrived in, and the next cue turns from there,
+ * the laps of their path left out (`withoutLaps`).
+ */
+export function withFacingDegrees(
+    segments: readonly CueSegment[],
+    start: number,
+    travel?: TravelPath,
+): CueSegment[] {
+    let current = start;
+    return segments.map((seg, i) => {
+        const from = current;
+        const travels = travel && seg.value === "builtin:facing.travel";
+        if (seg.kind !== "transition") {
+            if (!travels || seg.to <= seg.from)
+                return { ...seg, fromDegrees: from, degrees: current };
+            const followed = followTravel(seg, travel, current);
+            current = followed.travelEnd!;
+            return { ...followed, fromDegrees: from };
+        }
+        if (travels) {
+            // During an opening hold look ahead only as far as this cue lasts.
+            const lasting = segments[i + 1];
+            const end = lasting?.cueId === seg.cueId ? lasting.to : seg.to + 1;
+            for (let c = seg.to; c < Math.min(end, travel.steps.length); c++) {
+                const step = travel.steps[c];
+                if (step == null) continue;
+                current = nearestEquivalentDegrees(
+                    travel.headingAt(c) ?? step,
+                    from,
+                );
+                break;
+            }
+        } else current = facingTargetDegrees(seg.value, seg.settings, from);
+        return { ...seg, fromDegrees: from, degrees: current };
+    });
+}
+
+/**
+ * The angle within half a turn of the front. The laps a path takes aren't spins anyone asked for:
+ * counted, an Angle after three circles would unwind them.
+ */
+function withoutLaps(degrees: number): number {
+    // a hair past half a turn is still the back, whichever way it was rounded
+    const wrapped = degrees - 360 * Math.ceil((degrees - 180 - 1e-6) / 360);
+    return wrapped === 0 ? 0 : wrapped;
+}
+
+/** A direction-of-travel segment with its angles, for a performer facing `from` as it starts. */
+function followTravel(
+    seg: CueSegment,
+    travel: TravelPath,
+    from: number,
+): CueSegment {
+    const travelDegrees: number[] = [];
+    let current = from;
+    let moving = false;
+    let moved = false;
+    /** Where the last step left them facing: the path's direction as it ended */
+    const arrive = (count: number) => {
+        if (moving)
+            current = nearestEquivalentDegrees(
+                travelEnd(travel, count) ?? current,
+                current,
+            );
+        moving = false;
+    };
+    for (let c = seg.from; c < seg.to; c++) {
+        const step = travel.steps[c];
+        if (step == null) arrive(c - 1);
+        else {
+            current = nearestEquivalentDegrees(step, current);
+            moving = moved = true;
+        }
+        travelDegrees.push(current);
+    }
+    arrive(seg.to - 1);
+    const out = { ...seg, travelDegrees, travelPath: travel };
+    return {
+        ...out,
+        degrees: travelDegreesAt(out, seg.from),
+        // not having moved, they keep the angle they had, spins and all
+        travelEnd: moved ? withoutLaps(current) : current,
+    };
 }

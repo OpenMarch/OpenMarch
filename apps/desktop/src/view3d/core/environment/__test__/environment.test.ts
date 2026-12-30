@@ -33,6 +33,7 @@ import {
     setTexturePainting,
     videoBoard,
 } from "..";
+import { drawnNow } from "./crowdDrawn";
 
 beforeAll(() => setTexturePainting(false));
 
@@ -422,6 +423,25 @@ describe("buildCrowd", () => {
         expect(p.away[0]).toBe(0xc23b3b);
     });
 
+    it("setLevel dims every style from its own colors, and back", () => {
+        for (const style of ["blocks", "people"] as const) {
+            const crowd = buildCrowd(straightRows(3, 20), {
+                density: 1,
+                style,
+            });
+            const colors = [crowd.mesh, crowd.near]
+                .filter((m) => m !== null)
+                .map((m) => (m.material as MeshStandardMaterial).color);
+            const full = colors.map((c) => c.r);
+            crowd.setLevel(0.5);
+            crowd.setLevel(0.5);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i] / 2, 6));
+            crowd.setLevel(1);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i], 6));
+            crowd.dispose();
+        }
+    });
+
     it("clearAround hides people in range and the latest call wins", () => {
         const crowd = buildCrowd(straightRows(10, 60), { density: 1 });
         const total = crowd.count;
@@ -502,6 +522,29 @@ describe("buildCrowd", () => {
         const mean = shader.uniforms.uCrowdMean.value as Color;
         expect(mean.r).toBeCloseTo(1, 5);
         expect(mean.g).toBeCloseTo(0, 5);
+        crowd.dispose();
+    });
+
+    it("dims a card's legs, hair and skin with its shirt", () => {
+        const crowd = buildCrowd(straightRows(2, 10), {
+            density: 1,
+            style: "people",
+        });
+        const material = crowd.mesh.material as MeshStandardMaterial;
+        const shader = {
+            uniforms: {},
+            vertexShader: "",
+            fragmentShader: "#include <color_fragment>",
+        } as unknown as Parameters<typeof material.onBeforeCompile>[0];
+        material.onBeforeCompile(shader, undefined as never);
+        const body = shader.fragmentShader.split(
+            "#include <color_fragment>",
+        )[1];
+        for (const part of ["vCardLegs", "vCardHair", "vCardSkin"]) {
+            const uses = body.split(part).slice(1);
+            expect(uses.length).toBeGreaterThan(0);
+            for (const after of uses) expect(after).toMatch(/^ \* diffuse\b/);
+        }
         crowd.dispose();
     });
 
@@ -598,6 +641,13 @@ describe("buildCrowd", () => {
             else expect(back).toEqual([]);
             base.dispose();
 
+            // The seat is the crowd's own copy: a caller may reuse its tuple.
+            const spot: [number, number, number] = [...eye];
+            crowd.clearAround(spot, 1);
+            spot[0] = 25;
+            crowd.follow([eye[0], eye[1] + 2, eye[2] + 2]);
+            expect(crowd.visibleCount()).toBe(total - hiddenNear);
+
             // Up in the air, with nobody near: only the radius applies.
             crowd.clearAround([0, 50, 40], 1);
             expect(zeroed()).toEqual([]);
@@ -609,6 +659,61 @@ describe("buildCrowd", () => {
             crowd.dispose();
         },
     );
+
+    it.each(["blocks", "people"] as const)(
+        "a crossfade's two cameras each keep their own seats clear (%s)",
+        (style) => {
+            const crowd = buildCrowd(straightRows(10, 60), {
+                density: 1,
+                style,
+                keepInView: { minX: -30, maxX: 30, minZ: -5, maxZ: 9 },
+            });
+            const out: [number, number, number] = [-20, 4.5, 17.2];
+            const into: [number, number, number] = [20, 4.5, 17.2];
+            crowd.clearAround(out, 5);
+            const outgoing = drawnNow(crowd);
+            const alone = crowd.visibleCount();
+
+            const incoming = crowd.incoming();
+            expect(crowd.incoming()).toBe(incoming);
+            incoming.clearAround(into, 5);
+            // The main view is still the outgoing camera's, each frame it follows
+            crowd.follow(out);
+            expect(drawnNow(crowd)).toEqual(outgoing);
+            expect(crowd.visibleCount()).toBe(alone);
+
+            crowd.drawFor("incoming");
+            const faded = drawnNow(crowd);
+            crowd.drawFor("main");
+            expect(drawnNow(crowd)).toEqual(outgoing);
+
+            // What the incoming camera showed is what its cut then shows
+            crowd.clearAround(into, 5);
+            expect(drawnNow(crowd)).toEqual(faded);
+            expect(faded.all).not.toEqual(outgoing.all);
+            expect(faded.all.size).toBe(crowd.visibleCount());
+            crowd.dispose();
+        },
+    );
+
+    it("keepClear does nothing until its point moves", () => {
+        const crowd = buildCrowd(straightRows(10, 60), { density: 1 });
+        const written = () => crowd.mesh.instanceMatrix.version;
+        const start = written();
+        crowd.keepClear(null, 5);
+        expect(written()).toBe(start);
+        crowd.keepClear([0, 2, 14], 5);
+        const hidden = crowd.count - crowd.visibleCount();
+        expect(hidden).toBeGreaterThan(0);
+        const cleared = written();
+        crowd.keepClear([0, 2, 14], 5);
+        expect(written()).toBe(cleared);
+        crowd.keepClear([1, 2, 14], 5);
+        expect(written()).toBeGreaterThan(cleared);
+        crowd.keepClear(null, 5);
+        expect(crowd.visibleCount()).toBe(crowd.count);
+        crowd.dispose();
+    });
 
     it("clearAround keeps the matrix finite", () => {
         const crowd = buildCrowd(straightRows(4, 20), { density: 1 });

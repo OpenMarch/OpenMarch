@@ -39,12 +39,15 @@ import {
     readBone,
     releaseAfterUpload,
     writeBone,
+    writeHandShape,
     writeTurnData,
+    type BakeExcerpt,
     type BakeFormat,
     type BakeImage,
     type BakeLimits,
     type BakeSource,
 } from "./bakeFormat";
+import { BLADE_HAND, type HandShape } from "@/view3d/core/marchers/hand";
 import { excerptBones } from "./composeMath";
 import { poolSlotCount, type PoolRequest } from "./livePool";
 import {
@@ -67,6 +70,8 @@ export interface ArmHold {
     local: ReadonlyMap<string, THREE.Quaternion>;
     /** The prop bone relative to the right hand's skinning matrix. */
     grip: THREE.Matrix4;
+    /** How the hands are shaped; flat when left out. */
+    hands?: { right: HandShape; left: HandShape };
 }
 
 export interface HornRowSpec {
@@ -172,6 +177,7 @@ export class BakeRowWriter {
     readonly boneNames: string[];
     private readonly inv: THREE.Matrix4[];
     private readonly handR: number;
+    private readonly handL: number;
     private readonly bind: THREE.Matrix4;
     private readonly bindInv: THREE.Matrix4;
     private readonly m = new THREE.Matrix4();
@@ -192,6 +198,7 @@ export class BakeRowWriter {
         this.prop = nb;
         this.stride = nb + 1;
         this.handR = this.bones.findIndex((b) => b.name === "DEF-handR");
+        this.handL = this.bones.findIndex((b) => b.name === "DEF-handL");
         if (this.handR < 0) throw new Error("bakeChannels: no DEF-handR bone");
         // what three's skinning shader forms per bone: bindMatrixInverse * bone world * bone inverse * bindMatrix
         this.bind = mesh.bindMatrix;
@@ -230,6 +237,33 @@ export class BakeRowWriter {
             (propAt ?? (gripAt ? m.multiplyMatrices(hand, gripAt) : hand))
                 .elements,
         );
+    }
+
+    /**
+     * The hands' shapes into row `row`: `from`'s, or `e` of the way from
+     * them to `to`'s. A pose that says nothing of its hands leaves them flat.
+     */
+    writeHands(
+        img: BakeImage,
+        row: number,
+        from: ArmHold,
+        to?: ArmHold,
+        e = 0,
+    ): void {
+        if (!from.hands && !to?.hands) return;
+        for (const side of ["right", "left"] as const) {
+            const bone = side === "right" ? this.handR : this.handL;
+            if (bone < 0) continue;
+            const a = from.hands?.[side] ?? BLADE_HAND;
+            const b = to ? (to.hands?.[side] ?? BLADE_HAND) : a;
+            const mix = (k: 0 | 1 | 2 | 3) => a[k] + (b[k] - a[k]) * e;
+            writeHandShape(img, this.stride, row, bone, [
+                mix(0),
+                mix(1),
+                mix(2),
+                mix(3),
+            ]);
+        }
     }
 
     /** `clip`'s `frames + 1` samples into rows from `row`, a count's {@link SAMPLES_PER_COUNT}. */
@@ -271,15 +305,83 @@ export class BakeRowWriter {
 /** Samples in a clip's rows: a count's {@link SAMPLES_PER_COUNT}, by its length. */
 export const clipFrames = (clip: THREE.AnimationClip) => framesOf(clip);
 
-// eslint-disable-next-line max-lines-per-function -- one sampling loop per row kind, kept together
+/**
+ * A bake's texels and where its rows are, as plain data: what the motion
+ * worker hands back (`motion.worker.ts`), and what `finishBake` makes a
+ * `ChannelBake` from on the thread that draws.
+ */
+export interface BakedChannels {
+    data: Float32Array;
+    layout: BakeLayout;
+    limits: BakeLimits;
+    cpuCopy: CpuCopy;
+    /** The CPU readers' bones, when `cpuCopy` is `excerpt`. */
+    excerpt: BakeExcerpt | null;
+    /** Bones per row: the skeleton's plus the prop bone. */
+    stride: number;
+    prop: number;
+}
+
+/** A full bake on this thread: `bakeChannelData`, then `finishBake`. */
 export function bakeChannels(
     root: THREE.Object3D,
     spec: ChannelBakeSpec,
     opts: ChannelBakeOptions = {},
 ): ChannelBake {
+    const writer = new BakeRowWriter(root);
+    return finishBake(bakeChannelData(root, spec, opts, writer), writer);
+}
+
+/** The texture and the rest of a `ChannelBake` around baked texels; `rig` is a writer on the same skeleton. */
+export function finishBake(
+    baked: BakedChannels,
+    rig: Pick<BakeRowWriter, "turn" | "boneNames">,
+): ChannelBake {
+    const { data, layout, limits, cpuCopy, stride, prop } = baked;
+    const img: BakeImage = {
+        data,
+        width: layout.width,
+        rowsPerColumn: layout.rowsPerColumn,
+    };
+    const texture = bakeTexture(
+        THREE,
+        data,
+        layout.width,
+        layout.rowsPerColumn,
+    );
+    let cpu: BakeSource = img;
+    if (cpuCopy === "excerpt") {
+        cpu = baked.excerpt!;
+        releaseAfterUpload(texture);
+    }
+    return {
+        format: BAKE_FORMAT,
+        texture,
+        limits,
+        image: cpuCopy === "full" ? img : null,
+        cpu,
+        cpuCopy,
+        cpuBytes: cpu.data.byteLength,
+        layout,
+        rows: layout.rows,
+        bones: stride,
+        propBone: prop,
+        rowsPerColumn: layout.rowsPerColumn,
+        bytes: data.byteLength,
+        turn: rig.turn,
+        boneNames: rig.boneNames,
+    };
+}
+
+// eslint-disable-next-line max-lines-per-function -- one sampling loop per row kind, kept together
+export function bakeChannelData(
+    root: THREE.Object3D,
+    spec: ChannelBakeSpec,
+    opts: ChannelBakeOptions = {},
+    writer: BakeRowWriter = new BakeRowWriter(root),
+): BakedChannels {
     const limits: BakeLimits = { ...BASE_LIMITS, ...opts.limits };
     const cpuCopy = opts.cpuCopy ?? "full";
-    const writer = new BakeRowWriter(root);
     const { bones, stride, prop } = writer;
 
     const horn = spec.horn ?? [];
@@ -377,6 +479,7 @@ export function bakeChannels(
                 grip,
                 h.propPath?.(i / r.frames) ?? null,
             );
+            writer.writeHands(img, r.row + i, from, to, e);
         }
     }
     bones.forEach((b, k) => {
@@ -390,39 +493,22 @@ export function bakeChannels(
     // the pool's rows get theirs as they're filled
     writer.writeTurns(img, 0, layout.baked);
 
-    const texture = bakeTexture(THREE, data, width, layout.rowsPerColumn);
-    let cpu: BakeSource = img;
-    if (cpuCopy === "excerpt") {
-        cpu = bakeExcerpt(
-            img,
-            stride,
-            layout.total,
-            excerptBones(
-                boneNames,
-                turn?.root ?? null,
-                layout.channels.body.rows > 0,
-                opts.keep,
-            ),
-        );
-        releaseAfterUpload(texture);
-    }
-    return {
-        format: BAKE_FORMAT,
-        texture,
-        limits,
-        image: cpuCopy === "full" ? img : null,
-        cpu,
-        cpuCopy,
-        cpuBytes: cpu.data.byteLength,
-        layout,
-        rows: layout.rows,
-        bones: stride,
-        propBone: prop,
-        rowsPerColumn: layout.rowsPerColumn,
-        bytes: data.byteLength,
-        turn,
-        boneNames,
-    };
+    const excerpt =
+        cpuCopy === "excerpt"
+            ? bakeExcerpt(
+                  img,
+                  stride,
+                  layout.total,
+                  excerptBones(
+                      boneNames,
+                      turn?.root ?? null,
+                      layout.channels.body.rows > 0,
+                      opts.keep,
+                  ),
+                  turn?.root ?? null,
+              )
+            : null;
+    return { data, layout, limits, cpuCopy, excerpt, stride, prop };
 }
 
 /**
