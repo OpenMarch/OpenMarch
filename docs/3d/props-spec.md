@@ -740,7 +740,7 @@ How it is built:
   pole that it lay folded right back over the silk for as long as the spin lasted. The move
   now says `silkOpens`: once its silk is in the plane, the air by the cloth goes round with
   it (`fast`) and a sharp bend opens again (`unfolds`, `folded`) toward the outside of the
-  spin. No other move has it, at any tempo.
+  spin. The tosses have it too (below); no other spin does, at any tempo.
 - **In a toss** (owner, 2026-12-22: "in a toss the fabric is almost entirely parallel with
   the sideline"; it blew up to 3.6 ft toward the front and back). The toss and the 45 toss
   say `silkInPlane` too, counted from the release, and their silk stays in the plane the
@@ -751,6 +751,14 @@ How it is built:
   after the release to three quarters of one before the catch no cloth is more than 10
   inches from the plane, 18 in a 45, where it goes over the raised hand; at the catch, 18.
   A parallel toss, its pole level, is as it was.
+- **Wide open in a toss** (owner, 2026-12-30: "they should fully expand in the air so we
+  can actually see what is on the flag"). The faster the flag turned, the more its fly
+  curled back over the silk: in a 4 at 120 the fly reached 73% of the way out from its
+  pole on average, 37% at worst. The toss and the 45 toss now say `silkOpens`, and while
+  no hand has the pole the cloth is spread square to it (`opensWide`), only ever toward
+  the side it trails on: spread to whichever side it lay, the two replays a frame blends
+  could settle on opposite sides and cancel out. From half a count after the release
+  until half a count before the catch every strip reaches at least 93% of the way out.
 - **A swing flag's sleeve goes round its pole** (owner, 2026-12-22: "Momentum looks all
   wrong"; `SilkSpec.loose`). The side the cloth is pulled to is one the sleeve has of its
   own (`roll`): the side away from where the pole goes, swung on ahead as the pole brakes

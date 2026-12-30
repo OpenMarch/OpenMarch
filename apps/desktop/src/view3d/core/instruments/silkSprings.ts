@@ -92,6 +92,14 @@ export const SILK_SPRINGS = {
     fast: [4, 7],
     unfolds: 1.1,
     folded: [0.7, 0],
+    /**
+     * A tossed flag's silk is spread wide open, square to its pole, so the
+     * whole print can be read: how fast it comes to that while no hand has the
+     * pole, per second, and from what turn of the pole it starts to and does
+     * wholly, rad/s.
+     */
+    opensWide: 20,
+    opensWideAt: [0.3, 1.2],
     /** How much harder it is flung out then: 1 is twice as hard. */
     steady: 1,
     /**
@@ -1486,6 +1494,25 @@ export class SilkSprings {
             planar *
             Math.max(to[oB + 13] - 1, 0) *
             ramp(P.fast[0], P.fast[1], turn);
+        // square to the pole in that plane, on the side it trails on, and how
+        // firmly a silk in the air is spread that way: not until it is there,
+        // or replays from two starts could spread it to either side
+        const Sx = Nz * Yy - Ny * Yz;
+        const Sy = Nx * Yz - Nz * Yx;
+        const Sz = Ny * Yx - Nx * Yy;
+        let opensBy =
+            Math.max(to[oB + 13] - 1, 0) *
+            (1 - held) *
+            ramp(P.opensWideAt[0], P.opensWideAt[1], turn);
+        if (opensBy > 0) {
+            let trails = 0;
+            for (let r = 0; r < rows; r++) {
+                const i = r * segments * 9;
+                trails += state[i] * Sx + state[i + 1] * Sy + state[i + 2] * Sz;
+            }
+            opensBy *= ramp(0, 0.4, trails / rows);
+        }
+        const spread = 1 - Math.exp(-h * P.opensWide * opensBy);
         const { pulls, winds } = this;
         // how much the travel has of the air there is, over its own square:
         // the pole's sweep stirs up the rest
@@ -1720,6 +1747,16 @@ export class SilkSprings {
                     ex = dx + h * sx - leaves * Nx;
                     ey = dy + h * sy - leaves * Ny;
                     ez = dz + h * sz - leaves * Nz;
+                }
+                if (spread > 0) {
+                    ex += spread * (Sx - ex);
+                    ey += spread * (Sy - ey);
+                    ez += spread * (Sz - ez);
+                    // (and its swing goes with the pole's turn, or it would
+                    // gather against this until it won)
+                    sx += spread * (Wy * dz - Wz * dy - sx);
+                    sy += spread * (Wz * dx - Wx * dz - sy);
+                    sz += spread * (Wx * dy - Wy * dx - sz);
                 }
                 let el = 1 / Math.sqrt(ex * ex + ey * ey + ez * ez);
                 ex *= el;
