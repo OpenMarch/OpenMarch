@@ -5207,6 +5207,12 @@
         "loadingSettings": "Loading workspace settings...",
         "measurementOffset": "Measure Number Offset",
         "noSettingsFound": "No workspace settings found",
+        "numberError": {
+            "any": "Enter a number, such as 1.5",
+            "beforeSaving": "{count, plural, =1 {Fix the number above to save} other {Fix the numbers above to save}}",
+            "whole": "Enter a whole number",
+            "wholeFrom": "Enter a whole number, {min} or higher"
+        },
         "pageNumberOffset": "Page Number Offset",
         "resetToDefaults": "Reset to Defaults",
         "saveChanges": "Save Changes",

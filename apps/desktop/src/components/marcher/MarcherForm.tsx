@@ -29,6 +29,7 @@ import {
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MarcherListContents } from "./MarchersModal";
 import FormField from "../ui/FormField";
+import FieldError, { errorProps } from "../ui/FieldError";
 import { T, useTranslate } from "@tolgee/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -62,22 +63,6 @@ const defaultSection = () => SECTIONS.Other.name;
 const defaultDrillPrefix = "-";
 const defaultDrillOrder = 1;
 const defaultQuantity = 1;
-
-/** Ties an input to its {@link FieldError} while there's something wrong with it */
-const errorProps = (id: string, message: string) =>
-    message ? { "aria-invalid": true, "aria-describedby": id } : {};
-
-/** What's wrong with the field above it, which keeps the button disabled */
-const FieldError = ({ id, message }: { id: string; message: string }) =>
-    message && (
-        <p
-            id={id}
-            role="alert"
-            className="text-sub text-red -mt-8 px-12 text-right"
-        >
-            {message}
-        </p>
-    );
 
 // eslint-disable-next-line react/prop-types, max-lines-per-function
 const MarcherForm: React.FC<MarcherFormProps> = ({
