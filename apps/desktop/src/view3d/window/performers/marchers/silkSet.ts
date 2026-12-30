@@ -477,7 +477,7 @@ export interface SilkMotionFrame {
     history?: SilkHistory;
     /**
      * A live view's frame: after a jump it may leave some silks to the next
-     * ones (`SILK_SPREAD`), hanging until then, and has to be drawn again
+     * ones (`SILK_SPREAD`), and has to be drawn again
      * while {@link SilkSet.left} says so. Without it every silk is as it is
      * at the count, as a video's frames need.
      */
