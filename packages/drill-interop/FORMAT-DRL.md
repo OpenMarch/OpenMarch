@@ -155,7 +155,7 @@ A form is a type id then an object:
 - `504`, `CurveForm`: `Outline` {collection of `Vec2` pointers, 45 samples}, int,
   10 floats (curve parameters), 6 integers, `MemberList` → `MemberListBody`
   {collection of `FormMember` pointers}, form base.
-- `501`, `LineForm`: number of ends (always 2), x and y of each end, float
+- `501`, `LineForm`: number of ends (2 in the one line seen, others are refused), x and y of each end, float
   (spacing between members in 8-to-5 steps), 5 integers (the first is the member
   count), `MemberList` as above, form base.
 - `500`, `PathForm`: length, int, collection of paths (§3.2 layout), members,
@@ -176,8 +176,9 @@ value:
 | `ShowInfo` | v2  | v1  | the second integer after the audio path |
 | `Subset`   | v6  | v5  | the integer after `SubsetAudio`         |
 
-Read by class version, not by release number. Every other class has the same
-version in both.
+Read by class version, not by release number. Every other class checked has the
+same version in both. The 24 file has no curve or path forms, so theirs aren't
+confirmed.
 
 ## 7. Mapping to `DrillShow`
 
