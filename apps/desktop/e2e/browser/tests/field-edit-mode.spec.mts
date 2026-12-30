@@ -470,20 +470,20 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await enterFromSidebar(page);
     const before = await savedXSteps(show);
 
-    // S2 40's tab, two steps toward S2 35 along the top ruler: a move, never a delete
+    // S2 40's tab, four steps toward S2 35 along the top ruler: a move, never a delete
     const forty = await line(page, "x", 16);
     const thirtyFive = await line(page, "x", 24);
     const stepPx = (thirtyFive.tab.x - forty.tab.x) / 8;
     await dragFrom(
         page,
         forty.tab,
-        { x: 2 * stepPx, y: 0 },
+        { x: 4 * stepPx, y: 0 },
         {
             steps: 8,
             beforeRelease: async () => {
                 expect((await editState(page)).drag).toMatchObject({
                     kind: "move",
-                    steps: 18,
+                    steps: 20,
                     overRuler: false,
                 });
                 await expect(
@@ -493,12 +493,12 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
         },
     );
     await waitForIdle(page);
-    await expect.poll(() => savedXSteps(show)).toContain(18);
-    expect(await savedXSteps(show)).toContain(-18);
+    await expect.poll(() => savedXSteps(show)).toContain(20);
+    expect(await savedXSteps(show)).toContain(-20);
     expect(await savedXSteps(show)).toHaveLength(before.length);
 
     // Escape in the middle of a drag: nothing changes, the mode stays on
-    const moved = await line(page, "x", 18);
+    const moved = await line(page, "x", 20);
     await page.mouse.move(moved.screen.x, moved.screen.y);
     await page.mouse.down();
     await page.mouse.move(moved.screen.x + 3 * stepPx, moved.screen.y, {
@@ -509,7 +509,7 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await expect.poll(async () => (await editState(page)).drag).toBeNull();
     await page.mouse.up();
     await waitForIdle(page);
-    expect(await savedXSteps(show)).toContain(18);
+    expect(await savedXSteps(show)).toContain(20);
     expect(await fieldEdit(page)).not.toBeNull();
 
     // Escape while the button is down but before the drag starts: let go of the press, still
@@ -519,7 +519,7 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await page.keyboard.press("Escape");
     await page.mouse.up();
     expect(await fieldEdit(page)).not.toBeNull();
-    expect((await line(page, "x", 18)).selected).toBe(true);
+    expect((await line(page, "x", 20)).selected).toBe(true);
 });
 
 test("H, R and the arrows act on the picked line and its twin, each one undo step", async ({
