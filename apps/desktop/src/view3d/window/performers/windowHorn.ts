@@ -1,7 +1,8 @@
 /**
  * The 3D window's Horn/Equipment channel: every carrier starts on the default
- * hold and follows the compiled Position cues (ADR 0015 D-3). Pure: no
- * three.js.
+ * hold and follows the compiled Position cues (ADR 0015 D-3): horn states,
+ * guard positions and guard moves, before `equipmentSpans.ts` keeps what
+ * fits the piece in hand. Pure: no three.js.
  */
 import type { CueSegment } from "@openmarch/core";
 import type { HoldState } from "@/view3d/core/instruments/holds";

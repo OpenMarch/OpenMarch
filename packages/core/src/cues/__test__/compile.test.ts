@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    ALL_CARRIES,
     CUE_LIBRARY,
     CUE_TYPES,
     compileCues,
@@ -76,7 +77,8 @@ describe("the library", () => {
 
     it("names a default of each type that is one of its values", () => {
         for (const type of CUE_TYPES)
-            for (const holds of ["winds", "flag", "rifle"] as const) {
+            for (const holds of ALL_CARRIES) {
+                if (type === "position" && holds === "none") continue;
                 const id = defaultCueValue(type, holds);
                 expect(cueLibraryValue(id!)?.type).toBe(type);
             }
@@ -85,7 +87,7 @@ describe("the library", () => {
     });
 
     it("locks a toss to momentary", () => {
-        expect(cueLibraryValue("builtin:rifle.toss1")).toMatchObject({
+        expect(cueLibraryValue("builtin:rifle.toss")).toMatchObject({
             natural: "momentary",
             locked: true,
         });
@@ -129,7 +131,7 @@ describe("defaults (ADR 0015 D-2)", () => {
         expect(only(1, "facing").value).toBe("builtin:facing.front");
         expect(only(1, "posture").value).toBe("builtin:posture.neutral");
         expect(only(3, "position").value).toBe("builtin:battery.playing");
-        expect(only(4, "position").value).toBe("builtin:rifle.portArms");
+        expect(only(4, "position").value).toBe("builtin:rifle.rightFlat");
         expect(only(4, "look").value).toBe("builtin:look.guard");
     });
 
@@ -389,13 +391,13 @@ describe("lasting and momentary cues (ADR 0015 D-2)", () => {
 
     it("ignores a lasting toss, and says so", () => {
         const compiled = compile([
-            cue(10, "position", 8, "builtin:rifle.toss1", [4]),
-            cue(11, "position", 16, "builtin:rifle.toss1", [4], { length: 4 }),
+            cue(10, "position", 8, "builtin:rifle.toss", [4]),
+            cue(11, "position", 16, "builtin:rifle.toss", [4], { length: 4 }),
         ]);
         expect(shape(compiled.segments(4, "position"))).toEqual([
-            [0, 16, "default", "builtin:rifle.portArms"],
-            [16, 20, "momentary", "builtin:rifle.toss1"],
-            [20, 32, "default", "builtin:rifle.portArms"],
+            [0, 16, "default", "builtin:rifle.rightFlat"],
+            [16, 20, "momentary", "builtin:rifle.toss"],
+            [20, 32, "default", "builtin:rifle.rightFlat"],
         ]);
         expect(compiled.flags).toEqual([
             { kind: "kind_not_allowed", cueIds: [10], marcherIds: [4] },
@@ -528,15 +530,15 @@ describe("where a value applies (ADR 0015 D-3)", () => {
     it("checks the fit against what Equipment gives on the cue's count", () => {
         const compiled = compile([
             cue(10, "equipment", 8, "builtin:equipment.sabre", [4]),
-            cue(11, "position", 4, "builtin:sabre.toss1", [4], { length: 2 }),
-            cue(12, "position", 12, "builtin:sabre.toss1", [4], { length: 2 }),
+            cue(11, "position", 4, "builtin:sabre.toss", [4], { length: 2 }),
+            cue(12, "position", 12, "builtin:sabre.toss", [4], { length: 2 }),
             cue(13, "position", 16, "builtin:rifle.present", [4]),
         ]);
         expect(shape(compiled.segments(4, "position"))).toEqual([
-            [0, 8, "default", "builtin:rifle.portArms"],
-            [8, 12, "default", "builtin:sabre.set"],
-            [12, 14, "momentary", "builtin:sabre.toss1"],
-            [14, 32, "default", "builtin:sabre.set"],
+            [0, 8, "default", "builtin:rifle.rightFlat"],
+            [8, 12, "default", "builtin:sabre.rightFlat"],
+            [12, 14, "momentary", "builtin:sabre.toss"],
+            [14, 32, "default", "builtin:sabre.rightFlat"],
         ]);
         // both are skipped for what Equipment gives then: a quiet note each
         expect(compiled.notes).toEqual([
@@ -549,7 +551,114 @@ describe("where a value applies (ADR 0015 D-3)", () => {
         ]);
     });
 
+    it("defaults a swing carry to a single swing flag without a section override", () => {
+        const compiled = compile([], {
+            marchers: [{ ...flag, carries: "swing" }],
+        });
+        expect(compiled.segments(5, "equipment")[0]).toMatchObject({
+            value: "builtin:equipment.swingFlag",
+            label: "Swing flag",
+        });
+        expect(heldAt(compiled, 5, 0)).toBe("swing");
+    });
+
+    it("keeps a temporary position's transition on the equipment that plays it", () => {
+        const compiled = compile([
+            cue(10, "position", 4, "builtin:flag.dropSpin", [5], { length: 8 }),
+            cue(11, "equipment", 8, "builtin:equipment.swingFlag", [5]),
+            cue(12, "position", 9, "builtin:swing.side", [5], {
+                length: 4,
+                transition: 5,
+            }),
+            cue(13, "equipment", 12, "builtin:equipment.doubleSwingFlag", [5]),
+        ]);
+        expect(shape(compiled.segments(5, "position"))).toEqual([
+            [0, 4, "default", "builtin:flag.carry"],
+            [4, 8, "momentary", "builtin:flag.dropSpin"],
+            [8, 9, "transition", "builtin:swing.side"],
+            [9, 12, "momentary", "builtin:swing.side"],
+            [12, 32, "default", "builtin:swing.down45"],
+        ]);
+    });
+
+    it("resolves overlapping work per performer across a mixed Flag section at both ends of the show", () => {
+        const ids = [5, 7, 8];
+        const compiled = compile(
+            [
+                cue(10, "equipment", 0, "builtin:equipment.swingFlag", [7]),
+                cue(
+                    11,
+                    "equipment",
+                    0,
+                    "builtin:equipment.doubleSwingFlag",
+                    [8],
+                ),
+                cue(12, "position", 0, "builtin:swing.circle", ids, {
+                    length: 4,
+                }),
+                cue(13, "position", 0, "builtin:flag.dropSpin", ids, {
+                    length: 4,
+                }),
+                cue(14, "position", 2, "builtin:swing.toss", ids, {
+                    length: 2,
+                }),
+                cue(15, "silk", 3, "builtin:silk.plain", ids),
+                cue(16, "position", 31, "builtin:swing.overTop", [7, 8], {
+                    length: 4,
+                }),
+            ],
+            { marchers: ids.map((id) => ({ ...flag, id })) },
+        );
+        expect(whoHolds(compiled, "flag", 0)).toEqual([5]);
+        expect(whoHolds(compiled, "swing", 0)).toEqual([7, 8]);
+        expect(shape(compiled.segments(5, "position"))).toEqual([
+            [0, 4, "momentary", "builtin:flag.dropSpin"],
+            [4, 32, "default", "builtin:flag.carry"],
+        ]);
+        for (const id of ids)
+            expect(compiled.segments(id, "silk").at(-1)?.cueId).toBe(15);
+        for (const id of [7, 8])
+            expect(shape(compiled.segments(id, "position"))).toEqual([
+                [0, 2, "momentary", "builtin:swing.circle"],
+                [2, 4, "momentary", "builtin:swing.toss"],
+                [4, 31, "default", "builtin:swing.down45"],
+                [31, 32, "momentary", "builtin:swing.overTop"],
+            ]);
+        expect(compiled.flags).toEqual([
+            { kind: "momentary_overlap", cueIds: [12, 14], marcherIds: [7, 8] },
+        ]);
+        expect(compiled.notes).toEqual([
+            { kind: "equipment_mismatch", cueIds: [12], marcherIds: [5] },
+            { kind: "equipment_mismatch", cueIds: [13], marcherIds: [7, 8] },
+            { kind: "equipment_mismatch", cueIds: [14], marcherIds: [5] },
+        ]);
+    });
+
+    it("plays a swing flag's own values, and skips a 6 ft flag's on it with a note", () => {
+        // a show stored before swing flags had moves of their own: a flag
+        // drop spin for a performer Equipment gives a swing flag
+        const compiled = compile([
+            cue(10, "equipment", 8, "builtin:equipment.swingFlag", [5]),
+            cue(11, "position", 12, "builtin:flag.dropSpin", [5], {
+                length: 2,
+            }),
+            cue(12, "position", 16, "builtin:swing.circle", [5], {
+                length: 4,
+            }),
+        ]);
+        expect(shape(compiled.segments(5, "position"))).toEqual([
+            [0, 8, "default", "builtin:flag.carry"],
+            [8, 16, "default", "builtin:swing.down45"],
+            [16, 20, "momentary", "builtin:swing.circle"],
+            [20, 32, "default", "builtin:swing.down45"],
+        ]);
+        expect(compiled.notes).toEqual([
+            { kind: "equipment_mismatch", cueIds: [11], marcherIds: [5] },
+        ]);
+    });
+
     it("returns Position to the new equipment's default when Equipment changes", () => {
+        // the cues store present's old id: it compiles as vertical, its new name
         const compiled = compile([
             cue(10, "position", 4, "builtin:rifle.present", [4]),
             cue(11, "equipment", 8, "builtin:equipment.flag", [4], {
@@ -558,26 +667,41 @@ describe("where a value applies (ADR 0015 D-3)", () => {
             cue(12, "position", 20, "builtin:rifle.present", [4]),
         ]);
         expect(shape(compiled.segments(4, "position"))).toEqual([
-            [0, 4, "default", "builtin:rifle.portArms"],
-            [4, 4, "transition", "builtin:rifle.present"],
-            [4, 8, "lasting", "builtin:rifle.present"],
+            [0, 4, "default", "builtin:rifle.rightFlat"],
+            [4, 4, "transition", "builtin:rifle.vertical"],
+            [4, 8, "lasting", "builtin:rifle.vertical"],
             // the flag's default, then the rifle's again: until the next cue
-            [8, 16, "default", "builtin:flag.set"],
-            [16, 20, "default", "builtin:rifle.portArms"],
-            [20, 20, "transition", "builtin:rifle.present"],
-            [20, 32, "lasting", "builtin:rifle.present"],
+            [8, 16, "default", "builtin:flag.carry"],
+            [16, 20, "default", "builtin:rifle.rightFlat"],
+            [20, 20, "transition", "builtin:rifle.vertical"],
+            [20, 32, "lasting", "builtin:rifle.vertical"],
         ]);
+    });
+
+    it("compiles a rifle position stored under its old id as its new one, unflagged", () => {
+        const compiled = compile([
+            cue(10, "position", 4, "builtin:rifle.present", [4]),
+            cue(11, "position", 12, "builtin:rifle.portArms", [4]),
+        ]);
+        expect(shape(compiled.segments(4, "position"))).toEqual([
+            [0, 4, "default", "builtin:rifle.rightFlat"],
+            [4, 4, "transition", "builtin:rifle.vertical"],
+            [4, 12, "lasting", "builtin:rifle.vertical"],
+            [12, 12, "transition", "builtin:rifle.rightFlat"],
+            [12, 32, "lasting", "builtin:rifle.rightFlat"],
+        ]);
+        expect(compiled.flags).toEqual([]);
     });
 
     it("ends a momentary Position cue when Equipment changes under it", () => {
         const compiled = compile([
-            cue(10, "position", 6, "builtin:rifle.toss2", [4], { length: 8 }),
+            cue(10, "position", 6, "builtin:rifle.toss", [4], { length: 8 }),
             cue(11, "equipment", 8, "builtin:equipment.flag", [4]),
         ]);
         expect(shape(compiled.segments(4, "position"))).toEqual([
-            [0, 6, "default", "builtin:rifle.portArms"],
-            [6, 8, "momentary", "builtin:rifle.toss2"],
-            [8, 32, "default", "builtin:flag.set"],
+            [0, 6, "default", "builtin:rifle.rightFlat"],
+            [6, 8, "momentary", "builtin:rifle.toss"],
+            [8, 32, "default", "builtin:flag.carry"],
         ]);
     });
 
@@ -727,8 +851,8 @@ describe("recompile", () => {
         );
         // the flag arrives after the port cue now, so it no longer fits
         expect(shape(next.segments(4, "position"))).toEqual([
-            [0, 20, "default", "builtin:rifle.portArms"],
-            [20, 32, "default", "builtin:flag.set"],
+            [0, 20, "default", "builtin:rifle.rightFlat"],
+            [20, 32, "default", "builtin:flag.carry"],
         ]);
         expect(next.segments(1, "facing")).toBe(first.segments(1, "facing"));
         expect(next).toEqual(

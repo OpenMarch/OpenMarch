@@ -31,6 +31,7 @@ import type { BodyType } from "@/view3d/core/marchers/looks";
 import type { LiveChangeRequest } from "@/view3d/core/marchers/planner";
 import { mirrorRow } from "@/view3d/core/marchers/planner";
 import { holdId } from "@/view3d/core/instruments/holds";
+import { SILK_BONES } from "@/view3d/window/performers/marchers/silkNets";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
 import {
     LiveChanges,
@@ -47,7 +48,13 @@ import {
 import { bakeChannels, type ChannelBake } from "../channelBake";
 import { Composer, PASS_FRAG } from "../composer";
 import { feetBoneOrigin } from "../composeMath";
-import { bakeLimits, lerpBone } from "../bakeFormat";
+import {
+    bakeImage,
+    bakeLimits,
+    lerpBone,
+    readBone,
+    type BakeExcerpt,
+} from "../bakeFormat";
 
 const ASSETS = path.resolve(__dirname, "../../assets/om-pose");
 
@@ -446,6 +453,20 @@ describe("the bake and its composition, bit for bit", async () => {
         );
         // what the CPU keeps: the neck, head, chest and turn data's bone
         expect(device.cpuBytes).toBeLessThan(device.bytes / 5);
+        // and what it leaves out of them: a fourth row of 0, 0, 0, 1, but for
+        // the turn data (and a hand's shape, which none of these bones has)
+        const kept = device.cpu as BakeExcerpt;
+        expect(kept.turnBone).toBe(device.turn!.root);
+        const odd = new Set<string>();
+        for (let row = 0; row < bake.layout.total; row++)
+            kept.slot.forEach((s, bone) => {
+                if (s < 0) return;
+                const m = readBone(bake.image!, bake.bones, row, bone);
+                const turn = bone === kept.turnBone;
+                if (m[15] !== 1 || (!turn && (m[3] || m[7] || m[11])))
+                    odd.add(`${bone} in row ${row}`);
+            });
+        expect([...odd]).toEqual([]);
         const full = mainComposer(bake);
         const ex = mainComposer(device);
         const heads = ex.cpuBones!;
@@ -484,6 +505,64 @@ describe("the bake and its composition, bit for bit", async () => {
             return got;
         };
         expect(at(ex.animSource())).toEqual(at(full.animSource()));
+    });
+
+    it("gives a silk plain matrices of the hands, from the excerpt as from every texel", async () => {
+        const body = await parse("bodies/neutral-average.glb");
+        let skeleton: THREE.Skeleton | null = null;
+        body.scene.traverse((o) => {
+            skeleton ??= (o as THREE.SkinnedMesh).skeleton ?? null;
+        });
+        const clips = restoreStillPose(
+            (await parse("clips/clips-h100.glb")).animations,
+        );
+        const name = holdRowName(holdId("flag", "flag.flatRight"));
+        const spec = {
+            feet: { marktime: clips.find((c) => c.name === "marktime")! },
+            horn: [hornRowSpec(name, skeleton!)!],
+        };
+        const full = bakeChannels(body.scene, spec);
+        const kept = bakeChannels(body.scene, spec, {
+            cpuCopy: "excerpt",
+            keep: SILK_BONES,
+        });
+        const bones = SILK_BONES.map((n) =>
+            n === "prop" ? full.propBone : full.boneNames.indexOf(n),
+        );
+        const hand = full.boneNames.indexOf("DEF-handR");
+        const shaped = (m: Float32Array) => [m[3], m[7], m[11], m[15]];
+        // (the texture has the hand's shape, in either bake)
+        for (const b of [full, kept])
+            expect(
+                shaped(readBone(bakeImage(b), b.bones, b.rows[name].row, hand)),
+            ).not.toEqual([0, 0, 0, 1]);
+        const from = (b: ChannelBake) => {
+            const composer = new Composer(b, 1, NECK_AT);
+            const at = (n: string) => ({
+                row: b.rows[n].row,
+                frames: b.rows[n].frames,
+                counts: b.rows[n].counts,
+            });
+            composer.writeFeet(0, { row: at("marktime") });
+            composer.writeChannel(0, "horn", {
+                ...at(name),
+                phase: 0,
+                rate: 1,
+                once: false,
+            });
+            return COUNTS.map((count) => {
+                const out = new Float32Array(bones.length * 16);
+                composer.bonesInto(0, count, bones, out);
+                return out;
+            });
+        };
+        const got = from(kept);
+        expect(got).toEqual(from(full));
+        for (const out of got)
+            for (let i = 0; i < bones.length; i++)
+                expect(shaped(out.subarray(i * 16, i * 16 + 16))).toEqual([
+                    0, 0, 0, 1,
+                ]);
     });
 
     it("runs the same GPU compose pass", () => {

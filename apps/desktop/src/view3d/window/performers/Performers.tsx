@@ -97,6 +97,7 @@ import {
     EXPORT_AHEAD,
     LiveScheduler,
     LiveSiteIndex,
+    silkMemory,
     NO_POOL,
 } from "./marchers/liveSites";
 import {
@@ -121,6 +122,11 @@ import {
     writePerformerLifts,
     writePerformerPodiumStands,
 } from "../props/performerLift";
+import {
+    BODY_WORK_CLIP,
+    bodyWorkOf,
+    SWAY_CLIP,
+} from "@/view3d/core/guard/bodyWork";
 import { PLAYING_CLIP, writePlayers } from "@/view3d/core/pit/pitPlayers";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
@@ -191,7 +197,9 @@ import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
 import { useFlagArtworkAtlas } from "./marchers/flagArtworkAtlas";
-import { SilkMotion } from "./marchers/silkMotion";
+import { SilkMotion, silkFrameFor, silksWait } from "./marchers/silkMotion";
+import { SILK_BONES } from "./marchers/silkNets";
+import { silkCarriers, type SilkMotionFrame } from "./marchers/silkSet";
 import { performersLoading } from "./performersLoading";
 import {
     installPlaybackProbe,
@@ -211,6 +219,8 @@ const LIVE_EXPORT_SLICE_MS = 50;
 const POOL_CHANGES_STEP = 256;
 const POOL_NEED_STEP = 64;
 const RING_SEGMENTS = 32;
+/** How long a frame that put silks off keeps the window drawing: past the next frame, at the battery's rate too. */
+const SILKS_WAKE_MS = 100;
 
 interface PerformersProps {
     fieldProperties: FieldProperties;
@@ -611,10 +621,48 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     useEffect(() => {
         if (showPlans?.needsTurns && !wantsTurns) setWantsTurns(true);
     }, [showPlans?.needsTurns, wantsTurns]);
+    // Who carries a flag: their silks read where their poles were
+    const silkKey = useMemo(
+        () => silkCarriers(slotLooks ?? []).join(","),
+        [slotLooks],
+    );
     // Every performer's direction changes, by where they start and the row they play
-    const liveIndex = useMemo(
-        () => (showPlans ? new LiveSiteIndex(showPlans.plans) : null),
-        [showPlans],
+    const liveIndex = useMemo(() => {
+        if (!showPlans) return null;
+        const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
+        return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
+    }, [showPlans, silkKey, clock]);
+    // Each carrier's Horn/Equipment channel: its poses over the show.
+    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
+        if (!marcherLooks || !performerLooks) return null;
+        return marcherLooks.map((look, i) => {
+            const carry = look.uniform.options.carry;
+            const over = performerLooks[i];
+            if (!carry && over.dresses.length === 1) return null;
+            const family = carry?.family ?? null;
+            // what its legs do about its moves while it stands
+            const legs = bodyWorkOf(
+                over.poses,
+                family,
+                (c) => msAtCount(clock, c) / 1000,
+            );
+            return { family, events: over.poses, legs };
+        });
+    }, [marcherLooks, performerLooks, clock]);
+    // The body work rows someone's legs play, for their height class
+    const bodyWorkKey = useMemo(() => {
+        const out = new Set<string>();
+        hornSlots?.forEach((h, i) => {
+            if (!h?.legs || !marcherLooks) return;
+            const c = assetsFull ? marcherLooks[i].body.heightClass : 1;
+            if (h.legs.gives.length) out.add(clipName(BODY_WORK_CLIP, c));
+            if (h.legs.sways.length) out.add(clipName(SWAY_CLIP, c));
+        });
+        return [...out].sort().join(",");
+    }, [hornSlots, marcherLooks, assetsFull]);
+    const bodyWorkRows = useMemo(
+        () => (bodyWorkKey ? bodyWorkKey.split(",") : []),
+        [bodyWorkKey],
     );
     const clipNames = useMemo(() => {
         const names = plannedClips(
@@ -625,12 +673,13 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             names.add(clipName(PLAYING_CLIP, h));
             names.add(clipName(PODIUM_CLIP, h));
         }
+        for (const r of bodyWorkRows) names.add(r);
         // a right-foot move's rows are baked from their mirrored partners
         return clipsToLoad([...names], "left");
-    }, [showPlans, activeHeightClasses]);
+    }, [showPlans, activeHeightClasses, bodyWorkRows]);
     // Only the Feet rows some marcher plays: its planned clips, and
     // attention, the pit's playing pose and the podium stance for its height
-    // class.
+    // class, and the body work rows.
     const bakeRows = useMemo(() => {
         if (!marcherLooks) return undefined;
         const out = new Set<string>();
@@ -643,18 +692,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             if (!plan) return;
             for (const r of planRows(plan)) out.add(r);
         });
+        for (const r of bodyWorkRows) out.add(r);
         return [...out];
-    }, [marcherLooks, showPlans, assetsFull]);
-    // Each carrier's Horn/Equipment channel: its poses over the show.
-    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
-        if (!marcherLooks || !performerLooks) return null;
-        return marcherLooks.map((look, i) => {
-            const carry = look.uniform.options.carry;
-            const over = performerLooks[i];
-            if (!carry && over.dresses.length === 1) return null;
-            return { family: carry?.family ?? null, events: over.poses };
-        });
-    }, [marcherLooks, performerLooks]);
+    }, [marcherLooks, showPlans, assetsFull, bodyWorkRows]);
     const hornRows = useMemo(() => {
         const out = new Set<string>();
         for (const h of hornSlots ?? [])
@@ -693,10 +733,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         () => roundUp(liveIndex?.peak(EXPORT_AHEAD + 3) ?? 0, POOL_NEED_STEP),
         [liveIndex],
     );
+    const hasSilks = silkKey !== "";
     const bakeOptions = useMemo(
         () => ({
             ...deviceBake,
             restores,
+            keep: hasSilks ? SILK_BONES : undefined,
             pool:
                 poolChanges > 0
                     ? {
@@ -707,7 +749,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                       }
                     : undefined,
         }),
-        [deviceBake, restores, poolChanges, poolNeed],
+        [deviceBake, restores, hasSilks, poolChanges, poolNeed],
     );
     // The marchers' motion is sampled on a worker of this view's own, ended with it. A video
     // export's scene makes everything on this thread, so no frame can miss any of it.
@@ -1035,15 +1077,24 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                       failed: (row) => liveScheduler.failed.has(row),
                   }
                 : null,
+            {
+                [BODY_WORK_CLIP]: rowsOf(BODY_WORK_CLIP),
+                [SWAY_CLIP]: rowsOf(SWAY_CLIP),
+            },
         );
     }, [marcherBodies, played, livePool, liveScheduler]);
     motionRef.current = motion;
     const silkMotion = useMemo(
         () =>
             marcherBodies && played.plans && marcherBodies.silkSlots.length > 0
-                ? new SilkMotion(played.plans, clock, marcherBodies.silkSlots)
+                ? new SilkMotion(
+                      played.plans,
+                      clock,
+                      marcherBodies.silkSlots,
+                      motion,
+                  )
                 : null,
-        [marcherBodies, played.plans, clock],
+        [marcherBodies, played.plans, clock, motion],
     );
     const headings = useMemo(
         () => new Float32Array(count).fill(FRONT_HEADING),
@@ -1413,6 +1464,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 performance.now() - frameStart,
             );
         };
+        // a jump's silks are finished over the next few frames
+        let silks: SilkMotionFrame | null = null;
         if (moved) {
             // the marchers run a count ahead of the clock (`STEP_AHEAD`), so
             // they're placed from the drill a count later; closed, they stand
@@ -1493,7 +1546,11 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 motion?.writeHeads(headings, players);
                 // what the players' hands hold: mallets, sticks or nothing
                 marcherBodies.setGear(spots, players);
-                const silks = silkMotion?.update(c, closed) ?? null;
+                silks = silkFrameFor(
+                    silkMotion,
+                    c,
+                    useView3dSceneStore.getState().exporting,
+                );
                 withoutHidden(() =>
                     marcherBodies.writeFrame(
                         xz,
@@ -1553,7 +1610,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         rings.count = ringCount;
         frame.lastMs = ms;
         frame.closed = closed;
-        dirtyRef.current = false;
+        // silks put off are drawn as they are before the window may rest
+        const silksLeft = silksWait(silks, marcherBodies?.silkSet);
+        dirtyRef.current = silksLeft;
+        if (silksLeft) requestDraw(SILKS_WAKE_MS);
         // a followed performer's camera keeps up in this same frame
         if (moved) performersMoved();
     });

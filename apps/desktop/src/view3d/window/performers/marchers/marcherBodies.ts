@@ -72,6 +72,14 @@ import {
 import { poseArms } from "./armPose";
 import { WornSet, hairMaterial } from "./wornSet";
 import { HornSet, heldLooks } from "./hornSet";
+import {
+    buildHands,
+    closeHands,
+    hasFingers,
+    playsWithHands,
+    sleevedWrists,
+    withoutMitts,
+} from "./handSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
 import { NO_FLAG_TILES, type FlagTiles } from "./flagDesigns";
 import {
@@ -181,9 +189,13 @@ export function visibleIndex(
     );
 }
 
+/** Names an attribute that belongs to one mesh, not to the body it was made from. */
+const OWN = "own";
+
 /**
  * `disposeInstancedGeometry` for a geometry with its own index: frees the
- * per-instance buffers and that index, never the body's shared buffers.
+ * per-instance buffers, that index and any attribute named {@link OWN},
+ * never the body's shared buffers.
  */
 function disposeMarcherGeometry(
     g: THREE.BufferGeometry,
@@ -193,10 +205,10 @@ function disposeMarcherGeometry(
         disposeInstancedGeometry(g);
         return;
     }
-    for (const k of Object.keys(g.attributes))
+    for (const [k, a] of Object.entries(g.attributes))
         if (
-            !(g.attributes[k] as THREE.InstancedBufferAttribute)
-                .isInstancedBufferAttribute
+            !(a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute &&
+            (a as THREE.BufferAttribute).name !== OWN
         )
             g.deleteAttribute(k);
     g.dispose();
@@ -277,7 +289,9 @@ export class MarcherBodies {
     /** The instruments, one group per look, near and far detail (`hornSet.ts`). */
     private readonly horns: HornSet | null;
     /** The flags' silks, one cloth mesh per tier (`silkSet.ts`). */
-    private readonly silks: SilkSet | null;
+    private silks: SilkSet | null;
+    /** Builds the silks, as the 3D View's or as 2D figures' (`setFigureSilks`). */
+    private readonly silksOf: (figure: boolean) => SilkSet;
     /** The shakos' plumes, one mesh for the band (`plumeSet.ts`). */
     private readonly plumes: PlumeSet | null = null;
     /** The pit's mallets and sticks, in the hands of the slots playing what they play (`setPlaying`, `setGear`). */
@@ -285,6 +299,8 @@ export class MarcherBodies {
     private readonly sticks: WornSet;
     /** Short hair on the bare heads, one set per style, at high quality (`core/marchers/hair.ts`). */
     private readonly hair: WornSet[];
+    /** The hands of the performers who handle guard equipment, at high quality (`handSet.ts`). */
+    private readonly hands: WornSet | null;
     /** Per slot: 1 while it holds the pit's playing pose (`setPlaying`). */
     private readonly playingOf: Uint8Array;
     /** Per slot: what its hands hold at the instrument it stands at (`setGear`): 0 nothing, 1 mallets, 2 sticks. */
@@ -305,6 +321,10 @@ export class MarcherBodies {
     private readonly holdIds: string[];
     /** Per slot: which of its held looks draws (`heldLooks`). */
     private readonly heldOf: Uint8Array;
+    /** Per slot: 1 while its hands are on something other than guard equipment (`closeHands`). */
+    private readonly handsPlay: Uint8Array;
+    /** Per slot, per held look: whether it is such a thing. */
+    private readonly playsHeld: readonly (readonly boolean[])[];
     /** The count clock of the last `writeFrame`. */
     private count = 0;
     private headIndex: number | null = null;
@@ -344,6 +364,10 @@ export class MarcherBodies {
         this.headYawOf = new Float32Array(looks.length);
         this.holdIds = looks.map((l) => slotHoldId(l.uniform));
         this.heldOf = new Uint8Array(looks.length);
+        this.handsPlay = new Uint8Array(looks.length);
+        this.playsHeld = looks.map((look) =>
+            heldLooks(look).map((_, held) => playsWithHands(look, held)),
+        );
 
         this.contact = new BlobShadows(looks.length);
         this.group.add(this.contact.mesh);
@@ -354,14 +378,29 @@ export class MarcherBodies {
         // at low. Looks that differ only in what they carry share a mesh.
         const groups = new Map<
             string,
-            { type: BodyType; look: UniformLook; slots: number[] }
+            {
+                type: BodyType;
+                look: UniformLook;
+                slots: number[];
+                fingers: boolean;
+            }
         >();
         looks.forEach((l, i) => {
             const u = bodyKey(l.uniform);
-            const key = quality === "low" ? u : `${l.body.bodyType}|${u}`;
+            // the block bodies keep their box hands
+            const fingers = quality === "high" && hasFingers(l);
+            const key =
+                quality === "low"
+                    ? u
+                    : `${l.body.bodyType}|${u}${fingers ? "|fingers" : ""}`;
             let g = groups.get(key);
             if (!g) {
-                g = { type: l.body.bodyType, look: l.uniform, slots: [] };
+                g = {
+                    type: l.body.bodyType,
+                    look: l.uniform,
+                    slots: [],
+                    fingers,
+                };
                 groups.set(key, g);
             }
             g.slots.push(i);
@@ -420,12 +459,16 @@ export class MarcherBodies {
             this.group.add(mesh);
         }
         this.plumes = this.buildPlumes(bodies, looks, quality);
-        [this.horns, this.silks] = this.buildCarried(
-            bodies,
-            looks,
-            quality,
-            flagTiles,
-        );
+        this.silksOf = (figure) =>
+            new SilkSet(
+                anyBody.mesh.skeleton,
+                looks,
+                quality,
+                silkMaterial(this.composer, quality, figure),
+                flagTiles,
+                figure,
+            );
+        [this.horns, this.silks] = this.buildCarried(bodies, looks, quality);
         this.playingOf = new Uint8Array(looks.length);
         this.gearOf = new Uint8Array(looks.length);
         this.malletsShown = new Uint8Array(looks.length);
@@ -435,6 +478,15 @@ export class MarcherBodies {
         const onBody = bodyFrames(skeleton, poseArms(skeleton, PIT_PLAYING));
         [this.mallets, this.sticks] = this.buildGear(onBody, looks.length);
         this.hair = quality === "high" ? this.buildHair(onBody, looks) : [];
+        const hands =
+            quality === "high"
+                ? buildHands(skeleton, looks, this.composer)
+                : null;
+        this.hands = hands?.set ?? null;
+        if (hands) {
+            this.materials.push(...hands.materials);
+            this.group.add(hands.set.mesh);
+        }
     }
 
     /** The mallets and the sticks, one per hand, for any slot that may play: drawn only while it does. */
@@ -500,7 +552,6 @@ export class MarcherBodies {
         bodies: ReadonlyMap<BodyType, LoadedBody>,
         looks: readonly MarcherSlotLook[],
         quality: MarcherQuality,
-        flagTiles: FlagTiles,
     ): [HornSet | null, SilkSet | null] {
         if (!looks.some((l) => heldLooks(l).some((u) => u.options.carry)))
             return [null, null];
@@ -509,14 +560,11 @@ export class MarcherBodies {
         this.materials.push(material);
         const horns = new HornSet(bodies, looks, quality, material);
         for (const m of horns.meshes) this.group.add(m);
-        const skeleton = bodies.values().next().value!.mesh.skeleton;
-        const cloth = silkMaterial(this.composer);
-        const silks = new SilkSet(skeleton, looks, quality, cloth, flagTiles);
+        const silks = this.silksOf(false);
         if (silks.count === 0) {
-            cloth.dispose();
+            silks.dispose();
             return [horns, null];
         }
-        this.materials.push(cloth);
         for (const m of silks.meshes) this.group.add(m);
         return [horns, silks];
     }
@@ -562,14 +610,32 @@ export class MarcherBodies {
     private buildMesh(
         bodies: ReadonlyMap<BodyType, LoadedBody>,
         material: THREE.Material,
-        g: { type: BodyType; look: UniformLook; slots: number[] },
+        g: {
+            type: BodyType;
+            look: UniformLook;
+            slots: number[];
+            fingers: boolean;
+        },
     ) {
         const source = this.blockSource ?? bodies.get(g.type)!.mesh.geometry;
         // the plume is drawn by `plumeSet.ts`, so the body leaves its own out
-        const filtered = visibleIndex(source, g.look, [PART.plume]);
+        let filtered = visibleIndex(source, g.look, [PART.plume]);
+        const index = filtered ?? source.index;
+        // and `handSet.ts` draws these hands
+        if (g.fingers && index)
+            filtered = withoutMitts(
+                source,
+                index,
+                bodies.get(g.type)!.mesh.skeleton,
+            );
         const own: MeshEntry["own"] = filtered ? "index" : "shared";
         const geometry = composedGeometry(source, g.slots.length);
         if (filtered) geometry.setIndex(filtered);
+        if (g.fingers) {
+            const parts = sleevedWrists(source);
+            parts.name = OWN;
+            geometry.setAttribute("_part", parts);
+        }
         const mesh = new THREE.InstancedMesh(
             geometry,
             material,
@@ -600,12 +666,13 @@ export class MarcherBodies {
         return row;
     }
 
-    /** Draw calls this set issues per frame: a body mesh per group, plus the plumes, hair, mallets in use, instruments and silks. */
+    /** Draw calls this set issues per frame: a body mesh per group, plus the plumes, hair, hands, mallets in use, instruments and silks. */
     get drawCalls(): number {
         return (
             this.entries.length +
             (this.plumes?.drawCalls ?? 0) +
             this.hair.length +
+            (this.hands ? 1 : 0) +
             (this.mallets.mesh.count > 0 ? 1 : 0) +
             (this.sticks.mesh.count > 0 ? 1 : 0) +
             (this.horns?.drawCalls ?? 0) +
@@ -616,6 +683,23 @@ export class MarcherBodies {
     /** The slots that carry a silk: the ones `writeFrame`'s silk motion needs. */
     get silkSlots(): readonly number[] {
         return this.silks?.slots ?? [];
+    }
+
+    /**
+     * Draws the silks as 2D figures show them (`silkFigure.ts`), or as the
+     * 3D View does, from the next `writeFrame` with silk motion.
+     */
+    setFigureSilks(on: boolean): void {
+        if (!this.silks || (this.silks.figures !== null) === on) return;
+        for (const m of this.silks.meshes) this.group.remove(m);
+        this.silks.dispose();
+        this.silks = this.silksOf(on);
+        for (const m of this.silks.meshes) this.group.add(m);
+    }
+
+    /** The flags' silks, for whoever measures them; null when nobody carries one. */
+    get silkSet(): SilkSet | null {
+        return this.silks;
     }
 
     /** Sets what slot `slot`'s Feet play; call when its clip changes. */
@@ -734,8 +818,10 @@ export class MarcherBodies {
      * Places every slot: at (x, z) facing `heading` when placed, collapsed
      * (not drawn) otherwise. `count` is the show's count clock. `camera`
      * picks each instrument's detail; null draws them all at full detail.
-     * `silk` is each slot's motion for the silks' wave; without it they
-     * keep the last motion written, as when only the camera moved. `lift`
+     * `silk` is each slot's motion for the silks, which read their bones
+     * from the composer as the channels are set now, so set the slots'
+     * channels for `count` first; without it they keep the last motion
+     * written, as when only the camera moved. `lift`
      * raises each slot (m) onto the platform under it; null stands them all
      * on the ground.
      */
@@ -767,6 +853,22 @@ export class MarcherBodies {
         this.plumes?.writeFrame(xz, heading, placed, this.scaleOf, lift);
         for (const set of this.hair)
             set.writeFrame(xz, heading, placed, this.scaleOf, lift, null);
+        if (this.hands) {
+            this.hands.writeFrame(
+                xz,
+                heading,
+                placed,
+                this.scaleOf,
+                lift,
+                null,
+            );
+            for (let i = 0; i < this.handsPlay.length; i++)
+                this.handsPlay[i] =
+                    this.playingOf[i] || this.playsHeld[i][this.heldOf[i]]
+                        ? 1
+                        : 0;
+            closeHands(this.hands, this.handsPlay);
+        }
         for (let i = 0; i < this.playingOf.length; i++) {
             const gear = this.playingOf[i] ? this.gearOf[i] : 0;
             this.malletsShown[i] = gear === 1 ? 1 : 0;
@@ -797,7 +899,16 @@ export class MarcherBodies {
             lift,
             this.heldOf,
         );
-        if (silk) this.silks?.writeMotion(silk);
+        if (silk)
+            this.silks?.writeMotion(
+                silk,
+                this.composer,
+                count,
+                heading,
+                this.scaleOf,
+                this.heldOf,
+                placed,
+            );
         this.silks?.writeFrame(
             xz,
             heading,
@@ -818,6 +929,7 @@ export class MarcherBodies {
         }
         this.plumes?.dispose();
         for (const set of this.hair) set.dispose();
+        this.hands?.dispose();
         this.mallets.dispose();
         this.sticks.dispose();
         this.horns?.dispose();

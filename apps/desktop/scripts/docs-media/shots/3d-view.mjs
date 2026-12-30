@@ -1359,9 +1359,14 @@ const shots = [
             await view.keyboard.press("Digit2");
             await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
             await ctx.wait(3000);
+            // A small screen makes the window smaller than asked, so the box follows its real size
+            const { width, height } = await view.evaluate(() => ({
+                width: window.innerWidth,
+                height: window.innerHeight,
+            }));
             return {
                 // The band from the stands' edge down to the front sideline
-                box: { x: 0, y: 300, width: ctx.window.width, height: 270 },
+                box: { x: 0, y: height * 0.36, width, height: height * 0.35 },
                 target: view,
             };
         },
@@ -1375,6 +1380,7 @@ const shots = [
             const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
+            await view.getByTestId("view3d-settings-tab-performers").click();
             await view
                 .getByTestId("view3d-uniform-picker")
                 .locator('[data-value="military"]')

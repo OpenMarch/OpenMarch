@@ -86,7 +86,7 @@ function useWorkerBake(
 ): void {
     useEffect(() => {
         if (!asked?.assets.spec || !motion) return;
-        const { limits, cpuCopy, pool } = asked.options;
+        const { limits, cpuCopy, keep, pool } = asked.options;
         const t0 = performance.now();
         let live = true;
         const { reply, cancel } = motion.bake({
@@ -96,7 +96,7 @@ function useWorkerBake(
                 rowsKey: asked.rowsKey,
                 hornKey: asked.hornKey,
                 foot: asked.foot,
-                options: { limits, cpuCopy, pool },
+                options: { limits, cpuCopy, keep, pool },
             },
         });
         reply

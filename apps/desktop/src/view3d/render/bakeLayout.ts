@@ -1,8 +1,9 @@
 /**
  * Where each channel's rows go in the bake texture (performer-behavior.md
- * section 8.3, "Bake per channel"). Feet clips, Horn/Equipment holds and
- * transitions, and Body rows are laid out one channel after another, so
- * rows add up across channels instead of multiplying (clips × holds).
+ * section 8.3, "Bake per channel"). Feet clips, Horn/Equipment rows (holds,
+ * transitions, changes of guard position and guard moves) and Body rows
+ * are laid out one channel after another, so rows add up across channels
+ * instead of multiplying (clips × holds).
  *
  * A row is one sample of every bone's skinning matrix, stored as
  * `bakeFormat.ts` says. An entry of `frames` samples takes `frames + 1` rows:

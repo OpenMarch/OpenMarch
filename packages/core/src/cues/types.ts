@@ -43,6 +43,8 @@ export type PerformerCarry =
     | "winds"
     | "battery"
     | "flag"
+    /** A swing flag or double swing flags: their own positions and moves, not the 6 ft flag's. */
+    | "swing"
     | "rifle"
     | "sabre"
     | "none";
@@ -224,7 +226,16 @@ export type CueSettingField =
           options: readonly string[];
           default: string;
       }
-    | { key: string; kind: "number"; default: number };
+    | {
+          key: string;
+          kind: "number";
+          default: number;
+          /** The least and the most it may be; absent: no limit. */
+          min?: number;
+          max?: number;
+          /** Whether it is a whole number: a stored fraction is rounded. */
+          whole?: boolean;
+      };
 
 /** A value a cue of one type can set, with the rules for where it applies. */
 export interface CueValue {
@@ -244,6 +255,12 @@ export interface CueValue {
     locked?: boolean;
     /** The length in counts a new momentary cue of the value starts with. 1 when omitted. */
     defaultLength?: number;
+    /**
+     * The fewest counts a momentary cue of the value needs to play whole:
+     * shorter, its move has no time to do what it is. An editor keeps a
+     * cue of the value at least this long. Omitted: any length plays.
+     */
+    minLength?: number;
     /**
      * The default transition length in counts (1 is a snap). Omitted, the
      * value cuts on its count and a cue's own transition is ignored.
