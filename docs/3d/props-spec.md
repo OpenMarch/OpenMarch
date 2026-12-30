@@ -759,9 +759,10 @@ How it is built:
   the side it trails on: spread to whichever side it lay, the two replays a frame blends
   could settle on opposite sides and cancel out. From half a count after the release until
   just over half a count before the catch every strip reaches at least 93% of the way out.
-  A swing flag's toss does the same, its sleeve set to that side too; its silk had folded
-  in half in the air. A pop toss, which hardly leaves the hands, and a parallel toss, its
-  pole level, are as they were.
+  A swing flag's silk does the same whenever no hand has that flag, its sleeve set to that
+  side too; it had folded in half in the air. The other flag of a pair hangs as it did. A
+  pop toss, which hardly leaves the hands, and a parallel toss, its pole level, are as
+  they were.
 - **A swing flag's sleeve goes round its pole** (owner, 2026-12-22: "Momentum looks all
   wrong"; `SilkSpec.loose`). The side the cloth is pulled to is one the sleeve has of its
   own (`roll`): the side away from where the pole goes, swung on ahead as the pole brakes

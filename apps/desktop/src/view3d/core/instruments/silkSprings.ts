@@ -82,7 +82,7 @@ export const SILK_SPRINGS = {
     flat: 22,
     flattens: [1, 3],
     /**
-     * A double time's silk opens out (`GuardMove.silkOpens`) from a turn of
+     * A silk that opens out (`GuardMove.silkOpens`) does from a pole's turn of
      * `fast`, rad/s: the air by the cloth goes round with it, or the fly's
      * spring would hang so far back it lay folded over; and the cloth is
      * too taut to stay folded: how far
@@ -1421,16 +1421,20 @@ export class SilkSprings {
         // and nothing pushes it away from the performer)
         const arms = cloth.arms === true && tall > 0;
         if (arms) this.freeHands(cloth, to, oB);
-        const held =
-            1 - (arms ? inPlane * Math.min(this.free[0], this.free[1]) : 0);
+        // how far a tossed silk is held to the plane by nothing but the air: a
+        // swing flag's whenever no hand has that one (its pair may be held)
+        const flies = arms
+            ? (cloth.loose ? 1 : inPlane) * Math.min(this.free[0], this.free[1])
+            : 0;
+        const held = 1 - flies;
         // square to the pole in that plane, on the side a silk trails a turning
         // pole on, and how firmly one in the air is spread that way
         const Sx = Nz * Yy - Ny * Yz;
         const Sy = Nx * Yz - Nz * Yx;
         const Sz = Ny * Yx - Nx * Yy;
         let opensBy =
-            Math.max(to[oB + 13] - 1, 0) *
-            (1 - held) *
+            flies *
+            (cloth.loose ? 1 : Math.max(to[oB + 13] - 1, 0)) *
             ramp(P.opensWideAt[0], P.opensWideAt[1], turn);
         const lean = 1 - Yy * Yy;
         const climbs =
@@ -1492,7 +1496,8 @@ export class SilkSprings {
                 state[q + 1] * (Nz * Yx - Nx * Yz) +
                 state[q + 2] * (Nx * Yy - Ny * Yx);
             planar *= ramp(0, 0.7, -trails);
-            const on = inPlane;
+            planar = Math.max(planar, opensBy);
+            const on = Math.max(inPlane, opensBy);
             ownX += on * (state[q] - ownX);
             ownY += on * (state[q + 1] - ownY);
             ownZ += on * (state[q + 2] - ownZ);
@@ -1758,9 +1763,8 @@ export class SilkSprings {
                     ez = dz + h * sz - leaves * Nz;
                 }
                 if (spread > 0) {
-                    // (and still around a hand in the way: a swing flag is
-                    // caught by its butt, clear of its silk)
-                    const around = cloth.loose ? 0 : P.bendWide * bent;
+                    // (and still around a hand in the way)
+                    const around = P.bendWide * bent;
                     ex += spread * (Sx + around * Nx - ex);
                     ey += spread * (Sy + around * Ny - ey);
                     ez += spread * (Sz + around * Nz - ez);
