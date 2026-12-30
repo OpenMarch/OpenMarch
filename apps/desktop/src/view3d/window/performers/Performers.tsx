@@ -89,7 +89,6 @@ import {
     buildCountClock,
     countAt,
     msAtCount,
-    secondsPerCount as countSeconds,
 } from "@/view3d/core/marchers/countClock";
 import { plannedClips, planRows } from "@/view3d/core/marchers/planner";
 import { POOL_BYTES } from "@/view3d/render/livePool";
@@ -640,8 +639,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             if (!carry && over.dresses.length === 1) return null;
             const family = carry?.family ?? null;
             // what its legs do about its moves while it stands
-            const legs = bodyWorkOf(over.poses, family, (k) =>
-                countSeconds(clock, k),
+            const legs = bodyWorkOf(
+                over.poses,
+                family,
+                (c) => msAtCount(clock, c) / 1000,
             );
             return { family, events: over.poses, legs };
         });

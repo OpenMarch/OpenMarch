@@ -26,7 +26,8 @@ const toss = (
     work: { move: "rifle.toss", release, length, nudge: 0, turns: 5 },
     ...over,
 });
-const gives = (...events: HornEvent[]) => tossGives(events, () => SPC);
+const seconds = (count: number) => count * SPC;
+const gives = (...events: HornEvent[]) => tossGives(events, seconds);
 const range = (from: number, to: number, step = 1 / 64) =>
     Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) =>
         Math.min(from + i * step, to),
@@ -36,19 +37,21 @@ describe("what the legs do about a toss", () => {
     const g = gives(toss(8, 4));
 
     it("sinks in the prep, stands tall at the release and gives after the catch", () => {
-        expect(giveAt(g, 6)).toBe(0);
-        const prep = Math.max(...range(6.5, 8).map((c) => giveAt(g, c)));
+        expect(giveAt(g, seconds(6))).toBe(0);
+        const prep = Math.max(
+            ...range(6.5, 8).map((c) => giveAt(g, seconds(c))),
+        );
         expect(prep).toBeGreaterThan(0.8);
-        expect(giveAt(g, 8)).toBeCloseTo(0, 6);
-        expect(giveAt(g, 8.25)).toBeLessThan(-0.2);
-        expect(giveAt(g, 12)).toBeCloseTo(0, 6);
-        expect(giveAt(g, 12.4)).toBeGreaterThan(0.6);
-        expect(giveAt(g, 15)).toBe(0);
+        expect(giveAt(g, seconds(8))).toBeCloseTo(0, 6);
+        expect(giveAt(g, seconds(8.25))).toBeLessThan(-0.2);
+        expect(giveAt(g, seconds(12))).toBeCloseTo(0, 6);
+        expect(giveAt(g, seconds(12.4))).toBeGreaterThan(0.6);
+        expect(giveAt(g, seconds(15))).toBe(0);
     });
 
     it("leaves the arc of the piece alone: standing for the last half second before the catch", () => {
         for (const c of range(9.5, 12))
-            expect(Math.abs(giveAt(g, c))).toBeLessThan(0.02);
+            expect(Math.abs(giveAt(g, seconds(c)))).toBeLessThan(0.02);
     });
 
     it("never jumps", () => {
@@ -60,7 +63,7 @@ describe("what the legs do about a toss", () => {
         ]) {
             let last = 0;
             for (const c of range(4, 20)) {
-                const now = giveAt(plan, c);
+                const now = giveAt(plan, seconds(c));
                 expect(Math.abs(now - last)).toBeLessThan(0.1);
                 expect(Math.abs(now)).toBeLessThanOrEqual(1);
                 last = now;
@@ -71,29 +74,49 @@ describe("what the legs do about a toss", () => {
     it("asks more of the legs the longer the piece is up, and nothing for a flick", () => {
         const deepest = (length: number) =>
             Math.max(
-                ...range(6, 8).map((c) => giveAt(gives(toss(8, length)), c)),
+                ...range(6, 8).map((c) =>
+                    giveAt(gives(toss(8, length)), seconds(c)),
+                ),
             );
         expect(effortOf(0.4)).toBe(0);
         expect(deepest(2)).toBeGreaterThan(deepest(1));
         expect(deepest(4)).toBeGreaterThan(deepest(2));
         expect(gives(toss(8, 0.8 / SPC / 2))).toHaveLength(1);
-        expect(tossGives([toss(8, 1)], () => 0.4)).toEqual([]);
+        expect(tossGives([toss(8, 1)], (c) => c * 0.4)).toEqual([]);
     });
 
     it("stands again by the next release when one comes right behind the catch", () => {
         const two = gives(toss(8, 2), toss(11, 2));
-        expect(giveAt(two, 11)).toBeCloseTo(0, 2);
+        expect(giveAt(two, seconds(11))).toBeCloseTo(0, 2);
         // on the catch itself there is no time for any of it
         const none = gives(toss(8, 2), { ...toss(10, 2), from: 10 });
         none[1].prep = 0;
         for (const c of range(10, 11.9))
-            expect(giveAt(none, c)).toBeLessThan(0.01);
+            expect(giveAt(none, seconds(c))).toBeLessThan(0.01);
+    });
+
+    it("keeps to seconds through changes of tempo: standing again by a release at another tempo", () => {
+        // 80 up to count 12, then 180, and the other way round
+        for (const [a, b] of [
+            [80, 180],
+            [180, 80],
+        ]) {
+            const at = (c: number) =>
+                (Math.min(c, 12) * 60) / a + (Math.max(c - 12, 0) * 60) / b;
+            const events = [toss(8, 4), toss(14, 4), toss(21, 4)];
+            const { gives: all } = bodyWorkOf(events, "rifle", at);
+            for (const [i, count] of [8, 14, 21].entries()) {
+                expect(all[i].release).toBeCloseTo(at(count), 9);
+                expect(all[i].caught).toBeCloseTo(at(count + 4), 9);
+                expect(giveAt(all, at(count))).toBeCloseTo(0, 2);
+            }
+        }
     });
 
     it("has no catch to take when the toss is cut short, and none at all before its release", () => {
         const cut = gives(toss(8, 4, { to: 9 }));
         expect(cut[0].caught).toBeNull();
-        expect(giveAt(cut, 12.4)).toBe(0);
+        expect(giveAt(cut, seconds(12.4))).toBe(0);
         expect(gives(toss(8, 4, { to: 7.5 }))).toEqual([]);
     });
 
@@ -133,7 +156,7 @@ describe("the weight under a swing flag", () => {
         work: { move: "swing.toss", release, length, nudge: 0, turns: 1 },
     });
     const legs = (...events: HornEvent[]) =>
-        bodyWorkOf(events, "swingFlag", () => SPC);
+        bodyWorkOf(events, "swingFlag", seconds);
 
     it("goes from foot to foot with the flag, and stands before and after", () => {
         const { sways } = legs(swing(4, 8));
@@ -160,9 +183,9 @@ describe("the weight under a swing flag", () => {
     });
 
     it("is the swing flags' alone", () => {
-        expect(bodyWorkOf([swing(4, 8)], "flag", () => SPC).sways).toEqual([]);
+        expect(bodyWorkOf([swing(4, 8)], "flag", seconds).sways).toEqual([]);
         const picked = [{ ...swing(4, 8), family: "swingFlag" as const }];
-        expect(bodyWorkOf(picked, "flag", () => SPC).sways).toHaveLength(1);
+        expect(bodyWorkOf(picked, "flag", seconds).sways).toHaveLength(1);
     });
 });
 

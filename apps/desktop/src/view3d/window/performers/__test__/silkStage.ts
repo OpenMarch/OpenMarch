@@ -284,8 +284,10 @@ export class SilkStage {
             clips[n] = clip;
         }
         const skeleton = assets.body.mesh.skeleton;
-        const legs = bodyWorkOf(events, family, (k) =>
-            secondsPerCount(clock, k),
+        const legs = bodyWorkOf(
+            events,
+            family,
+            (c) => msAtCount(clock, c) / 1000,
         );
         const legRows = {
             [BODY_WORK_CLIP]: [clipName(BODY_WORK_CLIP, assets.height)],

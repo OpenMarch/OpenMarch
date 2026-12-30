@@ -20,7 +20,8 @@
  * (`SWAY_CLIP`) and never plays at once with a give.
  *
  * Only performers who stand still do it: a performer who marches has their
- * feet in the drill. A function of the count alone. Pure: no three.js.
+ * feet in the drill. A function of the count and the show's tempo alone.
+ * Pure: no three.js.
  */
 import type { HoldFamily } from "../instruments/holds";
 import type { HornEvent } from "../marchers/hornChannel";
@@ -65,18 +66,18 @@ export const SWAY_DROP = 0.03;
 export const givePlace = (give: number): number =>
     Math.min(Math.max((give + 1) / 2, 0), 0.9999);
 
-/** One toss's body work. */
+/** The show time of count clock `count`, seconds: legs give and push in seconds, through any change of tempo. */
+export type SecondsAt = (count: number) => number;
+
+/** One toss's body work, in seconds of show time. */
 export interface TossGive {
-    /** Count clock of the release. */
     release: number;
-    /** Count clock of the catch; null for a toss cut short before it. */
+    /** The catch; null for a toss cut short before it. */
     caught: number | null;
-    /** Seconds from the start of the prep to the release. */
+    /** From the start of the prep to the release. */
     prep: number;
-    /** Seconds from the catch to the next toss's release at most. */
+    /** From the catch to the next toss's release at most. */
     room: number;
-    /** Seconds per count around it. */
-    secondsPerCount: number;
     /** The give at the bottom of the prep's plié, 0 to 1. */
     push: number;
     /** The give at the bottom of the catch's. */
@@ -100,7 +101,7 @@ export const effortOf = (air: number): number =>
 /** The body work of a Horn/Equipment plan's tosses, in order. */
 export function tossGives(
     events: readonly HornEvent[],
-    secondsPerCount: (k: number) => number,
+    secondsAt: SecondsAt,
 ): TossGive[] {
     const out: TossGive[] = [];
     for (const e of events) {
@@ -108,21 +109,21 @@ export function tossGives(
         if (!move?.air || !e.work) continue;
         // cut down to nothing, or cut before it's thrown
         if (e.to <= e.work.release) continue;
-        const { release } = e.work;
-        const spc = secondsPerCount(Math.max(Math.floor(release), 0));
-        const air = airCounts(move, e.work.length);
-        const effort = effortOf(air * spc);
+        const caughtOn = e.work.release + airCounts(move, e.work.length);
+        const release = secondsAt(e.work.release);
+        const caught = secondsAt(caughtOn);
+        const effort = effortOf(caught - release);
         const last = out[out.length - 1];
         if (last && last.caught !== null)
-            last.room = Math.min(last.room, (release - last.caught) * spc);
+            last.room = Math.min(last.room, release - last.caught);
         if (effort === 0) continue;
-        const caught = release + air;
         out.push({
             release,
-            caught: e.to < caught - 1e-6 ? null : caught,
-            prep: prepCounts(move, e.work.prep) * spc,
+            caught: e.to < caughtOn - 1e-6 ? null : caught,
+            prep:
+                release -
+                secondsAt(e.work.release - prepCounts(move, e.work.prep)),
             room: Infinity,
-            secondsPerCount: spc,
             push: effort,
             absorb: 0.8 * effort,
         });
@@ -144,9 +145,12 @@ const FOLLOW_PEAK = 0.13;
 const ABSORB_PEAK = 0.2;
 const ABSORB_S = 1.15;
 
-/** Rises from 0 to 1 at `peak` and falls away: a knock and its recovery. */
-const knock = (t: number, peak: number) =>
-    t <= 0 ? 0 : (t / peak) * Math.exp(1 - t / peak);
+/** Rises from 0 to 1 at `peak`, softly from the first, and falls away: a knock and its recovery. */
+const knock = (t: number, peak: number) => {
+    if (t <= 0) return 0;
+    const x = (t / peak) * Math.exp(1 - t / peak);
+    return t < peak ? x * x : x;
+};
 
 /** What toss `g` asks of the legs before and just after its release, `t` seconds from it. */
 function pushAt(g: TossGive, t: number): number {
@@ -173,17 +177,15 @@ function absorbAt(g: TossGive, t: number): number {
     return depth * knock(t, ABSORB_PEAK) * (1 - smooth((t / over - 0.4) / 0.6));
 }
 
-/** The give at count clock `count`, -1 to 1, for a performer who stands through all of `gives`. */
-export function giveAt(gives: readonly TossGive[], count: number): number {
+/** The give at show time `now` (s), -1 to 1, for a performer who stands through all of `gives`. */
+export function giveAt(gives: readonly TossGive[], now: number): number {
     let down = 0;
     let up = 0;
     for (const g of gives) {
-        const spc = g.secondsPerCount;
-        const t = (count - g.release) * spc;
+        const t = now - g.release;
         if (t < -PREP_MAX) break;
         const push = pushAt(g, t);
-        const absorb =
-            g.caught === null ? 0 : absorbAt(g, (count - g.caught) * spc);
+        const absorb = g.caught === null ? 0 : absorbAt(g, now - g.caught);
         // two at once (a catch into the next prep) go no deeper than the deepest
         for (const d of [Math.max(push, 0), absorb])
             down = 1 - (1 - down) * (1 - d);
@@ -206,9 +208,14 @@ export interface Sway {
 export interface BodyWork {
     gives: readonly TossGive[];
     sways: readonly Sway[];
+    secondsAt: SecondsAt;
 }
 
-export const NO_BODY_WORK: BodyWork = { gives: [], sways: [] };
+export const NO_BODY_WORK: BodyWork = {
+    gives: [],
+    sways: [],
+    secondsAt: (count) => count,
+};
 
 /** Counts between a sway's samples. */
 const SWAY_STEP = 1 / 16;
@@ -254,13 +261,29 @@ function swayOf(e: HornEvent, family: HoldFamily): Float32Array | null {
     return out;
 }
 
+/** The count from `from` to `to` that comes at show time `seconds`; the nearer end when none does. */
+function countBy(
+    secondsAt: SecondsAt,
+    from: number,
+    to: number,
+    seconds: number,
+): number {
+    let [a, b] = [from, Math.max(from, to)];
+    for (let i = 0; i < 24; i++) {
+        const mid = (a + b) / 2;
+        if (secondsAt(mid) < seconds) a = mid;
+        else b = mid;
+    }
+    return b;
+}
+
 /** The body work of a Horn/Equipment plan played with a piece of `family`; an event of another piece names its own. */
 export function bodyWorkOf(
     events: readonly (HornEvent & { family?: HoldFamily | null })[],
     family: HoldFamily | null,
-    secondsPerCount: (k: number) => number,
+    secondsAt: SecondsAt,
 ): BodyWork {
-    const gives = tossGives(events, secondsPerCount);
+    const gives = tossGives(events, secondsAt);
     const sways: Sway[] = [];
     for (const e of events) {
         const f = e.family !== undefined ? e.family : family;
@@ -270,17 +293,23 @@ export function bodyWorkOf(
         let to = Math.min(e.to, e.work.release + e.work.length);
         // the legs do one thing at a time: a toss's give before it and after it comes first
         for (const g of gives) {
-            const spc = g.secondsPerCount;
-            const done = g.caught ?? g.release + AIR_NONE / spc;
-            if (g.release <= from)
-                from = Math.max(from, done + Math.min(ABSORB_S, g.room) / spc);
-            else to = Math.min(to, g.release - PREP_MAX / spc);
+            const done =
+                g.caught === null
+                    ? g.release + AIR_NONE
+                    : g.caught + Math.min(ABSORB_S, g.room);
+            if (g.release <= secondsAt(from) + 1e-9)
+                from = Math.max(from, countBy(secondsAt, from, to, done));
+            else
+                to = Math.min(
+                    to,
+                    countBy(secondsAt, from, to, g.release - PREP_MAX),
+                );
         }
         if (to <= from) continue;
         const at = swayOf(e, f);
         if (at) sways.push({ from, to, start: e.work.release, at });
     }
-    return { gives, sways };
+    return { gives, sways, secondsAt };
 }
 
 /** The sway at count clock `count`, -1 (to the right foot) to 1. */
@@ -307,7 +336,7 @@ export function bodyWorkAt(
     work: BodyWork,
     count: number,
 ): { kind: BodyWorkClip; at: number } {
-    const give = giveAt(work.gives, count);
+    const give = giveAt(work.gives, work.secondsAt(count));
     return give !== 0 || work.sways.length === 0
         ? { kind: BODY_WORK_CLIP, at: give }
         : { kind: SWAY_CLIP, at: swayAt(work.sways, count) };

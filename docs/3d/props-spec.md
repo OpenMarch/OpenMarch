@@ -736,11 +736,11 @@ How it is built:
   The cloth can't tell from the pole alone: a carve and a slam start as a spin does. Every
   other move is as it was. The page that scrubs one move reads the same
   (`silkInPlaneAt`).
-- **Open in a fast spin** (2026-12-30, first take). In a double time the fly lagged so far
-  behind the pole that it lay folded right back over the silk for as long as the spin
-  lasted. In a flat spin that lasts and is faster than a drop spin at 120 (`fast`,
-  `lasts`), the air by the cloth now goes round with it, and a sharp bend opens again
-  (`unfolds`, `folded`) toward the outside of the spin.
+- **Open in a double time** (2026-12-30, first take). Its fly lagged so far behind the
+  pole that it lay folded right back over the silk for as long as the spin lasted. The move
+  now says `silkOpens`: once its silk is in the plane, the air by the cloth goes round with
+  it (`fast`) and a sharp bend opens again (`unfolds`, `folded`) toward the outside of the
+  spin. No other move has it, at any tempo.
 - **In a toss** (owner, 2026-12-22: "in a toss the fabric is almost entirely parallel with
   the sideline"; it blew up to 3.6 ft toward the front and back). The toss and the 45 toss
   say `silkInPlane` too, counted from the release, and their silk stays in the plane the

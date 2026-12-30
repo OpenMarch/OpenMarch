@@ -1001,7 +1001,7 @@ export class MarcherMotion {
         return family ? hornPlay(e, family, this.bodies.bake.rows) : null;
     }
 
-    /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1, and to 2 where it opens out (`silkInPlaneAt`). */
     inPlaneAt(slot: number, count: number): number {
         const events = this.horns[slot]?.events ?? [];
         if (events.length === 0) return 0;

@@ -239,11 +239,16 @@ describe("a silk", () => {
                 return beat;
             }),
         );
-        for (const quality of ["high", "low"] as const) {
+        for (const [quality, cues] of [
+            ["high", MOVES.double],
+            ["low", MOVES.double],
+            ["high", MOVES.doubleTime],
+            ["high", MOVES.quad],
+        ] as const) {
             const o = {
                 quality,
                 clock,
-                cues: MOVES.double,
+                cues,
                 path: (k: number) => [0, k < 11 ? 0 : STEP * (k - 11)] as const,
             };
             const played = stageOf(o);
@@ -351,7 +356,7 @@ describe("a silk", () => {
         },
     );
 
-    it.each([80, 100, 120, 150])(
+    it.each([80, 100, 120, 150, 180, 200])(
         "opens out in a double time at %i, never left folded back over itself",
         (bpm) => {
             const s = 60 / bpm;
@@ -365,8 +370,9 @@ describe("a silk", () => {
                 ),
             });
             let bent = 0;
-            // the first turn whips the cloth over from where it hung
-            for (let c = 9.5; c <= 12; c += FRAME) {
+            // the first turn whips the cloth over from where it hung, and
+            // faster than anyone spins it takes another
+            for (let c = bpm > 150 ? 10 : 9.5; c <= 12; c += FRAME) {
                 stage.set(c);
                 for (const strip of gridOf(stage.silk(), 5))
                     for (let i = 2; i < strip.length; i++) {
