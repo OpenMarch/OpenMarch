@@ -130,7 +130,7 @@ export default function ConvertShowDialog() {
             >
                 {converting ? (
                     <>
-                        <RadixAlertDialogTitle className="text-h4 text-text leading-none">
+                        <RadixAlertDialogTitle className="text-h4 text-text leading-tight break-words">
                             <T
                                 keyName="convertShow.convertingTitle"
                                 params={{ fileName: pending.fileName }}
@@ -147,7 +147,7 @@ export default function ConvertShowDialog() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             <div className="flex flex-col gap-12">
-                                <p>
+                                <p className="break-words">
                                     <T
                                         keyName="convertShow.description"
                                         params={{ fileName: pending.fileName }}
