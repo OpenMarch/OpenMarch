@@ -104,7 +104,9 @@ function arrange(
                 name,
                 ...(item.keywords ?? []),
             ]);
-            if (!prefill) return [];
+            // Another command's name that begins with one of this one's words: "face front"
+            if (!prefill || item.command.understands?.(prefill) === false)
+                return [];
             const filled = {
                 ...item,
                 id: `${item.id}:filled`,

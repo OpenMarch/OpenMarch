@@ -47,6 +47,11 @@ export interface CommandRun {
 /** A palette item's command: began when chosen, null when it can't run now */
 export interface ParamCommand {
     begin(): CommandRun | null;
+    /**
+     * Whether a one-liner's answers are ones it takes, for a command that can tell without
+     * beginning; one it doesn't take isn't offered. Absent, any answers are.
+     */
+    understands?(answers: readonly string[]): boolean;
 }
 
 /** A typed parameter with its label worked out, as the bar asks it ({@link ActionParam}) */
@@ -103,6 +108,11 @@ export function paramsCommand(
             );
         });
     return {
+        understands: (answers) =>
+            answers.length <= params.length &&
+            answers.every(
+                (answer, i) => parseParam(params[i]!, answer) !== null,
+            ),
         begin: () => ({
             path,
             preview(answers) {
@@ -222,7 +232,7 @@ export function itemsAt(
 /**
  * A one-liner: a command's name then its answers, "box 4x3 2" for Box with 4 × 3 and 2. The
  * answers are split on spaces and commas, keeping sizes such as "4 x 3" or "4 by 3" whole.
- * Null when `query` doesn't start with one of `names` and a space.
+ * Null when `query` doesn't start with one of `names`, without the … it may end in, and a space.
  */
 export function oneLinerAnswers(
     query: string,
@@ -230,7 +240,7 @@ export function oneLinerAnswers(
 ): string[] | null {
     const q = query.trimStart().toLowerCase();
     const name = names
-        .map((n) => n.toLowerCase())
+        .map((n) => n.toLowerCase().replace(/…$/, ""))
         .filter((n) => n !== "" && q.startsWith(`${n} `))
         .sort((a, b) => b.length - a.length)[0];
     if (name === undefined) return null;
