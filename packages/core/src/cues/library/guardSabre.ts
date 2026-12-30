@@ -9,7 +9,7 @@
  * 1 to a 3.
  */
 import type { CueSettingField, CueValue, PerformerCarry } from "../types";
-import { TOSS_TURNS, position, toss } from "./define";
+import { TOSS_TURNS, position, spin, toss } from "./define";
 
 const SABRE: readonly PerformerCarry[] = ["sabre"];
 
@@ -23,8 +23,8 @@ export const values: readonly CueValue[] = [
     position("sabre.rightFlat", "Right flat", "R flat", SABRE),
     position("sabre.leftFlat", "Left flat", "L flat", SABRE),
     position("sabre.vertical", "Vertical", "Vert", SABRE),
-    toss("sabre.dropSpin", "Sabre drop spin", "Drop", SABRE, 2),
-    toss("sabre.leftSpin", "Sabre left spin", "Left", SABRE, 2),
+    spin("sabre.dropSpin", "Sabre drop spin", "Drop", SABRE, 2),
+    spin("sabre.leftSpin", "Sabre left spin", "Left", SABRE, 2),
     // half a count into it, one figure eight of two counts, half a count out
     toss("sabre.flourish", "Sabre flourish", "Flourish", SABRE, 3, {
         minLength: 3,

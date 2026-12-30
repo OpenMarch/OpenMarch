@@ -11,7 +11,7 @@
  * single and double toss a show stored resolve to it as a 1 and a 2.
  */
 import type { CueSettingField, CueValue, PerformerCarry } from "../types";
-import { TOSS_TURNS, position, toss } from "./define";
+import { TOSS_TURNS, position, spin, toss } from "./define";
 
 const RIFLE: readonly PerformerCarry[] = ["rifle"];
 
@@ -26,12 +26,12 @@ export const values: readonly CueValue[] = [
     position("rifle.rightFlat", "Right flat", "R flat", RIFLE),
     position("rifle.leftFlat", "Left flat", "L flat", RIFLE),
     position("rifle.vertical", "Vertical", "Vert", RIFLE),
-    toss("rifle.dropSpin", "Rifle drop spin", "Drop", RIFLE, 2),
+    spin("rifle.dropSpin", "Rifle drop spin", "Drop", RIFLE, 2),
     toss("rifle.toss", "Toss", "Toss", RIFLE, 1, { settings: [TOSS_TURNS] }),
     position("rifle.rightShoulder", "Right shoulder", "Shoulder", RIFLE),
-    toss("rifle.leftSpin", "Left spin", "L spin", RIFLE, 2),
-    toss("rifle.doubleTime", "Double time", "Double", RIFLE, 2),
-    toss("rifle.leftDoubleTime", "Left double time", "L double", RIFLE, 2),
+    spin("rifle.leftSpin", "Left spin", "L spin", RIFLE, 2),
+    spin("rifle.doubleTime", "Double time", "Double", RIFLE, 2),
+    spin("rifle.leftDoubleTime", "Left double time", "L double", RIFLE, 2),
     position("rifle.overheadFlat", "Overhead flat", "Overhead", RIFLE),
     // half a count into it, one figure eight of two counts, half a count out
     toss("rifle.flourish", "Rifle flourish", "Flourish", RIFLE, 3, {

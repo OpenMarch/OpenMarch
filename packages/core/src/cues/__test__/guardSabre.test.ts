@@ -85,14 +85,16 @@ describe("the sabre's cue values", () => {
         expect(new Set(values)).toEqual(new Set(["builtin:sabre.rightFlat"]));
     });
 
-    it("has spins that are momentary and locked, two counts unless their cue says", () => {
-        for (const id of ["builtin:sabre.dropSpin", "builtin:sabre.leftSpin"])
-            expect(cueLibraryValue(id)).toMatchObject({
+    it("has spins of two counts unless their cue says, which may also last", () => {
+        for (const id of ["builtin:sabre.dropSpin", "builtin:sabre.leftSpin"]) {
+            const value = cueLibraryValue(id);
+            expect(value).toMatchObject({
                 natural: "momentary",
-                locked: true,
                 defaultLength: 2,
                 fits: ["sabre"],
             });
+            expect(value?.locked).toBeUndefined();
+        }
     });
 
     it("has a flourish, momentary and locked, three counts unless its cue says", () => {

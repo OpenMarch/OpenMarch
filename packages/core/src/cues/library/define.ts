@@ -70,7 +70,7 @@ export function cueSettingNumber(
     );
 }
 
-/** A toss or spin: momentary only, for `length` counts unless its cue says. */
+/** A toss or a flourish: momentary only, for `length` counts unless its cue says. */
 export const toss = (
     id: string,
     name: string,
@@ -84,4 +84,21 @@ export const toss = (
         locked: true,
         defaultLength: length,
         ...extra,
+    });
+
+/**
+ * A spin that repeats: for `length` counts unless its cue says, or, as a
+ * lasting cue, over and over until the performer's next lasting Position cue
+ * (owner, 2026-12-22: "keep spinning low circle" until we change it).
+ */
+export const spin = (
+    id: string,
+    name: string,
+    label: string,
+    fits: readonly PerformerCarry[],
+    length: number,
+): CueValue =>
+    lasting(id, "position", name, label, fits, {
+        natural: "momentary",
+        defaultLength: length,
     });

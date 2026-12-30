@@ -7,7 +7,7 @@
  * flag: its poses are two hands on a long pole.
  */
 import type { CueSettingField, CueValue, PerformerCarry } from "../types";
-import { TOSS_TURNS, position, toss } from "./define";
+import { TOSS_TURNS, position, spin, toss } from "./define";
 
 const SWING: readonly PerformerCarry[] = ["swing"];
 
@@ -23,12 +23,12 @@ export const values: readonly CueValue[] = [
     position("swing.side", "Side", "Side", SWING),
     position("swing.high", "High", "High", SWING),
     // once round in two counts: two circles
-    toss("swing.circle", "Circle", "Circle", SWING, 4),
-    toss("swing.reverseCircle", "Reverse circle", "Rev circ", SWING, 4),
+    spin("swing.circle", "Circle", "Circle", SWING, 4),
+    spin("swing.reverseCircle", "Reverse circle", "Rev circ", SWING, 4),
     // across and back in two counts: twice
-    toss("swing.lowSweep", "Low sweep", "Low sweep", SWING, 4),
+    spin("swing.lowSweep", "Low sweep", "Low sweep", SWING, 4),
     // over in two counts, back in two
-    toss("swing.overTop", "Over the top", "Over top", SWING, 4),
+    spin("swing.overTop", "Over the top", "Over top", SWING, 4),
     // thrown by its number, as the flag's toss is; caught in down 45
     toss("swing.toss", "Swing toss", "Toss", SWING, 1, {
         settings: [SWING_TOSS_TURNS],

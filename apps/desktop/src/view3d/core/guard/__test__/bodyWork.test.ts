@@ -181,6 +181,22 @@ describe("the weight under a swing flag", () => {
         }
     });
 
+    it("goes round the same way for as long as a spin keeps on", () => {
+        const long = legs(swing(0, 200)).sways;
+        const short = legs(swing(0, 40)).sways;
+        // no more of it is worked out for a longer one
+        expect(long[0].at.length).toBe(short[0].at.length);
+        for (const c of range(0, 30))
+            expect(swayAt(long, c)).toBeCloseTo(swayAt(short, c), 9);
+        for (const c of range(10, 40))
+            expect(swayAt(long, 160 + c)).toBeCloseTo(swayAt(short, c), 9);
+        let last = swayAt(long, 0);
+        for (const c of range(0, 201)) {
+            expect(Math.abs(swayAt(long, c) - last)).toBeLessThan(0.1);
+            last = swayAt(long, c);
+        }
+    });
+
     it("is the swing flags' alone", () => {
         expect(bodyWorkOf([swing(4, 8)], "flag", seconds).sways).toEqual([]);
         const picked = [{ ...swing(4, 8), family: "swingFlag" as const }];

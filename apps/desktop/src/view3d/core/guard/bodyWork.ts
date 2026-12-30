@@ -25,7 +25,13 @@
  */
 import type { HoldFamily } from "../instruments/holds";
 import type { HornEvent } from "../marchers/hornChannel";
-import { airCounts, prepCounts, sampleMove } from "./sample";
+import {
+    airCounts,
+    prepCounts,
+    rowBehind,
+    rowLength,
+    sampleMove,
+} from "./sample";
 import { guardMoveById, guardMoveIn, holdOf } from "./index";
 
 /** The Feet row the give is a place in, by its base name (before the height class suffix). */
@@ -200,8 +206,10 @@ export interface Sway {
     to: number;
     /** Count clock of the first of `at`. */
     start: number;
-    /** The sway every {@link SWAY_STEP} of a count, for the whole move. */
+    /** The sway every {@link SWAY_STEP} of a count, for the length of the move's row (`rowLength`). */
     at: Float32Array;
+    /** How many counts behind the move its row is, `t` counts in (`rowBehind`): 0 but for a long spin. */
+    behind: (t: number) => number;
 }
 
 /** What a performer's legs do over the show: their tosses' gives and their swing flags' sways. */
@@ -229,17 +237,18 @@ const SWAY_FULL = 1;
 const swayCache = new Map<string, Float32Array>();
 const SWAY_CACHE = 200;
 
-/** The sway through `e`'s whole move, from its release: how far to a side its flag is, smoothed. */
+/** The sway through the row `e`'s move plays, from its release: how far to a side its flag is, smoothed. */
 function swayOf(e: HornEvent, family: HoldFamily): Float32Array | null {
     const work = e.work!;
     const move = guardMoveIn(work.move, family);
     if (!move) return null;
     const from = e.fromState ?? e.state;
-    const key = [family, work.move, from, e.state, work.length].join("|");
+    const length = rowLength(move, work.length);
+    const key = [family, work.move, from, e.state, length].join("|");
     const have = swayCache.get(key);
     if (have) return have;
     const ctx = {
-        length: work.length,
+        length,
         from: holdOf(family, from),
         to: holdOf(family, e.state),
     };
@@ -247,7 +256,7 @@ function swayOf(e: HornEvent, family: HoldFamily): Float32Array | null {
         const { origin, bellAxis } = sampleMove(move, ctx, t).hold.instrument;
         return origin[0] + POLE_OUT * bellAxis[0];
     };
-    const n = Math.ceil(work.length / SWAY_STEP) + 1;
+    const n = Math.ceil(length / SWAY_STEP) + 1;
     const raw = Array.from({ length: n }, (_, i) => side(i * SWAY_STEP));
     const w = Math.round(SWAY_SMOOTH / SWAY_STEP);
     const out = Float32Array.from(raw, (_, i) => {
@@ -288,7 +297,8 @@ export function bodyWorkOf(
     for (const e of events) {
         const f = e.family !== undefined ? e.family : family;
         if (f !== "swingFlag" && f !== "doubleSwingFlag") continue;
-        if (!e.work || guardMoveById(e.work.move)?.air) continue;
+        const move = e.work && guardMoveIn(e.work.move, f);
+        if (!e.work || !move || move.air) continue;
         let from = Math.max(e.from, e.work.release);
         let to = Math.min(e.to, e.work.release + e.work.length);
         // the legs do one thing at a time: a toss's give before it and after it comes first
@@ -307,7 +317,15 @@ export function bodyWorkOf(
         }
         if (to <= from) continue;
         const at = swayOf(e, f);
-        if (at) sways.push({ from, to, start: e.work.release, at });
+        const { length, release: start } = e.work;
+        if (at)
+            sways.push({
+                from,
+                to,
+                start,
+                at,
+                behind: (t) => rowBehind(move, length, t),
+            });
     }
     return { gives, sways, secondsAt };
 }
@@ -318,7 +336,8 @@ export function swayAt(sways: readonly Sway[], count: number): number {
         const s = sways[i];
         if (count < s.from) break;
         if (count >= s.to) continue;
-        const x = (count - s.start) / SWAY_STEP;
+        const t = count - s.start;
+        const x = (t - s.behind(t)) / SWAY_STEP;
         const k = Math.min(Math.max(Math.floor(x), 0), s.at.length - 1);
         const next = Math.min(k + 1, s.at.length - 1);
         const here = s.at[k] + (s.at[next] - s.at[k]) * Math.min(x - k, 1);

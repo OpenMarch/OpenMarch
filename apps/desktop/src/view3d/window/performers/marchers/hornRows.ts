@@ -32,6 +32,10 @@
  * different number of times), and `:p` and the counts of prep a move right
  * behind another has time for (`work:rifle:rifle.toss:up>up:L2:h0:n2:p0`
  * leaves from the position itself). Performers who toss alike share a row.
+ *
+ * A long spin, such as one that keeps on until the next cue, plays the row
+ * of a short one (`rowLength`), its middle loop over and over: each time
+ * round, what plays is the same row a loop further back (`workBehind`).
  */
 import type * as THREE from "three";
 import {
@@ -57,6 +61,8 @@ import {
     moveSpan,
     prepCounts,
     changeSample,
+    rowBehind,
+    rowLength,
     sampleMove,
     type MoveContext,
 } from "@/view3d/core/guard/sample";
@@ -120,17 +126,27 @@ const betweenRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
  * at its start (`fromState`) into the one it is caught in or settles into
  * (`state`); `event.work` must be set.
  */
-const workRowOf = (family: HoldFamily, event: HornEvent) =>
-    workRowName(
+const workRowOf = (family: HoldFamily, event: HornEvent) => {
+    const work = event.work!;
+    const move = guardMoveIn(work.move, family);
+    return workRowName(
         family,
-        event.work!.move,
+        work.move,
         event.fromState ?? event.state,
         event.state,
-        event.work!.length,
-        event.work!.nudge,
-        event.work!.turns,
-        event.work!.prep,
+        move ? rowLength(move, work.length) : work.length,
+        work.nudge,
+        work.turns,
+        work.prep,
     );
+};
+
+/** How many counts behind `event`'s move its row is at count clock `count` (`rowBehind`): 0 but for a long spin. What {@link hornPlay} plays changes when this does. */
+export function workBehind(event: HornEvent, count: number): number {
+    const { work } = event;
+    const move = work && guardMoveById(work.move);
+    return move ? rowBehind(move, work.length, count - work.release) : 0;
+}
 
 /**
  * The arm pose of `hold` and the grip that puts the prop bone at its
@@ -161,7 +177,8 @@ interface Rows {
 }
 
 /**
- * What the channel plays for `event`:
+ * What the channel plays for `event` at count clock `count`, which only a
+ * long spin needs (`workBehind`):
  *
  * - a move: its work row once, a count of row per count. The row starts
  *   the move's prep before its release (its lead, or the shorter prep the
@@ -181,6 +198,7 @@ export function hornPlay(
     event: HornEvent,
     family: HoldFamily,
     rows: Readonly<Record<string, Rows>>,
+    count: number,
 ): ChannelPlay | null {
     const once = (r: Rows, rate: number, start: number): ChannelPlay => ({
         row: r.row,
@@ -199,7 +217,9 @@ export function hornPlay(
             return once(
                 r,
                 1,
-                event.work.release - prepCounts(move, event.work.prep),
+                event.work.release -
+                    prepCounts(move, event.work.prep) +
+                    workBehind(event, count),
             );
     } else if (event.fromState !== null && event.to > event.from) {
         const r = rows[betweenRowName(family, event.fromState, event.state)];

@@ -374,6 +374,80 @@ function swungTurn(
     };
 }
 
+/** Loops from which a turn is a steady one: it gathers over the first two and slows over the last two, and goes round the same way each time between. */
+const STEADY_FROM = 5;
+
+/**
+ * A turn of `loops` whole circles, `loop` counts each, from rest to rest,
+ * `STEADY_FROM` or more: however many there are, each circle but the first
+ * two and the last two is the same, so one that keeps on until the next cue
+ * can repeat it (`rowBehind`). The first two and the last two make up the
+ * counts they lose from rest and to it by turning a little faster.
+ */
+function steadyTurn(
+    way: number,
+    loops: number,
+    loop: number,
+    heft: number,
+    weight: number,
+): (count: number) => number {
+    const [ends, n] = [2 * loop, 2 * loop * STEPS];
+    /** Where a turn starting at the heft is at each step of `steps`, at `speed(t)` before its weight. */
+    const turned = (steps: number, speed: (t: number) => number): number[] => {
+        const at = [0];
+        for (let i = 0; i < steps; i++) {
+            const high = Math.sin((heft + way * at[i]) * DEG);
+            const pace = Math.sqrt(1 - GRAVITY * weight * high);
+            at.push(at[i] + (speed((i + 0.5) / STEPS) * pace) / STEPS);
+        }
+        return at;
+    };
+    /** `turned` at the size of speed that takes it `total` degrees round. */
+    const solved = (
+        steps: number,
+        total: number,
+        speed: (size: number, t: number) => number,
+    ) => {
+        let [low, high] = [0, (8 * total * STEPS) / steps];
+        for (let k = 0; k < 40; k++) {
+            const mid = (low + high) / 2;
+            if (turned(steps, (t) => speed(mid, t))[steps] < total) low = mid;
+            else high = mid;
+        }
+        const at = turned(steps, (t) => speed(high, t));
+        return { size: high, at: at.map((x) => (x * total) / at[steps]) };
+    };
+    const steady = solved(loop * STEPS, 360, (size) => size);
+    const swell = (t: number) => Math.sin((Math.PI * t) / ends) ** 2;
+    const first = solved(
+        n,
+        720,
+        (size, t) => eased(t / GATHERS) * (steady.size + size * swell(t)),
+    );
+    const last = solved(
+        n,
+        720,
+        (size, t) =>
+            eased((ends - t) / SLOWS) * (steady.size + size * swell(t)),
+    );
+    const read = (at: readonly number[], count: number) => {
+        const x = Math.min(Math.max(count * STEPS, 0), at.length - 1);
+        const i = Math.min(Math.floor(x), at.length - 2);
+        return at[i] + (x - i) * (at[i + 1] - at[i]);
+    };
+    const stops = (loops - 2) * loop;
+    return (count) => {
+        if (count < ends) {
+            const back = Math.sin(Math.PI * clamped(count / WIND_UP)) ** 2;
+            return way * (read(first.at, count) - WINDS_UP * back);
+        }
+        if (count >= stops)
+            return way * (360 * (loops - 2) + read(last.at, count - stops));
+        const round = Math.floor(count / loop + 1e-9);
+        return way * (360 * round + read(steady.at, count - round * loop));
+    };
+}
+
 /** A swing from side to side through the ends given, one each count: a pendulum, still at each end and quickest between them. */
 const swungBetween =
     (ends: readonly number[]) =>
@@ -455,6 +529,17 @@ const turnOf = (pair: boolean, degrees: number, counts: number, from = 0) =>
         (pair ? HEFT.pair : HEFT.one) + from,
         pair ? HEFT.share : 1,
     );
+/** `loops` whole circles out of down 45, two counts each: one flag's, or a pair's V as one. */
+const circlesOf = (pair: boolean, way: 1 | -1, loops: number) =>
+    loops < STEADY_FROM
+        ? turnOf(pair, way * 360 * loops, 2 * loops)
+        : steadyTurn(
+              way,
+              loops,
+              2,
+              pair ? HEFT.pair : HEFT.one,
+              pair ? HEFT.share : 1,
+          );
 /** Both flags `turned` degrees round from the V: a quarter turn apart all the way. */
 const vAt = (turned: number, rightLeads: number): FigurePose => ({
     right: DOWN45 + turned,
@@ -489,7 +574,7 @@ const FIGURES: Readonly<
     "swing.circle": {
         loop: 2,
         figure: (pair, loops) => {
-            const turned = turnOf(pair, 360 * loops, 2 * loops);
+            const turned = circlesOf(pair, 1, loops);
             return (count) => vAt(turned(count), 1);
         },
         entersFor: FROM_REST,
@@ -498,7 +583,7 @@ const FIGURES: Readonly<
     "swing.reverseCircle": {
         loop: 2,
         figure: (pair, loops) => {
-            const turned = turnOf(pair, -360 * loops, 2 * loops);
+            const turned = circlesOf(pair, -1, loops);
             return (count) => vAt(turned(count), 0);
         },
         entersFor: FROM_REST,
