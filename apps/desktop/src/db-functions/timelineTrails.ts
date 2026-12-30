@@ -6,7 +6,8 @@
  * - **AP-T1** `followTrailInTransaction`: the chosen marchers of a move get one follow-the-leader
  *   transition of their own in that move, with their end spots as its placed destinations and a
  *   trail route for the drawn part. Nobody's end spot moves.
- * - **AP-T2** `editTrailPointsInTransaction`: the trail's points change (the pen, a point drag).
+ * - **AP-T2** `editTrailPointsInTransaction`: the trail's points change (a point drag);
+ *   `redrawTrailInTransaction`: the whole trail is drawn again (the pen, Follow).
  * - **AP-T3** `reverseTrailInTransaction`: the other end leads (`path_params.reverse`, R-12′).
  * - **AP-T4** `removeTrailInTransaction`: the move is straight again, with the same end spots.
  * - **AP-T5** `refuseTrailsInMoves`, `refuseTrailRows`: edits that can't keep a follow move
@@ -286,6 +287,29 @@ export async function keptLineUpAt(
 ): Promise<XY[] | null> {
     const { snapshot } = await readTimelineTables(db);
     return lineUpToKeep(snapshot, createResolver(snapshot), line, beat);
+}
+
+/**
+ * What trail `routeId` keeps when it's drawn again (R-9″): the corners its line stands round now,
+ * whatever is stored. The pen's drawing and the write (`redrawTrailInTransaction`) both ask this.
+ */
+export async function redrawnLineUpAt(
+    db: DbConnection | DbTransaction,
+    routeId: number,
+): Promise<XY[] | null> {
+    const T = schema.timeline_transitions;
+    const transition = await db
+        .select()
+        .from(T)
+        .where(and(eq(T.route_id, routeId), eq(T.path_style, FTL)))
+        .get();
+    if (!transition) return null;
+    const { snapshot } = await readTimelineTables(db);
+    const resolver = createResolver(snapshot);
+    // Who walks it: a member taken over at the move's start doesn't stand in the line
+    const { members } = resolver.ftlEntry(transition.id);
+    if (members.length < 2) return paramsOf(transition).lineUp ?? null;
+    return lineUpToKeep(snapshot, resolver, members, transition.start_beat);
 }
 
 /** The follow-the-leader transition that carries trail `routeId`, or a refusal. */
@@ -642,22 +666,21 @@ export async function followTrailRefusal(
 }
 
 /**
- * A trail drawn again keeps the corners the line stands round now (R-9″), as a new one would. Its
- * end spots stay, as a redraw leaves them.
+ * AP-T2's "drawn again": trail `routeId` gets new points, and keeps the corners its line stands
+ * round now (R-9″), as a new trail would. Its end spots stay. A point edit is
+ * `editTrailPointsInTransaction` alone, which leaves the stored line as it was.
  */
-async function redrawLineUpInTransaction(
-    tx: DbTransaction,
-    transitionId: number,
-    line: readonly number[],
-): Promise<void> {
+export async function redrawTrailInTransaction({
+    tx,
+    routeId,
+    points,
+    toBulge,
+}: Parameters<typeof editTrailPointsInTransaction>[0]): Promise<void> {
+    await editTrailPointsInTransaction({ tx, routeId, points, toBulge });
     const T = schema.timeline_transitions;
-    const transition = (await tx
-        .select()
-        .from(T)
-        .where(eq(T.id, transitionId))
-        .get())!;
+    const transition = await trailTransition(tx, routeId);
     const { lineUp: before, ...rest } = paramsOf(transition);
-    const lineUp = await keptLineUpAt(tx, line, transition.start_beat);
+    const lineUp = await redrawnLineUpAt(tx, routeId);
     if (JSON.stringify(before ?? null) === JSON.stringify(lineUp)) return;
     await mapDbErrors(async () => {
         await tx
@@ -668,9 +691,22 @@ async function redrawLineUpInTransaction(
                     ...(lineUp ? { lineUp } : {}),
                 }),
             })
-            .where(eq(T.id, transitionId));
+            .where(eq(T.id, transition.id));
         if (lineUp) await markKeptCornerInTransaction(tx);
     });
+}
+
+/** A trail drawn again, as one undoable edit. */
+export async function redrawTrail(args: {
+    db: DbConnection;
+    routeId: number;
+    points: readonly RoutePointInput[];
+    toBulge?: number | null;
+}): Promise<void> {
+    const { db, ...rest } = args;
+    await transactionWithHistory(db, "redrawTrail", (tx) =>
+        redrawTrailInTransaction({ tx, ...rest }),
+    );
 }
 
 /**
@@ -725,12 +761,7 @@ export async function followTrailInTransaction({
 }): Promise<FollowTrailResult> {
     const plan = await planFollow(tx, timelineId, marcherIds);
     if (plan.kind === "redraw") {
-        await editTrailPointsInTransaction({
-            tx,
-            routeId: plan.routeId,
-            points,
-        });
-        await redrawLineUpInTransaction(tx, plan.transitionId, plan.line);
+        await redrawTrailInTransaction({ tx, routeId: plan.routeId, points });
         return {
             routeId: plan.routeId,
             transitionId: plan.transitionId,

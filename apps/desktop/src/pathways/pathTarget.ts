@@ -1013,14 +1013,6 @@ export async function findTrailDrawTarget(
         followTrailRefusal(db, move.timelineId, ids),
     );
     if (refusal) return { kind: "refused", reason: refusal };
-    const lineUpOf = (line: readonly { marcherId: number }[]) =>
-        withTimelineWriteLock(() =>
-            keptLineUpAt(
-                db,
-                line.map((m) => m.marcherId),
-                move.start,
-            ),
-        );
     const existing = (await readTrails(db, move.timelineId)).find(
         (t) =>
             t.marcherIds.length === ids.length &&
@@ -1033,15 +1025,7 @@ export async function findTrailDrawTarget(
             drills,
             await trailEndLine(db, existing),
         );
-        // Drawn again, it keeps the corners the line stands round now
-        if (target)
-            return {
-                ...target,
-                trail: {
-                    ...target.trail!,
-                    lineUp: await lineUpOf(target.trail!.members),
-                },
-            };
+        if (target) return target;
     }
     const starts = ids.map(
         (m) => resolver.explain(m, move.start).origin as [number, number],
@@ -1074,7 +1058,13 @@ export async function findTrailDrawTarget(
             members,
             leaderId: leader.marcherId,
             reverse: false,
-            lineUp: await lineUpOf(members),
+            lineUp: await withTimelineWriteLock(() =>
+                keptLineUpAt(
+                    db,
+                    members.map((m) => m.marcherId),
+                    move.start,
+                ),
+            ),
         },
     };
 }

@@ -11,6 +11,8 @@ import {
 import {
     editTrailPoints,
     followTrail,
+    redrawnLineUpAt,
+    redrawTrail,
     removeTrail,
     reverseTrail,
 } from "@/db-functions/timelineTrails";
@@ -42,7 +44,10 @@ import {
     type GroupEdit,
     type GroupWrite,
 } from "@/db-functions/timelineLoosePaths";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import { runAction } from "@/shortcuts/registry";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import tolgee from "@/global/singletons/Tolgee";
@@ -118,6 +123,11 @@ export interface PathSession {
      * selected path or the open path again, however it was opened.
      */
     readonly byRoute?: boolean;
+    /**
+     * While a stored trail is drawn again: the trail as stored, which Escape shows again.
+     * `target` then starts along the line it would be saved with (R-9″, `readRedrawnLineUp`).
+     */
+    readonly replaced?: PathTarget;
     /** The lane picked on the open group path, and which of its keys if one (step 3b, decision C) */
     readonly lane?: {
         readonly marcherId: number;
@@ -604,6 +614,34 @@ const update = (fn: (s: PathSession) => PathSession) => {
 };
 
 /**
+ * A stored trail drawn again keeps the corners its line stands round now, not the stored ones
+ * (R-9″): read once the drawing starts, so what's drawn is what's saved.
+ */
+async function readRedrawnLineUp(target: PathTarget): Promise<void> {
+    const { routeId, trail } = target;
+    if (!trail || routeId === null) return;
+    let lineUp: Awaited<ReturnType<typeof redrawnLineUpAt>>;
+    try {
+        lineUp = await withTimelineWriteLock(() =>
+            redrawnLineUpAt(db, routeId),
+        );
+    } catch (error) {
+        // Only the drawing's look depends on it: the save reads it again
+        console.error("Couldn't read the line a trail starts along", error);
+        return;
+    }
+    update((s) =>
+        s.phase === "drawing" && s.target === target
+            ? {
+                  ...s,
+                  target: { ...target, trail: { ...trail, lineUp } },
+                  replaced: target,
+              }
+            : s,
+    );
+}
+
+/**
  * Starts drawing a new path for `target` (the old one stays until Enter replaces it). `object`:
  * drawing the selected path again, which stays the selection. `byRoute`: drawing the selected or
  * the open path again, a path edit by its route (AP-O8); always so for the selected path.
@@ -627,6 +665,7 @@ export function startDrawing(
             byRoute,
         },
     });
+    void readRedrawnLineUp(target);
 }
 
 /**
@@ -652,6 +691,7 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
         session: {
             ...session,
             target,
+            replaced: undefined,
             drill,
             // A new point's id is given on save; a stored trail's or path's ids aren't these
             points: session.points.map(({ at, tension }) => ({
@@ -660,6 +700,7 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             })),
         },
     });
+    void readRedrawnLineUp(target);
     return true;
 }
 
@@ -1189,17 +1230,16 @@ export function closePath(): void {
         clearPath();
         return;
     }
+    const { replaced, ...shown } = session;
+    const target = replaced ?? session.target;
     usePathPenStore.setState({
         session: {
-            ...session,
+            ...shown,
+            target,
             phase: "closed",
             points:
-                session.phase === "drawing"
-                    ? pointsOf(session.target)
-                    : session.points,
-            ...(session.phase === "drawing"
-                ? { toBulge: session.target.toBulge }
-                : {}),
+                session.phase === "drawing" ? pointsOf(target) : session.points,
+            ...(session.phase === "drawing" ? { toBulge: target.toBulge } : {}),
             pointer: null,
             selected: null,
             dragging: null,
@@ -1575,13 +1615,16 @@ async function save(
             await saveFollow(follow, follow.grabbed, stored, session, enter);
         else if (target.trail && target.routeId !== null)
             // Point edits on an open trail, or the trail drawn again (AP-T2): by its route, so a
-            // member taken over at the move's start doesn't stop it
-            await editTrailPoints({
-                db,
-                routeId: target.routeId,
-                points: stored,
-                toBulge,
-            });
+            // member taken over at the move's start doesn't stop it. Only drawn again does it
+            // read the corners its line stands round afresh (R-9″)
+            await (session.phase === "drawing" ? redrawTrail : editTrailPoints)(
+                {
+                    db,
+                    routeId: target.routeId,
+                    points: stored,
+                    toBulge,
+                },
+            );
         else if (target.trail)
             // Follow: the line gets its trail (AP-T1)
             await followTrail({
@@ -1677,6 +1720,7 @@ export async function finishDrawing(
         usePathPenStore.setState((state) => ({
             session: {
                 ...session,
+                replaced: undefined,
                 phase: "closed",
                 pointer: null,
                 dragging: null,

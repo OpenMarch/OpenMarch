@@ -22,6 +22,7 @@ import {
     editTrailPoints,
     followTrail,
     keptLineUpAt,
+    redrawnLineUpAt,
     reverseTrail,
 } from "../timelineTrails";
 
@@ -247,7 +248,7 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
         });
         expect(await worst()).toBeGreaterThan(1);
 
-        // Drawn again, as the pen shows it
+        // Drawn again: read as it's stored, and the pen asks what it would keep
         const target = await findTrailDrawTarget(
             db,
             await resolverOf(db),
@@ -258,8 +259,10 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
         const timelineId = (target as { timelineId: number }).timelineId;
         expect(target).toMatchObject({
             routeId: second.routeId,
-            trail: { lineUp: await keptLineUpAt(db, LINE, 17) },
+            trail: { lineUp: null },
         });
+        const kept = await keptLineUpAt(db, LINE, 17);
+        expect(await redrawnLineUpAt(db, second.routeId)).toEqual(kept);
         const again = await followTrail({
             db,
             timelineId,
@@ -267,6 +270,7 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
             points: [{ at: on }],
         });
         expect(again.redrawn).toBe(true);
+        expect((await paramsOf(db, second.transitionId)).lineUp).toEqual(kept);
         expect(await worst()).toBeLessThan(1e-6);
         expect(await spotsAt(db, 33)).toEqual(spots);
         // the stored trail shown: each walks its own whole distance, the corner included

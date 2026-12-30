@@ -1,0 +1,213 @@
+import { afterEach, expect } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { eq, sql } from "drizzle-orm";
+import type { PathParams, XY } from "@openmarch/core";
+import { DbConnection, describeDbTests, schema } from "@/test/base";
+import { keepFixturesInPageMode } from "@/test/timelineMode";
+import { convertPagesToTimeline } from "@/test/convertPages";
+import type Marcher from "@/global/classes/Marcher";
+import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { performRedo, performUndo } from "@/db-functions/history";
+import { dragTrail } from "@/db-functions/timelineTrailDrag";
+import { runAction } from "@/shortcuts/registry";
+import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    startTimelineResolver,
+    stopTimelineResolver,
+    timelineResolverSettled,
+    useTimelineResolverStore,
+} from "@/timeline/timelineStore";
+import {
+    addPoint,
+    clearPath,
+    closePath,
+    commitPoints,
+    finishDrawing,
+    usePathPenStore,
+} from "../pathPenStore";
+import { usePathPenActions } from "../usePathPen";
+
+keepFixturesInPageMode("its tests convert the show themselves");
+
+/**
+ * A stored trail drawn again with the pen (Follow, points, Enter) keeps the corner the trail
+ * before it left between two marchers (#1400, spec R-9″, ADR 0030), through the pen's own save.
+ * Marchers 1 to 6 of the converted `marchersAndPages` show follow a trail round a corner on page 2,
+ * then one straight on that was saved without the corner, as 0.2.2 saves it.
+ */
+
+const LINE = [1, 2, 3, 4, 5, 6];
+const FIRST = { start: 9, end: 17 };
+const SECOND = { start: 17, end: 33 };
+
+const session = () => usePathPenStore.getState().session;
+const resolver = () => useTimelineResolverStore.getState().resolver!;
+const spots = (beat: number) =>
+    LINE.map((m) => [...resolver().positionAt(m, beat)] as XY);
+const versionOf = async (db: DbConnection) =>
+    (await db
+        .select({ version: sql<number>`user_version` })
+        .from(sql`pragma_user_version`)
+        .get())!.version;
+
+const setUp = async (
+    db: DbConnection,
+    wrapper: (p: { children: React.ReactNode }) => React.JSX.Element,
+) => {
+    await convertPagesToTimeline(db);
+    await startTimelineResolver(db);
+    await timelineResolverSettled();
+    const starts = spots(9);
+    const step = (starts[1]![0] - starts[0]![0]) / 2;
+    const corner: XY = [starts[5]![0] + 7 * step, starts[5]![1]];
+    const turned: XY = [corner[0], corner[1] - 5 * step];
+    const on: XY = [turned[0], turned[1] - 9 * step];
+    const drag = (window: typeof FIRST, trail: XY[]) =>
+        dragTrail({
+            db,
+            window,
+            marcherIds: LINE,
+            leaderId: 6,
+            points: trail.map((at) => ({ at })),
+            spacing: { kind: "keep" },
+            step,
+            ends: "trail",
+        });
+    await drag(FIRST, [corner, turned]);
+    await timelineResolverSettled();
+    const { transitionId, routeId } = await drag(SECOND, [on]);
+    const T = schema.timeline_transitions;
+    // As 0.2.2 saved it
+    await db
+        .update(T)
+        .set({ path_params: '{"waypoints":[],"ends":"along"}' })
+        .where(eq(T.id, transitionId));
+    await db.run(sql`PRAGMA user_version = 13`);
+    stopTimelineResolver();
+    await startTimelineResolver(db);
+    await timelineResolverSettled();
+    act(() => {
+        useTimelineSelectionStore.setState({ playheadBeat: 25 });
+    });
+    const hook = renderHook(
+        () => {
+            usePathPenActions();
+            return useSelectedMarchers()!;
+        },
+        { wrapper },
+    );
+    act(() => {
+        hook.result.current.setSelectedMarchers(
+            LINE.map(
+                (id) =>
+                    ({
+                        id,
+                        drill_number: `M${id}`,
+                        type: "marcher",
+                    }) as unknown as Marcher,
+            ),
+        );
+    });
+    await waitFor(() => expect(session()?.target.routeId).toBe(routeId));
+    const kept = async () => {
+        const row = await db
+            .select()
+            .from(T)
+            .where(eq(T.id, transitionId))
+            .get();
+        return (JSON.parse(row!.path_params!) as PathParams).lineUp;
+    };
+    /** How far anyone gets from the way on page 3: along to the corner, then across */
+    const worst = async () => {
+        await timelineResolverSettled();
+        let off = 0;
+        for (let b = 17; b <= 33; b += 0.25)
+            for (const [x, y] of spots(b))
+                off = Math.max(
+                    off,
+                    Math.min(Math.abs(y - corner[1]), Math.abs(x - corner[0])),
+                );
+        return off / step;
+    };
+    const drawAgain = async () => {
+        act(() => void runAction("followTrail"));
+        await waitFor(() => expect(session()?.phase).toBe("drawing"));
+        expect(session()!.target.routeId).toBe(routeId);
+        expect(session()!.follow ?? null).toBeNull();
+    };
+    const lineUp = [spots(17)[0], corner, turned];
+    return { on, turned, lineUp, kept, worst, drawAgain };
+};
+
+afterEach(() => {
+    cleanup();
+    act(() => clearPath());
+    stopTimelineResolver();
+});
+
+describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
+    it("Follow, a point, Enter: keeps the corner, as it was drawn; its end spots stay; undo and redo", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, lineUp, kept, worst, drawAgain } = await setUp(db, wrapper);
+        const ends = spots(33);
+        const before = await worst();
+        expect(before).toBeGreaterThan(0.25);
+        expect(await versionOf(db)).toBe(13);
+
+        await drawAgain();
+        // The drawing starts along the line it will be saved with
+        await waitFor(() =>
+            expect(session()!.target.trail!.lineUp).toEqual(lineUp),
+        );
+        act(() => addPoint({ x: on[0], y: on[1] }));
+        await act(async () => finishDrawing());
+        expect(await kept()).toEqual(lineUp);
+        expect(await versionOf(db)).toBe(28);
+        expect(await worst()).toBeLessThan(1e-6);
+        expect(spots(33)).toEqual(ends);
+
+        await act(async () => {
+            expect((await performUndo(db)).success).toBe(true);
+        });
+        expect(await kept()).toBeUndefined();
+        expect(await worst()).toBeCloseTo(before, 9);
+        await act(async () => {
+            expect((await performRedo(db)).success).toBe(true);
+        });
+        expect(await kept()).toEqual(lineUp);
+        expect(await worst()).toBeLessThan(1e-6);
+    });
+
+    it("Escape shows the trail as it's stored; a point edit leaves its line as it was", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, lineUp, kept, worst, drawAgain } = await setUp(
+            db,
+            wrapper,
+        );
+        const before = await worst();
+        await drawAgain();
+        await waitFor(() =>
+            expect(session()!.target.trail!.lineUp).toEqual(lineUp),
+        );
+        act(() => closePath());
+        expect(session()).toMatchObject({ phase: "closed" });
+        expect(session()!.target.trail!.lineUp ?? null).toBeNull();
+
+        act(() => void runAction("editPath"));
+        expect(session()!.phase).toBe("open");
+        const points = session()!.points;
+        const middle = { x: on[0], y: (on[1] + turned[1]) / 2 };
+        await act(async () =>
+            commitPoints([{ at: middle }, ...points], points),
+        );
+        expect(await kept()).toBeUndefined();
+        expect(await versionOf(db)).toBe(13);
+        expect(await worst()).toBeCloseTo(before, 9);
+    });
+});
