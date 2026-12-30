@@ -621,7 +621,11 @@ const update = (fn: (s: PathSession) => PathSession) => {
  * A stored trail drawn again keeps the corners its line stands round now, not the stored ones
  * (R-9″): read once the drawing starts, so what's drawn is what's saved.
  */
-async function readRedrawnLineUp(target: PathTarget): Promise<void> {
+async function readRedrawnLineUp(
+    target: PathTarget,
+    /** The drawing it's read for: the next one, even of this target, has its own read */
+    drawing: number,
+): Promise<void> {
     const { routeId, trail } = target;
     if (!trail || routeId === null) return;
     let lineUp: Awaited<ReturnType<typeof redrawnLineUpAt>>;
@@ -635,7 +639,7 @@ async function readRedrawnLineUp(target: PathTarget): Promise<void> {
         return;
     }
     update((s) =>
-        s.phase === "drawing" && s.target === target
+        s.phase === "drawing" && s.drawing === drawing
             ? {
                   ...s,
                   target: { ...target, trail: { ...trail, lineUp } },
@@ -689,6 +693,7 @@ export function startDrawing(
     byRoute = object,
 ): void {
     const drawn = redrawnTo(target);
+    const drawing = nextDrawing();
     usePathPenStore.setState({
         session: {
             phase: "drawing",
@@ -701,10 +706,10 @@ export function startDrawing(
             dragging: null,
             object,
             byRoute,
-            drawing: nextDrawing(),
+            drawing,
         },
     });
-    void readRedrawnLineUp(drawn);
+    void readRedrawnLineUp(drawn, drawing);
 }
 
 /**
@@ -727,12 +732,13 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             .join(",");
     if (ids(session.target) !== ids(target)) return false;
     const drawn = redrawnTo(target);
+    const drawing = nextDrawing();
     usePathPenStore.setState({
         session: {
             ...session,
             target: drawn,
             replaced: drawn === target ? undefined : target,
-            drawing: nextDrawing(),
+            drawing,
             drill,
             // A new point's id is given on save; a stored trail's or path's ids aren't these
             points: session.points.map(({ at, tension }) => ({
@@ -741,7 +747,7 @@ export function switchDrawing(target: PathTarget, drill: string): boolean {
             })),
         },
     });
-    void readRedrawnLineUp(drawn);
+    void readRedrawnLineUp(drawn, drawing);
     return true;
 }
 

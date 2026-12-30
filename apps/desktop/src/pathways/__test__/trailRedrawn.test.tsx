@@ -498,6 +498,42 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         });
     });
 
+    it("starts along the line read for it, not one read for a drawing given up", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { lineUp, drawAgain, step } = await setUp(db, wrapper);
+        await drawAgain();
+        await waitFor(() =>
+            expect(session()!.target.trail!.lineUp).toEqual(lineUp),
+        );
+        act(() => closePath());
+        const { target } = session()!;
+        const at4 = spots(17)[3]!;
+        let done = () => {};
+        const writing = new Promise<void>((resolve) => (done = resolve));
+        const busy = withTimelineWriteLock(() => writing);
+        await act(async () => {
+            // Each waits its turn: this drawing's read, an edit that moves a marcher beside the
+            // corner off it, then the next drawing's read
+            startDrawing(target, "M6");
+            closePath();
+            const edit = moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...FIRST },
+                moves: [{ marcherId: 4, x: at4[0] - step, y: at4[1] - step }],
+            });
+            startDrawing(target, "M6");
+            done();
+            await Promise.all([busy, edit]);
+            await withTimelineWriteLock(async () => {});
+        });
+        expect(session()!.phase).toBe("drawing");
+        expect(session()!.replaced).toBe(target);
+        expect(session()!.target.trail!.lineUp).toBeNull();
+    });
+
     it("nor does a late save of the Follow tool's drag end the next one", async ({
         db,
         wrapper,

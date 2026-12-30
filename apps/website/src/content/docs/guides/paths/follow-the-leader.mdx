@@ -75,7 +75,9 @@ In follow the leader, the marcher at one end of a line leads, and everyone behin
 
 Where the line stops along the trail becomes its spots at the end of the move. Each marcher walks the trail at its own steady speed. The whole trail is one step to undo.
 
-A line can start a trail while it's still going round a corner of the one before, as when a page ends part way. Everyone behind walks round that corner, then on along the new trail.
+A line can start a trail while it's still going round a corner of the one before, as when a page ends part way. Everyone behind walks round that corner, then on along the new trail, as long as the marchers on each side of it stand on the earlier trail. If you move one of them off it, the line cuts across the corner there.
+
+Once a show has a trail that goes round a corner like this, OpenMarch 0.2.2 and older can't open it, even if you undo the trail. If someone you share the show with still uses one of those, keep a copy from before the trail.
 
 To leave without drawing, press <Kbd keys="Escape" />: the first press throws away what you've drawn and the ends pulse again, the second leaves.
 
@@ -136,7 +138,7 @@ With the line selected, its trail shows on the field. The label at the leader's 
 - <Ui k="actions.path.reverse" /> (<Kbd action="reverseTrail" />): the other end of the line leads, and everyone keeps their end spot. It's off for a trail dragged out of the line with <Ui k="pathways.editor.endsFromTrail" plain />; drag a new trail out of the other end instead.
 - <Ui k="actions.path.removeTrail" />, in the ··· menu: the marchers walk straight to the same end spots.
 
-To draw the trail again, select the whole line, and nobody else, and select <Ui k="actions.path.follow" plain /> (<Kbd action="followTrail" />). OpenMarch 0.2.2 and older cut across a corner the line was still going round when the trail started. Draw the trail again to go round it: for a straight trail, click its end.
+To draw the trail again, select the whole line, and nobody else, and select <Ui k="actions.path.follow" plain /> (<Kbd action="followTrail" />). OpenMarch 0.2.2 and older cut across a corner the line was still going round when the trail started. Draw the trail again to go round it: for a straight trail, click its end. If that click changes nothing, there's no corner to add, or a marcher beside it has moved off the earlier trail.
 
 ## Set which end of a line leads
 
