@@ -492,7 +492,7 @@ function movePlan(
         kind: "move",
         piece: s.piece,
         events,
-        legs: bodyWorkOf(events, s.piece, () => secondsPerCount),
+        legs: bodyWorkOf(events, s.piece, (c) => c * secondsPerCount),
         start,
         end,
         move,

@@ -220,7 +220,8 @@ export function hornPlay(
 
 /**
  * How far the move of `events[at]` holds its silk in the plane the pole
- * turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`), from
+ * turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`), and on
+ * to 2 where it opens out there too (`GuardMove.silkOpens`), from
  * the release on (a move that isn't thrown: from its start). Right
  * behind another such move it goes on from what that one held: the silk is
  * in its plane already. No event before `first` counts (another piece's).
@@ -232,11 +233,17 @@ export function silkInPlaneAt(
     first = 0,
 ): number {
     const { work, from } = events[at];
-    const over = work && guardMoveById(work.move)?.silkInPlane;
-    if (!over) return 0;
+    const move = work && guardMoveById(work.move);
+    const over = move?.silkInPlane;
+    if (!work || !over) return 0;
     const follows = at > first && events[at - 1].to >= from - 1e-6;
     const held = follows ? silkInPlaneAt(events, at - 1, from, first) : 0;
-    return Math.min(held + Math.max((count - work.release) / over, 0), 1);
+    const since = Math.max(count - work.release, 0);
+    if (!move.silkOpens) return Math.min(Math.min(held, 1) + since / over, 1);
+    const flat = Math.max(1 - held, 0) * over;
+    if (since < flat) return held + since / over;
+    const open = Math.max(held - 1, 0) + (since - flat) / move.silkOpens;
+    return 1 + Math.min(open, 1);
 }
 
 /**

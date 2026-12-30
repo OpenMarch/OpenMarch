@@ -1346,7 +1346,7 @@ describe("a guard's body work", () => {
         fromState: "up" as const,
         work: { move: "rifle.toss", release, length: 2, nudge: 0, turns: 4 },
     }));
-    const legs = bodyWorkOf(events, "rifle", () => 0.5);
+    const legs = bodyWorkOf(events, "rifle", (c) => c * 0.5);
     const planned = (dy: number) =>
         planShow(
             [1],
@@ -1417,11 +1417,34 @@ describe("a guard's body work", () => {
 
     it("is standing in the drill's own step as it comes", () => {
         const { at, rows } = motion(90);
-        // the plan steps off on count 3's click
-        for (const c of [2.98, 2.99]) {
+        // in the first toss's prep the legs are at work, and done as the plan steps off
+        const phases: number[] = [];
+        for (let c = 0; c < 4; c += 1 / 32) {
             const clip = at(c);
-            if (clip.row === rows[BODY_WORK_CLIP])
-                expect(clip.phase).toBeCloseTo(0.5, 1);
+            if (clip.row === rows[BODY_WORK_CLIP]) phases.push(clip.phase);
         }
+        expect(Math.max(...phases)).toBeGreaterThan(0.6);
+        expect(phases.at(-1)).toBeCloseTo(0.5, 1);
+        for (let i = 1; i < phases.length; i++)
+            expect(Math.abs(phases[i] - phases[i - 1])).toBeLessThan(0.06);
+    });
+
+    it("leaves a performer on a podium in the podium's stance", () => {
+        const { m, rows } = motion(0);
+        const on = Uint8Array.from([1]);
+        const set = (podium: Uint8Array) =>
+            m.update(
+                1.4,
+                new Float32Array(2),
+                on,
+                undefined,
+                undefined,
+                podium,
+            );
+        set(on);
+        // what a silk is told: whatever it plays now
+        expect(m.feetPlayAt(0, 1.4)).toBeUndefined();
+        set(Uint8Array.from([0]));
+        expect(m.feetPlayAt(0, 1.4)!.row).toBe(rows[BODY_WORK_CLIP]);
     });
 });
