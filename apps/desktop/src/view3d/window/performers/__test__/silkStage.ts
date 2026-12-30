@@ -29,6 +29,13 @@ import {
 } from "@/view3d/core/marchers/equipmentSpans";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import type { HoldRef } from "@/view3d/core/guard";
+import {
+    BODY_WORK_CLIP,
+    bodyWorkOf,
+    SWAY_CLIP,
+} from "@/view3d/core/guard/bodyWork";
+import { cloneRig } from "@/view3d/render/instanced-marchers.js";
+import { bodyWorkClip } from "../marchers/bodyWorkClip";
 import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
 import type { ChannelPlay } from "@/view3d/render/channelState";
 import type { HornRowSpec } from "@/view3d/render/channelBake";
@@ -38,9 +45,9 @@ import {
     ClipSet,
     clipName,
     livePoolFor,
-    liveRowClip,
     type MarcherAssets,
 } from "../marchers/useMarcherBodies";
+import { liveRowClip } from "../marchers/bakeClips";
 import { LIVE_ROWS, LiveChanges } from "../marchers/liveChange";
 import { LiveSiteIndex, silkMemory } from "../marchers/liveSites";
 import { hornRowSpec, hornRowsOf } from "../marchers/hornRows";
@@ -109,6 +116,8 @@ export interface StageOptions {
     /** Which way they face at each count boundary, radians. */
     heading?: (k: number) => number;
     look?: MarcherSlotLook;
+    /** Glides their upper body over the march, as percussion does in a crab step. */
+    steady?: boolean;
     /**
      * As the 3D View bakes and plays direction changes: an excerpt on the
      * CPU, and the changes built into the bake's pool when asked
@@ -275,6 +284,22 @@ export class SilkStage {
             clips[n] = clip;
         }
         const skeleton = assets.body.mesh.skeleton;
+        const legs = bodyWorkOf(
+            events,
+            family,
+            (c) => msAtCount(clock, c) / 1000,
+        );
+        const legRows = {
+            [BODY_WORK_CLIP]: [clipName(BODY_WORK_CLIP, assets.height)],
+            [SWAY_CLIP]: [clipName(SWAY_CLIP, assets.height)],
+        };
+        for (const kind of [BODY_WORK_CLIP, SWAY_CLIP] as const)
+            clips[legRows[kind][0]] = bodyWorkClip(
+                clips[attention],
+                cloneRig(THREE, assets.body.scene),
+                legRows[kind][0],
+                kind,
+            );
         this.armsAt = silkArmsOf(skeleton, 1.758);
         const horn: HornRowSpec[] = hornRowsOf(events, family).map(
             (n) => hornRowSpec(n, skeleton)!,
@@ -341,7 +366,7 @@ export class SilkStage {
                 propInBody: true,
             });
         }
-        const slot: HornSlot = { family, events };
+        const slot: HornSlot = { family, events, legs };
         this.motion = new MarcherMotion(
             [plan],
             manifest,
@@ -351,12 +376,13 @@ export class SilkStage {
             [],
             [],
             [],
-            [],
+            [o.steady ?? false],
             {
                 index: this.index,
                 has: (row) => this.pool?.pool.has(row) ?? false,
                 version: () => this.pool?.pool.version ?? 0,
             },
+            legRows,
         );
         const plans = {
             plans: [plan],

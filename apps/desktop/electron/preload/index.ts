@@ -5,6 +5,8 @@ import type {
 } from "../database/performerFigures";
 import type { ModifiedAudioFileArgs } from "@/global/classes/AudioFile";
 import type Page from "@/global/classes/Page";
+import type { PdfFontFace } from "@/components/exporting/utils/pdfFonts";
+import type { CoordinateSheetExportRequest } from "@/components/exporting/utils/coordinateSheetFiles";
 import {
     contextBridge,
     ipcRenderer,
@@ -78,8 +80,11 @@ import { MACOS_12_NOTICE_CHANNEL } from "../main/macOS12Notice";
 import type { HistoryResponse } from "@/db-functions";
 import type { PendingConversion } from "@om-electron/database/convertOnOpenGate";
 import type { CloudSyncService } from "@om-electron/main/cloudSyncFolder";
+import type { FolderProblem } from "@om-electron/database/atomicFile";
 import type {
     SqlBatchQuery,
+    SqlExecBatchOptions,
+    SqlExecStatement,
     SqlReadBatchResult,
 } from "@om-electron/database/sqlProxy";
 import type { ConvertProgress } from "@om-electron/database/convertOnOpenProtocol";
@@ -518,7 +523,9 @@ const APP_API = {
      */
     repairDatabase: (dbPath: string): Promise<string | null> =>
         ipcRenderer.invoke("database:repair", dbPath),
-    closeCurrentFile: () => ipcRenderer.invoke("closeCurrentFile"),
+    /** `forNewShow`: the start page then opens the new-show dialog, if the show does close. */
+    closeCurrentFile: (options?: { forNewShow?: boolean }) =>
+        ipcRenderer.invoke("closeCurrentFile", options),
     // Saving through a working copy (ADR 0018)
     workingCopy: {
         /** The open show's save state, or null when it's edited in place. */
@@ -702,6 +709,12 @@ const APP_API = {
             ipcRenderer.removeListener("new-show:open", listener);
         };
     },
+    /** Why a new show can't be saved in a folder, or null when it can, found by trying */
+    getNewShowFolderProblem: (folder: string) =>
+        ipcRenderer.invoke(
+            "newShow:folderProblem",
+            folder,
+        ) as Promise<FolderProblem | null>,
     createNewShowDraft: () =>
         ipcRenderer.invoke("newShow:createDraft") as Promise<
             { path: string } | number
@@ -728,18 +741,28 @@ const APP_API = {
         } | null>,
 
     export: {
-        pdf: (params: {
-            sheets: Array<{
-                name: string;
-                section: string;
-                renderedPage: string;
-            }>;
-            organizeBySection: boolean;
-            quarterPages: boolean;
-        }) => ipcRenderer.invoke("export:pdf", params),
+        /** Coordinate sheets: asks where to save them, then draws and writes them. */
+        pdf: (params: CoordinateSheetExportRequest) =>
+            ipcRenderer.invoke("export:pdf", params) as Promise<{
+                success: boolean;
+                /** The file or folder written; on the web, the export to save. */
+                path: string;
+                /** How many PDFs (the web, which saves them later). */
+                files?: number;
+                cancelled?: boolean;
+                error?: string;
+            }>,
 
-        createExportDirectory: (defaultName: string) =>
-            ipcRenderer.invoke("export:createExportDirectory", defaultName),
+        createExportDirectory: (
+            defaultName: string,
+            /** The field image, when the PDFs can't draw the show's as it is */
+            fieldImage?: Uint8Array,
+        ) =>
+            ipcRenderer.invoke(
+                "export:createExportDirectory",
+                defaultName,
+                fieldImage,
+            ),
 
         generateDocForMarcher: (args: {
             svgPages: string[];
@@ -750,6 +773,8 @@ const APP_API = {
             exportDir: string;
             individualCharts: boolean;
             notesAppendixPages?: { pageName: string; notes: string }[];
+            /** Fonts for text Helvetica can't draw (see `loadPdfFonts`) */
+            fonts?: PdfFontFace[];
         }) => ipcRenderer.invoke("export:generateDocForMarcher", args),
 
         videoStart: (
@@ -923,6 +948,17 @@ const APP_API = {
             "sql:read-batch",
             queries,
         ) as Promise<SqlReadBatchResult>,
+    /**
+     * Runs several of an edit's statements in one call, inside the transaction already open
+     * (ADR 0027). Use `batchInTransaction`, not this.
+     */
+    sqlExecBatch: (
+        statements: SqlExecStatement[],
+        options?: SqlExecBatchOptions,
+    ) =>
+        ipcRenderer.invoke("sql:exec-batch", statements, options) as Promise<
+            { rows: any }[]
+        >,
     /** Only needed for the triggers */
     unsafeSqlProxy: (sql: string) =>
         ipcRenderer.invoke("unsafeSql:proxy", sql) as Promise<{

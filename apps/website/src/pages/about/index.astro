@@ -6,14 +6,16 @@ import Team from "@/components/about/Team.astro";
 ---
 
 <Layout title="About">
-    <LogoOpenMarchText
-        width="300"
-        height="168"
-        className="motion-preset-slide-up-md"
-    />
+    <div class="flex w-full max-w-1200 flex-col items-center gap-96">
+        <LogoOpenMarchText
+            width="300"
+            height="168"
+            className="motion-preset-slide-up-md"
+        />
 
-    <Mission />
-    <Team />
+        <Mission />
+        <Team />
+    </div>
 
     <div
         class="absolute top-[10vh] -left-[0%] motion-preset-fade-lg motion-delay-300 -z-50 size-[850px] max-[640px]:size-[450px] -translate-x-1/2"

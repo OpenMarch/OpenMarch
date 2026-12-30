@@ -43,6 +43,10 @@ const ARM_TEXELS = 5;
 export const silkNetTexels = (net: SilkNet): number =>
     net.rows * net.segments + 3 + 2 * ARM_TEXELS;
 
+/** The float of a silk's texels the way down starts at. */
+export const silkNetDown = (net: SilkNet): number =>
+    (net.rows * net.segments + 2) * 4;
+
 /** What a silk's surface needs besides its springs: the performer's body in the silk's frame, the air and the wave's phase. */
 export interface SilkNetMore {
     /** Where the performer's feet stand, and how tall they are (m; 0 for no body). */

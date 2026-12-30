@@ -18,10 +18,20 @@ words:
   - Taydon
   - fstop
   - rehome
+  - Bettendorf
+  - Towson
+  - Masison
+  - Vona
+  - sweetwater
   - rehomed
+  - Wasko
   - rehoming
+  - Bettendorf
+  - Sweetwater
   - CANTOPEN
   - errcode
+  - Ashburn
+  - dsideline
   - onedrive
   - googledrive
   - iclouddrive
@@ -428,6 +438,8 @@ ignorePaths:
   - docs/timeline/ref/**
   - node_modules/**
   - docs/3d/ref/**
+  # Research notes: product, vendor and author names, and quotes kept verbatim
+  - docs/research/**
   # Verbatim SIL Open Font License for the vendored text symbols fonts
   - packages/ui/src/fonts/OFL.txt
   - "**/view3d/assets/om-pose/**"

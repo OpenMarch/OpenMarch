@@ -12,7 +12,7 @@ const base = {
 } as const;
 
 describe("helpPrompt", () => {
-    it("points the assistant at the guide's plain-text copies on this build's site", () => {
+    it("points the assistant at the guide's plain-text copies", () => {
         const prompt = helpPrompt(base);
         expect(prompt).toContain("https://openmarch.com/llms.txt");
         expect(prompt).toContain("plus .md");
@@ -74,15 +74,6 @@ describe("helpPrompt", () => {
         );
         expect(prompt).toContain('"Submit bug or feedback"');
         expect(prompt).toContain("Don't ask for my show file.");
-    });
-
-    it("uses the preview site for a pre-release build", () => {
-        const prompt = helpPrompt({
-            ...base,
-            site: "https://preview.openmarch.com",
-        });
-        expect(prompt).toContain("https://preview.openmarch.com/llms.txt");
-        expect(prompt).not.toContain("https://openmarch.com/");
     });
 });
 

@@ -116,11 +116,16 @@ const rowValue = (row: unknown, index: number, key: string): unknown =>
 const numberOrNull = (value: unknown) =>
     value === null || value === undefined ? null : Number(value);
 
-/** Every Held mark with its arrival (`arrivalRowSql`); none in a file without the table. */
+/**
+ * Every Held mark with its arrival (`arrivalRowSql`); none in a file without the table.
+ *
+ * @param hasTable true when the caller knows the file has the table; otherwise this asks
+ */
 export async function readHeldMarkArrivals(
     db: DbConnection | DbTransaction,
+    hasTable = false,
 ): Promise<HeldMarkArrival[]> {
-    if (!(await hasHeldMarksTable(db))) return [];
+    if (!hasTable && !(await hasHeldMarksTable(db))) return [];
     const rows = (await db.all(sql`
         SELECT h.id, h.marcher_id, h.start_beat, h.end_beat,
                ${arrivalRowSql(sql.raw("h.marcher_id"), sql.raw("h.start_beat"))} AS arrival_id,

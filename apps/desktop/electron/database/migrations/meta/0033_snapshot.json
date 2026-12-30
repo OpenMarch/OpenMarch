@@ -1,8 +1,8 @@
 {
     "version": "6",
     "dialect": "sqlite",
-    "id": "7afa1ae7-797a-4fae-9aaa-76c194dafc4f",
-    "prevId": "9b29510d-6025-4eee-a8f6-972706645918",
+    "id": "56d42fa6-ec52-4210-b8c5-be7cce8e6efa",
+    "prevId": "d60e80e1-788a-4f37-9b61-723e72ab7700",
     "tables": {
         "audio_files": {
             "name": "audio_files",
@@ -1091,6 +1091,14 @@
                     "notNull": true,
                     "autoincrement": false,
                     "default": "'marcher'"
+                },
+                "locked": {
+                    "name": "locked",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false,
+                    "default": false
                 }
             },
             "indexes": {
@@ -2958,45 +2966,6 @@
                 },
                 "view3d_looks_json_data_check": {
                     "name": "view3d_looks_json_data_check",
-                    "value": "json_valid(json_data) AND json_type(json_data) = 'object'"
-                }
-            }
-        },
-        "view3d_people": {
-            "name": "view3d_people",
-            "columns": {
-                "marcher_id": {
-                    "name": "marcher_id",
-                    "type": "integer",
-                    "primaryKey": true,
-                    "notNull": true,
-                    "autoincrement": false
-                },
-                "json_data": {
-                    "name": "json_data",
-                    "type": "text",
-                    "primaryKey": false,
-                    "notNull": true,
-                    "autoincrement": false
-                }
-            },
-            "indexes": {},
-            "foreignKeys": {
-                "view3d_people_marcher_id_marchers_id_fk": {
-                    "name": "view3d_people_marcher_id_marchers_id_fk",
-                    "tableFrom": "view3d_people",
-                    "tableTo": "marchers",
-                    "columnsFrom": ["marcher_id"],
-                    "columnsTo": ["id"],
-                    "onDelete": "cascade",
-                    "onUpdate": "no action"
-                }
-            },
-            "compositePrimaryKeys": {},
-            "uniqueConstraints": {},
-            "checkConstraints": {
-                "view3d_people_json_data_check": {
-                    "name": "view3d_people_json_data_check",
                     "value": "json_valid(json_data) AND json_type(json_data) = 'object'"
                 }
             }

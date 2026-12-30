@@ -1,5 +1,12 @@
 # Timeline Project: Start Here
 
+> **Paused.** This protocol coordinates through the fork's `main`
+> (`AlexDumo/OpenMarch-timeline`), which no longer takes new work: development
+> moved to `OpenMarch/OpenMarch` when 0.2.0 shipped. Don't start or resume a
+> work package with it. File the work as an issue on `OpenMarch/OpenMarch` and
+> follow [work-tracking.md](../agents/work-tracking.md); the phase files stay
+> as the spec and the record.
+
 This folder coordinates the work to replace page-based motion with the timeline
 model. Many agents and people work on it at once, each owning separate pieces.
 Read this file before you start, and follow the protocol so that others can see

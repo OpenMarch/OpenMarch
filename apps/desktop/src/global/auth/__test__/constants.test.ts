@@ -39,7 +39,7 @@ describe("canSignInHere", () => {
     });
 
     it("keeps a production key to its own site", () => {
-        expect(canSignInHere(PRODUCTION_KEY, "preview.openmarch.com")).toBe(
+        expect(canSignInHere(PRODUCTION_KEY, "editor.openmarch.com")).toBe(
             true,
         );
         expect(canSignInHere(PRODUCTION_KEY, "localhost")).toBe(false);

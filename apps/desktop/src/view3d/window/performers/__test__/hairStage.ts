@@ -218,7 +218,7 @@ export class HairStage {
             this.placed,
             c,
             camera,
-            this.silkMotion.update(c, closed),
+            this.silkMotion.update(c, { closed }),
         );
     }
 

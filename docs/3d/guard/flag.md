@@ -357,7 +357,7 @@ down and then out", "heavy and light") and no counts.
   100% now). A cue under 4 counts with a way at one end only changes to
   the choke over half a count (`entersFor`), and the planner lists it as
   too short to turn whole.
-- The arms hardly move: the model has no wrists or fingers, and a real
+- The arms hardly move: the model has no wrists, and a real
   carve is worked from the shoulders with the elbows a little bent.
 
 ## Flutter (`flag.flutter`)

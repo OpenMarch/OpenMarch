@@ -1068,6 +1068,7 @@ const DOUBLE_TIME: GuardMove = {
     loop: 1,
     plane: "toaster",
     silkInPlane: 1,
+    silkOpens: 0.25,
     entersFor: DOUBLE_FAR,
     keys: DOUBLE_TIME_KEYS,
     ways: waysOf(DOUBLE_TIME_KEYS, DOUBLE_WAYS, (position, way) => ({

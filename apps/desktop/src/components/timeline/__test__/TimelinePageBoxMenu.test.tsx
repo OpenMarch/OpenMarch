@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Beat from "@/global/classes/Beat";
 import type Page from "@/global/classes/Page";
@@ -93,6 +99,25 @@ describe("the page box menu", () => {
         expect(item("timeline-range-menu-follow-again")).toBeNull();
         expect(item("timeline-range-menu-set-as-shown")).not.toBeNull();
         expect(screen.queryAllByTestId("timeline-menu-shortcut")).toEqual([]);
+    });
+
+    it("closes on a middle-button pan, which would slide the page out from under it", async () => {
+        show({ setAsShown: setAsShown() });
+        fireEvent.contextMenu(screen.getByRole("button", { name: "Page 3" }));
+        expect(item("timeline-range-menu-set-as-shown")).not.toBeNull();
+        // The menu listens for presses outside it from the next tick on
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fireEvent(
+            screen.getByTestId("timeline-pointer-surface"),
+            new MouseEvent("pointerdown", {
+                bubbles: true,
+                button: 1,
+                buttons: 4,
+            }),
+        );
+        await waitFor(() =>
+            expect(item("timeline-range-menu-set-as-shown")).toBeNull(),
+        );
     });
 
     it("offers Clear Page N, and the follow-back entry only where the menu gives one (#573)", () => {

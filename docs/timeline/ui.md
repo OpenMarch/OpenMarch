@@ -516,7 +516,8 @@ from it. The spec still wins on the model; this file decides presentation.
   - **Zoom is native to trackpads and wheels** (project owner, 2026-10-05: like Logic and Final
     Cut). A pinch, or Ctrl+scroll (Cmd on macOS), zooms smoothly about the pointer: events are
     applied once a frame, and the scroll that keeps the beat under the fingers is set before the
-    frame is painted. A vertical scroll or swipe scrolls the timeline sideways. **Fit** (Shift+Z)
+    frame is painted. A vertical scroll or swipe scrolls the timeline sideways, and dragging with
+    the middle button pans it, as on the field (#633). **Fit** (Shift+Z)
     fits the show; again goes back, about the playhead. Zooming out stops at the fitted zoom, so a
     show never shows as a sliver; the zoom is saved once a gesture settles, and a fitted timeline
     opens the next show fitted. The scrollbar's track is always there, so zooming never changes
@@ -1137,7 +1138,7 @@ from it. The spec still wins on the model; this file decides presentation.
   - **The glide** is a critically damped spring of about a quarter second, so a new target mid-glide
     keeps its speed and it never overshoots. A move further than the view's width cuts, and so does
     every move with reduced motion.
-  - **Pausing.** Scrolling by hand (a wheel, a swipe, the scrollbar) or dragging (a scrub, a clip, a
+  - **Pausing.** Scrolling by hand (a wheel, a swipe, the scrollbar, a middle-button drag) or dragging (a scrub, a clip, a
     flag) pauses following when it leaves the playhead out of view; a scroll that leaves the
     playhead in view keeps following. It resumes when the playhead comes back into view, on Play,
     on navigation while playing (Q, E, Home, End, a page selected: the jump lands the playhead), or

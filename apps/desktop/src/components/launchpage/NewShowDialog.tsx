@@ -33,6 +33,7 @@ import AudioStep from "./newShow/steps/AudioStep";
 import FrontEnsembleStep from "./newShow/steps/FrontEnsembleStep";
 import TempoStep from "./newShow/steps/TempoStep";
 import { useNewShowStepBlocker } from "./newShow/hooks/useNewShowValidation";
+import { useSaveFolderProblem } from "./newShow/hooks/useSaveFolderProblem";
 import { wizardKeyIntent } from "./newShow/wizardKeys";
 import {
     DEFAULT_NEW_SHOW_WIZARD_STATE,
@@ -53,6 +54,7 @@ import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
 import {
     completeNewShow,
     ensureHistoryTriggers,
+    folderOfPath,
     NewShowError,
 } from "./newShowCompletion";
 import { conToastError } from "@/utilities/utils";
@@ -141,6 +143,12 @@ export default function NewShowDialog({
     const [completedSteps, setCompletedSteps] = useState<ReadonlySet<number>>(
         () => new Set(),
     );
+    /** Why the show couldn't be created, and where it was going */
+    const [createError, setCreateError] = useState<{
+        message: string;
+        fileLocation: string | undefined;
+        aboutFolder: boolean;
+    } | null>(null);
     const [isCompleting, setIsCompleting] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const [isCreatingDraft, setIsCreatingDraft] = useState(false);
@@ -152,13 +160,23 @@ export default function NewShowDialog({
         [wizardState],
     );
     const currentStep = wizardSteps[currentStepIndex] ?? wizardSteps[0];
-    const blocker = useNewShowStepBlocker(wizardState, currentStep);
+    const { problem: folderProblem, check: checkFolder } = useSaveFolderProblem(
+        folderOfPath(wizardState.project?.fileLocation ?? ""),
+        open && currentStep === "project",
+    );
+    const stepBlocker = useNewShowStepBlocker(wizardState, currentStep);
+    const blocker =
+        stepBlocker ??
+        (currentStep === "project" && folderProblem
+            ? "launchpage.newShow.blocked.folder"
+            : null);
     const canGoNext = blocker === null;
     const isLastStep = currentStepIndex === wizardSteps.length - 1;
     const isFirstStep = currentStepIndex === 0;
     const canSkip = currentStep === "performers" || currentStep === "audio";
 
     const resetWizard = useCallback(() => {
+        setCreateError(null);
         setWizardState(DEFAULT_NEW_SHOW_WIZARD_STATE);
         setCurrentStepIndex(0);
         setCompletedSteps(new Set());
@@ -271,6 +289,13 @@ export default function NewShowDialog({
         if (!canGoNext || isCompleting || isCreatingDraft) return false;
 
         if (currentStep === "project") {
+            // Asked again, in case the answer isn't in yet or Windows has changed its mind
+            const closeCount = closeCountRef.current;
+            setIsCreatingDraft(true);
+            const canSave = await checkFolder();
+            setIsCreatingDraft(false);
+            if (!canSave || closeCountRef.current !== closeCount) return false;
+            setCreateError((prev) => (prev?.aboutFolder ? null : prev));
             const draftFilePath = await ensureDraftCreated();
             if (!draftFilePath) return false;
         }
@@ -286,6 +311,7 @@ export default function NewShowDialog({
         isCompleting,
         isCreatingDraft,
         currentStep,
+        checkFolder,
         ensureDraftCreated,
         markStepComplete,
         currentStepIndex,
@@ -463,7 +489,9 @@ export default function NewShowDialog({
 
     const handleComplete = useCallback(async (): Promise<boolean> => {
         if (isCompleting) return false;
+        const closeCount = closeCountRef.current;
         setIsCompleting(true);
+        setCreateError(null);
         try {
             const withDefaults: NewShowWizardState = {
                 ...wizardState,
@@ -499,12 +527,19 @@ export default function NewShowDialog({
             return true;
         } catch (error) {
             // Only NewShowError messages are written for people; anything else is internal
-            // detail ("Missing beat at position…"), logged by conToastError
-            const message =
-                error instanceof NewShowError && error.message
-                    ? error.message
-                    : t("launchpage.newShow.errors.createFailed");
-            conToastError(message, error);
+            // detail ("Missing beat at position…"), only logged. Said in the dialog, which covers the
+            // toasts' corner of the window
+            console.error("Couldn't create the show:", error);
+            // Discarded while it was being saved: there's nothing left to say it about
+            if (closeCountRef.current !== closeCount) return false;
+            setCreateError({
+                message:
+                    error instanceof NewShowError && error.message
+                        ? error.message
+                        : t("launchpage.newShow.errors.createFailed"),
+                fileLocation: wizardState.project?.fileLocation,
+                aboutFolder: error instanceof NewShowError && error.aboutFolder,
+            });
             return false;
         } finally {
             setIsCompleting(false);
@@ -651,6 +686,7 @@ export default function NewShowDialog({
                     <ProjectStep
                         project={wizardState.project}
                         onChange={handleProjectChange}
+                        folderProblem={folderProblem}
                     />
                 );
             case "ensemble":
@@ -705,6 +741,7 @@ export default function NewShowDialog({
         currentStep,
         wizardState.start,
         wizardState.project,
+        folderProblem,
         wizardState.ensemble,
         wizardState.field,
         wizardState.performers,
@@ -729,6 +766,13 @@ export default function NewShowDialog({
     ]);
 
     const stepCopy = STEP_COPY[currentStep];
+    // It stays on the way back to Project details, until the show gets another name or folder.
+    // That step says what's wrong with the folder by itself, as it is now
+    const shownCreateError =
+        createError?.fileLocation === wizardState.project?.fileLocation &&
+        !(currentStep === "project" && createError?.aboutFolder)
+            ? createError?.message
+            : undefined;
 
     return (
         <>
@@ -777,6 +821,7 @@ export default function NewShowDialog({
                         completedSteps={completedSteps}
                         blockedReason={blocker ? t(blocker) : undefined}
                         refusedEnterCount={refusedEnterCount}
+                        errorMessage={shownCreateError}
                     >
                         {stepContent}
                     </NewShowModalLayout>
