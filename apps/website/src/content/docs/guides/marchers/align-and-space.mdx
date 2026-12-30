@@ -9,6 +9,7 @@ covers:
   - apps/desktop/src/field/editor/groupTransform.ts
   - apps/desktop/src/field/editor/transformGestures.ts
   - apps/desktop/src/field/editor/selectionPivot.ts
+  - apps/desktop/src/field/pivotStart.ts
   - apps/desktop/src/field/three/FieldContextMenu.tsx
   - apps/desktop/src/components/toolbar/ClearPageMenuItems.tsx
   - action:alignVertically
@@ -74,12 +75,12 @@ Spacing doesn't straighten a line: each marcher keeps its other coordinate. Line
 
 ## Flip a group
 
-The last two <Ui k="inspector.marcher.alignHeading" /> buttons mirror the selection about its pivot, which starts in its middle:
+The last two <Ui k="inspector.marcher.alignHeading" /> buttons mirror the selection about its pivot, the yellow mark on the field. That's the middle of the group until you move it:
 
 - <Ui k="actions.alignment.flipHorizontal" /> (<Kbd action="flipHorizontal" />) swaps its left and right.
 - <Ui k="actions.alignment.flipVertical" /> (<Kbd action="flipVertical" />) swaps its front and back.
 
-To mirror the group across another line, such as a yard line or a marcher, move the pivot there first (see [Turn a group around another point](#turn-a-group-around-another-point)). To mirror a copy and keep the original, use [Paste mirrored](/guides/shapes/copy-and-paste/#paste-mirrored).
+To mirror the group across another line, such as a yard line or a marcher, move the pivot there first (see [Turn a group around another point](#turn-a-group-around-another-point)). A spot you picked in the pivot grid for an earlier group counts too: with the left side picked, a group flips across its left side. To mirror a copy and keep the original, use [Paste mirrored](/guides/shapes/copy-and-paste/#paste-mirrored).
 
 ## Turn and resize a group
 
@@ -102,18 +103,24 @@ To turn the group by an exact angle, type it in the <Ui k="inspector.marcher.rot
 
 ## Turn a group around another point
 
-The pivot is the point a group turns and flips around. It starts in the middle. To move it:
+The pivot is the point a group turns and flips around. It starts in the middle until you pick another spot in the pivot grid. To move it:
 
-- Select a dot in the pivot grid under <Ui k="inspector.marcher.rotateHeading" /> to put it on a corner, the middle of a side or the center.
+- Select a dot in the pivot grid under <Ui k="inspector.marcher.rotateHeading" /> to put it on a corner, the middle of a side or the center. The next groups you select start there too, until you select another dot.
 - Select <Ui k="inspector.arrange.pickPivotButton" />, then click a marcher or any spot on the field.
-- Or hold <Kbd keys="Mod" gesture="drag" /> and drag the dot. It snaps onto marchers and onto the group's corners, sides and center.
+- Or hold <Kbd keys="Mod" gesture="drag" /> and drag the pivot. It snaps onto marchers and onto the group's corners, sides and center.
 
 <Media
   id="marchers-pivot"
   alt="With Ctrl held, the pivot in the middle of a selected block is dragged onto the marcher at the block's back-left corner and snaps there, where it becomes a yellow crosshair. Then the round handle above the frame is dragged a quarter turn, and the block turns around that corner marcher."
 />
 
-Once it's out of the middle, the pivot is a crosshair. A pivot on a marcher stays on that marcher. Double-click the pivot to put it back in the middle; it also goes back when you select different marchers.
+Once it's out of the middle, the pivot is a crosshair, and a pivot on a marcher stays on that marcher. To put it back in the middle, select the center dot of the pivot grid. When you've set a group's pivot yourself, you can also drag the crosshair again, or double-click it to center it for that group only.
+
+If you always turn groups around the same side, select that dot in the pivot grid once. Every group you select after that starts with its pivot there, even after you restart OpenMarch. A pivot you dragged or picked on the field is for that group only: the next one starts on the grid spot again.
+
+On a new group, a press on a marcher or prop under the crosshair selects or moves it as usual. Hold <Kbd keys="Mod" gesture="drag" /> to drag the pivot away where nothing is under it, or select a dot in the pivot grid.
+
+With the [field view turned](/guides/workspace/move-around-the-field/#see-the-field-from-the-performers-side), the pivot grid still names the field as the audience sees it, so its left dot is side 1's side. When you turn the view, the next group's pivot starts on the same side of your screen as before.
 
 ## Swap two marchers
 

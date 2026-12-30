@@ -1,3 +1,7 @@
+import {
+    BOX_POINT_KEYS,
+    type BoxPointKey,
+} from "@/field/editor/selectionPivot";
 import type { QuarterTurns } from "@/field/three/fieldView";
 import { create } from "zustand";
 import type { EquipmentIconPlace, EquipmentIcons } from "@/cues/equipmentIcons";
@@ -178,6 +182,11 @@ export interface UiSettings {
      * pick their own side
      */
     fieldViewTurns?: QuarterTurns;
+    /**
+     * The pivot grid spot a new selection turns and flips around (#1314): the one last picked, as
+     * it was on screen (`field/pivotStart.ts`). The middle by default
+     */
+    pivotStart?: BoxPointKey;
     /** The look last picked, for Show venue on field */
     fieldVenueLast?: Exclude<FieldVenueLook, "off">;
     /** What of the venue shows around the field: none, a turf edge, or its stands from above */
@@ -245,6 +254,12 @@ const oneOf = <T extends string>(
 const parseViewTurns = (value: unknown): QuarterTurns =>
     value === 1 || value === 2 || value === 3 ? value : 0;
 
+/** The stored view turn and pivot start, each its default when it isn't valid */
+const parseFieldView = (parsed: Partial<UiSettings>) => ({
+    fieldViewTurns: parseViewTurns(parsed.fieldViewTurns),
+    pivotStart: oneOf(BOX_POINT_KEYS, parsed.pivotStart, "c"),
+});
+
 /** How much each label size scales the labels' normal size (Auto shrinks from normal) */
 export const LABEL_SIZE_SCALE: Record<MarcherLabelSize, number> = {
     auto: 1,
@@ -302,6 +317,7 @@ export const defaultSettings: UiSettings = {
     shapeWalks: false,
     fieldVenue: "off",
     fieldViewTurns: 0,
+    pivotStart: "c",
     fieldVenueLast: "faint",
     fieldVenueAround: "edge",
     view3dCameraOnField: false,
@@ -419,7 +435,7 @@ export const parseSettings = (raw: string): UiSettings => {
         showHiddenOnField: parsed.showHiddenOnField === true,
         startFlagPositions: parseStartFlagPositions(parsed.startFlagPositions),
         fieldVenue: oneOf(FIELD_VENUE_LOOKS, parsed.fieldVenue, "off"),
-        fieldViewTurns: parseViewTurns(parsed.fieldViewTurns),
+        ...parseFieldView(parsed),
         fieldVenueLast: oneOf(
             FIELD_VENUE_LOOKS.filter((l) => l !== "off"),
             parsed.fieldVenueLast,

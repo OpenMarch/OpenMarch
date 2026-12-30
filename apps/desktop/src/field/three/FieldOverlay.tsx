@@ -475,33 +475,37 @@ function PivotCrosshair({
     at: p,
     style,
     opacity,
-    preview = false,
+    halo = false,
+    armed,
     testId,
 }: {
     at: { x: number; y: number };
     style?: CSSProperties;
     opacity?: number;
     /**
-     * Where a pivot menu's cell pointed at would put it (#437): a little larger on a soft halo,
-     * at full strength
+     * A little larger on a soft halo, at full strength: where a pivot menu's cell pointed at would
+     * put it (#437), or with $mod held over it so a drag pulls it out
      */
-    preview?: boolean;
+    halo?: boolean;
+    /** Whether $mod is held over it, for tests; `halo` draws it */
+    armed?: boolean;
     testId: string;
 }) {
-    const grow = preview ? 1.3 : 1;
+    const grow = halo ? 1.3 : 1;
     const r = PIVOT_MARK_ARM * grow;
     const ring = PIVOT_MARK_RING * grow;
-    const edge = preview ? 4 : 3.5;
-    const ink = preview ? 2 : 1.5;
+    const edge = halo ? 4 : 3.5;
+    const ink = halo ? 2 : 1.5;
     const cross = `M ${p.x - r} ${p.y} H ${p.x + r} M ${p.x} ${p.y - r} V ${p.y + r}`;
     return (
         <g
             data-testid={testId}
+            data-armed={armed}
             style={style}
             opacity={opacity}
             pointerEvents="none"
         >
-            {preview && (
+            {halo && (
                 <circle
                     cx={p.x}
                     cy={p.y}
@@ -541,10 +545,15 @@ const ARMED_PIVOT_RADIUS = 4;
 /**
  * A plain selection's pivot (`selectionPivot.ts`), what the rotate knob and the inspector's
  * rotation turn the selection around. On the center, its default, a small faint dot that takes no
- * plain press (the marcher or the box under it does); out of it, the crosshair, which drags. A
- * pivot grid cell pointed at shows where it would go.
+ * plain press (the marcher or the box under it does); out of it, the crosshair, which drags once
+ * it's set for this selection, and only with $mod where a new selection started it (#1314). A pivot
+ * grid cell pointed at shows where it would go.
  */
-function SelectionPivot({ pivot }: { pivot: SelectionPivotDrawing | null }) {
+export function SelectionPivot({
+    pivot,
+}: {
+    pivot: SelectionPivotDrawing | null;
+}) {
     const view = useFieldViewStore();
     if (!pivot) return null;
     const p = fieldToElement(view, pivot.at.x, pivot.at.y);
@@ -552,7 +561,12 @@ function SelectionPivot({ pivot }: { pivot: SelectionPivotDrawing | null }) {
     return (
         <>
             {pivot.own ? (
-                <PivotCrosshair at={p} testId="fieldSelectionPivot" />
+                <PivotCrosshair
+                    at={p}
+                    halo={armed}
+                    armed={armed}
+                    testId="fieldSelectionPivot"
+                />
             ) : (
                 <g data-testid="fieldSelectionPivot" data-armed={armed}>
                     {armed && (
@@ -578,7 +592,7 @@ function SelectionPivot({ pivot }: { pivot: SelectionPivotDrawing | null }) {
             {pivot.preview && (
                 <PivotCrosshair
                     at={fieldToElement(view, pivot.preview.x, pivot.preview.y)}
-                    preview
+                    halo
                     testId="fieldSelectionPivotPreview"
                 />
             )}
@@ -2622,7 +2636,7 @@ function ModeDrawing({
             {drawing.pivotPreview && (
                 <PivotCrosshair
                     at={at(drawing.pivotPreview)}
-                    preview
+                    halo
                     testId="fieldShapePivotPreview"
                 />
             )}

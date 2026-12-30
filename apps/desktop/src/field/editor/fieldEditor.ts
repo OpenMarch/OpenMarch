@@ -296,6 +296,11 @@ export type FieldEditorOptions = {
      * marquee or lasso takes what it covers out of the selection (add wins when both are on).
      */
     onScreen?: FieldOnScreen;
+    /**
+     * The pivot grid spot a new selection's pivot starts on, and where the editor puts the one
+     * picked there (#1314). The center, and nothing kept, when omitted.
+     */
+    pivotStart?: { get(): BoxPointKey; set(key: BoxPointKey): void };
 };
 
 /** On-screen toggles for the field editor, read live; see {@link FieldEditorOptions.onScreen}. */
@@ -788,11 +793,14 @@ type TypedRotation = {
 
 /**
  * A plain selection's pivot once it's out of its box's center (`selectionPivot.ts`): for the
- * selection `ids`, where `anchor` is.
+ * selection `ids`, where `anchor` is. `started` when the selection only started there (#1314),
+ * and nobody has set it: it takes no plain press then, as the center dot doesn't, and none at all
+ * on a marcher or a resize handle, which can still be clicked, dragged and $mod-dragged.
  */
 type OwnPivot = {
     ids: readonly number[];
     anchor: PivotAnchor;
+    started?: boolean;
 };
 
 /** What the field draws for a plain selection's pivot; see {@link FieldEditor.selectionPivot} */
@@ -808,7 +816,8 @@ export type SelectionPivot = {
     /**
      * The pointer rests on it with no button down: on the center dot ("center"), on the center
      * dot with $mod held so a drag pulls it out ("armed"), or on a crosshair out of the center
-     * ("own"). The field shows a hint for each.
+     * ("own"). A crosshair where a new selection started it is as the center dot, but nothing on a
+     * marcher or a resize handle. The field shows a hint for each.
      */
     hover?: PivotHover;
     /** The next click on the field sets it ("Pick on field" in the inspector) */
@@ -861,6 +870,8 @@ export class FieldEditor {
     private lineGuides: FieldModeDrawing | null = null;
     private typed: TypedRotation | null = null;
     private ownPivot: OwnPivot | null = null;
+    /** The selection whose pivot was last started ({@link startSelectionPivot}) */
+    private pivotStartedFor: readonly number[] = [];
     /** Where the pivot is drawn while its crosshair is dragged */
     private pivotDrag: FieldPoint | null = null;
     /** The pivot grid's cell pointed at, previewed on the field */
@@ -1334,11 +1345,12 @@ export class FieldEditor {
 
     /**
      * A click on a pivot out of the center leaves the selection be, and a second one soon after
-     * sends it back to the center, as on a shape. A $mod-click on the center is an ordinary
-     * click. Returns whether the click was the pivot's.
+     * sends it back to the center, as on a shape. A $mod-click on the center, or where the
+     * selection started it, is an ordinary click. Returns whether the click was the pivot's.
      */
     private pivotClick(press: FieldPress): boolean {
-        if (!press.pivot || !this.ownPivot) return false;
+        if (!press.pivot || !this.ownPivot || this.ownPivot.started)
+            return false;
         const last = this.lastClick;
         if (last?.pivot && this.isSoonAfter(last, press.start)) {
             this.lastClick = null;
@@ -1727,10 +1739,6 @@ export class FieldEditor {
     }
 
     /**
-     * Sets the pivot to point `key` of the selection's box (the inspector's pivot grid); the
-     * center puts it back there.
-     */
-    /**
      * The selection's pivot pinned to field point `at` (a spot of its own), so it stays where it is
      * whatever the marchers do: Flip pins a pivot set on a cell of the box before it mirrors about
      * it, so flipping again, or undoing, goes about the same line
@@ -1738,16 +1746,24 @@ export class FieldEditor {
     pinSelectionPivot(at: FieldPoint): void {
         if (this.selectionPivot() === null) return;
         const ids = this.ports.selection.get();
+        // Still where the selection started it, if nobody set it: the marcher there keeps its presses
+        const started = this.currentOwnPivot()?.started;
         this.ownPivot = {
             ids: [...ids],
             anchor: { kind: "point", at: { x: at.x, y: at.y } },
+            ...(started ? { started } : {}),
         };
         this.emit();
     }
 
+    /**
+     * Sets the pivot to point `key` of the selection's box (the inspector's pivot grid); the
+     * center puts it back there. The next selections start there too (#1314).
+     */
     setSelectionPivot(key: BoxPointKey): void {
         // None while a shape owns the selection, or a lone marcher: nothing to set
         if (this.selectionPivot() === null) return;
+        this.options.pivotStart?.set(key);
         const ids = this.ports.selection.get();
         this.ownPivot =
             key === "c"
@@ -1794,14 +1810,29 @@ export class FieldEditor {
     }
 
     /**
-     * The field shows another page: a pivot on a free spot of the field is dropped, and the
-     * next press is no second half of a double-click begun on the page before (#628).
+     * The field shows another page: a pivot on a free spot of the field goes back to where the
+     * selection's started, and the next press is no second half of a double-click begun on the
+     * page before (#628).
      */
     pageChanged(): void {
         this.lastClick = null;
-        if (this.ownPivot?.anchor.kind !== "point") return;
-        this.ownPivot = null;
-        this.emit();
+        const own = this.ownPivot;
+        if (own?.anchor.kind === "point") this.startSelectionPivot();
+        // A new anchor, so a flip still being written doesn't pin this page's pivot
+        else if (own) own.anchor = { ...own.anchor };
+    }
+
+    /** Puts the pivot where a new selection's starts: the last pivot grid spot picked (#1314). */
+    private startSelectionPivot(): void {
+        const ids = [...this.ports.selection.get()];
+        this.pivotStartedFor = ids;
+        const key = this.options.pivotStart?.get() ?? "c";
+        const had = this.ownPivot;
+        this.ownPivot =
+            key === "c"
+                ? null
+                : { ids, anchor: { kind: "box", key }, started: true };
+        if (had || this.ownPivot) this.emit();
     }
 
     /** The pivot set for the current selection, or null (it's the center then). Reads only. */
@@ -1829,8 +1860,10 @@ export class FieldEditor {
 
     /**
      * Whether a press or hover at `pointer` is on the pivot's crosshair: out of the center, near
-     * it; on the center, only with $mod held, which pulls it out as on a shape. A plain press on
-     * the center is the marcher's or the box's, as before.
+     * it; on the center, or where a new selection started it, only with $mod held, which pulls it
+     * out as on a shape. A plain press there is the marcher's or the box's, as before. Where a
+     * selection started it, a press on a marcher or a resize handle is always theirs: $mod moves
+     * the marcher straight, or resizes both ways.
      */
     private pivotAt(pointer: FieldPointer): boolean {
         const near = this.pivotHoverAt(pointer);
@@ -1844,7 +1877,11 @@ export class FieldEditor {
         const reach = PIVOT_REACH_PX / (this.ports.zoom() || 1);
         const { x, y } = pointer.field;
         if (Math.hypot(x - pivot.at.x, y - pivot.at.y) > reach) return null;
-        if (pivot.own) return "own";
+        if (pivot.own) {
+            if (!this.currentOwnPivot()?.started) return "own";
+            if (this.marcherAt(pointer) !== null || this.handleAt(pointer))
+                return null;
+        }
         return this.modHeld(pointer) ? "armed" : "center";
     }
 
@@ -2017,15 +2054,15 @@ export class FieldEditor {
             !trimmedFrom(this.ports.selection.get(), last.selection)
         )
             this.lastClick = null;
-        // A pivot is the selection's: a new one starts on its center
+        // A pivot is the selection's: a new one starts afresh
         this.cancelPickingPivot();
         if (
-            this.ownPivot &&
-            !sameIds(this.ownPivot.ids, this.ports.selection.get())
-        ) {
-            this.ownPivot = null;
-            this.emit();
-        }
+            !sameIds(
+                this.ownPivot?.ids ?? this.pivotStartedFor,
+                this.ports.selection.get(),
+            )
+        )
+            this.startSelectionPivot();
         if (!this.typed) return;
         if (
             !sameIds(

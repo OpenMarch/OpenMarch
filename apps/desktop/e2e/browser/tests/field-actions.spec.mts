@@ -228,6 +228,87 @@ test("flip mirrors about a pivot on a marcher outside the selection", async ({
     await expectCanvasMatchesShow(show);
 });
 
+test("a new selection turns and flips around the pivot grid spot last picked, on the same side of the screen with the view turned (#1314)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const pivot = () =>
+        page.evaluate(() => window.fieldTest!.selectionPivot!());
+    const pivotIsAt = (x: number, y: number) =>
+        expect
+            .poll(async () => {
+                const p = await pivot();
+                return p && close(p.x, x) && close(p.y, y) ? "there" : p;
+            })
+            .toBe("there");
+    const selectTwo = async (first: string, second: string) => {
+        await clickMarcher(page, first);
+        await expect.poll(() => selectedDrillNumbers(page)).toEqual([first]);
+        await clickMarcher(page, second, { add: true });
+        await expect
+            .poll(() => selectedDrillNumbers(page))
+            .toEqual([first, second]);
+    };
+    const [[, x1, y1], [, x2, y2], [, x3, y3], [, x4, y4]] = PAGE_0;
+    const unchanged = async () => {
+        for (const [id, x, y] of PAGE_0) await expectAt(show, id, { x, y });
+    };
+    await selectAll(page);
+    await page.getByTestId("arrange-pivot-w").click();
+    await pivotIsAt(x1, (Math.min(y3, y1) + y4) / 2);
+
+    // Another selection starts on its own left side, and the grid shows it
+    await selectTwo("T1", "T2");
+    const [left, middle] = [x1, (y1 + y2) / 2];
+    await pivotIsAt(left, middle);
+    await expect(page.getByTestId("arrange-pivot-w")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+    // A quarter turn clockwise, typed, goes around it, and an undo puts them back
+    const rotation = page
+        .getByTestId("arrange-section")
+        .getByRole("textbox", { name: "Rotation" });
+    await rotation.fill("90");
+    await rotation.blur();
+    await expectAt(show, 1, { x: left - (y1 - middle), y: middle });
+    await expectAt(show, 2, {
+        x: left - (y2 - middle),
+        y: middle + (x2 - left),
+    });
+    await press(page, "ControlOrMeta+z");
+    await unchanged();
+    await pivotIsAt(left, middle);
+    // Flip side to side mirrors about it too
+    await press(page, "Alt+F");
+    await expectAt(show, 1, { x: left, y: y1 });
+    await expectAt(show, 2, { x: 2 * left - x2, y: y2 });
+    await press(page, "ControlOrMeta+z");
+    await unchanged();
+
+    // A pivot picked on a marcher is this selection's only
+    await selectTwo("T3", "T4");
+    await pivotIsAt(x3, (y3 + y4) / 2);
+    await page.getByTestId("arrange-pick-pivot").click();
+    await clickMarcher(page, "T2");
+    await pivotIsAt(x2, y2);
+    await selectTwo("T1", "T2");
+    await pivotIsAt(left, middle);
+
+    // Seen from the performers' side, the left of the screen is the field's right
+    const turn = page.getByTestId("field-rotate-view");
+    await turn.click();
+    await turn.click();
+    await expect
+        .poll(() => page.evaluate(() => window.fieldTest!.viewport().turn))
+        .toBe(2);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual([]);
+    await selectTwo("T3", "T4");
+    await pivotIsAt(x4, (y3 + y4) / 2);
+    await expectCanvasMatchesShow(show);
+});
+
 test("set the selected marcher to the next page", async ({ show }) => {
     const { page } = show;
     await selectPage(show, "Page 1");
