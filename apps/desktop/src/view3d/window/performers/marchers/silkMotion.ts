@@ -19,7 +19,7 @@ import {
     secondsPerCount,
 } from "@/view3d/core/marchers/countClock";
 import { headingAt, type MarcherPlan } from "@/view3d/core/marchers/planner";
-import type { SilkMotionFrame } from "./silkSet";
+import type { SilkMotionFrame, SilkSet } from "./silkSet";
 import type { SilkHistory } from "./silkNets";
 import {
     STEP_AHEAD,
@@ -39,6 +39,7 @@ export class SilkMotion {
         distance: Float64Array;
         history: SilkHistory;
         closed: boolean;
+        spread: boolean;
     };
     private readonly tracks: (GroundTrack | null)[];
 
@@ -64,6 +65,7 @@ export class SilkMotion {
             distance: new Float64Array(n),
             history: this.historyOf(motion),
             closed: false,
+            spread: false,
         };
     }
 
@@ -102,11 +104,15 @@ export class SilkMotion {
     /**
      * The silks' moment at show count clock `count`. A performer who stands
      * closed for a paused show keeps the silk they march with, so it doesn't
-     * move for a pause; with `closed`, their hair hangs still.
+     * move for a pause. `closed` and `spread` as in {@link SilkMotionFrame}.
      */
-    update(count: number, closed = false): SilkMotionFrame {
+    update(
+        count: number,
+        { closed = false, spread = false } = {},
+    ): SilkMotionFrame {
         const f = this.frame;
         f.closed = closed;
+        f.spread = spread;
         f.seconds = msAtCount(this.clock, count) / 1000;
         for (const slot of this.slots) {
             const track = this.tracks[slot];
@@ -116,3 +122,18 @@ export class SilkMotion {
         return f;
     }
 }
+
+/** The silks' moment for the window's next frame: the live view may finish a jump over a few frames, a video never. */
+export const silkFrameFor = (
+    motion: Pick<SilkMotion, "update"> | null,
+    count: number,
+    exporting: boolean,
+    closed = false,
+): SilkMotionFrame | null =>
+    motion?.update(count, { closed, spread: !exporting }) ?? null;
+
+/** Whether the frame drawn with `frame` left some of `set`'s silks waiting, so that the window has to draw again. */
+export const silksWait = (
+    frame: SilkMotionFrame | null,
+    set: Pick<SilkSet, "left"> | null | undefined,
+): boolean => frame !== null && (set?.left ?? 0) > 0;

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+    clockAgeMs,
     hiddenPropsOf,
     isView3dCameraWanted,
     isView3dClock,
@@ -35,28 +36,41 @@ const clock = (overrides: Partial<View3dClock> = {}): View3dClock => ({
 describe("showTimeAt", () => {
     it("advances from the anchor while playing", () => {
         const playing = clock({ playing: true });
-        expect(showTimeAt(playing, 1_000_000)).toBe(12_000);
-        expect(showTimeAt(playing, 1_000_250)).toBe(12_250);
-        expect(showTimeAt(playing, 1_003_000)).toBe(15_000);
+        expect(showTimeAt(playing, 0)).toBe(12_000);
+        expect(showTimeAt(playing, 250)).toBe(12_250);
+        expect(showTimeAt(playing, 3000)).toBe(15_000);
     });
 
     it("holds the anchor while paused", () => {
         const paused = clock({ playing: false });
-        expect(showTimeAt(paused, 1_000_000)).toBe(12_000);
-        expect(showTimeAt(paused, 1_060_000)).toBe(12_000);
+        expect(showTimeAt(paused, 0)).toBe(12_000);
+        expect(showTimeAt(paused, 60_000)).toBe(12_000);
     });
 
-    it("scales elapsed wall time by the rate", () => {
-        expect(showTimeAt(clock({ playing: true, rate: 0.5 }), 1_002_000)).toBe(
+    it("scales elapsed time by the rate", () => {
+        expect(showTimeAt(clock({ playing: true, rate: 0.5 }), 2000)).toBe(
             13_000,
         );
-        expect(showTimeAt(clock({ playing: true, rate: 2 }), 1_002_000)).toBe(
+        expect(showTimeAt(clock({ playing: true, rate: 2 }), 2000)).toBe(
             16_000,
         );
     });
 
-    it("holds at the anchor when the wall time is before it", () => {
-        expect(showTimeAt(clock({ playing: true }), 999_990)).toBe(12_000);
+    it("holds at the anchor before it", () => {
+        expect(showTimeAt(clock({ playing: true }), -10)).toBe(12_000);
+    });
+});
+
+describe("clockAgeMs", () => {
+    it("is the time since the clock was sent, or until it starts", () => {
+        expect(clockAgeMs(clock(), 1_000_004)).toBe(4);
+        expect(clockAgeMs(clock(), 1_001_000)).toBe(1000);
+        expect(clockAgeMs(clock(), 999_900)).toBe(-100);
+    });
+
+    it("takes a clock with an age that can't be right as just sent", () => {
+        expect(clockAgeMs(clock(), 1_000_000 + 8_231_000)).toBe(0);
+        expect(clockAgeMs(clock(), 1_000_000 - 8_231_000)).toBe(0);
     });
 });
 
@@ -92,6 +106,7 @@ describe("newerClock", () => {
 describe("payload guards", () => {
     it("accepts well-formed payloads", () => {
         expect(isView3dClock(clock())).toBe(true);
+        expect(isView3dClock(clock({ scrubbing: true }))).toBe(true);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: [1] }),
         ).toBe(true);
@@ -108,6 +123,7 @@ describe("payload guards", () => {
         expect(isView3dClock(null)).toBe(false);
         expect(isView3dClock({ ...clock(), seq: "1" })).toBe(false);
         expect(isView3dClock({ ...clock(), anchorShowMs: NaN })).toBe(false);
+        expect(isView3dClock({ ...clock(), scrubbing: 1 })).toBe(false);
         expect(
             isView3dSelection({ selectedPageId: 3, selectedMarcherIds: ["1"] }),
         ).toBe(false);
@@ -118,10 +134,18 @@ describe("payload guards", () => {
 
 describe("hidden props", () => {
     it("lists the hidden props' item ids, ascending, from the UI setting", () => {
-        expect(hiddenPropsOf({ 9: true, 3: true, 4: false })).toEqual({
+        const items = [9, 3, 4, 5].map((id) => ({ id, created_at: "then" }));
+        const settings = {
+            "9@then": true,
+            "3@then": true,
+            "4@then": false,
+            // Another show's prop 5
+            "5@before": true,
+        };
+        expect(hiddenPropsOf(settings, items)).toEqual({
             hiddenItemIds: [3, 9],
         });
-        expect(hiddenPropsOf({})).toEqual({ hiddenItemIds: [] });
+        expect(hiddenPropsOf({}, items)).toEqual({ hiddenItemIds: [] });
     });
 
     it("checks a payload the window receives", () => {

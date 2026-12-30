@@ -23,7 +23,6 @@ import {
     type CinemaContext,
     type CinemaShot,
 } from "@openmarch/core";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import {
     transitionAt,
     type TimedCut,
@@ -153,7 +152,7 @@ useCameraStore.subscribe((state, prev) => {
 // Preview's Director Mode, as the editor sends it
 useView3dSyncStore.subscribe((state, prev) => {
     if (state.director === prev.director) return;
-    const on = state.director.on && directorAvailable();
+    const on = state.director.on;
     useDirectorStore.getState().setMode(on, state.director.look);
     const sent = on ? (state.director.preview ?? null) : null;
     const was = useDirectorStore.getState().preview;
@@ -198,12 +197,8 @@ export function previewTransitionAt(nowMs: number): PreviewNow | null {
     };
 }
 
-/** Whether Director Mode is offered: where the camera lane is (dev and lab builds). */
-export const directorAvailable = cameraLaneAvailable;
-
 /** Back to cameras from Free view (the D key, and the 3D View's banner). */
 export function backToCameras(): void {
-    if (!directorAvailable()) return;
     useDirectorStore.getState().setDirecting(true);
 }
 

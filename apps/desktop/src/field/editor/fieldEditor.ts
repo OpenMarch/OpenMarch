@@ -37,6 +37,7 @@ import {
     type ItemFrame,
     type ItemSize,
     insideItemFrame,
+    itemCorners,
 } from "./itemTransform";
 import { PropTool, type PropToolShape, type PropToolStamp } from "./propTool";
 import type { OutlineType } from "@/db-functions/items";
@@ -77,8 +78,8 @@ import { isPanButton } from "./view";
  */
 
 /**
- * The menu a right-click on a locked item opens (props epic step 2): unlock it, or open its edit
- * view. The item is selected alone first, so both act on it.
+ * The menu a right-click on a locked marcher or item opens (props epic step 2): unlock it, or
+ * open its edit view. It's selected alone first, so both act on it.
  */
 export const LOCKED_ITEM_MENU: readonly string[] = [
     "unlockSelectedItem",
@@ -212,9 +213,9 @@ export type FieldEditorPorts = {
      */
     isItem?(id: number): boolean;
     /**
-     * Whether item `id` is locked (the pit's equipment, a prop locked in the Props panel): no
-     * click, drag, marquee, lasso or Select all takes it, so marchers around it can be selected
-     * and moved. A right-click on it offers to unlock it ({@link LOCKED_ITEM_MENU}).
+     * Whether marcher or item `id` is locked (the pit's players and equipment, anyone or any prop
+     * locked by hand): no click, drag, marquee, lasso or Select all takes it, so marchers around
+     * it can be selected and moved. A right-click on it offers to unlock it ({@link LOCKED_ITEM_MENU}).
      */
     isLocked?(id: number): boolean;
     /**
@@ -233,8 +234,8 @@ export type FieldEditorPorts = {
      */
     itemHandlesShown?(id: number): boolean;
     /**
-     * A click at `at` on locked item `id`, which passes over it: shows that it's locked, so the
-     * click isn't dead (props epic step 2). Null: a click anywhere else, which puts that away
+     * A click at `at` on locked marcher or item `id`, which passes over it: shows that it's
+     * locked, so the click isn't dead (props epic step 2). Null: a click anywhere else, which puts that away
      */
     lockedItemClicked?(id: number | null, at: FieldPoint): void;
     /** Item `id`'s Outline as drawn, or null when it isn't drawn. */
@@ -1377,7 +1378,7 @@ export class FieldEditor {
     }
 
     /**
-     * Ctrl/Cmd+A: every marcher and prop drawn that can be selected; locked items (the pit) are
+     * Ctrl/Cmd+A: every marcher and prop drawn that can be selected; locked ones (the pit) are
      * left out (props epic, fork #1239).
      */
     selectAll(): void {
@@ -1397,6 +1398,27 @@ export class FieldEditor {
     /** The marchers selected now: the app's selection, as the editor reads it. */
     selected(): readonly number[] {
         return this.ports.selection.get();
+    }
+
+    /**
+     * The box around where the selected marchers are drawn, in field units, or null when none is
+     * (Zoom to selection, #443). A locked item selected with them counts, by its Outline's corners
+     * turned with it so a big prop isn't cut off; a hidden marcher doesn't.
+     */
+    selectionBounds(): FieldRect | null {
+        const wanted = new Set(this.ports.selection.get());
+        const { ids, positions, hidden } = this.ports.marchers();
+        const points: FieldPoint[] = [];
+        for (let i = 0; i < ids.length; i++) {
+            if (!wanted.has(ids[i]) || hidden?.[i]) continue;
+            if (this.ports.marcherHidden?.(ids[i])) continue;
+            const frame = this.ports.isItem?.(ids[i])
+                ? (this.ports.itemFrame?.(ids[i]) ?? null)
+                : null;
+            if (frame) points.push(...itemCorners(frame));
+            else points.push({ x: positions[i * 2], y: positions[i * 2 + 1] });
+        }
+        return boundsOf(points);
     }
 
     /** Selects the marchers in `ids` that are drawn and can be selected (an app action, such as "Select box"). */
@@ -2407,8 +2429,8 @@ export class FieldEditor {
         const isLocked = this.ports.isLocked ?? (() => false);
         const starts: MarcherPosition[] = [];
         for (let i = 0; i < drawn.length; i++) {
-            // A locked item selected with others (from its menu or the Props panel) isn't moved,
-            // turned or boxed with them: only an unlock lets it move (props epic step 2)
+            // A locked marcher or item selected with others (from its menu or the Props panel) isn't
+            // moved, turned or boxed with them: only an unlock lets it move (props epic step 2)
             if (!wanted.has(drawn[i]) || hidden?.[i] || isLocked(drawn[i]))
                 continue;
             starts.push({
@@ -2593,8 +2615,8 @@ export class FieldEditor {
     }
 
     /**
-     * Opens locked item `id`'s own menu (Unlock, Edit) at `screen`, with it selected alone, as a
-     * right-click on it does: from the tag a click on it shows (props epic step 2)
+     * Opens locked marcher or item `id`'s own menu (Unlock, Edit) at `screen`, with it selected
+     * alone, as a right-click on it does: from the tag a click on it shows (props epic step 2)
      */
     openLockedItemMenu(id: number, field: FieldPoint, screen: FieldPoint) {
         this.write([id]);
@@ -2614,10 +2636,16 @@ export class FieldEditor {
         );
     }
 
-    /** The topmost locked item drawn under `pointer` that can be selected, or null */
+    /**
+     * The locked marcher or topmost locked item drawn under `pointer` that can be selected, or
+     * null: a marcher first, as `marcherAt` finds them, so a pit player is found at their
+     * instrument.
+     */
     private lockedItemAt({ field, kind }: FieldPointer): number | null {
         const isLocked = this.ports.isLocked;
         if (!isLocked) return null;
+        const performer = this.performerAt(field, kind, isLocked);
+        if (performer !== null) return performer;
         const item =
             this.ports.itemAt?.(field, isLocked) ??
             this.ports.itemAt?.(
@@ -2667,23 +2695,39 @@ export class FieldEditor {
     }
 
     /**
-     * The marcher a press at `point` lands on: a performer's dot, else an
-     * unlocked item whose Outline holds it, so a performer on a platform is still
-     * pressed. Every press, drag, menu and hover finds performers here, so
-     * hidden ones (#558) and locked items are passed over in this one place.
+     * The performer among those `accept` takes whose dot `point` is on, or null: never a hidden
+     * one
      */
-    private marcherAt({ field: point, kind }: FieldPointer) {
+    private performerAt(
+        point: FieldPoint,
+        kind: FieldPointer["kind"],
+        accept: (id: number) => boolean,
+    ): number | null {
         const isItem = this.ports.isItem ?? (() => false);
         const hidden = this.ports.marcherHidden ?? (() => false);
-        const performer = marcherAt(
+        return marcherAt(
             this.ports.marchers(),
             point,
             hitRadius(this.ports.zoom(), kind),
-            (id) => !isItem(id) && !hidden(id) && this.ports.canSelect(id),
+            (id) =>
+                !isItem(id) &&
+                !hidden(id) &&
+                accept(id) &&
+                this.ports.canSelect(id),
         );
-        if (performer !== null) return performer;
+    }
+
+    /**
+     * The marcher a press at `point` lands on: an unlocked performer's dot, else an
+     * unlocked item whose Outline holds it, so a performer on a platform is still
+     * pressed. Every press, drag, menu and hover finds performers here, so
+     * hidden ones (#558) and locked ones are passed over in this one place.
+     */
+    private marcherAt({ field: point, kind }: FieldPointer) {
         const isLocked = this.ports.isLocked ?? (() => false);
         const unlocked = (id: number) => !isLocked(id);
+        const performer = this.performerAt(point, kind, unlocked);
+        if (performer !== null) return performer;
         // On an item's silhouette, else inside the frame of the one whose handles are shown,
         // else near a silhouette
         const shown = this.selectedItem();

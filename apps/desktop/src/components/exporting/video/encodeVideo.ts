@@ -4,6 +4,7 @@ import {
     CanvasSource,
     EncodedAudioPacketSource,
     Output,
+    Quality,
     QUALITY_HIGH,
     StreamTarget,
 } from "mediabunny";
@@ -11,19 +12,24 @@ import { isWebBuild } from "@/utilities/webBuild";
 import { lazyAudioSlices, type AudioSlices } from "./videoExportAudio";
 import { chooseEncodingTarget } from "./encodingTarget";
 import type { AacEncoding, AacTrack } from "./aacWorker";
-import { AAC_PRIMING_SAMPLES } from "./aacEncodeProtocol";
 
 const KEYFRAME_INTERVAL_SECONDS = 2;
 const AUDIO_SLICE_SECONDS = 1;
 /** The sound is decoded at this rate, whatever the file's */
 const EXPORT_SAMPLE_RATE = 44100;
 
+/**
+ * Why a video has no sound: this browser can't encode it (web only), or the show's music couldn't
+ * be decoded.
+ */
+export type SilentVideoReason = "browser" | "music";
+
 export type VideoExportResult =
     | {
           state: "completed";
           path: string;
-          /** False when this browser couldn't encode sound (web only). */
-          hasAudio: boolean;
+          /** Null when it has a sound track (a silent one if the show has no music file) */
+          silentBecause: SilentVideoReason | null;
       }
     | { state: "cancelled" };
 
@@ -160,7 +166,7 @@ export async function encodeVideo(
     const encodingTarget = await chooseEncodingTarget(width, height, {
         web: isWebBuild,
     });
-    const audioCodec = encodingTarget.audioCodec;
+    let audioCodec = encodingTarget.audioCodec;
 
     // Prompt for the save location before doing any expensive work
     const started = await window.electron.export.videoStart(
@@ -178,14 +184,16 @@ export async function encodeVideo(
         const audio = audioCodec
             ? await prepareAudio(
                   args.audioData,
-                  // The in-page AAC encoder's priming, dropped as the worker drops it
-                  encodingTarget.audio === "wasm"
-                      ? args.audioOffsetSeconds -
-                            AAC_PRIMING_SAMPLES / EXPORT_SAMPLE_RATE
-                      : args.audioOffsetSeconds,
+                  args.audioOffsetSeconds,
                   durationSeconds,
-              )
+              ).catch((error: unknown) => {
+                  // The drill is worth having without its music; the dialog says it's missing
+                  console.error("Audio decode error", error);
+                  return null;
+              })
             : null;
+        const silentBecause = !audioCodec ? "browser" : !audio ? "music" : null;
+        if (!audio) audioCodec = null;
 
         if (audio && encodingTarget.audio === "worker") {
             const { encodeAacInWorker } = await import("./aacWorker");
@@ -225,7 +233,9 @@ export async function encodeVideo(
 
         const videoSource = new CanvasSource(frameCanvas, {
             codec: encodingTarget.videoCodec,
-            bitrate: QUALITY_HIGH,
+            // By bitrate: Chrome takes several times longer to encode at a constant quality,
+            // which mediabunny chooses otherwise
+            quality: new Quality({ quality: "high", preferBitrate: true }),
         });
         const audioSource = aacTrack
             ? new EncodedAudioPacketSource("aac")
@@ -329,7 +339,7 @@ export async function encodeVideo(
         return {
             state: "completed",
             path: finalPath ?? filePath,
-            hasAudio: audioCodec !== null,
+            silentBecause,
         };
     } catch (error) {
         aac?.cancel();

@@ -1,9 +1,10 @@
 /**
- * Small pieces some performers hold, apart from their instruments: the
- * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`).
- * One instanced mesh per piece for the whole band, skinned from the composer's
+ * Small pieces some performers hold or wear, apart from their instruments: the
+ * front ensemble's mallets and sticks while they play (`core/pit/handGear.ts`)
+ * and the guard's hands (`handSet.ts`). One instanced mesh per piece for the whole band, skinned from the composer's
  * bones like the instruments, each instance riding its slot. A slot draws its
- * piece only while `show` says so.
+ * piece only while `show` says so, and can take its own color (a hand's skin
+ * or glove) through the composer's per-instance tone.
  */
 import * as THREE from "three";
 import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
@@ -13,14 +14,19 @@ import { STAND_Y } from "../performerData";
 export class WornSet {
     readonly mesh: THREE.InstancedMesh;
     /** Slots in instance order this frame. */
-    private drawn: number[] = [];
+    drawn: readonly number[] = [];
 
-    /** @param slots the slots that may wear it, in order */
+    /**
+     * @param slots the slots that may wear it, in order
+     * @param colors sRGB per slot of `slots`, for a material that reads the
+     *   instance tone (`handSet.ts`); none leaves the piece's own colors
+     */
     constructor(
         source: THREE.BufferGeometry,
         private readonly slots: readonly number[],
         material: THREE.Material,
         name: string,
+        private readonly colors: readonly number[] | null = null,
     ) {
         this.mesh = new THREE.InstancedMesh(
             composedGeometry(source, slots.length),
@@ -49,8 +55,12 @@ export class WornSet {
         show: Uint8Array | null,
     ): void {
         const list: number[] = [];
-        for (const slot of this.slots)
-            if (placed[slot] && (!show || show[slot])) list.push(slot);
+        const colorOf: number[] = [];
+        this.slots.forEach((slot, n) => {
+            if (!placed[slot] || (show && !show[slot])) return;
+            list.push(slot);
+            colorOf.push(n);
+        });
         const changed =
             list.length !== this.drawn.length ||
             list.some((s, i) => s !== this.drawn[i]);
@@ -65,7 +75,8 @@ export class WornSet {
                 scale[slot],
                 STAND_Y + (lift?.[slot] ?? 0),
             );
-            if (changed) writeInstance(this.mesh, i, slot);
+            if (changed)
+                writeInstance(this.mesh, i, slot, this.colors?.[colorOf[i]]);
         });
         this.mesh.count = list.length;
         this.mesh.instanceMatrix.needsUpdate = true;

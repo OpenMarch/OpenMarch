@@ -3,6 +3,14 @@
  * command so both number new marchers the same way.
  */
 
+/** The highest drill number that can be given by hand, in the marcher form and agent commands */
+export const MAX_DRILL_NUMBER = 9999;
+
+/** Whether `order` can be given by hand: a whole number from 1 to {@link MAX_DRILL_NUMBER} */
+export function isDrillNumberInRange(order: number): boolean {
+    return Number.isInteger(order) && order >= 1 && order <= MAX_DRILL_NUMBER;
+}
+
 /** The lowest drill number, counting from 1, that isn't in `taken` */
 export function lowestUnusedDrillNumber(taken: ReadonlySet<number>): number {
     let order = 1;
@@ -12,7 +20,8 @@ export function lowestUnusedDrillNumber(taken: ReadonlySet<number>): number {
 
 /**
  * `count` drill numbers counting up from `start`, skipping any in `taken`. Each number given out
- * is added to `taken`, so later calls for the same prefix skip it too.
+ * is added to `taken`, so later calls for the same prefix skip it too. Throws a `RangeError`
+ * past the safe integers, where adding 1 stops changing a number.
  */
 export function nextDrillNumbers(
     taken: Set<number>,
@@ -22,7 +31,9 @@ export function nextDrillNumbers(
     const numbers: number[] = [];
     let order = start;
     for (let i = 0; i < count; i++) {
-        while (taken.has(order)) order++;
+        while (taken.has(order) && Number.isSafeInteger(order)) order++;
+        if (!Number.isSafeInteger(order))
+            throw new RangeError(`Can't count drill numbers from ${start}`);
         taken.add(order);
         numbers.push(order);
         order++;

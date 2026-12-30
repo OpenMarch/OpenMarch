@@ -6,6 +6,7 @@ import { holdTerms } from "@/timeline/holdTerms";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { allMarchersQueryOptions } from "@/hooks/queries";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import {
     useClearPageLabels,
     useClearPagePage,
@@ -29,10 +30,11 @@ export default function ClearPageMenuItems({
 }) {
     const selectedPage = useSelectedPage()?.selectedPage ?? null;
     const selection = useSelectedMarchers()?.selectedMarchers;
-    const { data: performers } = useQuery({
+    const { data: allPerformers } = useQuery({
         ...allMarchersQueryOptions(),
         enabled: scope === "all",
     });
+    const performers = useUnlockedOnly(allPerformers);
     const marcherIds = useMemo(
         () =>
             ((scope === "all" ? performers : selection) ?? []).map((m) => m.id),

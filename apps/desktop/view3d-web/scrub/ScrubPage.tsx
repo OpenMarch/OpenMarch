@@ -52,6 +52,12 @@ import {
     useMarcherAssets,
     useMarcherBodies,
 } from "@/view3d/window/performers/marchers/useMarcherBodies";
+import {
+    BODY_WORK_CLIP,
+    bodyWorkAt,
+    SWAY_CLIP,
+} from "@/view3d/core/guard/bodyWork";
+import { bodyWorkPlay } from "@/view3d/window/performers/marchers/bodyWorkClip";
 import { hornEventAt } from "@/view3d/core/marchers/hornChannel";
 import {
     BASE_COUNT,
@@ -116,7 +122,7 @@ declare global {
 
 /** The one height class and body the page draws: the average. */
 const HEIGHT_CLASSES = [1] as const;
-const CLIPS = Object.values(FEET_ROW);
+const CLIPS = [...Object.values(FEET_ROW), BODY_WORK_CLIP, SWAY_CLIP];
 const MODEL = {
     flag: "flag6",
     rifle: "rifle",
@@ -207,6 +213,21 @@ function frameAt(plan: ScrubPlan, s: ScrubState, t: number): StageFrame {
 /** What the Horn/Equipment channel plays at count `at` of `plan`, as `MarcherMotion` sets it from a show's events. */
 const playOf = (plan: ScrubPlan, bodies: MarcherBodies, at: number) =>
     hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows);
+
+/** What the Feet play at count `at`: the clip chosen, and standing still, the plan's body work. */
+const feetOf = (
+    plan: ScrubPlan,
+    bodies: MarcherBodies,
+    feet: Feet,
+    at: number,
+) => {
+    const work =
+        feet === "stand" ? bodyWorkAt(plan.legs, BASE_COUNT + at) : null;
+    const { rows } = bodies.bake;
+    return !work || work.at === 0
+        ? { row: rows[FEET_ROW[feet]] }
+        : bodyWorkPlay(rows[work.kind], work.at);
+};
 
 const viewsOf = (view: View): StageView[] =>
     view === "both" ? ["front", "side"] : [view];
@@ -333,7 +354,7 @@ export function ScrubPage() {
         [piece],
     );
     const assets = useMarcherAssets(HEIGHT_CLASSES);
-    const bodies = useMarcherBodies(
+    const { bodies } = useMarcherBodies(
         assets,
         CLIPS,
         looks,
@@ -361,8 +382,9 @@ export function ScrubPage() {
 
     /** Sets the Horn/Equipment channel to the event the plan plays at count `at`, as `MarcherMotion` does over a show. */
     const playAt = useCallback((at: number) => {
-        const { plan, bodies } = latest.current;
+        const { plan, state, bodies } = latest.current;
         bodies?.setHorn(0, playOf(plan, bodies, at));
+        bodies?.setClip(0, feetOf(plan, bodies, state.feet, at));
     }, []);
 
     /** The stage's frame at count `at`, with what the channel played before it. */
@@ -372,6 +394,10 @@ export function ScrubPage() {
             ...frameAt(plan, state, at),
             hornAt: bodies
                 ? (count) => playOf(plan, bodies, count - BASE_COUNT)
+                : undefined,
+            feetAt: bodies
+                ? (count) =>
+                      feetOf(plan, bodies, state.feet, count - BASE_COUNT)
                 : undefined,
             inPlaneAt: (count) =>
                 silkInPlaneAt(
@@ -393,8 +419,6 @@ export function ScrubPage() {
         const stage = stageRef.current;
         if (!stage) return;
         stage.setBodies(bodies);
-        if (bodies)
-            bodies.setClip(0, { row: bodies.bake.rows[FEET_ROW[feet]] });
         draw();
         return () => stage.setBodies(null);
     }, [bodies, plan, feet, draw]);

@@ -229,6 +229,8 @@ export interface LivePoolLike {
     readonly full: boolean;
     has(row: string): boolean;
     put(row: string, clip: AnimationClip): boolean;
+    /** As `put`, with the row's samples made on another thread. */
+    putRows(row: string, frames: number, rows: Float32Array): boolean;
     drop(row: string): boolean;
     resident(): IterableIterator<string>;
 }
@@ -242,9 +244,19 @@ export const NO_POOL: LivePoolLike = {
     full: true,
     has: () => false,
     put: () => false,
+    putRows: () => false,
     drop: () => false,
     resident: () => [][Symbol.iterator](),
 };
+
+/**
+ * Where a row stands that is built on another thread: its samples are here
+ * (`ready`, given once), it's being built (`pending`), it doesn't hold up
+ * (`failed`), or it's to be built on this thread after all (`here`).
+ */
+export type RemoteBuild =
+    | { state: "ready"; frames: number; rows: Float32Array }
+    | { state: "pending" | "failed" | "here" };
 
 export interface LiveSchedulerDeps {
     index: LiveSiteIndex;
@@ -256,6 +268,12 @@ export interface LiveSchedulerDeps {
      * `planC`: false while a performer plays it or is about to.
      */
     release: (row: string, planC: number) => boolean;
+    /**
+     * Builds a row on another thread (`liveBuilder.ts`), asking for it if
+     * nobody has. Without it, and for an export's frames (`ensure`), rows are
+     * built on this thread with `clipFor`.
+     */
+    remote?: (row: string) => RemoteBuild;
 }
 
 /** Builds the changes near the playhead into the pool, nearest first. */
@@ -304,6 +322,16 @@ export class LiveScheduler {
             .sort((a, b) => a.d - b.d || (a.row < b.row ? -1 : 1));
     }
 
+    /** A change nearer than this may find room (`place`): Infinity while a slot is free. */
+    private roomWithin(planC: number, playing: boolean): number {
+        const { pool } = this.deps;
+        if (!pool.full) return Infinity;
+        let far = -Infinity;
+        for (const r of pool.resident())
+            far = Math.max(far, this.distance(r, planC, playing));
+        return far;
+    }
+
     /**
      * Puts `row` in the pool, making room by dropping the row used furthest
      * away when that's further than `d` and not `kept`. "failed" when the
@@ -315,8 +343,13 @@ export class LiveScheduler {
         planC: number,
         playing: boolean,
         kept: ReadonlySet<string> | null,
+        /** Puts the row's samples in, once there's room: false when it can't be built. */
+        fill: () => boolean = () => {
+            const clip = this.deps.clipFor(row);
+            return !!clip && this.deps.pool.put(row, clip);
+        },
     ): "in" | "failed" | "noRoom" {
-        const { pool, clipFor, release } = this.deps;
+        const { pool, release } = this.deps;
         if (pool.has(row)) return "in";
         if (pool.slots === 0) return "noRoom";
         if (pool.full) {
@@ -344,8 +377,7 @@ export class LiveScheduler {
         }
         let placed = false;
         try {
-            const clip = clipFor(row);
-            placed = !!clip && pool.put(row, clip);
+            placed = fill();
         } catch (e) {
             // one change that won't build mustn't stop the rest: it swaps
             // eslint-disable-next-line no-console -- say why it swaps
@@ -364,12 +396,33 @@ export class LiveScheduler {
     /**
      * Builds the nearest change still to build around plan count `planC`:
      * false when there's none left (or no room for them), and always once an
-     * export builds its own (`ensure`).
+     * export builds its own (`ensure`). With `remote`, puts in the nearest
+     * one that's back from the other thread, and is false while none is.
      */
     step(planC: number, playing: boolean): boolean {
         if (this.exporting) return false;
+        const { remote, pool } = this.deps;
+        const room = remote ? this.roomWithin(planC, playing) : 0;
         for (const { row, d } of this.wanted(planC, playing)) {
-            const got = this.place(row, d, planC, playing, null);
+            // built elsewhere only if it may have room (`place` refuses it below)
+            const build = remote && d < room ? remote(row) : null;
+            // the next nearest may be back already
+            if (build?.state === "pending") continue;
+            if (build?.state === "failed") {
+                this.failed.add(row);
+                this.noRoom.delete(row);
+                return true;
+            }
+            const got = this.place(
+                row,
+                d,
+                planC,
+                playing,
+                null,
+                build?.state === "ready"
+                    ? () => pool.putRows(row, build.frames, build.rows)
+                    : undefined,
+            );
             if (got === "noRoom") {
                 // nothing further to make room from: the rest are further still
                 this.noRoom.set(row, Math.floor(planC));

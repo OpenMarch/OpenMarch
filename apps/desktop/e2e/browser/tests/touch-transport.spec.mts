@@ -288,6 +288,11 @@ test('on a short screen (744 × 500) the "…" panel fits on screen and scrolls'
 }) => {
     const { page } = show;
     await page.setViewportSize({ width: 744, height: 500 });
+    // The "…" button moves when the inspector turns into a drawer, a moment after the resize
+    await expect(page.locator("#inspector-dock")).toHaveAttribute(
+        "data-presentation",
+        "drawer",
+    );
     const panel = await openMore(page);
     const box = (await panel.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);

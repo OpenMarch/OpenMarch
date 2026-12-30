@@ -19,6 +19,9 @@
  * Every bone off the Feet then moves by the slot's upper shift (a
  * drummer's chest gliding over the march's sway, `channelState.ts`).
  *
+ * A Horn bone keeps its row's fourth matrix row whole through this: the
+ * hands' shapes are there (`bakeFormat.ts`).
+ *
  * Then the head turn (eyes front): the neck and head yawed from the chest
  * about a vertical line through the neck's base, the neck by
  * {@link NECK_SHARE} of it so the turn spreads up the neck. Then the leg
@@ -97,27 +100,26 @@ export function mul4(
 }
 
 /** General 4×4 inverse, column-major (three's Matrix4.invert). */
+// eslint-disable-next-line max-lines-per-function -- one formula
 export function invert4(m: Float32Array, out: Float32Array): Float32Array {
-    const [n11, n21, n31, n41, n12, n22, n32, n42] = [
-        m[0],
-        m[1],
-        m[2],
-        m[3],
-        m[4],
-        m[5],
-        m[6],
-        m[7],
-    ];
-    const [n13, n23, n33, n43, n14, n24, n34, n44] = [
-        m[8],
-        m[9],
-        m[10],
-        m[11],
-        m[12],
-        m[13],
-        m[14],
-        m[15],
-    ];
+    // (one by one: this runs for every past count a silk reads, and a
+    // destructured list is a list made)
+    const n11 = m[0],
+        n21 = m[1],
+        n31 = m[2],
+        n41 = m[3];
+    const n12 = m[4],
+        n22 = m[5],
+        n32 = m[6],
+        n42 = m[7];
+    const n13 = m[8],
+        n23 = m[9],
+        n33 = m[10],
+        n43 = m[11];
+    const n14 = m[12],
+        n24 = m[13],
+        n34 = m[14],
+        n44 = m[15];
     const t11 =
         n23 * n34 * n42 -
         n24 * n33 * n42 +
@@ -437,7 +439,20 @@ export function composeSlot(
         if (ch === CHANNEL_BODY || !horn) return bodyBone(bone, into);
         if (bone === setup.propBone && propInBody)
             return sample(bone, horn, into);
-        return mul4(S.spHorn, sample(bone, horn, S.t), into);
+        sample(bone, horn, S.t);
+        // the fourth row rides along beside the matrix, which multiplies without it
+        const w0 = S.t[3],
+            w1 = S.t[7],
+            w2 = S.t[11],
+            w3 = S.t[15];
+        S.t[3] = S.t[7] = S.t[11] = 0;
+        S.t[15] = 1;
+        mul4(S.spHorn, S.t, into);
+        into[3] = w0;
+        into[7] = w1;
+        into[11] = w2;
+        into[15] = w3;
+        return into;
     };
     // the upper shift: everything above the Feet glides with it (a drummer's chest)
     const sx = st[o + 7 * 4 + 1],

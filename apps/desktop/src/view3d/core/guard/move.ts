@@ -168,6 +168,13 @@ export interface GuardMove {
      */
     silkInPlane?: number;
     /**
+     * Only with `silkInPlane`: it turns so fast that a fly hanging behind
+     * its pole would lie folded back over the silk, so the cloth goes round
+     * with the pole and opens out (a double time). The counts it takes to,
+     * from when the silk is in its plane.
+     */
+    silkOpens?: number;
+    /**
      * spin only: for a spin whose first key is a position's own grips (the
      * rifle's drop spin: right flat's). Counts the performer takes to
      * change from another position into those grips before the spin starts

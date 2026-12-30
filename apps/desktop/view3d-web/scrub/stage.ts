@@ -32,7 +32,7 @@ import { FRONT_HEADING } from "@/view3d/core/marchers/facing";
 import type { MarcherBodies } from "@/view3d/window/performers/marchers/marcherBodies";
 import type { SilkMotionFrame } from "@/view3d/window/performers/marchers/silkSet";
 import type { SilkHistory } from "@/view3d/window/performers/marchers/silkNets";
-import type { ChannelPlay } from "@/view3d/render/channelState";
+import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import { FT, STEP_M } from "./scrubState";
 
 /** The backdrop's tile: 8 steps (5 yards) wide, 32 ft tall, with a band of ground under it. */
@@ -136,6 +136,8 @@ export interface StageFrame {
     secondsPerCount: number;
     /** What the Horn/Equipment channel played at an earlier count, for the silk's past. */
     hornAt?: (count: number) => ChannelPlay | null;
+    /** What the Feet played then. */
+    feetAt?: (count: number) => FeetPlay;
     /** How far that held the silk in the plane its pole turns in, 0 to 1. */
     inPlaneAt?: (count: number) => number;
 }
@@ -226,7 +228,7 @@ export class ScrubStage {
         if (bodies) this.scene.add(bodies.group);
     }
 
-    /** The silk's past: one tempo, one way of going, the same feet all through. */
+    /** The silk's past: one tempo, one way of going, the feet as they stood. */
     private history(): SilkHistory {
         const now = () => this.posed!;
         return {
@@ -237,6 +239,7 @@ export class ScrubStage {
                 out[2] = now().speed;
             },
             hornAt: (_, count) => now().hornAt?.(count),
+            feetAt: (_, count) => now().feetAt?.(count),
             inPlaneAt: (_, count) => now().inPlaneAt?.(count) ?? 0,
             key: () => now().speed + 1000 * now().secondsPerCount,
         };

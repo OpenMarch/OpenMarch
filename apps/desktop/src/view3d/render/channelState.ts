@@ -96,11 +96,20 @@ export function writeFeetState(
         );
     const w = row2 ? Math.min(Math.max(play.weight ?? 0, 0), 1) : 0;
     const yaw = play.legYaw ?? 0;
-    const [y0, y1 = y0, u0 = 0, u1 = 1] = typeof yaw === "number" ? [yaw] : yaw;
     const o = stateOffset(slot);
-    state.set([row.row, row.frames, row.counts, phase], o);
-    state.set([rate, row2 ? row2.row : 0, w, 0], o + 4);
-    state.set([y0, y1, u0, u1], o + 8);
+    state[o] = row.row;
+    state[o + 1] = row.frames;
+    state[o + 2] = row.counts;
+    state[o + 3] = phase;
+    state[o + 4] = rate;
+    state[o + 5] = row2 ? row2.row : 0;
+    state[o + 6] = w;
+    state[o + 7] = 0;
+    const plain = typeof yaw === "number";
+    state[o + 8] = plain ? yaw : yaw[0];
+    state[o + 9] = plain ? yaw : yaw[1];
+    state[o + 10] = plain ? 0 : yaw[2];
+    state[o + 11] = plain ? 1 : yaw[3];
 }
 
 const CHANNEL_TEXEL = { body: 3, horn: 5 } as const;
@@ -113,14 +122,18 @@ export function writeChannelState(
 ): void {
     const o = stateOffset(slot) + CHANNEL_TEXEL[channel] * 4;
     if (!play) {
-        state.set([-1, 0, 0, 0, 0, 0, 0, 0], o);
+        state[o] = -1;
+        for (let k = 1; k < 8; k++) state[o + k] = 0;
         return;
     }
-    state.set([play.row, play.frames, play.counts, play.phase], o);
-    state.set(
-        [play.rate, play.once ? 1 : 0, play.propInBody ? 1 : 0, 0],
-        o + 4,
-    );
+    state[o] = play.row;
+    state[o + 1] = play.frames;
+    state[o + 2] = play.counts;
+    state[o + 3] = play.phase;
+    state[o + 4] = play.rate;
+    state[o + 5] = play.once ? 1 : 0;
+    state[o + 6] = play.propInBody ? 1 : 0;
+    state[o + 7] = 0;
 }
 
 /** The head yaw's float in a slot's state. */
