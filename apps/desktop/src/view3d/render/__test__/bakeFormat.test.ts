@@ -26,6 +26,7 @@ import {
     TEXEL_FLOATS,
     TEXELS_PER_BONE,
     writeBone,
+    writeHandShape,
     writeTurnData,
     columnBytes,
     type BakeImage,
@@ -304,25 +305,48 @@ describe("bakeFormat's device limits", () => {
 describe("bakeFormat's CPU excerpt", () => {
     it("reads its bones float for float as the full image does", () => {
         const img = image();
-        const ex = bakeExcerpt(img, BONES, ROWS, [1, 3]);
-        expect(ex.data.length).toBe(ROWS * 2 * BONE_FLOATS);
+        // as baked: a fourth row of 0, 0, 0, 1, but for bone 3's turn data
+        for (let row = 0; row < ROWS; row++)
+            for (const bone of [1, 3]) {
+                const m = readBone(img, BONES, row, bone);
+                m[3] = m[7] = m[11] = 0;
+                m[15] = 1;
+                if (bone === 3)
+                    writeTurnData(img, BONES, row, 3, row + 0.1, -row, 0.3);
+            }
+        const ex = bakeExcerpt(img, BONES, ROWS, [1, 3], 3);
+        // two bones of twelve floats, and the turn data's three
+        expect(ex.data.length).toBe(ROWS * 27);
         const a = new Float32Array(16),
             b = new Float32Array(16);
         for (let row = 0; row < ROWS - 1; row++)
             for (const bone of [1, 3]) {
                 for (let k = 0; k < 16; k++)
-                    expect(boneElement(ex, BONES, row, bone, k)).toBe(
-                        boneElement(img, BONES, row, bone, k),
-                    );
+                    if (k % 4 < 3)
+                        expect(boneElement(ex, BONES, row, bone, k)).toBe(
+                            boneElement(img, BONES, row, bone, k),
+                        );
                 for (let t = 0; t < 3; t++)
-                    expect(readTurnData(ex, BONES, row, bone, t)).toBe(
-                        readTurnData(img, BONES, row, bone, t),
+                    expect(readTurnData(ex, BONES, row, 3, t)).toBe(
+                        readTurnData(img, BONES, row, 3, t),
                     );
                 lerpBone(img, BONES, row, row + 1, 0.3, bone, a);
                 lerpBone(ex, BONES, row, row + 1, 0.3, bone, b);
+                if (bone === 3) a[3] = a[7] = a[11] = 0;
                 expect(b).toEqual(a);
             }
+        expect(() => readTurnData(ex, BONES, 0, 1, 0)).toThrow(/turn data/);
         expect(() => boneElement(ex, BONES, 0, 2, 0)).toThrow(/isn't kept/);
+    });
+
+    it("doesn't keep a hand's shape: its matrix reads as a plain one", () => {
+        const img = image();
+        writeHandShape(img, BONES, 4, 1, [0.5, -0.2, 0.1, 0.03]);
+        const ex = bakeExcerpt(img, BONES, ROWS, [1], null);
+        expect(ex.data.length).toBe(ROWS * 12);
+        const m = lerpBone(ex, BONES, 4, 4, 0, 1, new Float32Array(16));
+        expect([m[3], m[7], m[11], m[15]]).toEqual([0, 0, 0, 1]);
+        expect(m[12]).toBe(boneElement(img, BONES, 4, 1, 12));
     });
 
     it("lets the texture's texels go once uploaded", () => {

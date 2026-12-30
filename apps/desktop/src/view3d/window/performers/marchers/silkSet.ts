@@ -475,6 +475,13 @@ export interface SilkMotionFrame {
     distance: ArrayLike<number>;
     /** The show's past (`silkNets.ts`); without it their poles have always been where they are. */
     history?: SilkHistory;
+    /**
+     * A live view's frame: after a jump it may leave some silks to the next
+     * ones (`SILK_SPREAD`), hanging until then, and has to be drawn again
+     * while {@link SilkSet.left} says so. Without it every silk is as it is
+     * at the count, as a video's frames need.
+     */
+    spread?: boolean;
 }
 
 /** Where a slot's bones are at a count: the composer (`Composer.boneInto`), which gives several at once for less. */
@@ -718,6 +725,11 @@ export class SilkSet {
         return this.meshes.length;
     }
 
+    /** How many silks the last {@link writeMotion} left to the next frames ({@link SilkMotionFrame.spread}). */
+    get left(): number {
+        return this.nets?.left ?? 0;
+    }
+
     /** How many silks the set draws. */
     get count(): number {
         return this.silks.length;
@@ -744,7 +756,7 @@ export class SilkSet {
         this.figures?.write(bones, count);
         const { nets } = this;
         if (!nets) return;
-        nets.begin(frame.history ?? null);
+        nets.begin(frame.history ?? null, frame.spread);
         this.silks.forEach((s, i) => {
             const { slot } = s;
             if ((held?.[slot] ?? 0) !== s.held || placed?.[slot] === 0) return;
