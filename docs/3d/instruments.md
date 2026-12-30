@@ -317,9 +317,9 @@ points and where the elbows go.
   turns about its own length follows one of three rules (`poseArm` in
   `armPose.ts`). The hand bone's +Y is the fingers, +Z the thumb's side and
   ±X its two faces: the palm is −X on the right hand and +X on the left,
-  because the bind pose mirrors the arms by flipping X. The body's hands are
-  fists with no fingers or thumb, so the turn shows only in the fist's shape;
-  the hold gallery draws the palms yellow to make it plain.
+  because the bind pose mirrors the arms by flipping X. The band's hands are
+  mitts with no fingers or thumb (the guard's have both, technique.md), so
+  the turn shows only in the mitt's shape; the hold gallery draws the palms yellow to make it plain.
   - No rule given: every bone's thumb side turns toward the bend plane's
     normal, (shoulder to elbow) × (elbow to wrist). This is the first
     rule, and the winds and the guard, tuned by eye on it, keep it. It is

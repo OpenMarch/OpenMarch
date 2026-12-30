@@ -412,8 +412,8 @@ way up with no prep, which is what the least prep is for.
   the toss's prep out of right flat: at 0.05 m the arms turn 31 degrees a
   sample, at 0.065 m 33.5, at 0.08 m 36 and at 0.095 m 43, against the
   prep's limit of 32. 0.05 m fits but still cuts the wood, so nothing was
-  changed. It needs more than the half count the two trips have now, or a
-  hand mesh with fingers. In the air the catch is already as the technique
+  changed. It needs more than the half count the two trips have now. The hand opens
+  flat for the trip and closes on the new face. In the air the catch is already as the technique
   says: the right hand comes up from underneath to the neck, the left down
   from on top to the tip, both on the grips a quarter count before the
   rifle lands.

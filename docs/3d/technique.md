@@ -654,9 +654,9 @@ per height class, loaded only for a show with percussion.
   on the outside of the leg, with blade hands (all fingers touching and
   together). This is the rule for every toss of every piece unless a toss
   has free-hand work of its own (`READY_ARMS` in `core/guard/pose.ts`). The
-  palms face in toward the body. The hand mesh can't move its fingers, so
-  the 3D View shows a blade hand only as a flat hand in line with the
-  forearm until the mesh has fingers ("What the models can't do yet").
+  palms face in toward the body. The hands open to blade hands within a
+  sixth of a count of the release and close on the piece as it comes into
+  them ("The guard's hands").
 - **In a drop spin the free arm is by the performer's side** (owner,
   2026-12-12): "the drop spin for flag and rifle, the free arm should be by
   their side". Whenever a hand is off the piece in `flag.dropSpin` or
@@ -719,13 +719,28 @@ per height class, loaded only for a show with percussion.
   spot plays it, on the field side facing the audience (owner, 2026-11-11;
   instruments.md §6).
 
+## The guard's hands
+
+Performers who handle guard equipment have hands with fingers and a thumb
+(`core/marchers/hand.ts`; first take, 2026-12-30, not yet reviewed by the
+owner). A hand is closed on the piece while the move says it has it and a
+flat blade hand while it doesn't:
+
+- closed all the way on a pole, a sabre or a swing flag, square round a
+  rifle's stock, and nearly flat under a rifle's butt;
+- it closes over the last seventh of a count before a catch and opens over
+  the sixth after a release;
+- it keeps its way round as the piece turns in it as far as a forearm goes,
+  then loosens and takes the piece the other way round.
+
+Nothing about the holds or the arms changed for it: only the hand is rolled
+to lie on the piece (`marchers/handGrip.ts`).
+
 ## What the models can't do yet
 
-- The hand mesh can't curl its fingers, so holds place the wrist about a
-  hand's length from the tube and let the fingertips reach over it.
-- The hand mesh can't close its fingers together either, so a blade hand
-  (the guard's waiting arms during a toss) shows as a flat hand in line with
-  the forearm.
+- The band's hands are mitts and can't curl their fingers, so holds place
+  the wrist about a hand's length from the tube and let the fingertips reach
+  over it. The block bodies (low quality) have box hands, the guard's too.
 - The bass drum arms are one pose for every drum size.
 
 ## Counting and facing

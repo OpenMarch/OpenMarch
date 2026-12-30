@@ -18,6 +18,7 @@ import * as THREE from "three";
 import { GUARD_FAMILIES } from "@/view3d/core/guard";
 import { SHOULDER, poseOfHold, turnOfArm } from "@/view3d/core/guard/pose";
 import { sectionOf } from "@/view3d/core/guard/section";
+import { RIFLE_STATIONS } from "@/view3d/core/instruments/guard";
 import type { Hold } from "@/view3d/core/instruments/holds";
 import {
     BLADE_HAND,
@@ -26,6 +27,11 @@ import {
     type HandShape,
 } from "@/view3d/core/marchers/hand";
 import type { ArmPose } from "./armPose";
+
+const SWING_FAMILIES: ReadonlySet<string> = new Set([
+    "swingFlag",
+    "doubleSwingFlag",
+]);
 
 type Side = keyof typeof SHOULDER;
 export type Hands = Record<Side, HandShape>;
@@ -52,14 +58,15 @@ const REACH_HALF = 100 * RAD;
 const MAX_TILT = 25 * RAD;
 /** The lift a palm may have: more would break the wrist. */
 const MAX_LIFT = 0.028;
-/** How near to along the fingers a piece is held as a wand is: past the first finger, under the thumb. */
-const ALONG = 0.8;
-/** A wand's hand: the thumb up. */
+/** A swing flag's hand: the pole past the first finger and under the thumb, which is up. */
 const WAND_ROLL = -90 * RAD;
-/** A piece longer than this along the fingers, half of it, is a stock and not a pole. */
-const STOCK_HALF = 0.0145;
-/** How near to square to the palm a piece's end rests against it, and how flat that hand is. */
+/** How near to along the fingers a piece says nothing of the hand's roll. */
+const ALONG = 0.8;
+/** A rifle's half size along the fingers: as a pole to the first, a whole stock from the second. */
+const STOCK_HALF = [0.0135, 0.017];
+/** A rifle's butt rests on a palm it is this near to square to and to the end of, meters; how flat that hand is. */
 const END_ON = 0.95;
+const BUTT_END = RIFLE_STATIONS[0].z + 0.04;
 const END_CLOSE = 0.12;
 
 /** Whether `family`'s performers have hands with fingers: the guard's. */
@@ -74,7 +81,11 @@ interface Lie {
     corners: THREE.Vector3[];
     /** Whether the hold says where the palm faces. */
     palmSet: boolean;
+    /** Its end rests on the palm (a rifle's butt). */
     end: boolean;
+    /** In line with the arm, a swing flag. */
+    wand: boolean;
+    rifle: boolean;
 }
 
 function lieOf({ hold, pose }: HandSample, side: Side): Lie {
@@ -108,11 +119,14 @@ function lieOf({ hold, pose }: HandSample, side: Side): Lie {
         along,
         corners,
         palmSet,
-        end: palmSet && Math.abs(along.x) > END_ON,
+        end:
+            hold.family === "rifle" &&
+            at < BUTT_END &&
+            Math.abs(along.x) > END_ON,
+        wand: SWING_FAMILIES.has(hold.family),
+        rifle: hold.family === "rifle",
     };
 }
-
-const isWand = (lie: Lie) => Math.abs(lie.along.y) > ALONG;
 
 /** The hand's roll across the piece, one of the two ways round: from -90 to 90 degrees. */
 function rollOf({ along }: Lie): number {
@@ -136,14 +150,17 @@ function gripShape(lie: Lie, roll: number): HandShape {
         ...corners.map((p) => p.x * Math.cos(roll) - p.z * Math.sin(roll)),
     );
     const lift = Math.min(MAX_LIFT, Math.max(0, back + PALM_HALF));
-    if (isWand(lie)) return [1, roll, -MAX_TILT, lift];
+    if (lie.wand) return [1, roll, -MAX_TILT, lift];
     const ys = corners.map((p) => p.y);
-    const long = (Math.max(...ys) - Math.min(...ys)) / 2 > STOCK_HALF;
+    const [pole, stock] = STOCK_HALF;
+    const long = lie.rifle
+        ? ((Math.max(...ys) - Math.min(...ys)) / 2 - pole) / (stock - pole)
+        : 0;
     // the way along the piece that is the thumb's side
     const way = Math.sign(along.x * Math.sin(roll) + along.z * Math.cos(roll));
     const tilt = -Math.asin(Math.min(1, Math.max(-1, along.y * way)));
     return [
-        long ? BLOCK : 1,
+        1 - (1 - BLOCK) * Math.min(1, Math.max(0, long)),
         roll,
         Math.min(MAX_TILT, Math.max(-MAX_TILT, tilt)),
         lift,
@@ -157,7 +174,7 @@ export function heldHands(sample: HandSample): Hands {
         const lie = lieOf(sample, side);
         return gripShape(
             lie,
-            isWand(lie) ? WAND_ROLL : nearest(rollOf(lie), middleOf(lie)),
+            lie.wand ? WAND_ROLL : nearest(rollOf(lie), middleOf(lie)),
         );
     };
     return withPair(sample.hold, { right: hand("right"), left: hand("left") });
@@ -174,9 +191,13 @@ const CLOSING = 4;
 const OPENING = 5;
 /** Samples a free hand takes to roll back in line with its arm, and to roll out to its grip. */
 const UNROLLING = 12;
-/** Samples either side of a hand's change to the other way round, and how closed it stays then. */
+/**
+ * Samples either side of a hand's change to the other way round, and how
+ * closed it stays then: looser with the other hand on the piece than when
+ * it has it alone.
+ */
 const TURNING = 4;
-const TURN_CLOSE = 0.35;
+const TURN_CLOSE = { both: 0.35, alone: 0.6 };
 /** What changing the way round costs against being past reach: a radian past it for a quarter count. */
 const TURN_COST = 7;
 
@@ -197,8 +218,12 @@ function followRolls(
         rollOf(lies[i]) + WAYS[w] * HALF_TURN;
     const past = (i: number, w: number) => {
         const r = roll(i, w);
-        const end = i === 0 ? from : i === last ? to : null;
-        if (end !== null && Math.abs(r - end) > 1e-3) return Infinity;
+        for (const [at, end] of [
+            [0, from],
+            [last, to],
+        ] as const)
+            if (i === at && end !== null && Math.abs(r - end) > 1e-3)
+                return Infinity;
         const over = Math.abs(r - middleOf(lies[i])) - REACH_HALF;
         // the least pull to the middle settles what is otherwise even
         return Math.max(0, over) + 1e-4 * Math.abs(over + REACH_HALF);
@@ -233,6 +258,17 @@ const lerpShape = (a: HandShape, b: HandShape, t: number) =>
     a.map((x, k) => x + (b[k] - x) * t) as unknown as HandShape;
 const eased = (t: number) => t * t * (3 - 2 * t);
 
+/** `shapes` evened out over the samples about each, but the first and last as they are. */
+const settled = (shapes: readonly HandShape[]): HandShape[] =>
+    shapes.map((_, i) => {
+        const r = Math.min(SETTLE, i, shapes.length - 1 - i);
+        const about = shapes.slice(i - r, i + r + 1);
+        return [0, 1, 2, 3].map(
+            (k) => about.reduce((sum, s) => sum + s[k], 0) / about.length,
+        ) as unknown as HandShape;
+    });
+const SETTLE = 2;
+
 /** One hand's shape closed on the piece at each sample of a stretch [`a`, `b`] it holds it for. */
 function gripped(
     samples: readonly HandSample[],
@@ -241,20 +277,25 @@ function gripped(
     b: number,
 ): HandShape[] {
     const lies = samples.slice(a, b + 1).map((s) => lieOf(s, side));
-    if (lies.some(isWand)) {
-        // a wand's hand keeps its way round
-        const rolls = lies.map((l) =>
-            isWand(l) ? WAND_ROLL : nearest(rollOf(l), WAND_ROLL),
-        );
-        return lies.map((l, i) => gripShape(l, rolls[i]));
-    }
+    if (lies[0].wand) return lies.map((l) => gripShape(l, WAND_ROLL));
     const pinned = (i: number, at: number) =>
         i === at ? nearest(rollOf(lies[i - a]), middleOf(lies[i - a])) : null;
-    const rolls = followRolls(
-        lies,
+    // where the piece runs along the fingers, the roll goes from the one before to the one after
+    const last = lies.length - 1;
+    const sure = lies.flatMap((l, i) =>
+        i === 0 || i === last || Math.abs(l.along.y) < ALONG ? [i] : [],
+    );
+    const followed = followRolls(
+        sure.map((i) => lies[i]),
         pinned(a, 0),
         pinned(b, samples.length - 1),
     );
+    const rolls = lies.map((_, i) => {
+        const k = sure.findIndex((j) => j >= i);
+        if (sure[k] === i) return followed[k];
+        const t = (i - sure[k - 1]) / (sure[k] - sure[k - 1]);
+        return followed[k - 1] + (followed[k] - followed[k - 1]) * t;
+    });
     const out = lies.map((l, i) => gripShape(l, rolls[i]));
     for (let i = 1; i < rolls.length; i++) {
         if (Math.abs(rolls[i] - rolls[i - 1]) < HALF_TURN / 2) continue;
@@ -264,20 +305,28 @@ function gripped(
             Math.min(rolls.length - 1, i - 1 + TURNING),
         ];
         const [from, to] = [out[p], out[q]];
+        const other = side === "right" ? "left" : "right";
+        const alone = samples.slice(a + p, a + q + 1).some((x) => !x.on[other]);
+        const loose = TURN_CLOSE[alone ? "alone" : "both"];
         for (let k = p + 1; k < q; k++) {
             const t = (k - p) / (q - p);
             const s = lerpShape(from, to, eased(t));
             const open = Math.sin(Math.PI * t);
-            out[k] = [s[0] * (1 - (1 - TURN_CLOSE) * open), s[1], s[2], s[3]];
+            out[k] = [s[0] * (1 - (1 - loose) * open), s[1], s[2], s[3]];
         }
     }
-    return out;
+    return settled(out);
 }
 
-/** A free hand `gone` samples from the piece it held (or will hold) as `grip`. */
-function letGo(grip: HandShape, gone: number, over: number): HandShape {
-    const left = Math.max(0, 1 - gone / over);
-    const turned = eased(Math.max(0, 1 - gone / UNROLLING));
+/** A free hand `gone` samples from the piece it held (or will hold) as `grip`, flat `room` samples from it at most. */
+function letGo(
+    grip: HandShape,
+    gone: number,
+    over: number,
+    room: number,
+): HandShape {
+    const left = Math.max(0, 1 - gone / Math.min(over, room));
+    const turned = eased(Math.max(0, 1 - gone / Math.min(UNROLLING, room)));
     return [
         grip[0] * left,
         grip[1] * turned,
@@ -292,6 +341,7 @@ function letGo(grip: HandShape, gone: number, over: number): HandShape {
  * there have them (`heldHands`).
  */
 export function handShapes(samples: readonly HandSample[]): Hands[] {
+    const last = samples.length - 1;
     const hand = (side: Side): HandShape[] => {
         const out: (HandShape | null)[] = samples.map(() => null);
         const stretches: [number, number][] = [];
@@ -310,11 +360,21 @@ export function handShapes(samples: readonly HandSample[]): Hands[] {
             const opened =
                 before === undefined
                     ? BLADE_HAND
-                    : letGo(out[before]!, i - before, OPENING);
+                    : letGo(
+                          out[before]!,
+                          i - before,
+                          OPENING,
+                          (after ?? last) - before,
+                      );
             const closing =
                 after === undefined
                     ? BLADE_HAND
-                    : letGo(out[after]!, after - i, CLOSING);
+                    : letGo(
+                          out[after]!,
+                          after - i,
+                          CLOSING,
+                          after - (before ?? 0),
+                      );
             // a short time off the piece has some of both
             const t =
                 before === undefined

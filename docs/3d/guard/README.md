@@ -799,7 +799,7 @@ it so in a comment on the move and with a dated line in
   down and one palm up, so the trip between them is the forearm's roll: the
   hand slides round the body's side of the wood a hand's thickness off it,
   fingers still across, and can't keep its palm on the wood all the way.
-  The hand mesh has no fingers to curl.
+  Its fingers open for the trip and close again on the other face.
 - **A position cued on the count of a catch changes after it**, over a snap,
   whatever transition its cue asked for: the compile leaves the planner no
   length for a transition the toss covered.

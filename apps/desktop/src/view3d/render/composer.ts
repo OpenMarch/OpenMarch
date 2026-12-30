@@ -516,6 +516,12 @@ export class Composer {
             bones,
             true,
         );
+        // plain matrices: a hand's shape is in its fourth row (`bakeFormat.ts`)
+        for (let i = 0; i < bones.length; i++) {
+            const m = i * 16;
+            out[m + 3] = out[m + 7] = out[m + 11] = 0;
+            out[m + 15] = 1;
+        }
     }
 
     /** Every slot composed on the CPU into `out`, laid out as the texture is; `only` as in `composeSlotCpu`. */

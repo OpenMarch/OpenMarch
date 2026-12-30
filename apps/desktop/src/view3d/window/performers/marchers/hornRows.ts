@@ -290,6 +290,7 @@ function sampledRow(
     name: string,
     skeleton: THREE.Skeleton,
     sample: (u: number) => Pick<HandSample, "hold" | "on">,
+    ends: readonly [from: Hold, to: Hold],
     frames?: number,
 ): HornRowSpec {
     const last = frames ?? TRANSITION_FRAMES;
@@ -301,14 +302,23 @@ function sampledRow(
             const grip = gripMatrix(skeleton, pose, hold);
             return { hold, on, pose, grip };
         });
-        const hands = handShapes(posed);
+        // a position says more of its palms than a move's sample there
+        const hands = handShapes(
+            posed.map((p, i) => ({
+                ...p,
+                hold: i === 0 ? ends[0] : i === last ? ends[1] : p.hold,
+            })),
+        );
         return posed.map(({ pose, grip }, i) => ({
             local: pose.local,
             grip,
             hands: hands[i],
         }));
     };
-    const first = armHoldOf(skeleton, sample(0).hold);
+    const first = {
+        ...armHoldOf(skeleton, sample(0).hold),
+        hands: armHoldOf(skeleton, ends[0]).hands,
+    };
     return {
         name,
         from: first,
@@ -348,6 +358,7 @@ function workRowSpec(
         name,
         skeleton,
         (u) => sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead),
+        [ctx.from, ctx.to],
         frames,
     );
 }
@@ -376,7 +387,10 @@ export function hornRowSpec(
         const from = holdOf(family, change[2] as HoldRef);
         const to = holdOf(family, change[3] as HoldRef);
         // `changeSample` eases, so the row is sampled at an even pace
-        return sampledRow(name, skeleton, (u) => changeSample(from, to, u));
+        return sampledRow(name, skeleton, (u) => changeSample(from, to, u), [
+            from,
+            to,
+        ]);
     }
     const work = WORK_ROW.exec(name);
     return work ? workRowSpec(name, skeleton, work) : null;
