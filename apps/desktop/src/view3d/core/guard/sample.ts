@@ -201,11 +201,12 @@ const SPIN_ENDS = 8;
  * How many of the loops between a spin's first and last counts its row
  * leaves out at `length`: a spin that keeps on for a hundred counts plays
  * the row of a short one, whose middle loop repeats (`rowBehind`). 0 for a
- * toss, and for a spin short enough to have a row of its own.
+ * toss, for a spin short enough to have a row of its own, and for one that
+ * fills its cue (`GuardMove.fills`): its loops are not `loop` counts long.
  */
 export function loopsLeftOut(move: GuardMove, length: number): number {
     const loop = move.loop ?? 0;
-    if (move.kind !== "spin" || !(loop > 0)) return 0;
+    if (move.kind !== "spin" || move.fills || !(loop > 0)) return 0;
     return Math.max(
         0,
         Math.floor((length - 2 * SPIN_ENDS - loop) / loop + 1e-9),

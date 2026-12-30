@@ -93,4 +93,18 @@ describe("a long spin's row", () => {
         expect(rowLength(toss, 40)).toBe(40);
         expect(rowBehind(toss, 40, 30)).toBe(0);
     });
+
+    it("is the whole move for a spin that fills its cue, whose loops play slower than written", () => {
+        const filling = families.flatMap((family) =>
+            Object.values(GUARD_FAMILIES[family].moves).filter((m) => m.fills),
+        );
+        expect(filling.map((m) => m.id).sort()).toEqual([
+            "rifle.flourish",
+            "sabre.flourish",
+        ]);
+        for (const move of filling) {
+            expect(rowLength(move, 32)).toBe(32);
+            expect(rowBehind(move, 32, 20)).toBe(0);
+        }
+    });
 });
