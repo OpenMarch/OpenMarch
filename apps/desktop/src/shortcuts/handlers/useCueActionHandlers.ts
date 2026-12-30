@@ -250,7 +250,12 @@ function cueReason(
     commands: CueCommands,
     isPlaying: boolean,
 ): string | undefined {
-    if (isPlaying) return tolgee.t("cues.reason.paused");
+    if (isPlaying)
+        return tolgee.t(
+            commands.cue?.type === "position"
+                ? "cues.reason.pausedPosition"
+                : "cues.reason.paused",
+        );
     if (!commands.cue) return tolgee.t("cues.reason.noCue");
     return undefined;
 }

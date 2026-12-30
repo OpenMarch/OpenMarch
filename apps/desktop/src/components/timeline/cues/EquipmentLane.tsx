@@ -955,6 +955,7 @@ export function EquipmentLaneView({
                     heading={cueHeading(menu.cueId)}
                     where={menuWhere(menu.cueId)}
                     problem={menuProblem(menu.cueId)}
+                    isPlaying={isPlaying}
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -1427,6 +1428,7 @@ function CueMenuView({
     heading,
     where,
     problem,
+    isPlaying,
     onClose,
 }: {
     /** The lane it opened in: a Position cue's menu also changes its value, number and change */
@@ -1443,6 +1445,7 @@ function CueMenuView({
     where: string | null;
     /** Why it doesn't play whole here ("Too short here: …"), or null */
     problem: string | null;
+    isPlaying: boolean;
     onClose: () => void;
 }) {
     const { t } = useTranslate();
@@ -1479,6 +1482,8 @@ function CueMenuView({
         );
     };
     const position = kind === "position" && cue ? cue : null;
+    /** Why a Position cue's own entries can't change it now: the show plays */
+    const paused = isPlaying ? t("cues.reason.pausedPosition") : null;
     // A position's change takes counts; a toss or spin cuts in (the library's rule)
     const changeDefault = position
         ? cueLibraryValue(position.value)?.defaultTransition
@@ -1557,8 +1562,16 @@ function CueMenuView({
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {position && (
                         <>
-                            <PositionValueMenu cue={position} show={show} />
-                            <TossNumberField key={position.id} cue={position} />
+                            <PositionValueMenu
+                                cue={position}
+                                show={show}
+                                reason={paused}
+                            />
+                            <TossNumberField
+                                key={position.id}
+                                cue={position}
+                                reason={paused}
+                            />
                             <DropdownMenu.Separator
                                 className={MENU_SEPARATOR_CLASS}
                             />
@@ -1580,7 +1593,7 @@ function CueMenuView({
                     {position && natural != null && (
                         <MenuItemWithReason
                             testId="cue-menu-cueNaturalLength"
-                            reason={null}
+                            reason={paused}
                             reasonTestId="cue-menu-cueNaturalLength-reason"
                             checked={position.length === natural}
                             onSelect={() =>

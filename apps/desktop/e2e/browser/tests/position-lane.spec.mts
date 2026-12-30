@@ -927,6 +927,57 @@ test.describe("with a spin, then a position eight counts after it starts", () =>
     });
 });
 
+test.describe("with a toss, while the show plays", () => {
+    test.use({
+        seedSql: [
+            ...SHOW,
+            `INSERT INTO cues (id, type, beat_id, value, settings_json, length, transition, label)
+             VALUES (900, 'position', 9, 'builtin:rifle.toss', '{"turns":6}', 5, NULL, NULL)`,
+            "INSERT INTO cue_marchers (cue_id, marcher_id) VALUES (900, 1)",
+        ],
+    });
+
+    test("its menu changes nothing, each entry saying to pause, and works again once paused", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await goTo(page, "m5");
+        await waitForIdle(page);
+        const before = await positionCues(show);
+        await page.keyboard.press("Space");
+        await page
+            .locator('[data-testid="position-lane-cue"][data-cue-id="900"]')
+            .click({ button: "right" });
+        const pause = "Pause to change position";
+        for (const id of [
+            "cue-menu-toss-number-row",
+            "cue-menu-cueNaturalLength",
+            "cue-menu-cueMoveToPlayhead",
+            "cue-menu-momentary-2",
+            "cue-menu-cueDelete",
+        ]) {
+            const entry = page.getByTestId(id);
+            await expect(entry).toHaveAttribute("aria-disabled", "true");
+            await expect(entry).toHaveAccessibleDescription(pause);
+        }
+        const number = page.getByTestId("cue-menu-toss-number");
+        await expect(number).toBeDisabled();
+        await page.getByTestId("cue-menu-change-to").click();
+        const vertical = page.getByTestId("cue-menu-position-rifle.vertical");
+        await expect(vertical).toHaveAccessibleDescription(pause);
+        await vertical.press("Enter");
+        await expect(number).toBeVisible();
+        // the show's end stops it, and the open menu's entries come back
+        await expect(number).toBeEnabled({ timeout: 20_000 });
+        expect(await positionCues(show)).toEqual(before);
+        await number.fill("2");
+        await number.press("Enter");
+        await expect
+            .poll(async () => (await positionCues(show))[0]!.settings_json)
+            .toBe('{"turns":2}');
+    });
+});
+
 test.describe("with the guard given a swing flag", () => {
     test.use({
         seedSql: [

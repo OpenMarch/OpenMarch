@@ -45,6 +45,12 @@ vi.mock("@/hooks/queries/useCues", async (original) => ({
     }),
 }));
 
+let playing = false;
+vi.mock("@/context/IsPlayingContext", async (original) => ({
+    ...(await original<typeof import("@/context/IsPlayingContext")>()),
+    useIsPlaying: () => ({ isPlaying: playing, setIsPlaying: () => {} }),
+}));
+
 /**
  * Two rifles over 48 counts at 16 px a count. Beat ids are 100 + count; spec beat 0 is home, so
  * count c is spec beat c + 1.
@@ -163,6 +169,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
     written.length = 0;
+    playing = false;
     useCueSelectionStore.getState().pick(null);
     useTimelineSelectionStore.setState({ playheadBeat: 1 });
 });
@@ -278,6 +285,56 @@ describe("the Position lane (fork #1297)", () => {
         });
         expect(written).toHaveLength(1);
         expect(written[0].modifiedCues).toEqual([{ id: 2, length: 5 }]);
+    });
+
+    it("a cue's menu can't change its value, number or length while the show plays, and says why", async () => {
+        playing = true;
+        const setCueValue = vi.fn();
+        const setTossNumber = vi.fn();
+        publishCueCommands({
+            setCueValue,
+            setTossNumber,
+        } as unknown as CueCommands);
+        const { container, getByTestId } = renderLane([toss(2, 12, 6, 5)]);
+        await act(async () => {
+            fireEvent.contextMenu(bar(container, 2), {
+                clientX: 300,
+                clientY: 30,
+            });
+        });
+        const why = (testId: string) => {
+            const el = getByTestId(testId);
+            expect(el.getAttribute("aria-disabled")).toBe("true");
+            return document.getElementById(
+                el.getAttribute("aria-describedby")!,
+            )!.textContent;
+        };
+        expect(why("cue-menu-toss-number-row")).toBe(
+            "Pause to change position",
+        );
+        expect(why("cue-menu-cueNaturalLength")).toBe(
+            "Pause to change position",
+        );
+        const field = getByTestId("cue-menu-toss-number") as HTMLInputElement;
+        expect(field.disabled).toBe(true);
+        await act(async () => {
+            fireEvent.change(field, { target: { value: "4" } });
+            fireEvent.keyDown(field, { key: "Enter" });
+        });
+        const changeTo = getByTestId("cue-menu-change-to");
+        await act(async () => {
+            changeTo.focus();
+            fireEvent.keyDown(changeTo, { key: "ArrowRight" });
+        });
+        expect(why("cue-menu-position-rifle.vertical")).toBe(
+            "Pause to change position",
+        );
+        await act(async () => {
+            fireEvent.click(getByTestId("cue-menu-position-rifle.vertical"));
+        });
+        expect(getByTestId("cue-menu")).toBeTruthy();
+        expect(setCueValue).not.toHaveBeenCalled();
+        expect(setTossNumber).not.toHaveBeenCalled();
     });
 
     it("a toss dragged past the next position stops there and keeps a length", async () => {

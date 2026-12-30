@@ -102,7 +102,8 @@ export function MenuItemWithReason({
     testId: string;
     reason: string | null;
     reasonTestId: string;
-    onSelect: () => void;
+    /** Given the menu's own event: `preventDefault` keeps the menu open */
+    onSelect: (event: Event) => void;
     /** The pointer or keys came onto the entry (true) or left it (false) */
     onHighlight?: (on: boolean) => void;
     className?: string;
@@ -130,7 +131,7 @@ export function MenuItemWithReason({
                 // A finger's long press on it shows the reason too (LongPressGuard, #928)
                 {...(unavailable ? { [TIP_DATA.label]: reason } : {})}
                 onSelect={(event) => {
-                    if (!unavailable) return onSelect();
+                    if (!unavailable) return onSelect(event);
                     // Pressing it shows why instead of closing the menu
                     event.preventDefault();
                     setOpen(true);

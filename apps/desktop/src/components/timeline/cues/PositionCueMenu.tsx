@@ -9,6 +9,8 @@
  *   toss). Enter, leaving the field or closing the menu writes it, as one undo step. Its row is
  *   a menu entry, so the arrow keys reach it and Enter puts the cursor in the field.
  *
+ * While the show plays each says why it can't be changed (`reason`), as the menu's others do.
+ *
  * Both run the cue commands (`useCueCommands`), which act on the picked cue: the menu's.
  */
 import { useEffect, useRef, useState } from "react";
@@ -42,9 +44,12 @@ import type { EditorCues } from "@/cues/useShowCues";
 export function PositionValueMenu({
     cue,
     show,
+    reason,
 }: {
     cue: DatabaseCue;
     show: EditorCues;
+    /** Why the value can't be changed now, or null */
+    reason: string | null;
 }) {
     const { t } = useTranslate();
     const count = show.countOfBeat.get(cue.beatId);
@@ -65,7 +70,7 @@ export function PositionValueMenu({
                     <MenuItemWithReason
                         key={v.id}
                         testId={`cue-menu-position-${key}`}
-                        reason={null}
+                        reason={reason}
                         reasonTestId={`cue-menu-position-${key}-reason`}
                         checked={v.id === current}
                         onSelect={() =>
@@ -116,7 +121,14 @@ export function PositionValueMenu({
  * back to the number it has. Written on Enter, on leaving the field, and when the menu closes
  * with a number still typed (a click outside closes it without a blur).
  */
-export function TossNumberField({ cue }: { cue: DatabaseCue }) {
+export function TossNumberField({
+    cue,
+    reason,
+}: {
+    cue: DatabaseCue;
+    /** Why the number can't be changed now, or null */
+    reason: string | null;
+}) {
     const { t } = useTranslate();
     const field = tossTurnsField(cue.value);
     const number = tossNumberOf(cue);
@@ -134,15 +146,17 @@ export function TossNumberField({ cue }: { cue: DatabaseCue }) {
     pending.current = typed(text);
     const written = useRef(number);
     const commit = (next: number | null) => {
-        if (next === null || next === written.current) return;
+        if (reason !== null || next === null || next === written.current)
+            return;
         written.current = next;
         latestCueCommands()?.setTossNumber(next);
     };
-    // The number written (or changed elsewhere) is what the field shows, the cursor staying in it
+    // The number written (or changed elsewhere) is what the field shows, the cursor staying in
+    // it. So is it when the show starts playing: a number still being typed is dropped
     useEffect(() => {
         written.current = number;
         setText(String(number ?? ""));
-    }, [number]);
+    }, [number, reason]);
     const onClose = useRef(commit);
     onClose.current = commit;
     useEffect(() => () => onClose.current(pending.current), []);
@@ -154,8 +168,10 @@ export function TossNumberField({ cue }: { cue: DatabaseCue }) {
     };
     return (
         <div className="flex items-center gap-8 pr-8">
-            <DropdownMenu.Item
-                data-testid="cue-menu-toss-number-row"
+            <MenuItemWithReason
+                testId="cue-menu-toss-number-row"
+                reason={reason}
+                reasonTestId="cue-menu-toss-number-reason"
                 // Enter on the row (the arrow keys reach it) goes into the field
                 onSelect={(event) => {
                     event.preventDefault();
@@ -173,9 +189,10 @@ export function TossNumberField({ cue }: { cue: DatabaseCue }) {
                         })}
                     </span>
                 </span>
-            </DropdownMenu.Item>
+            </MenuItemWithReason>
             <input
                 ref={input}
+                disabled={reason !== null}
                 data-testid="cue-menu-toss-number"
                 aria-label={t("cues.lane.tossNumber")}
                 type="number"
@@ -192,7 +209,7 @@ export function TossNumberField({ cue }: { cue: DatabaseCue }) {
                     e.stopPropagation();
                     if (e.key === "Enter") write();
                 }}
-                className="rounded-6 border-stroke bg-fg-2 text-body touch:h-44 h-26 w-64 border px-8 text-right"
+                className="rounded-6 border-stroke bg-fg-2 text-body touch:h-44 h-26 w-64 border px-8 text-right disabled:opacity-50"
             />
         </div>
     );
