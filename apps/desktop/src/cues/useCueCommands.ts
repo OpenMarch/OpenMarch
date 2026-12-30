@@ -49,6 +49,7 @@ import {
     fitLength,
     followNaturalLength,
     isMomentaryOnly,
+    isMove,
     cueLeastLength,
     leastLengthFor,
     naturalLengthAt,
@@ -787,7 +788,7 @@ export function useCueCommands(): CueCommands {
                 // A value that needs some counts to play whole (a flourish's 3) doesn't fit a
                 // performer with less room than that: they're left out, as one holding other
                 // equipment is
-                const noRoom = isMomentaryOnly(valueId)
+                const noRoom = isMove(valueId)
                     ? ids.filter((id) => roomOf(id) < leastFor(id))
                     : [];
                 if (noRoom.length > 0)

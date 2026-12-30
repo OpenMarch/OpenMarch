@@ -161,7 +161,9 @@ describe("Position values (fork #1297)", () => {
         ).toBe(2);
         expect(tossNumberOf({ value: RIGHT_FLAT, settings: {} })).toBeNull();
         expect(isMomentaryOnly(RIFLE_TOSS)).toBe(true);
-        expect(isMomentaryOnly("builtin:flag.dropSpin")).toBe(true);
+        // a spin may keep going until the next cue; a flourish may not
+        expect(isMomentaryOnly("builtin:flag.dropSpin")).toBe(false);
+        expect(isMomentaryOnly("builtin:rifle.flourish")).toBe(true);
         expect(isMomentaryOnly(RIGHT_FLAT)).toBe(false);
     });
 });

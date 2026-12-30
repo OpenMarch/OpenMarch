@@ -819,6 +819,152 @@ test.describe("with a flag's carry on the count its carve ends", () => {
     });
 });
 
+// A spin's cue may last: it keeps going until the performers' next position
+test("a spin is set, moved, and kept going until the next cue, and the position under it stops it", async ({
+    show,
+}) => {
+    const { page } = show;
+    const cues = async () =>
+        (await positionCues(show)).map((c) => [c.beat_id, c.value, c.length]);
+    const SPIN = "builtin:rifle.dropSpin";
+    const openPositions = async () => {
+        const r1 = (await drawnMarchers(page)).find(
+            (m) => m.drillNumber === "R1",
+        )!;
+        await page.mouse.click(r1.screen.x, r1.screen.y, { button: "right" });
+        await page.getByTestId("field-menu-position").click();
+    };
+    await goTo(page, "m3");
+    await waitForIdle(page);
+    await selectRifles(page);
+    await openPositions();
+    await page.getByTestId("field-menu-positionRifleDropSpin").click();
+    await expect.poll(cues).toEqual([[9, SPIN, 2]]);
+    const cue = page.getByTestId("position-lane-cue").first();
+    await expect(cue).toHaveClass(/ring-accent/);
+    await waitForIdle(page);
+
+    // dragged by its middle, two counts earlier
+    const box = (await cue.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x - box.width / 2, y, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(cues).toEqual([[7, SPIN, 2]]);
+    await waitForIdle(page);
+
+    await cue.click({ button: "right" });
+    const keep = page.getByTestId("cue-menu-cueMakeLasting");
+    await expect(keep).toHaveText("Keep going until the next cue");
+    await keep.click();
+    await expect.poll(cues).toEqual([[7, SPIN, null]]);
+    // still the spin's own bar, not a faint one for where they stay after a catch
+    await expect(cue).toHaveText("Drop spin");
+    await expect(
+        page.getByTestId("position-lane").locator("[data-caught]"),
+    ).toHaveCount(0);
+    await waitForIdle(page);
+
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(cues).toEqual([[7, SPIN, 2]]);
+    await waitForIdle(page);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect.poll(cues).toEqual([[7, SPIN, null]]);
+    await waitForIdle(page);
+
+    // right flat, the position under it, can be set again: that stops the spin
+    await openPositions();
+    const flat = page.getByTestId("field-menu-positionRifleRightFlat");
+    await expect(flat).not.toHaveAttribute("aria-checked", "true");
+    await flat.click();
+    await expect.poll(cues).toEqual([
+        [7, SPIN, null],
+        [9, "builtin:rifle.rightFlat", null],
+    ]);
+});
+
+test.describe("with the guard given a swing flag", () => {
+    test.use({
+        seedSql: [
+            ...SHOW,
+            `INSERT INTO cues (id, type, beat_id, value, settings_json, length, transition, label)
+             VALUES (800, 'equipment', 1, 'builtin:equipment.swingFlag', '{}', NULL, NULL, 'G1')`,
+            "INSERT INTO cue_marchers (cue_id, marcher_id) VALUES (800, 4)",
+        ],
+    });
+
+    test("the field menu and the command bar offer swing flag values, and no other flag's", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await goTo(page, "m3");
+        await waitForIdle(page);
+        await clickMarcher(page, "G1");
+        const g1 = (await drawnMarchers(page)).find(
+            (m) => m.drillNumber === "G1",
+        )!;
+        await page.mouse.click(g1.screen.x, g1.screen.y, { button: "right" });
+        await page.getByTestId("field-menu-position").click();
+        const menu = page.getByTestId("field-menu-position-content");
+        await expect(menu.getByRole("menuitem")).toHaveText([
+            "Up 45",
+            "Side",
+            "High",
+            "Circle",
+            "Reverse circle",
+            "Low sweep",
+            "Over the top",
+            "Toss",
+        ]);
+        // down 45 is where a swing flag is until its first cue
+        await expect(
+            menu.getByTestId("field-menu-positionSwingDown45"),
+        ).toHaveAttribute("aria-checked", "true");
+        await menu.getByTestId("field-menu-positionSwingCircle").click();
+        await expect
+            .poll(() => positionCues(show))
+            .toEqual([
+                expect.objectContaining({
+                    value: "builtin:swing.circle",
+                    length: 4,
+                    who: "4",
+                }),
+            ]);
+        await expect(page.getByTestId("position-lane-cue").first()).toHaveText(
+            "Circle",
+        );
+        await waitForIdle(page);
+
+        // the toss asks a number inside its own range, 1 or 2
+        await goTo(page, "m5");
+        await waitForIdle(page);
+        await palette(page, "Position: Flag toss");
+        await expect(
+            page.getByRole("option", { name: /^Position: Flag toss/ }),
+        ).toHaveCount(0);
+        await page.getByRole("combobox").fill("Position: Swing flag toss");
+        await expect(page.getByRole("option").first()).toHaveText(
+            /^Position: Swing flag toss/,
+        );
+        await page.keyboard.press("Enter");
+        const answer = page.getByTestId("docked-command-input");
+        await answer.fill("3");
+        await page.keyboard.press("Enter");
+        await waitForIdle(page);
+        expect(await positionCues(show)).toHaveLength(1);
+        await answer.fill("2");
+        await page.keyboard.press("Enter");
+        await expect
+            .poll(async () => (await positionCues(show))[1])
+            .toMatchObject({
+                beat_id: 17,
+                value: "builtin:swing.toss",
+                settings_json: '{"turns":2}',
+            });
+    });
+});
+
 // Every lane action with a finger (docs/conventions/tablet-parity.md): the long press opens the
 // menus a right-click does, a tap picks a cue, and a picked cue's end has a 44 px hit area.
 test.describe("with a finger", () => {
@@ -908,5 +1054,70 @@ test.describe("with a finger", () => {
         await expect
             .poll(async () => (await positionCues(show))[0]!.length)
             .toBe(5);
+    });
+
+    test("a toss is set by its number, dragged, undone and redone", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await goTo(page, "m5");
+        await waitForIdle(page);
+        const r1 = (await drawnMarchers(page)).find(
+            (m) => m.drillNumber === "R1",
+        )!;
+        await longPress(page, r1.screen);
+        await press(page, "field-menu-position");
+        await press(page, "field-menu-positionRifleToss");
+        const answer = page.getByTestId("docked-command-input");
+        await tap(page, await center(answer));
+        await answer.fill("5");
+        await answer.press("Enter");
+        const made = async () => {
+            const cue = (await positionCues(show))[1];
+            return cue && [cue.beat_id, cue.settings_json, cue.length];
+        };
+        await expect.poll(made).toEqual([17, '{"turns":5}', 3]);
+        await waitForIdle(page);
+
+        const cue = page.locator(
+            '[data-testid="position-lane-cue"][data-value="builtin:rifle.toss"]',
+        );
+        const bar = cue.filter({ hasText: "5" });
+        const from = await center(bar);
+        const count = (await bar.boundingBox())!.width / 3;
+        await touchDrag(page, from, { x: from.x + count * 2, y: from.y });
+        await expect.poll(made).toEqual([19, '{"turns":5}', 3]);
+        await waitForIdle(page);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect.poll(made).toEqual([17, '{"turns":5}', 3]);
+        await waitForIdle(page);
+        await page.keyboard.press("ControlOrMeta+Shift+z");
+        await expect.poll(made).toEqual([19, '{"turns":5}', 3]);
+    });
+
+    test("a spin is kept going from its menu, with a finger", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await goTo(page, "m5");
+        await waitForIdle(page);
+        const g1 = (await drawnMarchers(page)).find(
+            (m) => m.drillNumber === "G1",
+        )!;
+        await longPress(page, g1.screen);
+        await press(page, "field-menu-position");
+        await press(page, "field-menu-positionFlagCone");
+        const cone = async () =>
+            (await positionCues(show)).find(
+                (c) => c.value === "builtin:flag.cone",
+            )?.length;
+        await expect.poll(cone).toBe(4);
+        await waitForIdle(page);
+        const bar = page.locator(
+            '[data-testid="position-lane-cue"][data-value="builtin:flag.cone"]',
+        );
+        await longPress(page, await center(bar));
+        await press(page, "cue-menu-cueMakeLasting");
+        await expect.poll(cone).toBeNull();
     });
 });

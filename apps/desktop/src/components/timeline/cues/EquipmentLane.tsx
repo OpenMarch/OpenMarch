@@ -25,8 +25,9 @@
  * momentary lengths.
  *
  * The Position lane (fork #1297) is this lane drawn from Position cues (`kind` "position"): a bar
- * for a position, a pill for a spin or a toss, named with a toss's number ("Toss 6"). A toss or
- * spin always has a length, so its end edge stops at the next position and it stays momentary. A
+ * for a position, a pill for a spin or a toss, named with a toss's number ("Toss 6"). A toss
+ * always has a length, so its end edge stops at the next position and it stays momentary; a
+ * spin's dragged there keeps going until that position. A
  * length is written when the drag is let go: the preview is the lane's own, and the 3D View
  * bakes a row per length only then. The counts a change takes are drawn faint before its cue's
  * count, where the compile puts them. Its cue menu also changes the value, a toss's number and
@@ -88,6 +89,7 @@ import { START_INK } from "@/components/timeline/startFlagInk";
 import {
     cueNaturalLength,
     isMomentaryOnly,
+    isMove,
     cueLeastLength,
     positionKeyOf,
     positionRoom,
@@ -144,9 +146,9 @@ import {
     DRAG_SLOP_PX,
     EMPTY,
     HEADER,
+    LANE_HEADER_BUTTON_CLASS,
     PAD,
     ROW,
-    LANE_HEADER_BUTTON_CLASS,
     ROW_NAME_GAP,
     SUMMARY,
     barName,
@@ -619,7 +621,7 @@ export function EquipmentLaneView({
         );
         const pieceEnd = specAt(piece.to);
         const span = { start: at, length: cue.length };
-        // A toss or spin keeps a length: its end stops at the next position (#1297)
+        // A toss keeps a length: its end stops at the next position (#1297)
         const momentaryOnly = kind === "position" && isMomentaryOnly(cue.value);
         let dragging = false;
         let result = { ...span, end: pieceEnd };
@@ -1204,7 +1206,11 @@ function Piece({
                     : tight
                       ? "px-2"
                       : "px-4",
-                momentary ? "rounded-full" : "rounded-4",
+                // a spin that keeps going is still a spin
+                momentary ||
+                    (testId === "position-lane" && isMove(piece.value ?? ""))
+                    ? "rounded-full"
+                    : "rounded-4",
                 isCue
                     ? clsx(
                           // hollow where it does nothing (below): no fill to fight it
@@ -1447,7 +1453,11 @@ function CueMenuView({
     const label = (id: ActionId) =>
         getActionLabel(id, (key, params) => t(key, params as never));
     /** A cue command: runnable, greyed out with its reason (#1039), or left out without one */
-    const item = (id: ActionId, args?: Record<string, number>) => {
+    const item = (
+        id: ActionId,
+        args?: Record<string, number>,
+        text = label(id),
+    ) => {
         // In effect (a lasting cue's Make cue lasting) it shows chosen, not greyed out
         const checked = isActionChecked(id);
         const reason =
@@ -1464,7 +1474,7 @@ function CueMenuView({
                 checked={checked || undefined}
                 onSelect={() => !checked && runAction(id, args)}
             >
-                {label(id)}
+                {text}
             </MenuItemWithReason>
         );
     };
@@ -1556,7 +1566,17 @@ function CueMenuView({
                     )}
                     {item("cueMoveToPlayhead")}
                     {!lastingOnly && item("cueEndAtPlayhead")}
-                    {!lastingOnly && item("cueMakeLasting")}
+                    {!lastingOnly &&
+                        item(
+                            "cueMakeLasting",
+                            undefined,
+                            // a spin lasts by going on, over and over
+                            position &&
+                                isMove(position.value) &&
+                                !isMomentaryOnly(position.value)
+                                ? t("cues.lane.keepGoing")
+                                : undefined,
+                        )}
                     {position && natural != null && (
                         <MenuItemWithReason
                             testId="cue-menu-cueNaturalLength"

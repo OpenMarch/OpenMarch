@@ -659,7 +659,7 @@ const editCueParams = z
             .nullable()
             .optional()
             .describe(
-                "Equipment and other non-Facing, non-Visible cues: a number of counts makes it momentary for that long; null makes it lasting. Facing and Visible cues are always lasting. A Position cue's spin or toss always has a length: a toss is caught this many counts after it.",
+                "Equipment and other non-Facing, non-Visible cues: a number of counts makes it momentary for that long; null makes it lasting. Facing and Visible cues are always lasting. A Position cue's toss or flourish always has a length: a toss is caught this many counts after it. null keeps its spin going until the performer's next position cue.",
             ),
         turn_counts: turnCountsParam
             .optional()

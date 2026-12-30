@@ -6,6 +6,7 @@ import {
     cueLeastLength,
     followNaturalLength,
     isMomentaryOnly,
+    isMove,
     positionRoom,
     shortCues,
     unpreparedCues,
@@ -18,7 +19,7 @@ import type { CommandRefusal } from "./result";
 
 /**
  * What `edit_cue` checks on a Position cue (ADR 0015 D-3; fork #1297), so an agent's edit keeps
- * the rules the lane keeps for a person: a spin or toss always has a length, a toss at its natural
+ * the rules the lane keeps for a person: a toss always has a length, a toss at its natural
  * length keeps it where it lands, and the cue only goes where its performers hold what it needs
  * and have the counts to play it. A cue that already broke a rule can still be edited: only what
  * the edit itself would break is refused.
@@ -50,7 +51,7 @@ const placeOf = (
     beats: show.beats,
 });
 
-/** The refusal for making a spin or toss lasting; undefined for any other length */
+/** The refusal for making a toss or flourish lasting; undefined for any other length */
 export const positionLengthRefusal = (
     cue: DatabaseCue,
     length: number | null | undefined,
@@ -164,7 +165,7 @@ export function positionEditRefusal(
             tolgee.t("commands.editCue.tooShort", { count: now.least }),
             { param: "length", expected: `at least ${now.least}` },
         );
-    if (asked && isMomentaryOnly(now.cue.value)) {
+    if (asked && isMove(now.cue.value)) {
         const room = positionRoom({
             cues: after,
             marcherIds: now.cue.marcherIds,

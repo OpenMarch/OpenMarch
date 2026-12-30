@@ -338,7 +338,10 @@ export function unpreparedCues(
     return out;
 }
 
-/** The last lasting or default value of `segments` at or before `count`: what is underneath. */
+/**
+ * The last lasting or default position of `segments` at or before `count`: what is underneath. A
+ * spin that keeps going until the next cue is not one: they are in the position it started from.
+ */
 function lastingIn(
     segments: readonly CueSegment[],
     count: number,
@@ -346,7 +349,11 @@ function lastingIn(
     let under: string | null = null;
     for (const seg of segments) {
         if (seg.from > count) break;
-        if (seg.kind === "lasting" || seg.kind === "default") under = seg.value;
+        if (
+            (seg.kind === "lasting" || seg.kind === "default") &&
+            guardMoveOf(seg.value) === null
+        )
+            under = seg.value;
     }
     return under;
 }
@@ -443,7 +450,17 @@ export function tossNumberOf(
     );
 }
 
-/** Whether a value is momentary only: a toss or a spin, which always has a length. */
+/**
+ * Whether a value is something done, not a position held: a spin, a toss or a flourish. Its cue
+ * starts momentary, at its natural length.
+ */
+export const isMove = (valueId: string): boolean =>
+    cueLibraryValue(valueId)?.natural === "momentary";
+
+/**
+ * Whether a value is momentary only: a toss or a flourish, which always has a length. A spin's
+ * cue may last instead: it keeps going until the performer's next lasting cue.
+ */
 export const isMomentaryOnly = (valueId: string): boolean => {
     const value = cueLibraryValue(valueId);
     return value?.natural === "momentary" && value.locked === true;
@@ -540,6 +557,8 @@ function arrivingBy(
         if (
             cue.type !== "position" ||
             cue.length !== null ||
+            // a spin that keeps going is no position to settle into
+            isMove(cue.value) ||
             cue.id === withoutCueId ||
             !cue.marcherIds.includes(marcherId)
         )
@@ -622,11 +641,30 @@ export function shortCues(
     marcherId: number,
 ): ReadonlyMap<number, number> {
     const out = new Map<number, number>();
-    for (const spin of wholePlanOf(compiled, marcherId).short)
-        if (spin.cueId !== null)
-            out.set(spin.cueId, Math.ceil(spin.needs - 1e-9));
+    for (const { cueId, needs } of shortSpins(compiled, marcherId))
+        out.set(cueId, needs);
     return out;
 }
+
+/**
+ * `shortCues`, one by one, each with the count it starts on: a spin that keeps going plays again
+ * after each toss laid over it, and only one of those stretches may be too short.
+ */
+export const shortSpins = (
+    compiled: CompiledCues,
+    marcherId: number,
+): readonly { cueId: number; from: number; needs: number }[] =>
+    wholePlanOf(compiled, marcherId).short.flatMap((spin) =>
+        spin.cueId === null
+            ? []
+            : [
+                  {
+                      cueId: spin.cueId,
+                      from: spin.release,
+                      needs: Math.ceil(spin.needs - 1e-9),
+                  },
+              ],
+    );
 
 /**
  * The fewest counts Position cue `cue` is kept at on beat `beatId` (its own, or where it is being
@@ -1092,9 +1130,26 @@ export function planPositionSets({
     return plan;
 }
 
+/** Whether a performer's lasting cue on `count` is a spin that keeps going, under any toss too. */
+const keepsSpinning = (
+    compiled: CompiledCues,
+    marcherId: number,
+    count: number,
+): boolean => {
+    const under = compiled
+        .segments(marcherId, "position")
+        .findLast(
+            (s) =>
+                s.from <= count &&
+                (s.kind === "lasting" || s.kind === "default"),
+        );
+    return under?.kind === "lasting" && guardMoveOf(under.value) !== null;
+};
+
 /**
  * Whether every one of `marcherIds` is already in the lasting position `valueId` on `count`. A
- * toss or spin is never "already": it can be thrown again.
+ * toss or spin is never "already": it can be thrown again. Nor is the position under a spin that
+ * keeps going: setting it is how the spin is stopped.
  */
 export function positionAlready({
     compiled,
@@ -1107,10 +1162,14 @@ export function positionAlready({
     marcherIds: readonly number[];
     count: number;
 }): boolean {
-    if (isMomentaryOnly(valueId)) return false;
+    if (isMove(valueId)) return false;
     return (
         marcherIds.length > 0 &&
-        marcherIds.every((id) => positionAfter(compiled, id, count) === valueId)
+        marcherIds.every(
+            (id) =>
+                positionAfter(compiled, id, count) === valueId &&
+                !keepsSpinning(compiled, id, count),
+        )
     );
 }
 
@@ -1139,9 +1198,10 @@ export type NaturalLength = (
 /**
  * Changing what Position cue `cueId` sets to `valueId`, as one undo step. It keeps its count and
  * performers. Its number carries over to a value that takes one (inside that one's range) and is
- * dropped otherwise. A toss or spin always has a length: a lasting cue gets the new value's
- * starting length, and a toss that was at its natural length moves to the new natural one. A
- * position that replaces a toss or spin lasts. Nothing when the cue isn't a Position cue or
+ * dropped otherwise. A toss or spin starts with a length: a lasting position gets the new value's
+ * starting length, and a cue that was at its natural length moves to the new natural one. A spin
+ * that keeps going still does as another spin. A position that replaces a toss or spin lasts.
+ * Nothing when the cue isn't a Position cue or
  * nothing changes.
  */
 export function planPositionValue({
@@ -1172,12 +1232,16 @@ export function planPositionValue({
     const settings: Record<string, unknown> = field ? { turns } : {};
     const wasNatural =
         cue.length !== null && natural(cue.value, was) === cue.length;
-    const length = isMomentaryOnly(valueId)
-        ? cue.length === null || wasNatural
-            ? newPositionLength(valueId, natural(valueId, turns))
-            : // a length the designer set stays, but never under what the new value needs
-              Math.max(cue.length, least(valueId))
-        : isMomentaryOnly(cue.value)
+    const keepsGoing =
+        cue.length === null && isMove(cue.value) && !isMomentaryOnly(valueId);
+    const length = isMove(valueId)
+        ? keepsGoing
+            ? null
+            : cue.length === null || wasNatural
+              ? newPositionLength(valueId, natural(valueId, turns))
+              : // a length the designer set stays, but never under what the new value needs
+                Math.max(cue.length, least(valueId))
+        : isMove(cue.value)
           ? null
           : cue.length;
     // A value that cuts takes no transition

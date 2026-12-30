@@ -912,8 +912,8 @@
         },
         "editCue": {
             "addAndRemove": "The same performer can't be added to the cue and removed from it at once.",
-            "alwaysHasLength": "A spin or a toss can't be lasting. Give its length as a number of counts.",
-            "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change how many counts a Position cue's spin or toss takes (`length`), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type; not a Position cue's position, spin, toss or toss number), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
+            "alwaysHasLength": "A toss or flourish can't be lasting. Give its length as a number of counts.",
+            "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change how many counts a Position cue's spin or toss takes (`length`), make a Position cue's spin keep going until the next cue (`length` null), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type; not a Position cue's position, spin, toss or toss number), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
             "noPrep": "There's no time to prepare this toss there: something else is going on right before it. Move it later.",
             "removesEveryone": "That would leave the cue with nobody in it. Use delete_cues to delete it.",
             "summary": "Changed the cue.",
@@ -5649,7 +5649,8 @@
             "tooShortHere": "Too short here: it needs {count, plural, one {# count} other {# counts}} to play whole. Drag its end, or choose Natural length.",
             "noPrepHalf": "Not played: it needs half a count before it to prepare. Move it later, or lengthen the move before it.",
             "noPrepThreeQuarters": "Not played: it needs three quarters of a count before it to prepare. Move it later, or lengthen the move before it.",
-            "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or lengthen the move before it."
+            "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or lengthen the move before it.",
+            "keepGoing": "Keep going until the next cue"
         },
         "item": {
             "flag": "Flag",
@@ -5742,7 +5743,7 @@
             "notToss": "Only a numbered toss has a number",
             "noNatural": "Only a toss, spin or figure has a natural length",
             "tossCuts": "A toss or spin starts on its count, with no change to time",
-            "momentaryOnly": "A toss or spin always has a length",
+            "momentaryOnly": "A toss or flourish always has a length",
             "noneFit": "This cue doesn't fit the selected performers there: they hold something else, or have no room for it",
             "tooShort": "It needs at least {count, plural, one {# count} other {# counts}} to play whole",
             "alreadyCaught": "Already here after the catch"

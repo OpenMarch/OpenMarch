@@ -26,7 +26,7 @@ import {
     type SegmentKind,
 } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { positionAfter, shortCues, unpreparedCues } from "./position";
+import { isMove, positionAfter, shortSpins, unpreparedCues } from "./position";
 
 const lookup = cueValueLookup();
 
@@ -59,7 +59,7 @@ export interface LanePiece {
     readonly unfit?: true;
     /**
      * The Position lane: a spin or figure the 3D View plays for less than one whole loop
-     * (`shortCues`): the whole counts a loop takes there. It still plays, changing into its grips
+     * (`shortSpins`): the whole counts a loop takes there. It still plays, changing into its grips
      * and out without turning, so it is not `unfit`: a solid bar with a warning's edge. It is
      * not resized.
      */
@@ -385,6 +385,8 @@ function caughtPieces(
 ): void {
     pieces.forEach((piece, i) => {
         if (piece.kind !== "lasting" && piece.kind !== "default") return;
+        // a spin that keeps going picks up again after a catch
+        if (piece.value !== null && isMove(piece.value)) return;
         const value = positionAfter(compiled, marcherId, piece.from);
         if (value === null || value === piece.value) return;
         pieces[i] = {
@@ -415,7 +417,7 @@ function unpreparedPieces(
 }
 
 /**
- * The Position lane: a spin's piece that plays for less than one whole loop (`shortCues`, the
+ * The Position lane: a spin's piece that plays for less than one whole loop (`shortSpins`, the
  * planner's own list) is flagged, with the counts it needs. Changed in place.
  */
 function shortPieces(
@@ -423,13 +425,15 @@ function shortPieces(
     compiled: CompiledCues,
     marcherId: number,
 ): void {
-    const short = shortCues(compiled, marcherId);
-    if (short.size === 0) return;
-    pieces.forEach((piece, i) => {
-        const needs = piece.cueId === null ? undefined : short.get(piece.cueId);
-        if (needs !== undefined && piece.kind === "momentary")
-            pieces[i] = { ...piece, short: needs };
-    });
+    for (const { cueId, from, needs } of shortSpins(compiled, marcherId)) {
+        const i = pieces.findIndex(
+            (p) =>
+                p.cueId === cueId &&
+                (p.kind === "momentary" ||
+                    (p.kind === "lasting" && p.from === from)),
+        );
+        if (i >= 0) pieces[i] = { ...pieces[i]!, short: needs };
+    }
 }
 
 /** How many counts of a lasting cue that fits nobody the lane draws: enough to press */

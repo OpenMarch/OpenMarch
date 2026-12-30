@@ -30,7 +30,7 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import { latestCueCommands } from "@/cues/latestCueCommands";
 import {
     carriesAt,
-    isMomentaryOnly,
+    isMove,
     positionKeyOf,
     positionValuesForAll,
     tossNumberOf,
@@ -58,7 +58,7 @@ export function PositionValueMenu({
     const current = currentCueValueId(cue.value);
     const entries = (momentary: boolean) =>
         values
-            .filter((v) => isMomentaryOnly(v.id) === momentary)
+            .filter((v) => isMove(v.id) === momentary)
             .map((v) => {
                 const key = positionKeyOf(v.id)!;
                 return (

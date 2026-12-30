@@ -45,7 +45,7 @@ import {
 } from "@/shortcuts/definitions";
 import { equipmentCatalog } from "@openmarch/core";
 import { itemKeyOf } from "@/cues/equipmentItems";
-import { isMomentaryOnly, positionValueId } from "@/cues/position";
+import { isMove, positionValueId } from "@/cues/position";
 import { latestCueCommands } from "@/cues/latestCueCommands";
 import type { ShowFlag } from "@/showAssets/flags";
 import { FlagPicture } from "@/components/assets/FlagPicture";
@@ -321,7 +321,7 @@ const POSITION_ENTRIES = POSITION_KEYS.map((key) => ({
     key,
     id: positionActionOf(key),
     piece: key.slice(0, key.indexOf(".")),
-    momentary: isMomentaryOnly(positionValueId(key)),
+    momentary: isMove(positionValueId(key)),
 }));
 
 /**
