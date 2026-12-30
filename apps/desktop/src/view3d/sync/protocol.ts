@@ -232,6 +232,13 @@ export const VIEW3D_AUTO_OPEN_CHANNELS = {
 } as const;
 
 /**
+ * Window → main, `invoke`: the refresh rate (Hz) of the display the window is on, or null when
+ * the system doesn't say, for Automatic quality (ADR 0010 amendment 2026-12-28). Main checks the
+ * sender.
+ */
+export const VIEW3D_REFRESH_RATE_CHANNEL = "view3d:refresh-rate";
+
+/**
  * The playback actions the window may ask for. Each is the name of the
  * editor's registered action (`RegisteredActionsEnum`) with the same effect.
  */

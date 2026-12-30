@@ -11,7 +11,7 @@
  * the editor whether the window is open with `view3d:window-state`, and
  * answers a reloaded editor's `view3d:is-open`.
  */
-import { BrowserWindow, ipcMain, shell } from "electron";
+import { BrowserWindow, ipcMain, screen, shell } from "electron";
 import type Store from "electron-store";
 import { basename, extname } from "node:path";
 import * as DatabaseServices from "../database/database.services";
@@ -31,6 +31,7 @@ import {
     VIEW3D_PLAYBACK_REQUEST_CHANNEL,
     VIEW3D_CAMERA_CHANNEL,
     VIEW3D_PUBLISH_CHANNELS,
+    VIEW3D_REFRESH_RATE_CHANNEL,
     VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL,
     VIEW3D_WINDOW_STATE_CHANNEL,
 } from "../../src/view3d/sync/protocol";
@@ -194,6 +195,19 @@ export function initView3dWindow(windowConfig: View3dWindowConfig) {
             config?.setAutoOpen(autoOpen, event.sender);
         },
     );
+    ipcMain.handle(VIEW3D_REFRESH_RATE_CHANNEL, (event) => {
+        const window = getView3dWindow();
+        if (!window || !isView3dSender(event.sender)) {
+            throw new Error(
+                `${VIEW3D_REFRESH_RATE_CHANNEL} is only available to the 3D View`,
+            );
+        }
+        // 0 where the system doesn't say
+        return (
+            screen.getDisplayMatching(window.getBounds()).displayFrequency ||
+            null
+        );
+    });
     ipcMain.handle("view3d:sql-read-batch", (event, queries: unknown) => {
         if (!isView3dSender(event.sender))
             throw new Error(
