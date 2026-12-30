@@ -162,6 +162,81 @@ describe("parseDrlDocument (synthetic files)", () => {
         ]);
     });
 
+    it("reads a file from the older release exactly like the same show from the newer one", () => {
+        const base = twoMarchersThreeSets();
+        const show = {
+            ...base,
+            sets: [
+                { tempo: 120, subsets: [{ counts: 4 }, { counts: 4 }] },
+                ...base.sets.slice(1),
+            ],
+        };
+        const older = parseDrlDocument(
+            writeDrl({ ...show, olderWriter: true }),
+        );
+        expect(older.sets.map((s) => [s.name, s.counts])).toEqual([
+            ["10", 0],
+            ["10A", 4],
+            ["11", 4],
+            ["12", 4],
+        ]);
+        expect(older).toEqual(parseDrlDocument(writeDrl(show)));
+    });
+
+    it("reads straight-line forms, and the forms and sets after them", () => {
+        const base = twoMarchersThreeSets();
+        const ends = [
+            { x: 2, y: 0 },
+            { x: 3, y: 0 },
+        ];
+        const members = [
+            { performerId: "7", at: ends[0]! },
+            { performerId: "", at: ends[1]! }, // an open spot
+        ];
+        const line = { kind: "line" as const, outline: ends, members };
+        const show = parseDrlDocument(
+            writeDrl({
+                ...base,
+                olderWriter: true,
+                sets: [
+                    base.sets[0]!,
+                    {
+                        tempo: 150,
+                        subsets: [
+                            {
+                                counts: 4,
+                                forms: [
+                                    { ...line, name: "First line" },
+                                    { name: "Curve", outline: ends, members },
+                                    { ...line, name: "Second line" },
+                                ],
+                            },
+                        ],
+                    },
+                    base.sets[2]!,
+                ],
+            }),
+        );
+        const outline = ends.map(flip);
+        expect(show.sets[1]!.forms).toEqual([
+            {
+                name: "First line",
+                kind: "curve",
+                outline,
+                performerIds: ["7"],
+            },
+            { name: "Curve", kind: "curve", outline, performerIds: ["7"] },
+            {
+                name: "Second line",
+                kind: "curve",
+                outline,
+                performerIds: ["7"],
+            },
+        ]);
+        expect(show.sets.map((s) => s.name)).toEqual(["10", "11", "12"]);
+        expect(show.sets[2]!.coordinates["8"]).toEqual(flip({ x: 3, y: 2 }));
+    });
+
     // cspell:disable
     it("reads names written in UTF-8, accents and all", () => {
         const base = twoMarchersThreeSets();
