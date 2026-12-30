@@ -14,7 +14,9 @@ import {
 } from "@/test/featureHarness";
 import tolgee from "@/global/singletons/Tolgee";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
+import { performUndo } from "@/db-functions/history";
 import { createItems } from "@/db-functions/items";
+import { createMarchers, deleteMarchers } from "@/db-functions/marcher";
 import DeleteMarchersDialog from "@/components/marcher/DeleteMarchersDialog";
 import { MarcherFormContents } from "@/components/marcher/MarchersModal";
 import { useDeleteMarchersActionHandler } from "@/shortcuts/handlers/useDeleteMarchersActionHandler";
@@ -241,6 +243,52 @@ describeDbTests("deleting the selected performers", (it) => {
             probed().setSelectedMarchers([]);
         });
         expect(isActionEnabled("deleteSelectedMarchers")).toBe(false);
+    });
+
+    it("doesn't ask again when the performer went another way and an undo brings them back", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        const id = marchersAndPages.expectedMarchers[0]!.id;
+        await setUp([id]);
+        const reread = () =>
+            act(() => harnessQueryClient()!.invalidateQueries());
+        pressDelete();
+        expect(dialog()).not.toBeNull();
+        // As an agent's edit would, with the question open
+        await deleteMarchers({ db, marcherIds: new Set([id]) });
+        await reread();
+        await waitFor(() => expect(dialog()).toBeNull());
+
+        await performUndo(db);
+        await reread();
+        await waitFor(() =>
+            expect(probed().marchers!.map((m) => m.id)).toContain(id),
+        );
+        expect(dialog()).toBeNull();
+        expect(useDeleteMarchersDialogStore.getState().asked).toBeNull();
+    });
+
+    it("waits for a performer who was only just added", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await setUp([]);
+        const [added] = await createMarchers({
+            db,
+            newMarchers: [
+                { section: "Trumpet", drill_prefix: "Z", drill_order: 99 },
+            ],
+        });
+        // Asked before the list of performers has them
+        act(() => {
+            useDeleteMarchersDialogStore
+                .getState()
+                .ask({ marcherIds: [added!.id], itemsStay: false });
+        });
+        expect(dialog()).toBeNull();
+        await act(() => harnessQueryClient()!.invalidateQueries());
+        await waitFor(() => expect(dialog()).not.toBeNull());
     });
 
     it("is named for who it deletes, and closes the edit form of a deleted performer", async ({

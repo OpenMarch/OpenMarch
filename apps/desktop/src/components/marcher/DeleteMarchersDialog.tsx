@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertDialog,
@@ -115,6 +115,13 @@ export default function DeleteMarchersDialog() {
         const ids = new Set(asked?.marcherIds);
         return (marchers ?? []).filter((marcher) => ids.has(marcher.id));
     }, [asked, marchers]);
+    // Once none of those it showed are left the question is over, so an undo that brings them back
+    // doesn't open it again. Performers just added may not be in `marchers` yet: it waits for them
+    const shownFor = useRef<typeof asked>(null);
+    useEffect(() => {
+        if (targets.length > 0) shownFor.current = asked;
+        else if (asked && shownFor.current === asked) close();
+    }, [asked, targets, close]);
     // A show that closes (this unmounts) takes its question with it
     useEffect(() => close, [close]);
 
