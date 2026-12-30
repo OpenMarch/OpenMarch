@@ -34,6 +34,18 @@ import type { SilkBones } from "./silkSet";
 /** Silks to a row of the texture: at 33 texels each, within the 2048 that WebGL2 guarantees. */
 export const SILK_NETS_PER_ROW = 60;
 
+/**
+ * How much of the silks one frame of a live view works out (`SilkMotionFrame.spread`),
+ * in steps of the replay, so it is the same silks on any machine. After a jump, or when many
+ * flags are picked up at once, the rest hang from their poles until the next frames get to them.
+ */
+export const SILK_SPREAD = {
+    /** Steps a frame: about 10 silks from nothing. */
+    steps: 1800,
+    /** A silk with no more than this to replay is never put off: playing on, even past a new start, or scrubbing back a little. */
+    least: 64,
+} as const;
+
 /** The net a quality's silks are worked out on. */
 export const silkNetFor = (quality: MarcherQuality) =>
     quality === "low" ? SILK_NET_LOW : SILK_NET;
@@ -121,6 +133,10 @@ export class SilkNets {
     private readonly kept: Kept[];
     private readonly ends: Float64Array;
     private history: SilkHistory | null = null;
+    /** Steps this frame has left ({@link SILK_SPREAD}). */
+    private room = Infinity;
+    /** How many of this frame's silks were put off: written hanging, not as they are at its count. */
+    left = 0;
     /** The silk's bone, then the arms'. */
     private readonly bone = new Float32Array(16 * 5);
     private readonly wanted: number[];
@@ -197,8 +213,15 @@ export class SilkNets {
         }));
     }
 
-    /** Takes the show's past from `history`: another one forgets every silk's. Without one the poles have always been where they are. */
-    begin(history: SilkHistory | null): void {
+    /**
+     * Starts a frame: takes the show's past from `history`: another one
+     * forgets every silk's. Without one the poles have always been where they
+     * are. With `spread` the frame does only so much ({@link SILK_SPREAD}),
+     * and says how many silks it put off ({@link left}).
+     */
+    begin(history: SilkHistory | null, spread = false): void {
+        this.room = spread ? SILK_SPREAD.steps : Infinity;
+        this.left = 0;
         if (history === this.history && history) return;
         this.history = history;
         for (const k of this.kept) {
@@ -261,14 +284,21 @@ export class SilkNets {
             else out.fill(0, arms, o + SILK_READ_FLOATS);
             if (here) more.arms.set(out.subarray(arms, o + SILK_READ_FLOATS));
         };
-        this.springs.solve(
-            k.cloth,
-            seconds,
-            stagger,
-            read,
-            k.replay,
-            this.ends,
-        );
+        const steps = SilkSprings.behind(k.replay, seconds, stagger);
+        if (steps > SILK_SPREAD.least && steps > this.room) {
+            this.left++;
+            this.springs.hung(k.cloth, seconds, read, this.ends);
+        } else {
+            this.room -= steps;
+            this.springs.solve(
+                k.cloth,
+                seconds,
+                stagger,
+                read,
+                k.replay,
+                this.ends,
+            );
+        }
         this.toSilk(k.cloth.body);
         more.air = this.springs.air;
         more.wavePhase = wavePhase;

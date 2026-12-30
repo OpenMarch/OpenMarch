@@ -607,6 +607,13 @@ const startSlot = (from: number): number => {
     return k < 0 ? k + STARTS : k;
 };
 
+/** The last mark kept of the replay from `from` by step `to`; -1 for none. */
+function markBefore(r: SilkReplay, from: number, to: number): number {
+    const slot = startSlot(from);
+    if (r.starts[slot] !== from) return -1;
+    return Math.min(Math.floor((to - from) / KEEP), r.marked[slot] - 1);
+}
+
 /** Keeps `state`, the replay from `from` at step `i`, if that is the next mark. */
 function mark(
     r: SilkReplay,
@@ -800,7 +807,33 @@ export class SilkSprings {
             for (let i = 0; i < 6; i++)
                 sides[i] += weight * f[this.nodes * 9 + i];
         }
-        // turned from the field's way round to the performer's
+        this.face(out);
+    }
+
+    /**
+     * The silk hanging still from its pole as it is at show time `seconds`,
+     * into `out` as {@link solve} writes it: what stands in for a silk whose
+     * replay is yet to be made, for a small part of its work.
+     */
+    hung(
+        cloth: SilkCloth,
+        seconds: number,
+        read: SilkReader,
+        out: Float64Array,
+    ): void {
+        const { ends, frame: f, sides } = this;
+        read(seconds, this.now, 0);
+        this.hang(cloth, this.now, 0, f);
+        this.air = 0;
+        for (let i = 0; i < this.nodes; i++)
+            for (let a = 0; a < 3; a++) ends[i * 3 + a] = f[i * 9 + 6 + a];
+        for (let i = 0; i < 6; i++) sides[i] = f[this.nodes * 9 + i];
+        this.face(out);
+    }
+
+    /** Writes {@link ends} into `out`, turned from the field's way round to the performer's now. */
+    private face(out: Float64Array): void {
+        const { ends } = this;
         const c = this.now[9];
         const s = this.now[10];
         for (let i = 0, o = 0; i < this.nodes; i++, o += 3) {
@@ -810,6 +843,23 @@ export class SilkSprings {
             out[o + 1] = ends[o + 1];
             out[o + 2] = s * x + c * z;
         }
+    }
+
+    /** How many steps {@link solve} would replay of `r` for show time `seconds` and `stagger`, the settling of a new start included. */
+    static behind(r: SilkReplay, seconds: number, stagger: number): number {
+        const { step, stay, steps } = SILK_SPRINGS;
+        const m = Math.floor(seconds / step + stagger);
+        if (r.at === m) return 0;
+        const start = Math.floor(m / stay) * stay - steps;
+        const was = Math.floor(r.at / stay) * stay - steps;
+        const again = (from: number) => {
+            const k = markBefore(r, from, m);
+            return m - from + (k < 0 ? SETTLE : -k * KEEP);
+        };
+        if (r.at < m && was === start) return 2 * (m - r.at);
+        if (r.at < m && was === start - stay)
+            return m - r.at + again(start + stay);
+        return again(start) + again(start + stay);
     }
 
     /** Brings both of `r`'s replays to step `m`, the first from step `start` on. */
@@ -859,15 +909,12 @@ export class SilkSprings {
     ): void {
         const slot = startSlot(from);
         let at = from;
-        if (r.starts[slot] === from) {
+        const kept = markBefore(r, from, to);
+        if (kept >= 0) {
             const n = state.length;
-            const mark = Math.min(
-                Math.floor((to - from) / KEEP),
-                r.marked[slot] - 1,
-            );
-            const o = (slot * MARKS + mark) * n;
+            const o = (slot * MARKS + kept) * n;
             for (let i = 0; i < n; i++) state[i] = r.marks[o + i];
-            at = from + mark * KEEP;
+            at = from + kept * KEEP;
         } else {
             this.hang(cloth, r.reads, pole(from), state);
             r.starts[slot] = from;
