@@ -495,7 +495,7 @@ export class Composer {
     ): void {
         const o = stateOffset(slot);
         const state = (this.oneSlot ??= new Float32Array(STATE_TEXELS * 4));
-        state.set(this.state.subarray(o, o + STATE_TEXELS * 4));
+        for (let k = 0; k < state.length; k++) state[k] = this.state[o + k];
         writeUpperShift(state, 0, 0, 0, 0);
         if (horn !== undefined) writeChannelState(state, 0, "horn", horn);
         if (feet) writeFeetState(state, 0, feet);

@@ -221,33 +221,29 @@ function ramp(a: number, b: number, x: number): number {
     return t * t * (3 - 2 * t);
 }
 
+/**
+ * The segment the helpers below look at: where it starts, and where its end
+ * was a step ago (points in the body's own space: X across, Z out the front).
+ * Kept here rather than passed: a number passed to a function that isn't
+ * inlined is put on the heap, and these run for every segment of every step.
+ */
+const FROM = { x: 0, y: 0, z: 0 };
+const WAS = { x: 0, y: 0, z: 0 };
+
 /** Where {@link offBody} put the end of a segment, the way it pushed it (unit) and how far. */
 const OFF = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, by: 0 };
 
 /**
- * Keeps the segment from `a` to `b` (in the body's own space: X across, Z
- * out the front) out of a body `h` m tall: where it would pass through, its
- * end goes along the surface instead. The cloth is joined to its pole, so
- * what decides the side is where the segment comes from, and where its end
- * was a step ago (`wx`, `wy`, `wz`), not how deep it is. Into {@link OFF}.
+ * Keeps the segment from {@link FROM} to {@link OFF}'s point out of a body
+ * `h` m tall: where it would pass through, its end goes along the surface
+ * instead. The cloth is joined to its pole, so what decides the side is where
+ * the segment comes from, and where its end was a step ago ({@link WAS}), not
+ * how deep it is.
  */
-function offBody(
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    wx: number,
-    wy: number,
-    wz: number,
-    h: number,
-    skin: number,
-): void {
+function offBody(h: number, skin: number): void {
     const B = SILK_BODY;
-    OFF.x = bx;
-    OFF.y = by;
-    OFF.z = bz;
+    const { x: ax, y: ay, z: az } = FROM;
+    const { x: bx, y: by, z: bz } = OFF;
     // the trunk and legs: an upright oval column with a rounded top
     const deepest = B.trunk[1] * h + skin;
     const top = B.shoulders * h;
@@ -276,27 +272,20 @@ function offBody(
             A *= round;
             D *= round;
         }
-        if (A > 1e-4) pushOut(ax, az, wx, wz, t, A, D);
+        if (A > 1e-4) pushOut(t, A, D);
     }
-    offHead(ax, ay, az, wx, wy, wz, h, skin);
+    offHead(h, skin);
 }
 
 /** {@link offBody}'s push off the head, a ball as high up it as the segment passes it. */
-function offHead(
-    ax: number,
-    ay: number,
-    az: number,
-    wx: number,
-    wy: number,
-    wz: number,
-    h: number,
-    skin: number,
-): void {
+function offHead(h: number, skin: number): void {
     const r = SILK_LIMBS.headSize * h + skin;
     // (from its own upright, a little behind the body's)
     const back = SILK_LIMBS.headBack * h;
-    az += back;
-    wz += back;
+    const { x: ax, y: ay } = FROM;
+    const { x: wx, y: wy } = WAS;
+    const az = FROM.z + back;
+    const wz = WAS.z + back;
     OFF.z += back;
     const ex = OFF.x - ax;
     const ey = OFF.y - ay;
@@ -347,15 +336,9 @@ const SIDE_FROM_START = 1.5;
 const SIDE_FROM_BEFORE = 1;
 
 /** {@link offBody}'s push off an upright oval `A` by `D`, the segment nearest its middle at `t`. */
-function pushOut(
-    ax: number,
-    az: number,
-    wx: number,
-    wz: number,
-    t: number,
-    A: number,
-    D: number,
-): void {
+function pushOut(t: number, A: number, D: number): void {
+    const { x: ax, z: az } = FROM;
+    const { x: wx, z: wz } = WAS;
     const cx = (ax + t * (OFF.x - ax)) / A;
     const cz = (az + t * (OFF.z - az)) / D;
     const l = Math.sqrt(cx * cx + cz * cz);
@@ -396,17 +379,10 @@ function pushOut(
 /** The nearest of a segment and an arm's bone: how far along each, and the way from the bone to the segment. */
 const NEAR = { t: 0, x: 0, y: 0, z: 0 };
 
-/** The nearest points of the segment from `a` to `b` and the bone from `p` (at `o` of `to`) to the point after it. Into {@link NEAR}. */
-function nearest(
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    to: Float64Array,
-    o: number,
-): void {
+/** The nearest points of the segment from {@link FROM} to {@link OFF}'s point and the bone from `p` (at `o` of `to`) to the point after it. Into {@link NEAR}. */
+function nearest(to: Float64Array, o: number): void {
+    const { x: ax, y: ay, z: az } = FROM;
+    const { x: bx, y: by, z: bz } = OFF;
     const ux = bx - ax;
     const uy = by - ay;
     const uz = bz - az;
@@ -507,34 +483,38 @@ function far(limbs: Float64Array, l: number, near: number): boolean {
     );
 }
 
-/** Half the way from `a` to {@link OFF}'s point. */
-function halfOf(ax: number, ay: number, az: number): number {
-    return 0.5 * Math.sqrt(sq(OFF.x - ax) + sq(OFF.y - ay) + sq(OFF.z - az));
+/** Half the way from {@link FROM} to {@link OFF}'s point. */
+function halfOf(): number {
+    return (
+        0.5 *
+        Math.sqrt(sq(OFF.x - FROM.x) + sq(OFF.y - FROM.y) + sq(OFF.z - FROM.z))
+    );
 }
 
 /**
- * Keeps the segment from `a` to {@link OFF}'s point off the `limbs`
+ * Keeps the segment from {@link FROM} to {@link OFF}'s point off the `limbs`
  * ({@link limbsOf}) of the arms read at `oB` of `to`: cloth that has gone
  * into one or just past it is taken back to its side. A strip answers for
  * the cloth halfway to the strips above and below it (`above` and `below`,
  * m, along the pole), so no arm slips between two.
  */
 function offArms(
-    ax: number,
-    ay: number,
-    az: number,
     to: Float64Array,
     oB: number,
     limbs: Float64Array,
     above: number,
     below: number,
+    /** Which arms it may touch: 1 the left, 2 the right, 3 both. */
+    near: number,
     /** Only the hands. */
     hands = false,
 ): void {
     const { past: PAST } = SILK_LIMBS;
+    const { x: ax, y: ay, z: az } = FROM;
     const most = Math.max(above, below);
-    let half = halfOf(ax, ay, az);
+    let half = halfOf();
     for (let i = 0; i < 6; i++) {
+        if (!(near & (i < 3 ? 1 : 2))) continue;
         const l = i * LIMB;
         const r = limbs[l + 9];
         if (r === 0 || (hands && i % 3 !== 2)) continue;
@@ -556,7 +536,7 @@ function offArms(
         )
             continue;
         const p = oB + ARMS + i * 3 + (i > 2 ? 3 : 0);
-        nearest(ax, ay, az, OFF.x, OFF.y, OFF.z, to, p);
+        nearest(to, p);
         const { t } = NEAR;
         let { x, y, z } = NEAR;
         const up = x * to[oB + 3] + y * to[oB + 4] + z * to[oB + 5];
@@ -575,7 +555,7 @@ function offArms(
         OFF.x += by * nx;
         OFF.y += by * ny;
         OFF.z += by * nz;
-        half = halfOf(ax, ay, az);
+        half = halfOf();
         if (by > OFF.by) {
             OFF.by = by;
             OFF.nx = nx;
@@ -641,6 +621,9 @@ function mark(
     r.marked[slot] = k + 1;
 }
 
+/** Floats a strip takes in {@link SilkSprings}' `winds`: the pull on it (3), how strong that is, its part along the pole, the rest (3), and how much the air opens it. */
+const WIND = 9;
+
 /** Replays silks on one net. Its scratch is shared: one silk at a time. */
 export class SilkSprings {
     readonly nodes: number;
@@ -655,10 +638,25 @@ export class SilkSprings {
     private readonly pulls: Float64Array;
     /** How far each hand is from holding the pole: 0 holding it, 1 free. */
     readonly free = new Float64Array(2);
-    /** Half the length of each arm's upper arm and forearm, for {@link sideOf}. */
-    private readonly bones = new Float64Array(4);
-    /** The arms' limbs for a step ({@link limbsOf}). */
+    /** An arm's upper arm and forearm for {@link sideOf}: twice its middle (3), and the square of twice how near that a segment is before it says anything of it. */
+    private readonly bones = new Float64Array(8);
+    /** The arms' limbs for a step ({@link limbsOf}), and whether they are this step's yet. */
     private readonly limbs = new Float64Array(6 * LIMB);
+    private limbsRead = false;
+    /** A ball around each arm for a step, the way the field is turned: its middle (3) and the square of how near it a segment's middle is before the arm can matter to it. */
+    private readonly balls = new Float64Array(8);
+    /** Each strip's own share of a step's pull, {@link WIND} floats a strip: the same for all of its segments. */
+    private readonly winds: Float64Array;
+    /** The cloth turned the way its performer faces, for {@link sideOf}. */
+    private readonly turned: Float64Array;
+    /** What a step of `at` s leaves of what dies away: most steps are as long as the last. */
+    private readonly dying: {
+        at: number;
+        fade: Float64Array;
+        gathers: number;
+        gust: number;
+        grip: number;
+    };
     /** The last silk solved: the side of each arm it is on, in the performer's space. */
     readonly sides = new Float64Array(6);
     /** How many whole steps have been replayed: what the cache saves. */
@@ -684,6 +682,15 @@ export class SilkSprings {
         this.ends = new Float64Array(this.nodes * 3);
         this.before = new Float64Array(this.nodes * 3);
         this.pulls = new Float64Array(rows * 3);
+        this.winds = new Float64Array(rows * WIND);
+        this.turned = new Float64Array(this.nodes * 3);
+        this.dying = {
+            at: NaN,
+            fade: new Float64Array(segments),
+            gathers: 0,
+            gust: 0,
+            grip: 0,
+        };
     }
 
     /** Room for one silk's replays. */
@@ -988,6 +995,30 @@ export class SilkSprings {
         this.sideOf(cloth, reads, o, state);
     }
 
+    /** Writes {@link bones} for the arm at `p` of `to`, and segments reaching `reach` m from their middle. */
+    private bonesOf(to: Float64Array, p: number, reach: number): void {
+        const { bones } = this;
+        for (let limb = 0; limb < 2; limb++) {
+            const j = p + limb * 3;
+            const b = limb * 4;
+            bones[b] = to[j] + to[j + 3];
+            bones[b + 1] = to[j + 1] + to[j + 4];
+            bones[b + 2] = to[j + 2] + to[j + 5];
+            bones[b + 3] =
+                4 *
+                sq(
+                    SILK_LIMBS.near +
+                        reach +
+                        0.5 *
+                            Math.sqrt(
+                                sq(to[j + 3] - to[j]) +
+                                    sq(to[j + 4] - to[j + 1]) +
+                                    sq(to[j + 5] - to[j + 2]),
+                            ),
+                );
+        }
+    }
+
     /** Takes each arm's side from where the cloth in `state` lies of it, as the arms are at `o` of `to`: the nearer the cloth, the more it says. */
     private sideOf(
         cloth: SilkCloth,
@@ -999,6 +1030,14 @@ export class SilkSprings {
         const L = SILK_LIMBS;
         const c = to[o + 9];
         const s = to[o + 10];
+        const { turned, bones } = this;
+        for (let i = 0, j = 0; j < turned.length; i += 9, j += 3) {
+            turned[j] = c * state[i + 6] - s * state[i + 8];
+            turned[j + 1] = state[i + 7];
+            turned[j + 2] = s * state[i + 6] + c * state[i + 8];
+        }
+        // the outer half of a segment is no longer than this, and half of that is its reach
+        const reach = (1.1 * cloth.fly) / segments / 4;
         for (let arm = 0; arm < 2; arm++) {
             const q = this.nodes * 9 + arm * 3;
             const p = o + ARMS + arm * ARM;
@@ -1006,61 +1045,47 @@ export class SilkSprings {
             const ex = to[p + 3];
             const ez = to[p + 5];
             const el = L.outside / (Math.sqrt(ex * ex + ez * ez) || 1);
-            for (let limb = 0; limb < 2; limb++) {
-                const j = p + limb * 3;
-                this.bones[arm * 2 + limb] =
-                    0.5 *
-                    Math.sqrt(
-                        sq(to[j + 3] - to[j]) +
-                            sq(to[j + 4] - to[j + 1]) +
-                            sq(to[j + 5] - to[j + 2]),
-                    );
-            }
+            this.bonesOf(to, p, reach);
             let sx = L.keeps * state[q] + el * ex;
             let sy = L.keeps * state[q + 1];
             let sz = L.keeps * state[q + 2] + el * ez;
             for (let r = 0; r < rows; r++) {
-                const down = (r / (rows - 1)) * cloth.header;
-                let ax = to[o] - down * to[o + 3];
-                let ay = to[o + 1] - down * to[o + 4];
-                let az = to[o + 2] - down * to[o + 5];
-                for (let k = 0; k < segments; k++) {
-                    const i = (r * segments + k) * 9;
-                    const bx = c * state[i + 6] - s * state[i + 8];
-                    const by = state[i + 7];
-                    const bz = s * state[i + 6] + c * state[i + 8];
-                    // (the cloth at the sleeve is where its pole is, and chose no side)
-                    const tells = (2 * k) / (segments - 1);
-                    const mx = 0.5 * (ax + bx);
-                    const my = 0.5 * (ay + by);
-                    const mz = 0.5 * (az + bz);
-                    const half =
-                        0.5 *
-                        Math.sqrt(sq(bx - mx) + sq(by - my) + sq(bz - mz));
-                    for (let limb = 0; limb < 2 && k > 0; limb++) {
-                        const j = p + limb * 3;
+                // (the cloth at the sleeve is where its pole is, and chose no side)
+                for (let k = 1; k < segments; k++) {
+                    const i = (r * segments + k) * 3;
+                    const bx = turned[i];
+                    const by = turned[i + 1];
+                    const bz = turned[i + 2];
+                    const mx = 0.5 * (turned[i - 3] + bx);
+                    const my = 0.5 * (turned[i - 2] + by);
+                    const mz = 0.5 * (turned[i - 1] + bz);
+                    for (let limb = 0; limb < 2; limb++) {
                         // (out of its reach)
-                        const b = this.bones[arm * 2 + limb];
+                        const b = limb * 4;
                         if (
-                            sq(mx + bx - to[j] - to[j + 3]) +
-                                sq(my + by - to[j + 1] - to[j + 4]) +
-                                sq(mz + bz - to[j + 2] - to[j + 5]) >
-                            4 * sq(L.near + half + b)
+                            sq(mx + bx - bones[b]) +
+                                sq(my + by - bones[b + 1]) +
+                                sq(mz + bz - bones[b + 2]) >
+                            bones[b + 3]
                         )
                             continue;
-                        nearest(mx, my, mz, bx, by, bz, to, j);
+                        FROM.x = mx;
+                        FROM.y = my;
+                        FROM.z = mz;
+                        OFF.x = bx;
+                        OFF.y = by;
+                        OFF.z = bz;
+                        nearest(to, p + limb * 3);
                         const d = Math.sqrt(
                             sq(NEAR.x) + sq(NEAR.y) + sq(NEAR.z),
                         );
                         if (d >= L.near || d < 1e-6) continue;
+                        const tells = (2 * k) / (segments - 1);
                         const w = (tells * sq(1 - d / L.near)) / d;
                         sx += w * NEAR.x;
                         sy += w * NEAR.y;
                         sz += w * NEAR.z;
                     }
-                    ax = bx;
-                    ay = by;
-                    az = bz;
                 }
             }
             const l = Math.sqrt(sx * sx + sy * sy + sz * sz);
@@ -1099,6 +1124,7 @@ export class SilkSprings {
             before[i * 3 + 2] = state[i * 9 + 2];
         }
         // the two reads turned the way the field is
+        const dying = this.diesOver(h);
         const cA = reads[oA + 9];
         const sA = reads[oA + 10];
         const cB = to[oB + 9];
@@ -1170,7 +1196,7 @@ export class SilkSprings {
         const turnY = ((aYz * Yx - aYx * Yz) * al) / h;
         const turnZ = ((aYx * Yy - aYy * Yx) * al) / h;
         const spin = this.nodes * 9 + 7;
-        const gathers = 1 - Math.exp(-h / P.gathers);
+        const { gathers } = dying;
         let Wx = state[spin] + gathers * (turnX - state[spin]);
         let Wy = state[spin + 1] + gathers * (turnY - state[spin + 1]);
         let Wz = state[spin + 2] + gathers * (turnZ - state[spin + 2]);
@@ -1201,7 +1227,7 @@ export class SilkSprings {
         const ownX = Xx + climbs * Yy * Yx;
         const ownY = Xy - climbs * lean;
         const ownZ = Xz + climbs * Yy * Yz;
-        const { pulls } = this;
+        const { pulls, winds } = this;
         // how much the travel has of the air there is, over its own square:
         // the pole's sweep stirs up the rest
         const swept =
@@ -1210,11 +1236,7 @@ export class SilkSprings {
                 sq(bTz - mid * bYz - aMz)) /
             (h * h);
         const gust = this.nodes * 9 + 6;
-        state[gust] = Math.max(
-            state[gust] * Math.exp(-h / P.gust),
-            swept - sq(P.calm),
-            0,
-        );
+        state[gust] = Math.max(state[gust] * dying.gust, swept - sq(P.calm), 0);
         const pace = vx * vx + vz * vz;
         const travels = 1 / (pace + sq(P.ahead) + P.sweep * state[gust]);
         for (let r = 0; r < rows; r++) {
@@ -1245,30 +1267,43 @@ export class SilkSprings {
             pulls[r * 3] = px;
             pulls[r * 3 + 1] = side * ownY;
             pulls[r * 3 + 2] = pz;
+            // the air on this strip: against where its part of the sleeve goes
+            const at = r / (rows - 1);
+            const q = (at + (0.5 - at) * P.together) * H;
+            const wx = (bTx - q * bYx - aTx + q * aYx) / h + P.travelAir * vx;
+            const wy = (bTy - q * bYy - aTy + q * aYy) / h;
+            const wz = (bTz - q * bYz - aTz + q * aYz) / h + P.travelAir * vz;
+            const w = Math.sqrt(wx * wx + wy * wy + wz * wz) / P.airSpeed;
+            const air = -w / ((1 + w) * P.airSpeed);
+            const Fx = gx + air * wx;
+            const Fy = gy + air * wy;
+            const Fz = gz + air * wz;
+            const Fp = Fx * Yx + Fy * Yy + Fz * Yz;
+            const g = r * WIND;
+            winds[g] = Fx;
+            winds[g + 1] = Fy;
+            winds[g + 2] = Fz;
+            winds[g + 3] = Math.sqrt(Fx * Fx + Fy * Fy + Fz * Fz);
+            winds[g + 4] = Fp;
+            winds[g + 5] = Fx - Fp * Yx;
+            winds[g + 6] = Fy - Fp * Yy;
+            winds[g + 7] = Fz - Fp * Yz;
+            winds[g + 8] = 1 / (1 + sq(P.limpAir / (w * P.airSpeed + 1e-6)));
         }
+        const cushioned = sq(SILK_BODY.trunk[0] * tall + P.cushion + 1e-6);
         for (let k = 0; k < segments; k++) {
             const K = segs[k];
             const w2 = h * K.rate * K.rate;
-            const dies = Math.exp(-K.fade * h);
+            const dies = dying.fade[k];
+            const goes = P.carried * (1 - dies);
+            const all = 1 / (1 + K.open + (k > 0 ? K.follow : 0) + 2 * P.weave);
             for (let r = 0; r < rows; r++) {
                 const i = (r * segments + k) * 9;
                 const b = (r * segments + k) * 3;
                 const ox = pulls[r * 3];
                 const oy = pulls[r * 3 + 1];
                 const oz = pulls[r * 3 + 2];
-                // the air on this strip: against where its part of the sleeve goes
-                const at = r / (rows - 1);
-                const q = (at + (0.5 - at) * P.together) * H;
-                const wx =
-                    (bTx - q * bYx - aTx + q * aYx) / h + P.travelAir * vx;
-                const wy = (bTy - q * bYy - aTy + q * aYy) / h;
-                const wz =
-                    (bTz - q * bYz - aTz + q * aYz) / h + P.travelAir * vz;
-                const w = Math.sqrt(wx * wx + wy * wy + wz * wz) / P.airSpeed;
-                const air = -w / ((1 + w) * P.airSpeed);
-                let Fx = gx + air * wx;
-                let Fy = gy + air * wy;
-                let Fz = gz + air * wz;
+                const g = r * WIND;
                 // a spin flings it out from the pole's middle, and it trails its own way round
                 const rx = state[i + 6] - Mx;
                 const ry = state[i + 7] - My;
@@ -1285,9 +1320,7 @@ export class SilkSprings {
                 const Cx = out * ux + back * (Wy * uz - Wz * uy);
                 const Cy = out * uy + back * (Wz * ux - Wx * uz);
                 const Cz = out * uz + back * (Wx * uy - Wy * ux);
-                const F =
-                    Math.sqrt(Fx * Fx + Fy * Fy + Fz * Fz) +
-                    Math.sqrt(Cx * Cx + Cy * Cy + Cz * Cz);
+                const F = winds[g + 3] + Math.sqrt(Cx * Cx + Cy * Cy + Cz * Cz);
                 // the body holds it off
                 let hold = 0;
                 let nx = 0;
@@ -1296,7 +1329,8 @@ export class SilkSprings {
                     const x = state[i + 6];
                     const y = state[i + 7];
                     const z = state[i + 8];
-                    if (y < tall + 0.1) {
+                    // (as wide as it is anywhere, and no nearer)
+                    if (y < tall + 0.1 && x * x + z * z < cushioned) {
                         const bx = cB * x - sB * z;
                         const bz = sB * x + cB * z;
                         const A = SILK_BODY.trunk[0] * tall;
@@ -1319,25 +1353,25 @@ export class SilkSprings {
                     }
                 }
                 // square to the pole at the sleeve, and open
-                const Fp = Fx * Yx + Fy * Yy + Fz * Yz;
+                const Fp = winds[g + 4];
                 const f = 1 / (F + P.slack);
                 const own = 1 + P.outdone * ((1 + P.slack) * f - 1);
-                let qx = (Fx - Fp * Yx) * f + own * ox;
-                let qy = (Fy - Fp * Yy) * f + own * oy;
-                let qz = (Fz - Fp * Yz) * f + own * oz;
+                let qx = winds[g + 5] * f + own * ox;
+                let qy = winds[g + 6] * f + own * oy;
+                let qz = winds[g + 7] * f + own * oz;
                 const qp = qx * Yx + qy * Yy + qz * Yz;
                 qx -= qp * Yx;
                 qy -= qp * Yy;
                 qz -= qp * Yz;
-                const blown = 1 / (1 + sq(P.limpAir / (w * P.airSpeed + 1e-6)));
+                const blown = winds[g + 8];
                 const firmly = P.limp + (1 - P.limp) * blown;
                 const ql =
                     (firmly * K.open) /
                     Math.sqrt(qx * qx + qy * qy + qz * qz + 0.05);
                 const sleeve = firmly * K.square * Fp;
-                Fx = (Fx - sleeve * Yx) * f;
-                Fy = (Fy - sleeve * Yy) * f;
-                Fz = (Fz - sleeve * Yz) * f;
+                const Fx = (winds[g] - sleeve * Yx) * f;
+                const Fy = (winds[g + 1] - sleeve * Yy) * f;
+                const Fz = (winds[g + 2] - sleeve * Yz) * f;
                 let Tx = Fx + Cx * f + ql * qx + nx;
                 let Ty = Fy + Cy * f + ql * qy;
                 let Tz = Fz + Cz * f + ql * qz + nz;
@@ -1366,12 +1400,9 @@ export class SilkSprings {
                 const dx = before[b];
                 const dy = before[b + 1];
                 const dz = before[b + 2];
-                const all =
-                    1 / (1 + K.open + (k > 0 ? K.follow : 0) + 2 * P.weave);
                 const firm = (Math.min(pull * all, 1) / pull) * w2;
                 const Td = Tx * dx + Ty * dy + Tz * dz;
                 // (dying toward the spin, not toward still)
-                const goes = P.carried * (1 - dies);
                 let sx =
                     (state[i + 3] + firm * (Tx - Td * dx)) * dies +
                     goes * (Wy * dz - Wz * dy);
@@ -1440,18 +1471,20 @@ export class SilkSprings {
 
         // laid out from the pole, kept off the body and the ground
         const apart = (H / (rows - 1)) * 1.03;
-        const grip = 1 - Math.exp(-P.grip * h);
-        if (arms)
-            limbsOf(
-                to,
-                oB,
-                state,
-                this.nodes * 9,
-                tall,
-                P.skin,
-                this.free,
-                this.limbs,
-            );
+        const { grip } = dying;
+        this.limbsRead = false;
+        // (a hand on the pole is in nobody's way)
+        const hands = arms && (this.free[0] > 0 || this.free[1] > 0);
+        // no segment is longer than this, however it is pushed
+        const longest = 1.1 * whole;
+        if (arms) this.ballsOf(to, oB, tall, longest / 2, apart / 2);
+        const { balls } = this;
+        // and one this far from the upright can't touch the body
+        const wide = sq(
+            (SILK_BODY.trunk[0] + SILK_LIMBS.headBack) * tall +
+                P.skin +
+                longest / 2,
+        );
         for (let k = 0; k < segments; k++) {
             for (let r = 0; r < rows; r++) {
                 const i = (r * segments + k) * 9;
@@ -1527,37 +1560,57 @@ export class SilkSprings {
                 }
                 for (let pass = 0; pass < 2; pass++) {
                     let touched = false;
+                    let byArms = 0;
+                    let byBody = false;
                     if (tall > 0) {
-                        const px = cB * ax - sB * az;
-                        const pz = sB * ax + cB * az;
+                        const dx = x - ax;
+                        const dy = y - ay;
+                        const dz = z - az;
+                        const mx = 0.5 * (ax + x);
+                        const my = 0.5 * (ay + y);
+                        const mz = 0.5 * (az + z);
+                        const long =
+                            dx * dx + dy * dy + dz * dz > longest * longest;
+                        if (arms) {
+                            const nearL =
+                                sq(mx - balls[0]) +
+                                    sq(my - balls[1]) +
+                                    sq(mz - balls[2]) <
+                                balls[3];
+                            const nearR =
+                                sq(mx - balls[4]) +
+                                    sq(my - balls[5]) +
+                                    sq(mz - balls[6]) <
+                                balls[7];
+                            byArms =
+                                (long || nearL ? 1 : 0) +
+                                (long || nearR ? 2 : 0);
+                        }
+                        byBody = long || mx * mx + mz * mz < wide;
+                    }
+                    if (byArms > 0 || byBody) {
+                        FROM.x = cB * ax - sB * az;
+                        FROM.y = ay;
+                        FROM.z = sB * ax + cB * az;
                         OFF.x = cB * x - sB * z;
                         OFF.y = y;
                         OFF.z = sB * x + cB * z;
                         OFF.by = 0;
-                        if (arms)
+                        if (byArms > 0)
                             offArms(
-                                px,
-                                ay,
-                                pz,
                                 to,
                                 oB,
-                                this.limbs,
+                                this.limbsAt(to, oB, state, tall),
                                 r > 0 ? apart / 2 : 0,
                                 r < rows - 1 ? apart / 2 : 0,
+                                byArms,
                             );
-                        offBody(
-                            px,
-                            ay,
-                            pz,
-                            OFF.x,
-                            OFF.y,
-                            OFF.z,
-                            cB * state[i + 6] - sB * state[i + 8],
-                            wasY,
-                            sB * state[i + 6] + cB * state[i + 8],
-                            tall,
-                            P.skin,
-                        );
+                        if (byBody || OFF.by > 0) {
+                            WAS.x = cB * state[i + 6] - sB * state[i + 8];
+                            WAS.y = wasY;
+                            WAS.z = sB * state[i + 6] + cB * state[i + 8];
+                            offBody(tall, P.skin);
+                        }
                         if (OFF.by > 0) {
                             touched = true;
                             // (no faster than cloth slides around)
@@ -1670,7 +1723,8 @@ export class SilkSprings {
             }
             // and that tightening never draws one back into a hand: cloth
             // there has only the hand's side to go to
-            if (arms) this.offHandsAfter(k, state, to, oB, cB, sB, H, whole, h);
+            if (hands)
+                this.offHandsAfter(k, state, to, oB, cB, sB, H, whole, h, tall);
         }
         if (arms) this.sideOf(cloth, to, oB, state);
     }
@@ -1681,6 +1735,7 @@ export class SilkSprings {
      * cloth would otherwise end up between two strips, or in one. Only to
      * the hand's side of the cloth, as fast as cloth slides around it.
      */
+    // eslint-disable-next-line max-lines-per-function -- its scalars are kept off the heap
     private offHandsAfter(
         k: number,
         state: Float64Array,
@@ -1691,9 +1746,10 @@ export class SilkSprings {
         H: number,
         whole: number,
         h: number,
+        tall: number,
     ): void {
         const { rows, segments } = this.net;
-        const { limbs } = this;
+        const limbs = this.limbsAt(to, oB, state, tall);
         const apart = (H / (rows - 1)) * 1.03;
         const reach = whole + apart / 2 + SILK_LIMBS.past;
         const nearL = nearSq(limbs, HAND_L, reach);
@@ -1720,15 +1776,16 @@ export class SilkSprings {
             if (far(limbs, HAND_L, nearL) && far(limbs, HAND_R, nearR))
                 continue;
             OFF.by = 0;
+            FROM.x = cB * ax - sB * az;
+            FROM.y = ay;
+            FROM.z = sB * ax + cB * az;
             offArms(
-                cB * ax - sB * az,
-                ay,
-                sB * ax + cB * az,
                 to,
                 oB,
-                this.limbs,
+                limbs,
                 r > 0 ? apart / 2 : 0,
                 r < rows - 1 ? apart / 2 : 0,
+                3,
                 true,
             );
             if (!(OFF.by > 0)) continue;
@@ -1760,6 +1817,80 @@ export class SilkSprings {
             state[i + 6] = ax + l * ex;
             state[i + 7] = ay + l * ey;
             state[i + 8] = az + l * ez;
+        }
+    }
+
+    /** What dies away over a step of `h` s. */
+    private diesOver(h: number): SilkSprings["dying"] {
+        const { dying: d, segs } = this;
+        if (d.at === h) return d;
+        const P = SILK_SPRINGS;
+        d.at = h;
+        for (let k = 0; k < segs.length; k++)
+            d.fade[k] = Math.exp(-segs[k].fade * h);
+        d.gathers = 1 - Math.exp(-h / P.gathers);
+        d.gust = Math.exp(-h / P.gust);
+        d.grip = 1 - Math.exp(-P.grip * h);
+        return d;
+    }
+
+    /** The arms' limbs at `oB` of `to` ({@link limbsOf}), worked out once a step, if any of the cloth is near one. */
+    private limbsAt(
+        to: Float64Array,
+        oB: number,
+        state: Float64Array,
+        tall: number,
+    ): Float64Array {
+        const { limbs, free } = this;
+        if (this.limbsRead) return limbs;
+        this.limbsRead = true;
+        limbsOf(
+            to,
+            oB,
+            state,
+            this.nodes * 9,
+            tall,
+            SILK_SPRINGS.skin,
+            free,
+            limbs,
+        );
+        return limbs;
+    }
+
+    /**
+     * Writes {@link balls} for the arms at `o` of `to`: a segment reaching
+     * `half` m from its middle, and answering for `apart` m of cloth either
+     * side, touches nothing of an arm whose ball its middle is outside.
+     */
+    private ballsOf(
+        to: Float64Array,
+        o: number,
+        tall: number,
+        half: number,
+        apart: number,
+    ): void {
+        const { balls } = this;
+        const c = to[o + 9];
+        const s = to[o + 10];
+        const { arm: thick, past } = SILK_LIMBS;
+        // (the pole's way up isn't quite a unit long: `apart` is taken twice)
+        const room = thick[2] * tall + SILK_SPRINGS.skin + past + 2 * apart;
+        for (let arm = 0; arm < 2; arm++) {
+            const p = o + ARMS + arm * ARM;
+            const x = 0.5 * (to[p] + to[p + 9]);
+            const y = 0.5 * (to[p + 1] + to[p + 10]);
+            const z = 0.5 * (to[p + 2] + to[p + 11]);
+            let most = 0;
+            for (let j = p; j < p + ARM; j += 3)
+                most = Math.max(
+                    most,
+                    sq(to[j] - x) + sq(to[j + 1] - y) + sq(to[j + 2] - z),
+                );
+            const b = arm * 4;
+            balls[b] = c * x + s * z;
+            balls[b + 1] = y;
+            balls[b + 2] = -s * x + c * z;
+            balls[b + 3] = sq(Math.sqrt(most) + room + half);
         }
     }
 
