@@ -18,6 +18,9 @@
  * - The leg turn's per-row data (`writeTurnData`) sits in the root bone's
  *   matrix's fourth row, which no vertex uses: the `w` of its first three
  *   texels.
+ * - A hand bone's fourth row is its hand's shape (`core/marchers/hand.ts`):
+ *   close, roll and tilt, and 1 plus the lift, so a matrix with none is a
+ *   flat hand. The compose pass carries the row through untouched.
  *
  * The bake is a per-session cache: never saved, rebuilt from the GLB clips
  * each time the 3D View opens, so the format can change without a file
@@ -412,6 +415,24 @@ export function readTurnData(
     return src.data[
         sourceOffset(src, bones, row, root) + k * TEXEL_FLOATS + TURN_LANE
     ];
+}
+
+/**
+ * Writes the shape of the hand on bone `hand` (`HandShape`: close, roll,
+ * tilt, lift) into its matrix's fourth row in row `row`.
+ */
+export function writeHandShape(
+    img: BakeImage,
+    bones: number,
+    row: number,
+    hand: number,
+    [close, roll, tilt, lift]: readonly [number, number, number, number],
+): void {
+    const o = boneOffset(img, bones, row, hand) + TURN_LANE;
+    img.data[o] = close;
+    img.data[o + TEXEL_FLOATS] = roll;
+    img.data[o + 2 * TEXEL_FLOATS] = tilt;
+    img.data[o + 3 * TEXEL_FLOATS] = 1 + lift;
 }
 
 /** The uniforms {@link BAKE_GLSL} reads, but `uTurnRoot` (the compose setup's). */

@@ -56,6 +56,13 @@ of the bake, was removed on 2026-12-11 because nothing used it.
   RGBA32F texels, a column each: 24 bones (23 and the prop bone), 96 texels.
 - The root bone's fourth matrix row carries the leg turn's per-row data: the
   upper body's column (x, z) and the hip line's yaw.
+- A hand bone's fourth row in a guard hold's or move's Horn row is the hand's
+  shape (`writeHandShape`, `core/marchers/hand.ts`): close, roll, tilt and 1
+  plus the lift. Any other row's is (0, 0, 0, 1), a flat hand. Composing
+  keeps the row, and only the guard's hands mesh (`marchers/handSet.ts`)
+  reads it. `Composer.boneInto` and `bonesInto` give plain matrices without
+  it. After `composeSlot` itself, clear it before multiplying a point by a composed hand bone with
+  a perspective divide (`Vector3.applyMatrix4`).
 - Rows wrap into columns as tall as the device allows, and the texture is
   as wide: `bakeLimits` takes `renderer.capabilities.maxTextureSize` and
   clamps it from 2,048 to 4,096 (`MAX_TEXTURE`). At 4,096 a bake holds 42

@@ -210,8 +210,8 @@ that stored `sabre.toss1` opens as a 1.
   written sequence brings the left arm to the side; the owner's rule wins.
 - **The catch** (owner's rule; grips a first take, 2026-12-12): straight into
   right flat, the right hand under the blade at mid-arc and the left on the
-  hilt, the hands there a quarter count early. The thumb wrapping the blade
-  can't be shown: the hand has no fingers.
+  hilt, the hands there a quarter count early. The hands close on the
+  hilt and round the blade, the thumb over the fingertips.
 
 ## Blade toss
 
@@ -237,7 +237,8 @@ the cue's setting holds the range.
   for the side and rises out to the performer's left, a little above level
   at the release and straight up a moment later, for the rest of the air. It
   stays clear of the sabre all the way.
-- **The thumb on the back edge** can't be shown: the hand has no fingers.
+- **The thumb on the back edge** isn't shown: the hand closes round the
+  blade with the thumb over the fingertips, as on a pole.
 - **The catch** is right flat, in both hands, as the hilt toss's. A catch on
   the blade is later work.
 
