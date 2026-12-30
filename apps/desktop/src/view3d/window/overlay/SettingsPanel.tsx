@@ -19,6 +19,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { T, useTranslate } from "@tolgee/react";
 import { FileIcon, MonitorIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import {
+    Button,
     Input,
     Switch,
     TabContent,
@@ -40,6 +41,8 @@ import { DirectionChangeStatus } from "./DirectionChangeProgress";
 import { KITS_WITH_OWN_FIELD } from "@/view3d/core/venueSettings";
 import { HairPicker, useHairGroups } from "./HairControls";
 import { LookDefaults } from "./LookDefaults";
+import { LooksPanel } from "./LooksPanel";
+import { useLooksStore } from "../looksStore";
 import { UniformTemplateControls } from "./UniformTemplateControls";
 import { UniformImportControls } from "./UniformImportControls";
 import { UniformItemsControls } from "./UniformItemsControls";
@@ -105,6 +108,13 @@ export function SettingsPanel({
         () => initialTab ?? loadSettingsTab(),
     );
     const customUniforms = useCustomUniforms();
+    const looksOpen = useLooksStore((s) => s.open);
+    const openLooks = useLooksStore((s) => s.setOpen);
+    // picking in the scene goes with the panel
+    useEffect(() => () => openLooks(false), [openLooks]);
+    useEffect(() => {
+        if (tab !== "performers") openLooks(false);
+    }, [tab, openLooks]);
 
     return (
         <section
@@ -189,40 +199,58 @@ export function SettingsPanel({
                     value="performers"
                     className="flex min-h-0 flex-col gap-16 overflow-y-auto p-12"
                 >
-                    <DirectionChangeStatus />
-                    <SavedNote
-                        icon={FileIcon}
-                        text={t("view3d.settings.showNote")}
-                    />
-                    <Row
-                        label={
-                            customUniforms ? (
-                                <PreviewTitle>
-                                    {t("view3d.settings.uniforms")}
-                                </PreviewTitle>
-                            ) : (
-                                t("view3d.settings.uniforms")
-                            )
-                        }
-                        stacked
-                    >
-                        <UniformPicker />
-                        <UniformTemplateControls />
-                        <UniformImportControls />
-                    </Row>
-                    <UniformModesControls />
-                    <UniformItemsControls />
-                    <Row label={t("view3d.settings.brassFinish")}>
-                        <BrassFinishPicker />
-                    </Row>
-                    <Row label={t("view3d.settings.tuba")}>
-                        <TubaPicker />
-                    </Row>
-                    <Row label={t("view3d.settings.guardUniforms")} stacked>
-                        <GuardUniformPicker />
-                    </Row>
-                    <HairRows />
-                    <LookDefaults />
+                    {looksOpen ? (
+                        <LooksPanel onBack={() => openLooks(false)} />
+                    ) : (
+                        <>
+                            <DirectionChangeStatus />
+                            <SavedNote
+                                icon={FileIcon}
+                                text={t("view3d.settings.showNote")}
+                            />
+                            <Row
+                                label={
+                                    customUniforms ? (
+                                        <PreviewTitle>
+                                            {t("view3d.settings.uniforms")}
+                                        </PreviewTitle>
+                                    ) : (
+                                        t("view3d.settings.uniforms")
+                                    )
+                                }
+                                stacked
+                            >
+                                <UniformPicker />
+                                <UniformTemplateControls />
+                                <UniformImportControls />
+                            </Row>
+                            <UniformModesControls />
+                            <UniformItemsControls />
+                            <Row label={t("view3d.settings.brassFinish")}>
+                                <BrassFinishPicker />
+                            </Row>
+                            <Row label={t("view3d.settings.tuba")}>
+                                <TubaPicker />
+                            </Row>
+                            <Row
+                                label={t("view3d.settings.guardUniforms")}
+                                stacked
+                            >
+                                <GuardUniformPicker />
+                            </Row>
+                            <HairRows />
+                            <Button
+                                variant="secondary"
+                                size="compact"
+                                onClick={() => openLooks(true)}
+                                className="self-start"
+                                data-testid="view3d-looks-open"
+                            >
+                                {t("view3d.people.open")}
+                            </Button>
+                            <LookDefaults />
+                        </>
+                    )}
                 </TabContent>
                 <TabContent
                     value="preferences"

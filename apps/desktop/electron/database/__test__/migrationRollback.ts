@@ -283,6 +283,8 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
     },
     // How groups look in the 3D View (ADR 0010): a new table only.
     33: (db) => dropTables(db, ["view3d_looks"]),
+    // Looks picked for performers (ADR 0010): a new table only.
+    34: (db) => dropTables(db, ["view3d_people"]),
 };
 
 /**

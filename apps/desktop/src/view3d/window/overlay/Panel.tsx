@@ -136,6 +136,7 @@ export function Segmented<T extends string>({
     value,
     options,
     onChange,
+    onSame,
     onUnavailable,
     label,
     testId,
@@ -144,6 +145,8 @@ export function Segmented<T extends string>({
     value: T | null;
     options: readonly SegmentOption<T>[];
     onChange: (value: T) => void;
+    /** A click on the option already on, for a panel where that means something. */
+    onSame?: () => void;
     /** A click on an option that is `unavailable`, with its reason. */
     onUnavailable?: (value: T, reason: string) => void;
     label: string;
@@ -157,7 +160,7 @@ export function Segmented<T extends string>({
             value={value ?? ""}
             // Radix sends "" when the active item is clicked again; keep it.
             onValueChange={(next: string) => {
-                if (!next) return;
+                if (!next) return onSame?.();
                 const reason = options.find(
                     (o) => o.value === next,
                 )?.unavailable;

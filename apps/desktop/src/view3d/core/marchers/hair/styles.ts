@@ -195,6 +195,15 @@ function lighter(color: number, by: number): number {
     return (f(16) << 16) | (f(8) << 8) | f(0);
 }
 
+/** The natural color performer `id`'s hair is a shade of, at skin tone `tone`. */
+export const hairColorFor = (id: number, tone: number): HairColorName =>
+    pick(
+        (Object.keys(HAIR_COLORS) as HairColorName[]).map(
+            (n) => [n, COLOR_WEIGHTS[n][tone]] as const,
+        ),
+        draw(id, 0x2f6b9d11),
+    );
+
 /**
  * The hair performer `id` wears, for their body's `frame` and skin tone
  * `tone` (0 the lightest to 5): the same every time.
@@ -206,14 +215,12 @@ export function hairFor(
 ): Hair {
     const spread = (salt: number, by: number) =>
         1 + (draw(id, salt) * 2 - 1) * by;
-    const names = Object.keys(HAIR_COLORS) as HairColorName[];
-    const color = pick(
-        names.map((n) => [HAIR_COLORS[n], COLOR_WEIGHTS[n][tone]] as const),
-        draw(id, 0x2f6b9d11),
-    );
     return {
         style: pick(styleWeights(frame, tone), draw(id, 0x51ed270b)),
-        color: lighter(color, spread(0x7c3a11e5, COLOR_SPREAD)),
+        color: lighter(
+            HAIR_COLORS[hairColorFor(id, tone)],
+            spread(0x7c3a11e5, COLOR_SPREAD),
+        ),
         length: spread(0x1b56c4e9, LENGTH_SPREAD),
         volume: spread(0x63d83595, VOLUME_SPREAD),
     };
