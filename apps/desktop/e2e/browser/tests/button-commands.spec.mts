@@ -1,11 +1,17 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { canvasScale, expectCanvasMatchesShow, waitForIdle } from "../app.mjs";
+import {
+    canvasScale,
+    expectCanvasMatchesShow,
+    selectPage,
+    waitForIdle,
+} from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
+import type { Query } from "../fixtures.mjs";
 
-// Buttons registered as commands, with no default key (fork #1500, part 1):
-// the command palette lists them under the button's name and running one does
-// what the button does.
+// Buttons registered as commands, with no default key (fork #1500, parts 1
+// and 2): the command palette lists them under the button's name and running
+// one does what the button does.
 
 const PAGE_0: SeedPosition[] = [
     [1, 503, 304],
@@ -152,5 +158,99 @@ test.describe("with keys of the user's own", () => {
             page.getByRole("option", { name: "Marchers panel" }),
         ).toBeVisible();
         await page.screenshot({ path: test.info().outputPath("palette.png") });
+    });
+});
+
+// Part 2: the page commands act on the selected page, and the selection edits
+// that take a number ask for it in the command bar.
+test.describe("page and selection-edit commands", () => {
+    const AT: SeedPosition[] = [
+        [1, 503, 304],
+        [2, 603, 354],
+    ];
+    test.use({
+        seedSql: seedShowSql({
+            beats: 24,
+            pageStarts: [1, 9],
+            measureStarts: [1, 5, 9, 13, 17, 21],
+            marchers: AT.map(([id]) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [AT, AT, AT],
+        }),
+    });
+
+    /** The page flags' start beats. */
+    const pageStarts = async (show: { query: Query }) =>
+        (
+            await show.query<{ start_beat: number }>(
+                "SELECT start_beat FROM pages ORDER BY start_beat",
+            )
+        ).map((r) => r.start_beat);
+
+    test("the palette splits and deletes the selected page, and not the first page", async ({
+        show,
+    }) => {
+        const { page } = show;
+        expect(await pageStarts(show)).toEqual([0, 1, 9]);
+
+        // The show opens on its first page: nothing to split or delete, and it says why
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.getByPlaceholder("Search commands…").fill("Delete page");
+        const off = page.getByRole("option", { name: "Delete page" }).first();
+        await expect(off).toBeVisible();
+        await expect(off).toContainText(
+            "Not on the first page, the start of the show",
+        );
+        await page.screenshot({
+            path: test.info().outputPath("first-page-reason.png"),
+        });
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Escape");
+        await expect(page.getByPlaceholder("Search commands…")).toHaveCount(0);
+        expect(await pageStarts(show)).toEqual([0, 1, 9]);
+
+        await selectPage(show, "Page 1");
+        await runFromPalette(page, "Split page");
+        await expect.poll(() => pageStarts(show)).toEqual([0, 1, 5, 9]);
+        await waitForIdle(page);
+
+        // The Inspector's button does the same to the page it shows
+        await selectPage(show, "Page 1");
+        await page.getByRole("button", { name: "Split page" }).click();
+        await expect.poll(() => pageStarts(show)).toEqual([0, 1, 3, 5, 9]);
+        await waitForIdle(page);
+
+        await selectPage(show, "Page 1");
+        await runFromPalette(page, "Delete page");
+        await expect.poll(() => pageStarts(show)).toHaveLength(4);
+    });
+
+    test("the palette asks for a rounding step and sets it", async ({
+        show,
+    }) => {
+        const { page } = show;
+        const chip = page.getByRole("button", { name: /^X: / });
+        await expect(chip).toHaveText("X: None");
+
+        await runFromPalette(page, "Coordinate rounding: X step");
+        const answer = page.getByTestId("docked-command-input");
+        await expect(answer).toHaveValue("1");
+        await expect(page.getByTestId("docked-command-bar")).toContainText(
+            "X step size, in steps",
+        );
+        await page.screenshot({
+            path: test.info().outputPath("rounding-step-bar.png"),
+        });
+        await answer.fill("0.25");
+        await answer.press("Enter");
+        await expect(page.getByTestId("docked-command-bar")).toHaveCount(0);
+        await expect(chip).toHaveText("X: ¼");
+        await expect(page.getByRole("button", { name: /^Y: / })).toHaveText(
+            "Y: None",
+        );
     });
 });

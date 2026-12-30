@@ -24,6 +24,9 @@ const VIEW_ONLY: readonly ActionId[] = [
     "toolbarTabShapes",
     "toolbarTabPaths",
     "toolbarTabSelect",
+    // part 2: the rounding step sizes are a setting
+    "setRoundingStepX",
+    "setRoundingStepY",
 ];
 
 /**

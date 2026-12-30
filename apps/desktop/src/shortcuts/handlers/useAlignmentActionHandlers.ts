@@ -1,5 +1,11 @@
 import { useTranslate } from "@tolgee/react";
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import {
+    setCoordinateRoundingStep,
+    useUiSettingsStore,
+} from "@/stores/UiSettingsStore";
+import { useRecordModeLock } from "@/pathways/recordModeLock";
+import type { ActionArgs } from "../definitions";
+import { askActionParams } from "../palette/actionSource";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { anchorPoint } from "@/field/editor/selectionPivot";
 import { getCenterFromCoordinates } from "@/utilities/CoordinateActions";
@@ -140,6 +146,35 @@ export function useAlignmentActionHandlers() {
 
     useActionHandler("toggleSnap", () =>
         useUiSettingsStore.getState().setSnap(),
+    );
+
+    // #1500: the Coordinate Rounding popover's step sizes as commands, one for each axis. The
+    // toolbar they sit in is inert in Record mode, so they're off there too
+    const recordLock = useRecordModeLock();
+    const setRoundingStep =
+        (id: "setRoundingStepX" | "setRoundingStepY", axis: "X" | "Y") =>
+        (args: ActionArgs | undefined) => {
+            const steps = Number(args?.steps);
+            // From a key: the command bar asks the step size first
+            if (args?.steps === undefined || !Number.isFinite(steps)) {
+                askActionParams(id);
+                return;
+            }
+            setCoordinateRoundingStep(axis, steps);
+        };
+    const roundingOptions = {
+        enabled: recordLock === undefined,
+        disabledReason: recordLock,
+    };
+    useActionHandler(
+        "setRoundingStepX",
+        setRoundingStep("setRoundingStepX", "X"),
+        roundingOptions,
+    );
+    useActionHandler(
+        "setRoundingStepY",
+        setRoundingStep("setRoundingStepY", "Y"),
+        roundingOptions,
     );
 
     useActionHandler(

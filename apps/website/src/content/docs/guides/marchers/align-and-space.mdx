@@ -15,6 +15,9 @@ covers:
   - action:alignHorizontally
   - action:evenlyDistributeHorizontally
   - action:evenlyDistributeVertically
+  - action:rotateSelectionByAngle
+  - action:distributeHorizontallyAtInterval
+  - action:distributeVerticallyAtInterval
   - action:flipHorizontal
   - action:flipVertical
   - action:swapMarchers
@@ -68,7 +71,7 @@ Select three or more marchers. The two at the ends stay where they are, and the 
   alt="A selected line of twelve marchers with uneven gaps. Shift+H spaces them evenly between the two at the ends."
 />
 
-To space them a set number of steps apart instead, type the number in the <Ui k="inspector.marcher.distributeStepsPlaceholder" /> box beside the button before you select it. The marcher furthest to the left as you look at the field (side to side), or furthest toward the back sideline (front to back), stays put, and the others line up that many steps from it. Clear the box to go back to spacing them between the ends.
+To space them a set number of steps apart instead, type the number in the <Ui k="inspector.marcher.distributeStepsPlaceholder" /> box beside the button before you select it. The marcher furthest to the left as you look at the field (side to side), or furthest toward the back sideline (front to back), stays put, and the others line up that many steps from it. Clear the box to go back to spacing them between the ends. In the command palette, <Ui k="actions.alignment.distributeHorizontallyAtInterval" /> and <Ui k="actions.alignment.distributeVerticallyAtInterval" /> do the same, asking for the number of steps in the command bar.
 
 Spacing doesn't straighten a line: each marcher keeps its other coordinate. Line them up first.
 
@@ -98,7 +101,7 @@ Select two or more marchers. The frame around them has square handles on its cor
 
 Only positions change: dots and drill numbers stay upright and the same size. One marcher on its own has no handles.
 
-To turn the group by an exact angle, type it in the <Ui k="inspector.marcher.rotation" plain /> box under <Ui k="inspector.marcher.rotateHeading" />. For a placed shape, use the shape's own floating editor instead.
+To turn the group by an exact angle, type it in the <Ui k="inspector.marcher.rotation" plain /> box under <Ui k="inspector.marcher.rotateHeading" />. For a placed shape, use the shape's own floating editor instead. <Ui k="actions.alignment.rotateByAngle" /> in the command palette asks for the degrees clockwise and turns the group by that much.
 
 ## Turn a group around another point
 
