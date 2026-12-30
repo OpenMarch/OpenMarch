@@ -576,14 +576,17 @@ export class MarcherBodies {
             fingers: boolean;
         },
     ) {
-        const body = bodies.get(g.type)!.mesh;
-        const source = this.blockSource ?? body.geometry;
+        const source = this.blockSource ?? bodies.get(g.type)!.mesh.geometry;
         // the plume is drawn by `plumeSet.ts`, so the body leaves its own out
         let filtered = visibleIndex(source, g.look, [PART.plume]);
         const index = filtered ?? source.index;
         // and `handSet.ts` draws these hands
         if (g.fingers && index)
-            filtered = withoutMitts(source, index, body.skeleton);
+            filtered = withoutMitts(
+                source,
+                index,
+                bodies.get(g.type)!.mesh.skeleton,
+            );
         const own: MeshEntry["own"] = filtered ? "index" : "shared";
         const geometry = composedGeometry(source, g.slots.length);
         if (filtered) geometry.setIndex(filtered);
