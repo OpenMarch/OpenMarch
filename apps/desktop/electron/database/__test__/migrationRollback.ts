@@ -281,6 +281,8 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
         dropTriggers(db);
         db.exec("ALTER TABLE marchers DROP COLUMN locked");
     },
+    // How groups look in the 3D View (ADR 0010): a new table only.
+    33: (db) => dropTables(db, ["view3d_looks"]),
 };
 
 /**

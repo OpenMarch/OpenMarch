@@ -133,6 +133,16 @@ const VIEW3D_API = {
         } satisfies View3dVenueChangeRequest),
 
     /**
+     * Asks the editor to store how the show's groups look (a
+     * `GroupLooksChange`). The editor validates it, stores it with history,
+     * then invalidates `view3d_looks`.
+     */
+    requestLooksChange: (looks: unknown) =>
+        ipcRenderer.send("view3d:venue-change-request", {
+            looks,
+        } satisfies View3dVenueChangeRequest),
+
+    /**
      * Asks the editor to store a uniform pack file in the show and dress the band in it
      * (fork #1257), as `{ id, bytes }`. The editor reads it in its uniform pack worker, stores it
      * as a show asset and points the venue at it with history, then answers on
