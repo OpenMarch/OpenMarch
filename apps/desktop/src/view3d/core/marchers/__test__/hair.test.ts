@@ -2,128 +2,170 @@ import { describe, expect, it } from "vitest";
 import {
     HAIR_COLORS,
     HAIR_STYLES,
-    WORN_HAIR_STYLES,
-    hairColor,
-    hairPieces,
-    hairStyleFor,
-    hairlineAt,
+    hairFor,
+    hairShape,
+    styleWeights,
     wearsHair,
+    type HairDetail,
+    type HairStyle,
 } from "../hair";
-import { SKIN_TONES, sectionUniform } from "../looks";
+import { ROUND_HEAD, headReach } from "../hair/head";
+import { HAIR_FLOATS } from "../hair/mesh";
+import { hairlineAt } from "../hair/shapes";
+import { SKIN_TONES, defaultPerformerBody, sectionUniform } from "../looks";
 
-describe("hairPieces", () => {
-    const [hair] = hairPieces();
+const FRAMES = ["feminine", "masculine"] as const;
+const DETAILS: HairDetail[] = ["high", "low", "block"];
+/** The styles with nothing that hangs. */
+const TIGHT = HAIR_STYLES.slice(0, HAIR_STYLES.indexOf("lowPony"));
+
+/** A shape's vertices that ride the head, not a strand. */
+function onHead(style: HairStyle, detail: HairDetail) {
+    const { data } = hairShape(style, detail);
     const points: [number, number, number][] = [];
-    for (let i = 0; i < hair.positions.length; i += 3)
-        points.push([
-            hair.positions[i],
-            hair.positions[i + 1],
-            hair.positions[i + 2],
-        ]);
+    for (let i = 0; i < data.length; i += HAIR_FLOATS)
+        if (data[i + 3] < 0) points.push([data[i], data[i + 1], data[i + 2]]);
+    return points;
+}
 
-    it("rides the head", () => expect(hair.bone).toBe("head"));
-
-    it("sits on the crown, clear of the head's top and sides", () => {
-        const top = Math.max(...points.map((p) => p[1]));
-        // the om-pose crown is at 1.80 m
-        expect(top).toBeGreaterThan(1.805);
-        expect(top).toBeLessThan(1.83);
-        const side = Math.max(...points.map((p) => Math.abs(p[0])));
-        // the head's sides are ±0.094
-        expect(side).toBeGreaterThan(0.095);
-        expect(side).toBeLessThan(0.115);
-    });
-
-    it("stops above the brow in front, over the ears at the sides and at the nape", () => {
-        expect(hairlineAt(0)).toBeGreaterThan(hairlineAt(Math.PI / 2));
-        expect(hairlineAt(Math.PI / 2)).toBeGreaterThan(hairlineAt(Math.PI));
-        // in front of the face (z > 0.07) nothing hangs below the brow, which is above the eyes
-        for (const p of points)
-            if (p[2] > 0.07) expect(p[1]).toBeGreaterThan(1.7);
-        const low = Math.min(...points.map((p) => p[1]));
-        expect(low).toBeGreaterThan(1.64);
-    });
-
-    it("faces its normals out from the skull", () => {
-        for (let i = 0; i < hair.positions.length; i += 3) {
-            const out =
-                hair.positions[i] * hair.normals[i] +
-                (hair.positions[i + 1] - 1.7) * hair.normals[i + 1] +
-                (hair.positions[i + 2] + 0.004) * hair.normals[i + 2];
-            expect(out).toBeGreaterThan(-1e-9);
-        }
-    });
-});
-
-describe("hair styles", () => {
-    it.each(HAIR_STYLES)(
-        "%s rides the head, over the skull, faces out",
-        (style) => {
-            const pieces = hairPieces(style);
-            for (const p of pieces) {
-                expect(p.bone).toBe("head");
-                expect(p.indices.length).toBeGreaterThan(0);
-                const ys: number[] = [];
-                for (let i = 1; i < p.positions.length; i += 3)
-                    ys.push(p.positions[i]);
-                // never above a hand's breadth over the crown (1.80), never below the jaw
-                expect(Math.max(...ys)).toBeLessThan(1.86);
-                expect(Math.min(...ys)).toBeGreaterThan(1.55);
-            }
-            // the shell's normals face out from the skull
-            const [shell] = pieces;
-            for (let i = 0; i < shell.positions.length; i += 3) {
-                const out =
-                    shell.positions[i] * shell.normals[i] +
-                    (shell.positions[i + 1] - 1.7) * shell.normals[i + 1] +
-                    (shell.positions[i + 2] + 0.004) * shell.normals[i + 2];
-                expect(out).toBeGreaterThan(-1e-9);
-            }
-        },
-    );
-
-    it("keeps every style's hair off the eyes", () => {
-        // the eyes span y 1.659–1.697 at the face's front
-        for (const style of HAIR_STYLES)
-            for (const p of hairPieces(style))
-                for (let i = 0; i < p.positions.length; i += 3) {
-                    const [x, y, z] = p.positions.slice(i, i + 3);
-                    if (z > 0.07 && Math.abs(x) < 0.05)
-                        expect(y, style).toBeGreaterThan(1.7);
-                }
-    });
-
-    it("draws a performer's style the same every time, from the styles worn", () => {
-        for (let seed = 0; seed < 50; seed++) {
-            expect(hairStyleFor(seed)).toBe(hairStyleFor(seed));
-            expect(WORN_HAIR_STYLES).toContain(hairStyleFor(seed));
-        }
-        const drawn = new Set(
-            Array.from({ length: 200 }, (_, s) => hairStyleFor(s, HAIR_STYLES)),
-        );
-        expect(drawn.size).toBe(HAIR_STYLES.length);
-    });
-});
-
-describe("hairColor", () => {
+describe("whose hair is whose", () => {
     it("is the same for a performer every time", () => {
-        expect(hairColor(SKIN_TONES[2], 17)).toBe(hairColor(SKIN_TONES[2], 17));
+        for (let id = 0; id < 300; id++)
+            expect(defaultPerformerBody(id).hair).toEqual(
+                defaultPerformerBody(id).hair,
+            );
+        // pinned: a show keeps its performers' hair from one version to the next
+        expect([1, 2, 3, 4, 5, 6].map((id) => hairFor(id, "feminine", 2).style))
+            .toMatchInlineSnapshot(`
+          [
+            "highPony",
+            "crop",
+            "swept",
+            "highPony",
+            "braid",
+            "crop",
+          ]
+        `);
     });
 
-    it("draws from the palette, dark for the darker skin tones", () => {
-        const dark = new Set<number>();
-        const light = new Set<number>();
-        for (let seed = 0; seed < 400; seed++) {
-            for (const t of SKIN_TONES.slice(3)) dark.add(hairColor(t, seed));
-            for (const t of SKIN_TONES.slice(0, 3))
-                light.add(hairColor(t, seed));
+    it("draws the styles by their weights on either frame, at every skin tone", () => {
+        const n = 6000;
+        for (const frame of FRAMES)
+            for (let tone = 0; tone < SKIN_TONES.length; tone++) {
+                const weights = styleWeights(frame, tone);
+                const all = weights.reduce((sum, [, w]) => sum + w, 0);
+                const drawn = new Map<HairStyle, number>();
+                for (let id = 0; id < n; id++) {
+                    const { style } = hairFor(id, frame, tone);
+                    drawn.set(style, (drawn.get(style) ?? 0) + 1);
+                }
+                for (const [style, w] of weights) {
+                    const share = w / all;
+                    const off = Math.abs((drawn.get(style) ?? 0) / n - share);
+                    // five standard errors
+                    expect(off, `${frame} ${tone} ${style}`).toBeLessThan(
+                        5 * Math.sqrt((share * (1 - share)) / n),
+                    );
+                }
+            }
+    });
+
+    it("weighs the frames differently, with no style on one alone", () => {
+        const share = (frame: (typeof FRAMES)[number], styles: HairStyle[]) => {
+            const weights = styleWeights(frame, 2);
+            const of = (list: [HairStyle, number][]) =>
+                list.reduce((sum, [, w]) => sum + w, 0);
+            return (
+                of(weights.filter(([s]) => styles.includes(s))) / of(weights)
+            );
+        };
+        for (const frame of FRAMES)
+            for (let tone = 0; tone < SKIN_TONES.length; tone++)
+                for (const [style, w] of styleWeights(frame, tone))
+                    expect(w, `${frame} ${tone} ${style}`).toBeGreaterThan(0);
+        const short: HairStyle[] = ["crop", "swept", "curls", "fade"];
+        expect(share("masculine", short)).toBeGreaterThan(0.5);
+        expect(share("feminine", short)).toBeLessThan(0.15);
+    });
+
+    it("draws natural colors: blond and copper on the lighter tones only, dark hair on every one", () => {
+        const brightness = (c: number) =>
+            0.299 * (c >> 16) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
+        const drawn = (tone: number) =>
+            Array.from({ length: 800 }, (_, id) =>
+                brightness(hairFor(id, "feminine", tone).color),
+            );
+        const light = brightness(HAIR_COLORS.lightBrown);
+        const dark = brightness(HAIR_COLORS.espresso) * 1.13;
+        for (let tone = 0; tone < SKIN_TONES.length; tone++) {
+            const all = drawn(tone);
+            expect(all.some((l) => l <= dark)).toBe(true);
+            if (tone < 2) expect(all.some((l) => l > light)).toBe(true);
+            if (tone > 3) expect(all.every((l) => l < light)).toBe(true);
         }
+    });
+
+    it("spreads length and fullness a little", () => {
+        for (let id = 0; id < 500; id++) {
+            const { length, volume } = hairFor(id, "masculine", 3);
+            expect(Math.abs(length - 1)).toBeLessThanOrEqual(0.14);
+            expect(Math.abs(volume - 1)).toBeLessThanOrEqual(0.1);
+        }
+    });
+});
+
+describe("what the styles look like", () => {
+    it("has a hairline above the brow, by the ears and at the nape", () => {
+        expect(hairlineAt(0)).toBeGreaterThan(1.72);
+        expect(hairlineAt(Math.PI / 2)).toBeLessThan(1.7);
+        expect(hairlineAt(Math.PI)).toBeLessThan(hairlineAt(Math.PI / 2));
+        expect(hairlineAt(1)).toBeCloseTo(hairlineAt(-1));
+    });
+
+    it.each(HAIR_STYLES)("%s keeps off the eyes and the face", (style) => {
+        for (const detail of ["high", "low"] as const)
+            for (const [x, y, z] of onHead(style, detail))
+                // the eyes are at 1.678
+                if (z > 0.07 && Math.abs(x) < 0.05)
+                    expect(y, detail).toBeGreaterThan(1.7);
+    });
+
+    it.each(HAIR_STYLES)("%s covers the crown and the back", (style) => {
+        // every scalp point over the hairline has hair farther out
+        const points = onHead(style, "high");
+        const top = Math.max(...points.map((p) => p[1]));
+        expect(top).toBeGreaterThan(1.8);
+        expect(top).toBeLessThan(1.95);
+        const back = points.filter(
+            ([x, y, z]) => z < 0 && Math.abs(x) < 0.03 && y > 1.66 && y < 1.74,
+        );
         expect(
-            [...dark].every((c) =>
-                HAIR_COLORS.slice(0, 3).includes(c as never),
-            ),
+            back.some(([x, y, z]) => headReach(ROUND_HEAD, x, y, z) > 1),
         ).toBe(true);
-        expect(light.size).toBe(HAIR_COLORS.length);
+    });
+
+    it("hangs only from the styles that swing", () => {
+        for (const style of HAIR_STYLES)
+            for (const detail of DETAILS) {
+                const { data, strands } = hairShape(style, detail);
+                expect(strands.length > 0, style).toBe(!TIGHT.includes(style));
+                for (let i = 0; i < data.length; i++)
+                    if (!Number.isFinite(data[i]))
+                        throw new Error(`${style} ${detail}: ${i}`);
+                for (let i = 3; i < data.length; i += HAIR_FLOATS)
+                    if (data[i] >= strands.length)
+                        throw new Error(`${style} ${detail}: no such strand`);
+            }
+    });
+
+    it("is under 1,600 triangles near the camera, 260 far from it and 200 on the block head", () => {
+        const triangles = (style: HairStyle, detail: HairDetail) =>
+            hairShape(style, detail).data.length / HAIR_FLOATS / 3;
+        for (const s of HAIR_STYLES) {
+            expect(triangles(s, "high"), s).toBeLessThan(1600);
+            expect(triangles(s, "low"), s).toBeLessThan(260);
+            expect(triangles(s, "block"), s).toBeLessThan(200);
+        }
     });
 });
 
@@ -145,9 +187,7 @@ describe("wearsHair", () => {
                     undefined,
                     undefined,
                     undefined,
-                    {
-                        tuba: "sousaphone",
-                    },
+                    { tuba: "sousaphone" },
                 ),
             ),
         ).toBe(false);

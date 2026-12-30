@@ -272,6 +272,28 @@ outline's top to its bottom at that point of the fly (a depth field
 sampled 17 times along the fly, `silkCutProfile`), so the swing silks take
 the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
 
+**Hair** (`core/marchers/hair/`, `hairSet.ts`) shows on every head without a
+hat: the guard and the front ensemble. A performer's marcher ID draws one of
+nineteen styles, a natural color, and a little length and fullness either side
+of the style's own (`styles.ts`: the weights by frame, skin tone and texture;
+every style turns up on both frames). It is `PerformerBody.hair`, so a show's
+or a performer's own choice, when there is one, only has to replace that
+field. The styles are flat-shaded shapes built in code (`shapes.ts`) and kept
+in one float texture, which the vertex shader reads by vertex number, so
+all the hair in the band is one instanced draw near the camera and one far
+from it, whatever the styles. The low tier's block heads have shapes of their
+own.
+
+Tails, braids and loose hair hang along strands of five links (`strands.ts`)
+and keep the silks' rule: where a strand is at a count is worked out from the
+head and chest over the last 1.5 to 2.5 seconds of the show, in fixed steps of show
+time, so it is the same played, scrubbed, jumped to or exported. They lie on
+the head, the neck and the performer's own back (`backOf` measures each body)
+instead of passing through. Hair swings fully within 36 m of the camera and
+hangs still from 46 m; a Full quality export swings all of it. It hangs still
+on the low tier and in the paused closed position. The 2D
+field's figures keep one plain dark crop.
+
 **Parts and finish.** The uniform shader paints parts by id; it knows ids 0
 to 15 today. Instruments take new ids from 16 upward: 16 brass finish (gold
 lacquer by default, silver plate as the alternative), 17 reserved, 18 chrome, 19 drum shell (OpenMarch purple, paint under clear coat), 20 drum

@@ -475,6 +475,8 @@ export interface SilkMotionFrame {
     distance: ArrayLike<number>;
     /** The show's past (`silkNets.ts`); without it their poles have always been where they are. */
     history?: SilkHistory;
+    /** Everyone stands closed for a paused show: their hair hangs still. */
+    closed?: boolean;
     /**
      * A live view's frame: after a jump it may leave some silks to the next
      * ones (`SILK_SPREAD`), and has to be drawn again

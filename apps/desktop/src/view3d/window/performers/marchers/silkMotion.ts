@@ -1,5 +1,5 @@
 /**
- * The show as the silks need it (`silkNets.ts`): the clock and each
+ * The show as the silks and the hair need it (`silkNets.ts`, `hairSet.ts`): the clock and each
  * carrier's distance covered at a count, and how every carrier stood,
  * faced and traveled at any earlier moment. Read from the drill the plans
  * were made from and from the plans' headings, at the plan clock the bodies
@@ -38,6 +38,7 @@ export class SilkMotion {
         seconds: number;
         distance: Float64Array;
         history: SilkHistory;
+        closed: boolean;
         spread: boolean;
     };
     private readonly tracks: (GroundTrack | null)[];
@@ -45,7 +46,7 @@ export class SilkMotion {
     constructor(
         private readonly plans: ShowPlans,
         private readonly clock: CountClock,
-        /** The slots that carry a silk. */
+        /** The slots that carry a silk or whose hair swings. */
         private readonly slots: readonly number[],
         /** Without it the hands have always been as they are now. */
         motion: Played | null = null,
@@ -63,6 +64,7 @@ export class SilkMotion {
             seconds: 0,
             distance: new Float64Array(n),
             history: this.historyOf(motion),
+            closed: false,
             spread: false,
         };
     }
@@ -102,10 +104,14 @@ export class SilkMotion {
     /**
      * The silks' moment at show count clock `count`. A performer who stands
      * closed for a paused show keeps the silk they march with, so it doesn't
-     * move for a pause. `spread` as in {@link SilkMotionFrame}.
+     * move for a pause. `closed` and `spread` as in {@link SilkMotionFrame}.
      */
-    update(count: number, spread = false): SilkMotionFrame {
+    update(
+        count: number,
+        { closed = false, spread = false } = {},
+    ): SilkMotionFrame {
         const f = this.frame;
+        f.closed = closed;
         f.spread = spread;
         f.seconds = msAtCount(this.clock, count) / 1000;
         for (const slot of this.slots) {
@@ -122,7 +128,9 @@ export const silkFrameFor = (
     motion: Pick<SilkMotion, "update"> | null,
     count: number,
     exporting: boolean,
-): SilkMotionFrame | null => motion?.update(count, !exporting) ?? null;
+    closed = false,
+): SilkMotionFrame | null =>
+    motion?.update(count, { closed, spread: !exporting }) ?? null;
 
 /** Whether the frame drawn with `frame` left some of `set`'s silks waiting, so that the window has to draw again. */
 export const silksWait = (

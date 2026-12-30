@@ -840,8 +840,8 @@ describe("SilkSet", () => {
         it("is asked for by a live window alone, which draws again until none waits", () => {
             const asked: boolean[] = [];
             const motion = {
-                update: (_count: number, spread?: boolean) => {
-                    asked.push(spread ?? false);
+                update: (_count: number, { spread = false } = {}) => {
+                    asked.push(spread);
                     return { seconds: 0, distance: [], spread };
                 },
             };

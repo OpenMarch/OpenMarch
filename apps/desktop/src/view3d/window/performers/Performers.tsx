@@ -201,6 +201,7 @@ import { SilkMotion, silkFrameFor, silksWait } from "./marchers/silkMotion";
 import { SILK_BONES } from "./marchers/silkNets";
 import { silkCarriers, type SilkMotionFrame } from "./marchers/silkSet";
 import { performersLoading } from "./performersLoading";
+import { hairSwingers } from "./marchers/hairSet";
 import {
     installPlaybackProbe,
     probeFrame,
@@ -626,12 +627,22 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         () => silkCarriers(slotLooks ?? []).join(","),
         [slotLooks],
     );
+    // and whose hair swings on from what they did, as a silk does
+    const swingKey = useMemo(
+        () =>
+            quality === "high" ? hairSwingers(slotLooks ?? []).join(",") : "",
+        [slotLooks, quality],
+    );
     // Every performer's direction changes, by where they start and the row they play
     const liveIndex = useMemo(() => {
         if (!showPlans) return null;
-        const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
-        return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
-    }, [showPlans, silkKey, clock]);
+        const swings = new Set(
+            [silkKey, swingKey]
+                .filter((k) => k !== "")
+                .flatMap((k) => k.split(",").map(Number)),
+        );
+        return new LiveSiteIndex(showPlans.plans, silkMemory(clock, swings));
+    }, [showPlans, silkKey, swingKey, clock]);
     // Each carrier's Horn/Equipment channel: its poses over the show.
     const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
         if (!marcherLooks || !performerLooks) return null;
@@ -1086,11 +1097,11 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     motionRef.current = motion;
     const silkMotion = useMemo(
         () =>
-            marcherBodies && played.plans && marcherBodies.silkSlots.length > 0
+            marcherBodies && played.plans && marcherBodies.swingSlots.length > 0
                 ? new SilkMotion(
                       played.plans,
                       clock,
-                      marcherBodies.silkSlots,
+                      marcherBodies.swingSlots,
                       motion,
                   )
                 : null,
@@ -1550,6 +1561,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                     silkMotion,
                     c,
                     useView3dSceneStore.getState().exporting,
+                    closed,
                 );
                 withoutHidden(() =>
                     marcherBodies.writeFrame(
