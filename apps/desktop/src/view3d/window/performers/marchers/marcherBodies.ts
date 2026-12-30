@@ -66,7 +66,14 @@ import { poseArms } from "./armPose";
 import { WornSet } from "./wornSet";
 import { HairSet } from "./hairSet";
 import { HornSet, heldLooks } from "./hornSet";
-import { buildHands, hasFingers, sleevedWrists, withoutMitts } from "./handSet";
+import {
+    buildHands,
+    closeHands,
+    hasFingers,
+    playsWithHands,
+    sleevedWrists,
+    withoutMitts,
+} from "./handSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
 import { NO_FLAG_TILES, type FlagTiles } from "./flagDesigns";
 import {
@@ -308,6 +315,10 @@ export class MarcherBodies {
     private readonly holdIds: string[];
     /** Per slot: which of its held looks draws (`heldLooks`). */
     private readonly heldOf: Uint8Array;
+    /** Per slot: 1 while its hands are on something other than guard equipment (`closeHands`). */
+    private readonly handsPlay: Uint8Array;
+    /** Per slot, per held look: whether it is such a thing. */
+    private readonly playsHeld: readonly (readonly boolean[])[];
     /** The count clock of the last `writeFrame`. */
     private count = 0;
     private headIndex: number | null = null;
@@ -347,6 +358,10 @@ export class MarcherBodies {
         this.headYawOf = new Float32Array(looks.length);
         this.holdIds = looks.map((l) => slotHoldId(l.uniform));
         this.heldOf = new Uint8Array(looks.length);
+        this.handsPlay = new Uint8Array(looks.length);
+        this.playsHeld = looks.map((look) =>
+            heldLooks(look).map((_, held) => playsWithHands(look, held)),
+        );
 
         this.contact = new BlobShadows(looks.length);
         this.group.add(this.contact.mesh);
@@ -792,7 +807,22 @@ export class MarcherBodies {
             mesh.instanceMatrix.needsUpdate = true;
         }
         this.plumes?.writeFrame(xz, heading, placed, this.scaleOf, lift);
-        this.hands?.writeFrame(xz, heading, placed, this.scaleOf, lift, null);
+        if (this.hands) {
+            this.hands.writeFrame(
+                xz,
+                heading,
+                placed,
+                this.scaleOf,
+                lift,
+                null,
+            );
+            for (let i = 0; i < this.handsPlay.length; i++)
+                this.handsPlay[i] =
+                    this.playingOf[i] || this.playsHeld[i][this.heldOf[i]]
+                        ? 1
+                        : 0;
+            closeHands(this.hands, this.handsPlay);
+        }
         this.hair.writeFrame(
             xz,
             heading,

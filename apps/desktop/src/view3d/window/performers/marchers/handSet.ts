@@ -33,6 +33,19 @@ export const hasFingers = (look: MarcherSlotLook): boolean =>
     heldLooks(look).some((u) => handlesEquipment(u.options.carry?.family));
 
 /**
+ * How far a hand's fingers close on anything but guard equipment (a horn,
+ * sticks), which has no hand shapes in its rows: only a performer who swaps
+ * one for the other shows it, as everyone else's hands are their body's own.
+ */
+export const PLAYING_CLOSE = 0.5;
+
+/** Whether what slot look `look` holds, the `held`th of its looks, closes its hands so. */
+export function playsWithHands(look: MarcherSlotLook, held: number): boolean {
+    const family = heldLooks(look)[held]?.options.carry?.family;
+    return family !== undefined && !handlesEquipment(family);
+}
+
+/**
  * `index` (or the source's own) less the triangles of the bodies' mitts:
  * those of the gloves' part carried wholly by a hand. The part's others
  * join the hand to the sleeve, and stay.
@@ -136,6 +149,7 @@ function bendHands<M extends THREE.Material>(
                 COMPOSED_BONE_SHADER,
                 `${COMPOSED_BONE_SHADER}
 attribute vec4 _bend, _hinge;
+attribute float aClose;
 uniform mat4 uHandRest[2];
 uniform int uHandLeft;
 ${HAND_GLSL}`,
@@ -146,12 +160,25 @@ ${HAND_GLSL}`,
   // one bone a vertex, so bakeSkin is its matrix whole
   bool onLeft = int(skinIndex.x + 0.5) == uHandLeft;
   vec4 handShape = vec4(bakeSkin[0].w, bakeSkin[1].w, bakeSkin[2].w, bakeSkin[3].w - 1.0);
+  handShape.x = max(handShape.x, aClose);
   vec3 bent = bendHand(position, _bend, _hinge, handShape, onLeft ? -1.0 : 1.0);
   vec3 transformed = ((onLeft ? uHandRest[1] : uHandRest[0]) * vec4(bent, 1.0)).xyz;`,
             );
     };
     material.customProgramCacheKey = () => key + "|hands";
     return material;
+}
+
+/** Closes the hands of the slots `playing` marks, among those `set` draws now. */
+export function closeHands(set: WornSet, playing: Uint8Array): void {
+    const close = set.mesh.geometry.attributes
+        .aClose as THREE.InstancedBufferAttribute;
+    set.drawn.forEach((slot, i) => {
+        const now = playing[slot] ? PLAYING_CLOSE : 0;
+        if (close.array[i] === now) return;
+        close.array[i] = now;
+        close.needsUpdate = true;
+    });
 }
 
 /** The hands of every slot that {@link hasFingers}, in its gloves or its skin; null when none do. */
@@ -193,5 +220,9 @@ export function buildHands(
     );
     set.mesh.customDepthMaterial = depth;
     set.mesh.castShadow = true;
+    set.mesh.geometry.setAttribute(
+        "aClose",
+        new THREE.InstancedBufferAttribute(new Float32Array(slots.length), 1),
+    );
     return { set, materials };
 }

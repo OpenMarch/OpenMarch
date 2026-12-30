@@ -39,6 +39,7 @@ export class SilkMotion {
         distance: Float64Array;
         history: SilkHistory;
         closed: boolean;
+        spread: boolean;
     };
     private readonly tracks: (GroundTrack | null)[];
 
@@ -64,6 +65,7 @@ export class SilkMotion {
             distance: new Float64Array(n),
             history: this.historyOf(motion),
             closed: false,
+            spread: false,
         };
     }
 
@@ -102,11 +104,15 @@ export class SilkMotion {
     /**
      * The silks' moment at show count clock `count`. A performer who stands
      * closed for a paused show keeps the silk they march with, so it doesn't
-     * move for a pause; with `closed`, their hair hangs still.
+     * move for a pause. `closed` and `spread` as in {@link SilkMotionFrame}.
      */
-    update(count: number, closed = false): SilkMotionFrame {
+    update(
+        count: number,
+        { closed = false, spread = false } = {},
+    ): SilkMotionFrame {
         const f = this.frame;
         f.closed = closed;
+        f.spread = spread;
         f.seconds = msAtCount(this.clock, count) / 1000;
         for (const slot of this.slots) {
             const track = this.tracks[slot];

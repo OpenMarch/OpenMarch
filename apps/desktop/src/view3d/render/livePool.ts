@@ -14,12 +14,11 @@
  */
 import * as THREE from "three";
 import {
-    BONE_FLOATS,
     TEXEL_FLOATS,
     bakeCapacity,
     boneOffset,
+    copyToExcerpt,
     newBakeData,
-    readBone,
     rowTexel,
     rowTexels,
     type BakeExcerpt,
@@ -314,15 +313,7 @@ export class LivePool {
         }
         const excerpt = bake.cpu as BakeExcerpt;
         if (!excerpt.slot) return;
-        for (let b = 0; b < bones; b++) {
-            const s = excerpt.slot[b];
-            if (s < 0) continue;
-            for (let r = 0; r < rows; r++)
-                excerpt.data.set(
-                    readBone(staging, bones, r, b),
-                    ((start + r) * excerpt.kept + s) * BONE_FLOATS,
-                );
-        }
+        copyToExcerpt(excerpt, start, staging, bones, rows);
     }
 
     /** The staged rows into the texture's slot alone. */
