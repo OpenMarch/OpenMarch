@@ -66,6 +66,7 @@ function fakeServer(options: { failCreate?: number } = {}) {
 const deps = (f: typeof fetch, token: string | null = "tok"): SubmitDeps => ({
     apiBase: "https://app.example/api/editor/",
     getToken: () => Promise.resolve(token),
+    isSignedIn: () => Promise.resolve(false),
     fetch: f,
 });
 

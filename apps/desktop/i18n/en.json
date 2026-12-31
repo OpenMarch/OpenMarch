@@ -540,7 +540,8 @@
             "timedOut": "Signing in took too long, so it stopped. Try again.",
             "failed": "Signing in didn't work. Try again.",
             "sessionExpired": "Your sign-in expired. Sign in again.",
-            "unavailable": "Sign-in couldn't load. Check your internet connection and try again."
+            "unavailable": "Sign-in couldn't load. Check your internet connection and try again.",
+            "offline": "You're offline. Connect to the internet to sign in, then try again."
         },
         "api": {
             "requestFailed": "API request failed: {reason}",
@@ -1026,6 +1027,7 @@
             "diskFull": "There isn't enough free disk space to back up your file in \"{folder}\". Your file was not changed. Free some space, then try again.",
             "busy": "Your file is in use by another program, so it can't be backed up right now. Your file was not changed. Close other programs that use it, then try again.",
             "nameTooLong": "The backup's file name is too long for the file system in \"{folder}\". Your file was not changed. Shorten the file's name, then try again.",
+            "pathTooLong": "Your file's path is too long to convert it on Windows. OpenMarch makes other files next to it in \"{folder}\", and their paths would be longer than Windows allows. Your file was not changed. Shorten the file's name, or move it to a folder with a shorter path, then try again.",
             "unreadable": "Your file isn't a readable OpenMarch file ({error}). Your file was not changed.",
             "unknown": "The backup could not be made: {error}. Your file was not changed.",
             "noFreeName": "No free name for a backup was found in \"{folder}\". Your file was not changed.",
@@ -2102,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "Revision uploaded, but audio sync failed: {msg}",
+            "audioNotSynced": "Revision uploaded, but the audio didn't sync because OpenMarch couldn't be reached. It will sync with the next revision you push.",
             "backgroundSyncFailed": "Revision uploaded, but background image sync failed: {msg}",
+            "backgroundNotSynced": "Revision uploaded, but the background image didn't sync because OpenMarch couldn't be reached. It will sync with the next revision you push.",
             "initialTitle": "Initial revision",
             "leftOutDismiss": "Got it",
             "missingAndSimplifiedOnPhones": "Uploaded, but {missing} won't show on phones and {simplified} will look simpler, because part of the show couldn't be sent.",
@@ -2154,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "Don't have an account yet? Create one now!",
             "errors": {
-                "failed": "Signing in didn't work. Try again.",
-                "sessionExpired": "Your sign-in expired. Sign in again to keep uploading.",
-                "unavailable": "Sign-in couldn't load. Check your internet connection and try again."
+                "sessionExpired": "Your sign-in expired. Sign in again to keep uploading."
             },
             "setupAccount": "Set up your account",
             "signInPrompt": "Already have an account? Connect it to the desktop app to start taking it On The Move!",
             "signInPromptWeb": "Already have an account? Sign in to start taking it On The Move!"
         },
         "title": "Export to Mobile",
+        "offline": "You're offline. Connect to the internet, then try again.",
         "unreachable": {
             "description": "OpenMarch couldn't reach its online service or confirm your sign-in. Check your internet connection and try again.",
             "retry": "Try again",
@@ -5215,6 +5218,12 @@
         "loadingSettings": "Loading workspace settings...",
         "measurementOffset": "Measure Number Offset",
         "noSettingsFound": "No workspace settings found",
+        "numberError": {
+            "any": "Enter a number, such as 1.5",
+            "beforeSaving": "{count, plural, =1 {Fix the number above to save} other {Fix the numbers above to save}}",
+            "whole": "Enter a whole number",
+            "wholeFrom": "Enter a whole number, {min} or higher"
+        },
         "pageNumberOffset": "Page Number Offset",
         "resetToDefaults": "Reset to Defaults",
         "saveChanges": "Save Changes",
@@ -6190,6 +6199,7 @@
         "sending.creating": "Sending…",
         "sent.view": "View this report",
         "error.signedOut": "You've been signed out. Sign in again and send the report.",
+        "error.offline": "You're offline. Connect to the internet to send your report, then try again.",
         "error.tooMany": "You've sent a lot of reports today. Please try again tomorrow.",
         "error.showChanged": "A different show is open now. Check the attachment and send again.",
         "sent.showTooLarge": "Your show was too large to attach (over 1 GB), so the report was sent without it.",

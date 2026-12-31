@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPdfFonts } from "../pdfFontFiles";
+import { viteAssetFile } from "@/test/viteAssetFile";
 
 // cspell:words การแสดง Zażółć gęślą Ελληνικά
 import {
@@ -533,17 +533,10 @@ describe("text Helvetica can't draw", () => {
 
     /** The Noto pieces for these strings, read from the packages on disk */
     async function fontsFor(texts: string[]) {
-        const root = join(__dirname, "../../../../..");
         vi.stubGlobal(
             "fetch",
             async (url: string) =>
-                new Response(
-                    readFileSync(
-                        url.startsWith("/@fs/")
-                            ? url.slice("/@fs".length)
-                            : join(root, url),
-                    ),
-                ),
+                new Response(readFileSync(viteAssetFile(url))),
         );
         return loadPdfFonts(texts, "en");
     }

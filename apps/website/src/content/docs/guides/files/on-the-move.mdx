@@ -90,6 +90,8 @@ While you sign in, the panel shows <Ui k="auth.waiting.heading" plain />. If it 
 
 Other messages in the panel:
 
+- <Ui k="mobileExport.offline" plain />, or in the web editor <Ui k="auth.errors.offline" plain />: signing in and uploading need a connection. Connect to the internet, then select the same button again. Nothing signs you out. A web editor opened without a connection can't check your sign-in, so it offers <Ui k="auth.signIn" /> even if you're signed in. If the list of ensembles doesn't come back, close the panel and open it again.
+- <Ui k="mobileExport.revision.audioNotSynced" plain /> (or the same about the background image): your revision is uploaded, so you don't need to push again for it. The file goes with the next revision you push.
 - <Ui k="mobileExport.unreachable.title" plain />: OpenMarch couldn't reach its online service or confirm your sign-in. You stay signed in. Check your internet connection and select <Ui k="mobileExport.unreachable.retry" />.
 - <Ui k="mobileExport.signInRejected.title" plain />: the online service turned your sign-in down. Select <Ui k="mobileExport.signInRejected.signOut" />, then sign in again.
 - <Ui k="exportCoordinates.webMobileUnavailable.title" plain />: you're in a test version of the web editor that can't sign in. Each version keeps its own shows, so select <Ui k="web.backUp" /> to save a `.dots` copy, then select <Ui k="exportCoordinates.webMobileUnavailable.openEditor" /> and open that file there, or open it in the desktop app.

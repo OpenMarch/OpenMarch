@@ -125,6 +125,7 @@ test("the panel opens on Setup with the field shown, and the Lines tab is the mo
 
 test("enter the mode, drag a mirrored line out of the ruler, undo, and leave with Escape", async ({
     show,
+    touchScreen,
 }) => {
     const { page } = show;
     await waitForField(page);
@@ -142,12 +143,17 @@ test("enter the mode, drag a mirrored line out of the ruler, undo, and leave wit
     // Out of the top ruler, halfway between S2 45 (8) and S2 40 (16): a line at 12, and its twin
     const a = await line(page, "x", 8);
     const b = await line(page, "x", 16);
-    const startX = (a.tab.x + b.tab.x) / 2;
+    const dropX = (a.tab.x + b.tab.x) / 2;
+    // On a touch screen the lines' tabs leave no room between them (#1396), so the drag starts on
+    // the ruler's free end, before the S1 goal line's tab
+    const startX = touchScreen
+        ? (await line(page, "x", -80)).tab.x - 22
+        : dropX;
     const ruler = (await editState(page)).rulers.x;
     await dragFrom(
         page,
         { x: startX, y: ruler.from.y },
-        { x: 0, y: a.screen.y - ruler.from.y },
+        { x: dropX - startX, y: a.screen.y - ruler.from.y },
         {
             steps: 12,
             beforeRelease: async () => {

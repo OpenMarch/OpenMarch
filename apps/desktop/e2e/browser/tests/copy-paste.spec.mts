@@ -9,6 +9,7 @@ import {
     waitForField,
     waitForSettledField,
     waitForIdle,
+    waitForTouchPill,
 } from "../app.mjs";
 import { fieldGrid, savedPositions, type Position } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
@@ -144,8 +145,10 @@ const undoSteps = async (show: Show) => {
 async function select(page: Page, ids: readonly number[]) {
     // Never the second click of a double-click, which would go inside a placed shape
     await page.waitForTimeout(550);
-    for (const [i, id] of ids.entries())
+    for (const [i, id] of ids.entries()) {
+        await waitForTouchPill(page);
         await clickMarcher(page, `T${id}`, { add: i > 0 });
+    }
     await expect
         .poll(async () =>
             [...(await readField(page)).selection].sort((a, b) => a - b),

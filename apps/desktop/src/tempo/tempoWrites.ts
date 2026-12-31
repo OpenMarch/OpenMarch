@@ -533,7 +533,12 @@ export async function insertCounts({
     measure?: boolean;
 }): Promise<CountEditResult> {
     return await transactionWithHistory(db, "tempoInsertCounts", async (tx) => {
-        await ensureCountsInTransaction({ tx, through: at });
+        // The whole measure at `at` (as long as the new one), or the counts drawn after it would
+        // take the new measure's lengths
+        await ensureCountsInTransaction({
+            tx,
+            through: measure ? at + count : at,
+        });
         await ensureMeasuresInTransaction(tx);
         // A count added right after a move's last count lengthens it too (the page before a page
         // boundary takes the count), so with `keep` that move holds as well

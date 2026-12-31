@@ -6,6 +6,13 @@ import type { AuthError, AuthState } from "../../../electron/main/auth/types";
 import { useAuthStore } from "../AuthStore";
 import { isEditorApiQuery, useAuth, useAuthEvents } from "../useAuth";
 
+const build = vi.hoisted(() => ({ isWebBuild: false }));
+vi.mock("@/utilities/webBuild", () => ({
+    get isWebBuild() {
+        return build.isWebBuild;
+    },
+}));
+
 const SIGNED_IN: AuthState = {
     isAuthenticated: true,
     isLoading: false,
@@ -95,10 +102,12 @@ describe("useAuth", () => {
                         isAuthenticated: false,
                         user: null,
                     }),
-                    login: () =>
-                        new Promise((resolve) => {
-                            finishLogin = resolve;
-                        }),
+                    login: vi.fn(
+                        () =>
+                            new Promise((resolve) => {
+                                finishLogin = resolve;
+                            }),
+                    ),
                     cancelLogin,
                     onStateChanged: (callback: (state: AuthState) => void) => {
                         fireStateChanged = callback;
@@ -114,6 +123,7 @@ describe("useAuth", () => {
         });
 
         afterEach(() => {
+            build.isWebBuild = false;
             vi.unstubAllGlobals();
             vi.restoreAllMocks();
         });
@@ -216,6 +226,71 @@ describe("useAuth", () => {
 
             await waitFor(() => expect(result.current.isSigningIn).toBe(true));
             expect(result.current.signInError).toBeNull();
+        });
+
+        it("says you're offline on the web without opening a sign-in page", async () => {
+            build.isWebBuild = true;
+            const result = await renderAuth();
+            const onLine = vi
+                .spyOn(navigator, "onLine", "get")
+                .mockReturnValue(false);
+
+            act(() => result.current.login());
+
+            await waitFor(() =>
+                expect(result.current.signInError?.code).toBe("OFFLINE"),
+            );
+            expect(result.current.isSigningIn).toBe(false);
+            expect(window.electron.auth.login).not.toHaveBeenCalled();
+
+            // Back online, the same button signs in
+            onLine.mockReturnValue(true);
+            act(() => result.current.login());
+            await waitFor(() => expect(result.current.isSigningIn).toBe(true));
+            expect(window.electron.auth.login).toHaveBeenCalledOnce();
+            expect(result.current.signInError).toBeNull();
+            onLine.mockRestore();
+        });
+
+        it("signs in on the desktop even if the system says it's offline", async () => {
+            vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+            const result = await startSignIn();
+
+            expect(window.electron.auth.login).toHaveBeenCalledOnce();
+            expect(result.current.signInError).toBeNull();
+        });
+
+        it("keeps a sign-in under way when opened again offline", async () => {
+            build.isWebBuild = true;
+            const result = await startSignIn();
+            vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+            act(() => result.current.login());
+            await waitFor(() =>
+                expect(window.electron.auth.login).toHaveBeenCalledTimes(2),
+            );
+
+            expect(result.current.isSigningIn).toBe(true);
+            expect(result.current.signInError).toBeNull();
+        });
+
+        it("keeps that sign-in couldn't load, to say check the connection", async () => {
+            const result = await renderAuth();
+            act(() => result.current.login());
+            await waitFor(() => expect(result.current.isSigningIn).toBe(true));
+            await act(async () =>
+                finishLogin({
+                    success: false,
+                    error: { code: "AUTH_UNAVAILABLE", message: "no load" },
+                }),
+            );
+
+            await waitFor(() =>
+                expect(result.current.signInError?.code).toBe(
+                    "AUTH_UNAVAILABLE",
+                ),
+            );
         });
 
         it("tells main on Cancel", async () => {

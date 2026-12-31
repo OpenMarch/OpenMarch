@@ -221,6 +221,38 @@ describe("upload-service", () => {
             expect((error as Error).message).toContain("Network Error");
         });
 
+        it("passes on a request that got no answer as it is", async () => {
+            const noAnswer = new EditorApiError("Network Error");
+            mockCreateRevision.mockRejectedValue(noAnswer);
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [],
+            });
+
+            const error = await uploadDatabaseToServer(db, "Title").catch(
+                (e: unknown) => e,
+            );
+
+            // The form tells it by its class and missing status
+            expect(error).toBeInstanceOf(EditorApiError);
+            expect((error as Error).message).toBe("Network Error");
+        });
+
+        it("doesn't pass a failure on this computer off as a request", async () => {
+            const db = fakeDb({
+                workspaceFindFirst: async () => undefined,
+            });
+
+            const error = await uploadDatabaseToServer(db, "Title").catch(
+                (e: unknown) => e,
+            );
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(EditorApiError);
+        });
+
         it("includes most common section per prefix in prefix_map", async () => {
             const db = fakeDb({
                 workspaceFindFirst: async () => ({

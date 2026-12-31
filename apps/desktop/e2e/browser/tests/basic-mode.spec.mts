@@ -180,6 +180,20 @@ async function undo(page: Page) {
     await page.keyboard.press("ControlOrMeta+z");
 }
 
+/**
+ * Opens a mid-page tick's menu: a right-click, or a finger's long press on a touch screen, where
+ * the diamond above the tick has a finger-sized hit area over it for the mouse
+ */
+async function openTickMenu(page: Page, touchScreen: boolean) {
+    const tick = page.getByTestId("basic-point-tick");
+    if (!touchScreen) return tick.click({ button: "right" });
+    const box = (await tick.boundingBox())!;
+    await longPress(page, {
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+    });
+}
+
 /** Runs the palette's Basic/Expert switch, which names the mode it switches to. */
 async function switchModeFromPalette(page: Page, to: "Basic" | "Expert") {
     await page.keyboard.press("ControlOrMeta+k");
@@ -198,9 +212,11 @@ async function expectMode(page: Page, mode: "Basic" | "Expert") {
     );
 }
 
-/** The Basic lock toast (`toastBasicLock`), in either of its wordings. */
+/** The Basic lock toast (`toastBasicLock`), in either of its wordings; not one that is fading out. */
 const lockToast = (page: Page) =>
-    page.locator("[data-sonner-toast]", { hasText: /uses? Expert moves/ });
+    page.locator('[data-sonner-toast][data-removed="false"]', {
+        hasText: /uses? Expert moves/,
+    });
 
 test("a drag at a page flag moves the marcher on that page only, and one Undo restores it", async ({
     show,
@@ -274,6 +290,7 @@ test("a drag at a mid-page count splits the move there, shows a tick and keeps t
 
 test("a mid-page tick's Remove this count's position merges the two moves back; one Undo restores the split", async ({
     show,
+    touchScreen,
 }) => {
     const { page } = show;
     await openAt(show, "m4", { onFlag: false });
@@ -288,7 +305,7 @@ test("a mid-page tick's Remove this count's position merges the two moves back; 
     // Off the tick's count first, so the right-click reaches the tick itself
     // (on its count the playhead covers it: see the next test)
     await goTo(page, "m5");
-    await page.getByTestId("basic-point-tick").click({ button: "right" });
+    await openTickMenu(page, touchScreen);
     await page
         .getByRole("menuitem", { name: "Remove this count's position" })
         .click();
@@ -751,8 +768,11 @@ test.describe("Basic mode, a tick a Held hold starts at", () => {
 
     test("its Remove this count's position is dimmed with the reason, and a click on it keeps the menu and changes nothing", async ({
         show,
+        touchScreen,
     }) => {
         const { page } = show;
+        // By way of the tick's own measure, so the timeline has scrolled to it
+        await openAt(show, "m4", { onFlag: false });
         await openAt(show, "m5");
         await clickMarcher(page, "T3");
         await expect
@@ -761,7 +781,7 @@ test.describe("Basic mode, a tick a Held hold starts at", () => {
         await expect(page.getByTestId("basic-point-tick")).toHaveCount(1);
         const steps = await undoSteps(show);
 
-        await page.getByTestId("basic-point-tick").click({ button: "right" });
+        await openTickMenu(page, touchScreen);
         const remove = page.getByRole("menuitem", {
             name: /Remove this count's position/,
         });
