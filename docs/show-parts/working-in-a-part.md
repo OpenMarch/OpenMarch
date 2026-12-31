@@ -15,6 +15,7 @@ Where it goes:
 
 - **After the last page** (the usual case). The new part starts on the first count after it, with
   one page of the default length. Nobody moves, so everyone opens where the last part ended.
+  If a move already runs past the last page, the dialog says so and offers to start the part after it.
 - **At a page boundary inside the show.** The pages from there on become the new part. No page,
   move or count changes. This is how a show already written in one file gets its parts.
 
@@ -40,8 +41,9 @@ A part's last page is special, because the counts after it belong to other music
   Everywhere else a flag moves over the counts that are there. At a join that would hand Part 2's
   first counts to Part 1, so it isn't allowed.
 - **A pause** is that same drag, or adding counts there. A fermata on the last count works too.
-- **Deleting the first page of a part** keeps the part. It then starts with the next page.
-  Deleting its only page removes the part, and the message says so.
+- **Deleting a page never moves a join.** The page's counts go to a neighbor in the same part.
+- **Deleting a part's only page** asks first: merge with the part before, or delete the part and its
+  counts.
 
 ## The part switcher
 

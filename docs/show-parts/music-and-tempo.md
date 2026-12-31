@@ -54,11 +54,14 @@ A part's start is a wall for tempo edits:
 - **Keep everything else in place** re-spaces counts inside the part only.
 - Importing a MusicXML score's timing changes the part it is imported into. Today it replaces the
   whole show's measures, so this must land before a show can have two scores.
-- A part's first count always starts a measure. Changing a time signature in Part 1 never
-  regroups measures in Part 2.
+- A part's first count always starts a measure, with its own time signature and tempo stored.
+  Changing a time signature in Part 1 never regroups measures in Part 2.
+- Notes, rehearsal marks and tempo changes on counts removed at a part's end never land in the next
+  part.
 
 Adding or removing counts in a part still moves every later part along the count line. That is a
-shift only: later parts keep their lengths, spots, cues and tempos.
+shift only: later parts keep their lengths, spots, cues and tempos. The one exception is a move that
+crosses the join, which stretches as any move does.
 
 ## Replace music
 
