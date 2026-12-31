@@ -322,6 +322,33 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(keptIn(db)).toEqual([[19, 1], way[2], spots[4]]);
     });
 
+    it("keeps the corner where a trail turns into an arc, and none of the spots on the arc", () => {
+        // up from (19, 0) to (19, 20) on an arc 5 out to the right, of radius 12.5 round (11.5, 10)
+        const half = 2 * Math.atan(0.5);
+        const at = (d: number): XY => {
+            if (d <= 19) return [d, 0];
+            const a = (d - 19) / 12.5 - half;
+            return [11.5 + 12.5 * Math.cos(a), 10 + 12.5 * Math.sin(a)];
+        };
+        const spots = LINE.map((_, q) => at(4 * q + 14));
+        const homes = LINE.map((_, q): XY => [4 * q - 16, 0]);
+        const kept = [0.25, -0.25].map((bulge) => {
+            const db = show(homes, [
+                {
+                    trail: [
+                        [19, 0],
+                        [19, 20],
+                    ],
+                    spots,
+                },
+            ]);
+            db.routes![1]!.geometry.points[1]!.bulge = bulge;
+            return keptIn(db);
+        });
+        // only one of the two arcs is the one they stand on
+        expect(kept).toContainEqual([[14, 0], [19, 0], spots[2]]);
+    });
+
     it("keeps nothing after an almost straight trail, or one off a curve's own direction", () => {
         const S = 12;
         const row = Array.from({ length: 6 }, (_, q): XY => [2 * S * q, 0]);

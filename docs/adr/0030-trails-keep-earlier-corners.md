@@ -21,7 +21,9 @@ again later from an earlier move without moving marchers in saved shows.
   the straight line on to the last marcher standing along it. It is written only when a corner lies
   between two marchers, so most trails store nothing.
 - **The rest of a bent line isn't stored.** Spots on a curve or in a stagger would be bends with
-  nobody on them once their marcher leaves the move, and the others would still go by them.
+  nobody on them once their marcher leaves the move, and the others would still go by them. With two
+  kept corners in one line, the end of each one's straight line is stored even where the way bends
+  between them (see Consequences).
 - **It is read once, when the trail is drawn** (`lineUpToKeep`): from the last trail that brought the
   whole line to where it stands, in the order it walked. From trail, Keep end spots and Ripple in all
   use it. Drawing a stored trail again, with Follow or the pen, reads it afresh. An edit to a stored
@@ -76,6 +78,14 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
   from a staggered form, a wavering line or a tight circle: a rule by angle was tried and kept those too.
 - An edit to the earlier page can put someone where two parts of the stored line pass each other, or
   the marcher on a turn straight back can leave the move. The others can then be read on the wrong part.
+- A line with two kept corners and a bend between them is stored as one polyline. When every marcher
+  from the bend's spot to the next one still in the line leaves the later move, the others still go by
+  the empty spot, which is on the way they came. And a marcher who ends within a quarter of a unit of
+  the straight line between the two corners' ends can keep both from being kept. Storing a list of
+  lines would avoid both, at more cost than they are worth.
+- A zigzag trail that stopped with its marchers up to about a step short of its corners looks like a
+  line with corners between its marchers, also to every other one of them: following only one of its
+  rows takes that row round the zigzag. One ended with Keep end spots, right on its spots, doesn't.
 - A bent line placed with the shape tools has no trail behind it, so a trail out of it still goes
   straight from marcher to marcher.
 

@@ -211,11 +211,36 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
                 for (const m of LINE)
                     expect(offWay(r.positionAt(m, b), full)).toBeLessThan(1e-6);
         };
-        const kept = await dragTrail({ db, window: SECOND, marcherIds: LINE, leaderId: 6, points: [{ at: on }], spacing: { kind: "keep" }, step, ends: "keep" }); // prettier-ignore
-        await onTheWay(kept.transitionId);
-        expect((await performUndo(db)).success).toBe(true);
         const rippled = await rippleTrail({ db, window: SECOND, marcherIds: LINE, leaderId: 6, points: [{ at: on }] }); // prettier-ignore
         await onTheWay(rippled.transitionId);
+        expect((await performUndo(db)).success).toBe(true);
+        const kept = await dragTrail({ db, window: SECOND, marcherIds: LINE, leaderId: 6, points: [{ at: on }], spacing: { kind: "keep" }, step, ends: "keep" }); // prettier-ignore
+        await onTheWay(kept.transitionId);
+
+        // As 0.2.2 saved it, the other end leading: drawn again it takes the corner and stays so
+        const T = schema.timeline_transitions;
+        await reverseTrail({ db, routeId: kept.routeId });
+        await db
+            .update(T)
+            .set({ path_params: '{"waypoints":[],"reverse":true}' })
+            .where(eq(T.id, kept.transitionId));
+        const { timeline_id: timelineId } = (await db
+            .select()
+            .from(T)
+            .where(eq(T.id, kept.transitionId))
+            .get())!;
+        const cutting = await spotsAt(db, 33);
+        const again = await followTrail({
+            db,
+            timelineId,
+            marcherIds: LINE,
+            points: [],
+        });
+        expect(again.redrawn).toBe(true);
+        const params = await paramsOf(db, kept.transitionId);
+        expect(params.reverse).toBe(true);
+        expect(params.lineUp).toHaveLength(3);
+        expect(await spotsAt(db, 33)).toEqual(cutting);
     });
 
     it("one row of a staggered form walks straight on, not through the other row's spots", async ({
