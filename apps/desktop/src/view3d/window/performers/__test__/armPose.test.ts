@@ -103,6 +103,31 @@ describe("poseArms", () => {
         },
     );
 
+    it("poses the same whatever was posed before", async () => {
+        const sk = await skeleton();
+        const h = hold("trumpet", "up");
+        const flat = (pose: ReturnType<typeof poseArms>) => [
+            ...[...pose.local].flatMap(([name, q]) => [name, ...q.toArray()]),
+            ...pose.handR.elements,
+            ...pose.handL.elements,
+        ];
+        const first = poseArms(sk, h);
+        const before = flat(first);
+        // turns the neck, the head and both arms
+        poseArms(sk, {
+            ...hold("rifle", "up"),
+            head: { pitch: 45, neck: 12, roll: 7, yaw: -20 },
+        });
+        // what was handed out stays as it was
+        expect(flat(first)).toEqual(before);
+        // a pose that leaves the head alone, and the first pose again
+        const still = { ...h, head: null };
+        expect(flat(poseArms(sk, still))).toEqual(
+            flat(poseArms(await skeleton(), still)),
+        );
+        expect(flat(poseArms(sk, h))).toEqual(before);
+    });
+
     it("shares pitch with the neck without adding it twice or changing yaw and roll", async () => {
         const sk = await skeleton();
         const neck = sk.getBoneByName("DEF-spine004")!;

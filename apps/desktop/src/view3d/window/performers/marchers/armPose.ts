@@ -70,6 +70,33 @@ function bindRig(skeleton: THREE.Skeleton): THREE.Bone[] {
     return bones;
 }
 
+/** A skeleton's posing copy: its bones, and each one's rotation at bind. */
+interface PosingRig {
+    bones: THREE.Bone[];
+    bind: THREE.Quaternion[];
+}
+
+const posingRigs = new WeakMap<THREE.Skeleton, PosingRig>();
+
+/**
+ * The skeleton's posing copy, back at bind. A baked move poses it for every
+ * sample, so it is built once. Posing only turns bones, so only their
+ * rotations go back. Whoever asks next turns the same bones: copy what is kept.
+ */
+function rigAtBind(skeleton: THREE.Skeleton): THREE.Bone[] {
+    const kept = posingRigs.get(skeleton);
+    if (!kept) {
+        const bones = bindRig(skeleton);
+        const bind = bones.map((b) => b.quaternion.clone());
+        posingRigs.set(skeleton, { bones, bind });
+        return bones;
+    }
+    const { bones, bind } = kept;
+    bones.forEach((b, i) => b.quaternion.copy(bind[i]));
+    for (const b of bones) if (!b.parent) b.updateMatrixWorld(true);
+    return bones;
+}
+
 /** The world rotation that takes +Y to `dir`, with +Z as near `hint` as it can be. */
 function aim(dir: THREE.Vector3, hint: THREE.Vector3): THREE.Quaternion {
     const y = dir.clone().normalize();
@@ -221,7 +248,7 @@ function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
 }
 
 export function poseArms(skeleton: THREE.Skeleton, hold: ArmsPose): ArmPose {
-    const bones = bindRig(skeleton);
+    const bones = rigAtBind(skeleton);
     // a pose with a null head leaves it to the clip: no head tracks
     const { head } = hold;
     const withHead = head !== null;

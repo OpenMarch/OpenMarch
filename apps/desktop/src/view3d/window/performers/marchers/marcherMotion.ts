@@ -42,7 +42,11 @@ import {
     resolveSites,
 } from "@/view3d/core/marchers/planner";
 import type { HeightClass } from "@/view3d/core/marchers/looks";
-import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
+import {
+    marcherCueInputs,
+    samePlannerCues,
+    type MarcherCueInputs,
+} from "@/view3d/core/marchers/cueInputs";
 import { eyesFrontYaw } from "@/view3d/core/marchers/facing";
 import type {
     DirectionChange,
@@ -290,6 +294,40 @@ export function bandMovingCounts(
 }
 
 /**
+ * What the cues ask of marcher `id`, whose drill samples are `sampled`. Out
+ * here because a plan that faces its direction of travel keeps what this
+ * makes: inside `planShow` it would keep the plans before it as well.
+ */
+function cueInputsOf(
+    cues: WindowCues,
+    id: number,
+    sampled: Float64Array,
+    positions: ShowPositions | null,
+    clock: CountClock,
+    fieldProperties: FieldProperties,
+): MarcherCueInputs {
+    const point = { x: 0, z: 0 };
+    return marcherCueInputs(cues.compiled, id, sampled, {
+        // a Facing point is in field coordinates, like the dots
+        pointToWorld: (x, y) => {
+            const w = pixelsToWorld(fieldProperties, { x, y });
+            return [w.x, w.z];
+        },
+        pointAt: (count) => {
+            const at = positions?.pathPointInto(
+                id,
+                msAtCount(clock, count),
+                fieldProperties,
+                point,
+            );
+            return at ? [point.x, point.z] : [0, 0];
+        },
+        secondsPerCount: (k) => countSeconds(clock, k),
+        stepOffFoot: cues.stepOffFoot,
+    });
+}
+
+/**
  * Samples every marcher's drill at each count boundary and plans its clips.
  * Each marcher is planned on its own; what a hold does comes from the hold
  * style (the hold's own style, else the show setting, `compileWindowCues`).
@@ -332,31 +370,30 @@ export function planShow(
         ? prev.positions
         : (preSampled ?? sampleDrill(ids, positions, clock, fieldProperties));
     // Reuse every plan whose inputs are unchanged (same marcher, drill
-    // samples, class, manifest and cues).
+    // samples, class, manifest and, of the cues, those the planner reads: a
+    // Position or Equipment edit moves no feet).
     const reuseAll =
         !!prev &&
         prev.manifest === manifest &&
         prev.deferTurns === deferTurns &&
-        prev.cues === cues &&
         prev.dotMode === dotMode &&
         prev.directionChange === directionChange &&
         sameArray(prev.bpm, clock.bpm) &&
         clock.counts + 1 === (prev.positions.find((p) => p)?.length ?? 0) / 2;
+    /** Whether marcher `id`'s cues plan as they did in `prev` */
+    const sameCues = (id: number) => {
+        const before = prev?.cues ?? null;
+        if (before === cues) return true;
+        return (
+            !!before &&
+            !!cues &&
+            before.stepOffFoot === cues.stepOffFoot &&
+            samePlannerCues(before.compiled, cues.compiled, id)
+        );
+    };
     const prevIndex = new Map((prev?.ids ?? []).map((id, i) => [id, i]));
-    const secondsPerCount = (k: number) => countSeconds(clock, k);
-    const point = { x: 0, z: 0 };
-    /** Marcher `id`'s drill position at a count clock, in world meters */
-    const drillPointAt =
-        (id: number) =>
-        (count: number): [number, number] => {
-            const at = positions?.pathPointInto(
-                id,
-                msAtCount(clock, count),
-                fieldProperties,
-                point,
-            );
-            return at ? [point.x, point.z] : [0, 0];
-        };
+    // `positions` is one marcher's samples below
+    const showPositions = positions;
     let replanned = 0;
     let needsTurns = false;
     const plans = sampled.map((positions, i) => {
@@ -364,26 +401,24 @@ export function planShow(
         const h = heightClasses[i] ?? 1;
         const j = prevIndex.get(ids[i]);
         const inputsFromCues = () =>
-            cues
-                ? marcherCueInputs(cues.compiled, ids[i], positions, {
-                      // a Facing point is in field coordinates, like the dots
-                      pointToWorld: (x, y) => {
-                          const w = pixelsToWorld(fieldProperties, { x, y });
-                          return [w.x, w.z];
-                      },
-                      pointAt: drillPointAt(ids[i]),
-                      secondsPerCount,
-                      stepOffFoot: cues.stepOffFoot,
-                  })
-                : null;
-        let fromCues: ReturnType<typeof inputsFromCues> | undefined;
+            cues &&
+            cueInputsOf(
+                cues,
+                ids[i],
+                positions,
+                showPositions,
+                clock,
+                fieldProperties,
+            );
+        let fromCues: MarcherCueInputs | null | undefined;
         if (
             reuseAll &&
             j !== undefined &&
             prev!.heightClasses[j] === h &&
             (prev!.crabs?.[j] ?? false) === (crabs?.[i] ?? false) &&
             sameArray(prev!.positions[j], positions) &&
-            previous!.plans[j]
+            previous!.plans[j] &&
+            sameCues(ids[i])
         ) {
             const kept = previous!.plans[j]!;
             // Facing the direction of travel also follows the path between

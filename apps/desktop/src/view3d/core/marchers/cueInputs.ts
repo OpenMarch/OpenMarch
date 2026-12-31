@@ -151,6 +151,50 @@ function feetPerCount(
     return out;
 }
 
+/** Whether two plain values (numbers, strings, arrays, objects of them) hold the same. */
+function sameData(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== "object" || typeof b !== "object" || !a || !b)
+        return false;
+    const keys = Object.keys(a);
+    return (
+        keys.length === Object.keys(b).length &&
+        keys.every(
+            (k) =>
+                Object.hasOwn(b, k) &&
+                sameData(
+                    (a as Record<string, unknown>)[k],
+                    (b as Record<string, unknown>)[k],
+                ),
+        )
+    );
+}
+
+/**
+ * Whether two compiles give a marcher the same planner inputs over the same
+ * drill, so a plan made from one still holds under the other. It compares all
+ * that `marcherCueInputs` reads of a compile, and must grow with it: a cue
+ * type read there and left out here would leave a stale plan playing.
+ */
+export function samePlannerCues(
+    a: CompiledCues,
+    b: CompiledCues,
+    marcherId: number,
+): boolean {
+    return (
+        a === b ||
+        (sameData(
+            a.segments(marcherId, "facing"),
+            b.segments(marcherId, "facing"),
+        ) &&
+            sameData(
+                a.segments(marcherId, "posture"),
+                b.segments(marcherId, "posture"),
+            ) &&
+            sameData(a.holdStyle(marcherId), b.holdStyle(marcherId)))
+    );
+}
+
 const DEG = Math.PI / 180;
 
 /** The short-way angle from `a` to `b`. */
