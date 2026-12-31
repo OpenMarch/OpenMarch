@@ -264,6 +264,64 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(keptIn(aside)).toEqual(KEPT);
     });
 
+    it("stores the corner and the straight line either side of it, not the spots of a curve", () => {
+        // a corner between 2 and 3, then 4 to 6 stand in a bend or a stagger
+        const walked: XY[] = [
+            [0, 0],
+            [2, 0],
+            [3, 1],
+            [3, 3],
+            [3, 5],
+        ];
+        for (const tail of [
+            [
+                [4, 6.7],
+                [5.7, 7.7],
+                [7.7, 7.7],
+            ],
+            [
+                [5, 7],
+                [3, 9],
+                [5, 11],
+            ],
+        ] as XY[][]) {
+            const spots = [...walked, ...tail];
+            const homes = spots.map((_, q): XY => [2 * q - 40, 0]);
+            const db = show(homes, [{ trail: [[3, 0], ...tail], spots }]);
+            db.routes![1]!.geometry.points = points([[3, 0], [3, 5], ...tail]);
+            const kept = keptIn(db, everyone(db))!;
+            expect(kept).toEqual([
+                [0, 0],
+                [3, 0],
+                [3, 5],
+            ]);
+            // so whoever leaves the next move, nobody goes by their empty spot
+            for (const gone of [5, 6, 7])
+                expect(
+                    lineUpThrough(
+                        spots.filter((_, q) => q !== gone - 1 || q < 5),
+                        kept,
+                    ).points.filter((v) => !spots.includes(v)),
+                ).toEqual([[3, 0]]);
+        }
+    });
+
+    it("keeps the other corner when someone beside one of two is off the way", () => {
+        const way: XY[] = [
+            [0, 0],
+            [19, 0],
+            [19, 6],
+            [40, 6],
+        ];
+        const spots = LINE.map((_, q) => along(way, 2 * q + 18));
+        const db = show(HOMES, [
+            { trail: [way[1]!, way[2]!, spots[4]!], spots },
+        ]);
+        expect(keptIn(db)).toEqual([[18, 0], way[1], way[2], spots[4]]);
+        db.transitions[1]!.points![0] = [17.5, 1];
+        expect(keptIn(db)).toEqual([[19, 1], way[2], spots[4]]);
+    });
+
     it("keeps nothing after an almost straight trail, or one off a curve's own direction", () => {
         const S = 12;
         const row = Array.from({ length: 6 }, (_, q): XY => [2 * S * q, 0]);
@@ -456,6 +514,30 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
                 }
         });
 
+        it("goes straight past a spot of the other row that was nudged", () => {
+            const S = 12;
+            // a trail that zigzags 2 steps, everyone stopping on its corners
+            const spots = Array.from(
+                { length: 8 },
+                (_, q): XY => [2 * S * q, q % 2 ? 2 * S : 0],
+            );
+            for (const by of [0.36, 3, 8, -0.36, -3, -8]) {
+                const db = show(
+                    spots.map((_, q): XY => [2 * S * (q - 8), 0]),
+                    [{ trail: spots, spots }],
+                );
+                db.transitions[1]!.points![1] = [2 * S, 2 * S + by];
+                expect(keptIn(db, [1, 3, 5, 7]), `${by}`).toBeNull();
+            }
+        });
+
+        it("keeps a corner beside someone left out who stands well off it", () => {
+            const db = show(HOMES, [FIRST]);
+            // out to the side of the corner, two steps away
+            db.transitions[1]!.points![2] = [36, -17];
+            expect(keptIn(db, [1, 2, 4, 5])).toEqual(KEPT);
+        });
+
         it("goes straight past someone left standing on a lone corner too", () => {
             const db = show(HOMES, [
                 {
@@ -528,6 +610,34 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(redrawnFrom(db, KEPT, [1, 2, 3])).toEqual(KEPT);
     });
 
+    it("keeps a corner past someone left out up to half as long again as the straight way", () => {
+        // a sharp corner alone: arms of 12 at an angle, with 2 left out on the first
+        const sharp = (ratio: number) => {
+            const half = Math.asin(1 / ratio);
+            const turn = Math.PI - 2 * half;
+            const out = (d: number): XY => [
+                112 + d * Math.cos(turn),
+                d * Math.sin(turn),
+            ];
+            const db = show(
+                [
+                    [0, 0],
+                    [8, 0],
+                    [24, 0],
+                ],
+                [
+                    {
+                        trail: [[112, 0], out(12)],
+                        spots: [[100, 0], [108, 0], out(12)],
+                    },
+                ],
+            );
+            return keptIn(db, [1, 3]);
+        };
+        expect(sharp(1.45)).toHaveLength(3);
+        expect(sharp(1.55)).toBeNull();
+    });
+
     it("keeps the corner with a marcher left out, not a walk back along a snake's arm", () => {
         expect(keptIn(show(HOMES, [FIRST]), [1, 2, 4, 5])).toEqual(KEPT);
         // out 6, over 2, back: the ends of the arms are 2 apart, and 14 along the way
@@ -569,6 +679,9 @@ describe("what a trail drawn again keeps (lineUpToRedraw)", () => {
         expect(redrawn(show(HOMES, [FIRST]), null)).toEqual(KEPT);
         const straight: Leg = { trail: [[18, 0]], spots: after(10) };
         expect(redrawn(show(HOMES, [straight]))).toBeNull();
+        // also with someone sent off to the side: it had no corner to stand beside
+        straight.spots[1] = [12, 6];
+        expect(redrawn(show(HOMES, [straight]))).toBeNull();
     });
 
     it("stays as stored when the trail is gone, a marcher beside the corner has moved, or the order has", () => {
@@ -587,6 +700,23 @@ describe("what a trail drawn again keeps (lineUpToRedraw)", () => {
         expect(redrawn(show(HOMES, [FIRST]), OLD, [1, 3, 2, 4, 5])).toEqual(
             OLD,
         );
+    });
+
+    it("stays as stored when the leader or the tail is moved across the inside of the corner", () => {
+        // the corner between the last two, or the first two
+        for (const [d, who, to] of [
+            [12, 4, [17.9, 1]],
+            [18, 0, [18, 1.1]],
+        ] as [number, number, XY][]) {
+            const spots = LINE.map((_, q) => along(WAY, 2 * q + d));
+            const db = () =>
+                show(HOMES, [{ trail: [[19, 0], spots[4]!], spots }]);
+            const stored = redrawn(db(), null)!;
+            expect(stored).toContainEqual([19, 0]);
+            const moved = db();
+            moved.transitions[1]!.points![who] = to;
+            expect(redrawn(moved, stored), `${who + 1}`).toEqual(stored);
+        }
     });
 
     it("with a marcher off one of two corners, is the line that still keeps the other", () => {
@@ -676,6 +806,28 @@ describe("the line-up keeps its corners (spec R-9″)", () => {
             [19, 0],
             [19, 5.25],
         ]);
+    });
+
+    it("a marcher a quarter of a unit off the line still takes the corner, further off not", () => {
+        for (const [off, gap] of [
+            [0.24, 2],
+            [0.26, Math.hypot(1, 0.74)],
+        ] as const) {
+            const db = structuredClone(kept);
+            db.transitions[1]!.points![1] = [18, off];
+            const { startDist } = createCachedResolver(db).ftlEntry(2);
+            const walked = startDist[2]! - startDist[1]!;
+            expect(Math.abs(walked - gap), `${off}`).toBeLessThan(0.05);
+        }
+        for (const [off, corner] of [
+            [0.24, true],
+            [0.26, false],
+        ] as const) {
+            // the same when the line is read from the trail that ended them there
+            const db = show(HOMES, [FIRST]);
+            db.transitions[1]!.points![1] = [18, off];
+            expect(keptIn(db) !== null, `${off}`).toBe(corner);
+        }
     });
 
     it("a marcher moved off the line is joined straight; the corner stays between the others", () => {

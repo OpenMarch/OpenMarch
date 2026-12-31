@@ -41,6 +41,12 @@ const READ_BACK = 0.05;
  */
 const SKIP_DETOUR = 1.5;
 
+/**
+ * How far off the earlier trail's way someone left out may stand and still count as standing on it
+ * but nudged, in field units: about a step
+ */
+const NUDGED = 12;
+
 /** How far off straight a marcher's spot may be and not be stored as a bend, in field units */
 const STRAIGHT = 0.01;
 
@@ -81,7 +87,8 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
                 {
                     q,
                     d: entry.endDist[q]!,
-                    onWay: (entry.along?.straight[q] ?? 0) <= LINE_UP_TOLERANCE,
+                    /** How far from the way it ends */
+                    off: entry.along?.straight[q] ?? 0,
                 },
             ]),
         ),
@@ -124,7 +131,7 @@ function readsBack(
     );
 }
 
-/** `points` without those that lie on the straight line through their neighbours */
+/** `points`, the same ones, without those on the straight line through their neighbours */
 function withoutStraight(points: readonly XY[]): XY[] {
     const out: XY[] = [];
     points.forEach((p, i) => {
@@ -143,9 +150,22 @@ function withoutStraight(points: readonly XY[]): XY[] {
                 (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]);
             if (off <= STRAIGHT && between >= 0) return;
         }
-        out.push([p[0], p[1]]);
+        out.push(p);
     });
     return out;
+}
+
+/**
+ * The line to store: `corners`, and from each the straight line on to the last of `points` along
+ * it. The other spots of a bent line aren't stored: nobody would stand there once their marcher
+ * leaves the move, and the rest would still go by them.
+ */
+function besideCorners(points: readonly XY[], corners: ReadonlySet<XY>): XY[] {
+    return withoutStraight(points)
+        .filter((_, i, line) =>
+            [i - 1, i, i + 1].some((j) => line[j] && corners.has(line[j])),
+        )
+        .map(([x, y]) => [x, y]);
 }
 
 /**
@@ -165,7 +185,8 @@ export const lineUpToKeep = (
 /**
  * `lineUpToKeep`, and whether it is `sure`: that the last trail that brought `line` there says it
  * all. It isn't when no trail can say (it was removed, someone has moved since, or they stand in
- * another order) or when someone off that trail stands next to one of its corners.
+ * another order) or when it has a corner and one of them stands off its way, who may have stood
+ * beside that corner.
  */
 function readLineUp(
     host: TimelineSnapshot,
@@ -194,11 +215,13 @@ function readLineUp(
         // someone in the move who didn't walk its trail
         if (stood.some((s) => !s.place)) continue;
         if (stood[0]!.place!.q > stood[1]!.place!.q) stood.reverse();
+        const onWay = (s: (typeof stood)[number]) =>
+            s.place!.off <= LINE_UP_TOLERANCE;
+        const sure = way.corners.length === 0 || stood.every(onWay);
         // someone off the way isn't on the line kept: the others would go by their spot without them
-        const points: XY[] = stood[0]!.place!.onWay ? [stood[0]!.at] : [];
+        const points: XY[] = onWay(stood[0]!) ? [stood[0]!.at] : [];
         const legs: number[] = [];
-        let kept = 0;
-        let sure = true;
+        const kept = new Set<XY>();
         for (let i = 1; i < stood.length; i++) {
             const a = stood[i - 1]!;
             const b = stood[i]!;
@@ -206,26 +229,26 @@ function readLineUp(
             const pb = b.place!;
             // another order than the trail's: they stand in some other line now
             if (pb.q <= pa.q) return unknown;
-            const onWay = pa.onWay && pb.onWay;
-            // off the way, a corner right where someone would stand along it counts too
-            const reach = onWay ? LINE_UP_TOLERANCE : -LINE_UP_TOLERANCE;
-            // where someone between them, left out of the line, stands: a row of a staggered form
-            // goes straight past the other row's spots
+            const together = onWay(a) && onWay(b);
+            // where someone between them, left out of the line, stands or was nudged from: a row
+            // of a staggered form goes straight past the other row's spots
             const passed = [...way.place.values()].filter(
-                (p) => p.q > pa.q && p.q < pb.q && p.onWay,
+                (p) => p.q > pa.q && p.q < pb.q && p.off <= NUDGED,
             );
             let corners = way.corners
                 .filter(
                     (c) =>
-                        c.d > pa.d + reach &&
-                        c.d < pb.d - reach &&
+                        together &&
+                        c.d > pa.d + LINE_UP_TOLERANCE &&
+                        c.d < pb.d - LINE_UP_TOLERANCE &&
                         !passed.some(
-                            (p) => Math.abs(p.d - c.d) <= LINE_UP_TOLERANCE,
+                            (p) =>
+                                Math.abs(p.d - c.d) <=
+                                LINE_UP_TOLERANCE + p.off,
                         ),
                 )
                 .map((c) => c.at);
             if (
-                onWay &&
                 corners.length > 0 &&
                 pb.q - pa.q > 1 &&
                 pb.d - pa.d > SKIP_DETOUR * dist(a.at, b.at)
@@ -233,17 +256,14 @@ function readLineUp(
                 return unknown;
             if (corners.every((c) => offLeg(c, a.at, b.at) <= KEPT_MIN_CUT))
                 corners = [];
-            else if (!onWay) {
-                corners = [];
-                sure = false;
-            }
             legs.push(lengthOf([a.at, ...corners, b.at]));
-            kept += corners.length;
+            corners.forEach((c) => kept.add(c));
             points.push(...corners);
-            if (pb.onWay) points.push(b.at);
+            if (onWay(b)) points.push(b.at);
         }
-        const lineUp = withoutStraight(points);
-        if (kept === 0 || lineUp.length < 3) return { lineUp: null, sure };
+        if (kept.size === 0) return { lineUp: null, sure };
+        const lineUp = besideCorners(points, kept);
+        if (lineUp.length < 3) return { lineUp: null, sure };
         // only what reads back as it is, whichever end leads
         const at = stood.map((p) => p.at);
         return readsBack(at, lineUp, legs) &&

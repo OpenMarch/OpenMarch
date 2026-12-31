@@ -263,9 +263,13 @@ export async function openFollowTool(
     // Ripple in (step 9, RP-2): the form those end spots make, in its own order, and why not
     const { form, formWhy } = await followFormOf(sorted, keep);
     // The corner an earlier trail left in the line, which this one follows round (R-9″)
-    const lineUp = await withTimelineWriteLock(() =>
-        keptLineUpAt(db, order, window.start),
-    );
+    const read = keep?.start === window.start ? keep.line : undefined;
+    const lineUp =
+        read && String(read.order) === String(order)
+            ? read.lineUp
+            : await withTimelineWriteLock(() =>
+                  keptLineUpAt(db, order, window.start),
+              );
     if (!wanted()) return null;
     const at = new Map<number, XY>(
         sorted.map((m, i) => [m, { x: starts[i]![0], y: starts[i]![1] }]),

@@ -17,14 +17,17 @@ again later from an earlier move without moving marchers in saved shows.
 ## Decision
 
 - **The trail stores the line it starts along.** `path_params.lineUp` on a follow-the-leader move is a
-  polyline of three points or more: the marchers' spots, with the earlier trail's corners between
-  them. It is written only when a corner lies between two marchers, so most trails store nothing.
+  polyline of three points or more: the earlier trail's corners between two marchers, and from each
+  the straight line on to the last marcher standing along it. It is written only when a corner lies
+  between two marchers, so most trails store nothing.
+- **The rest of a bent line isn't stored.** Spots on a curve or in a stagger would be bends with
+  nobody on them once their marcher leaves the move, and the others would still go by them.
 - **It is read once, when the trail is drawn** (`lineUpToKeep`): from the last trail that brought the
   whole line to where it stands, in the order it walked. From trail, Keep end spots and Ripple in all
   use it. Drawing a stored trail again, with Follow or the pen, reads it afresh. An edit to a stored
   trail's points (a point dragged, added or deleted) doesn't: the line it starts along stays as stored.
 - **Drawing again doesn't lose a corner for want of an answer** (`lineUpToRedraw`). When the earlier
-  trail was removed, the marchers have moved off it, or one beside a corner has, the stored line stays,
+  trail was removed, or a marcher has moved off it when it has a corner, the stored line stays,
   unless the line read afresh takes them round more corners from where they stand now.
 - **A click on a stored trail's end spot, with nothing placed, is a redraw when it takes the line round
   other corners** than it walks now. It saves the straight trail the drawing shows. Otherwise it closes
@@ -39,7 +42,7 @@ again later from an earlier move without moving marchers in saved shows.
 - **A marcher off the earlier trail isn't on the stored line**, so nobody is sent by their spot once
   they leave the move.
 - **A corner where someone left out of the line stands isn't kept**: a row of a staggered form goes
-  straight past the other row, not through its spots.
+  straight past the other row, not through its spots, also when one of those was nudged by up to a step.
 - **Marchers who left and are back on their spots keep the corner**, however they came back: it goes by
   where they stand.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
