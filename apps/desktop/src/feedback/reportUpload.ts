@@ -54,6 +54,8 @@ export interface ReportUploadDeps {
     /** The editor API's base, ending in a slash */
     readonly apiBase: string;
     readonly getToken: () => Promise<string | null>;
+    /** Asked when there's no token: signed in still, or signed out */
+    readonly isSignedIn: () => Promise<boolean>;
     readonly fetch: typeof fetch;
     /** Told before each step, for the window's progress line */
     readonly onProgress?: (step: SubmitStep) => void;
@@ -65,6 +67,8 @@ export type SubmitStep =
 
 /** The message when there's no sign-in to send with */
 export const NOT_SIGNED_IN = "Not signed in";
+/** The message when signed in but no token came: it couldn't be refreshed */
+export const SIGN_IN_UNCONFIRMED = "Couldn't confirm the sign-in";
 
 export class ReportSubmitError extends Error {
     constructor(
@@ -76,14 +80,22 @@ export class ReportSubmitError extends Error {
     }
 }
 
+async function requireToken(deps: ReportUploadDeps): Promise<string> {
+    const token = await deps.getToken();
+    if (token) return token;
+    // No status: it's the connection, not the sign-in
+    if (await deps.isSignedIn())
+        throw new ReportSubmitError(SIGN_IN_UNCONFIRMED);
+    throw new ReportSubmitError(NOT_SIGNED_IN, 401);
+}
+
 async function apiPost(
     deps: ReportUploadDeps,
     path: string,
     body: unknown,
 ): Promise<unknown> {
     // Asked for each request: a big upload can outlast the token it started with
-    const token = await deps.getToken();
-    if (!token) throw new ReportSubmitError(NOT_SIGNED_IN, 401);
+    const token = await requireToken(deps);
     const response = await deps.fetch(`${deps.apiBase}${path}`, {
         method: "POST",
         headers: {
@@ -148,9 +160,8 @@ export async function uploadReport(
     report: Record<string, unknown>,
     files: readonly ReportUploadSource[],
 ): Promise<{ id: number }> {
-    // Signed out: say so before uploading anything
-    if (!(await deps.getToken()))
-        throw new ReportSubmitError(NOT_SIGNED_IN, 401);
+    // No token: say so before uploading anything
+    await requireToken(deps);
 
     const signedIds: Partial<Record<ReportFileSlot, string>> = {};
     for (const file of files) {

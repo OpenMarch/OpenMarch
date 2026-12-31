@@ -1,5 +1,6 @@
 /** What the report drawer says when sending fails (fork #801) */
-import { NOT_SIGNED_IN } from "./reportUpload";
+import { isOffline } from "@/utilities/isOffline";
+import { NOT_SIGNED_IN, SIGN_IN_UNCONFIRMED } from "./reportUpload";
 
 export interface SendFailure {
     readonly key: string;
@@ -15,8 +16,14 @@ export function sendFailure(
     if (status === 409) return { key: "feedback.error.showChanged" };
     if (status === 429) return { key: "feedback.error.tooMany" };
     const message = error instanceof Error ? error.message : undefined;
-    // The app's own "Not signed in" adds nothing; the server's reason does
-    const detail = message && message !== NOT_SIGNED_IN ? message : undefined;
+    // No answer, or no sign-in token to send: offline explains both. A 401
+    // the server sent keeps its reason
+    const noToken = status === 401 && message === NOT_SIGNED_IN;
+    if ((status === undefined || noToken) && isOffline())
+        return { key: "feedback.error.offline" };
+    // The app's own messages add nothing; the server's reason does
+    const own = [NOT_SIGNED_IN, SIGN_IN_UNCONFIRMED];
+    const detail = message && !own.includes(message) ? message : undefined;
     return {
         key:
             status === 401

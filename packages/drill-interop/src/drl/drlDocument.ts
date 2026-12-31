@@ -99,9 +99,9 @@ export type DrlFormMember = { performerId: string; at: DrlXY };
 
 export interface DrlForm {
     name: string;
-    /** "curve": a sampled arc/curve; "path": a drawn path of nodes and cubic links. */
+    /** "curve": a sampled arc/curve or a straight line; "path": a drawn path of nodes and cubic links. */
     kind: "curve" | "path";
-    /** Sampled outline (curve forms) or path items (path forms). */
+    /** Sampled outline or a line's two ends (curve forms), or path items (path forms). */
     outline: DrlXY[];
     pathItems?: DrlPathItem[];
     members: DrlFormMember[];
@@ -122,12 +122,21 @@ export interface DrlSet {
     tempo: number;
 }
 
+export interface DrlFloor {
+    /** Center to the side edge, in units. A football field's includes its end zones (18). */
+    halfWidth: number;
+    /** Center to the front edge, in units. */
+    halfDepth: number;
+}
+
 export interface DrlDocument {
     title: string;
     subtitle: string;
     /** The audio file the drill was written against (a path on the author's machine). */
     audioPath: string;
     performers: DrlPerformer[];
+    /** The floor the drill was written on. */
+    floor: DrlFloor;
     /** The number of the first set (sets are numbered from here). */
     firstSetNumber: number;
     sets: DrlSet[];
@@ -150,7 +159,7 @@ export function readDrlDocument(input: Uint8Array | string): DrlDocument {
     const doc = a.object("Document", (a) => {
         a.int(); // unknown
         a.float(); // view zoom
-        const meta = a.object("ShowInfo", (a) => {
+        const meta = a.object("ShowInfo", (a, version) => {
             const title = a.string();
             const subtitle = a.string();
             a.string(); // document path on the author's machine
@@ -158,7 +167,7 @@ export function readDrlDocument(input: Uint8Array | string): DrlDocument {
             a.string(); // file name
             const audioPath = a.string();
             a.int();
-            a.int();
+            if (version >= 2) a.int();
             return { title, subtitle, audioPath };
         });
         return a.object("Band", (a) => {
@@ -518,7 +527,8 @@ function readTrailer(a: TextArchive) {
     a.string(); // label font
     a.string();
     for (let i = 0; i < 3; i++) a.int();
-    for (let i = 0; i < 3; i++) a.float();
+    const floor: DrlFloor = { halfWidth: a.float(), halfDepth: a.float() };
+    a.float(); // unknown
     for (let i = 0; i < 5; i++) a.int();
     for (let i = 0; i < 2; i++) a.float();
     for (let i = 0; i < 2; i++) a.int();
@@ -559,7 +569,7 @@ function readTrailer(a: TextArchive) {
     a.string(); // audio path again
     const audioLengthMs = a.int();
     a.int();
-    return { firstSetNumber, sets, setStartMs, audioLengthMs };
+    return { floor, firstSetNumber, sets, setStartMs, audioLengthMs };
 }
 
 function readSet(a: TextArchive): DrlSet {
@@ -576,7 +586,7 @@ function readSet(a: TextArchive): DrlSet {
     return { subsets, tempo };
 }
 
-function readSubset(a: TextArchive): DrlSubset {
+function readSubset(a: TextArchive, version: number): DrlSubset {
     const counts = a.int();
     a.int();
     for (let i = 0; i < 4; i++) a.float(); // chart view
@@ -592,7 +602,8 @@ function readSubset(a: TextArchive): DrlSubset {
     a.int();
     a.int();
     a.object("SubsetExtra", (a) => [a.int(), a.int()]);
-    a.object("SubsetAudio", (a) => [a.string(), a.string(), a.int()]);
+    a.object("SubsetAudio", (a) => [a.string(), a.string()]);
+    if (version >= 6) a.int();
     return { counts, note, forms };
 }
 
@@ -615,6 +626,9 @@ function readMembers(a: TextArchive): DrlFormMember[] {
     return out;
 }
 
+const readMemberList = (a: TextArchive): DrlFormMember[] =>
+    a.object("MemberList", (a) => a.object("MemberListBody", readMembers));
+
 function readFormBase(a: TextArchive): string {
     a.int(); // form type again
     a.int();
@@ -627,6 +641,7 @@ function readFormBase(a: TextArchive): string {
 }
 
 const FORM_CURVE = 504;
+const FORM_LINE = 501;
 const FORM_PATH = 500;
 
 function readForm(a: TextArchive): DrlForm {
@@ -645,9 +660,24 @@ function readForm(a: TextArchive): DrlForm {
             a.int();
             for (let i = 0; i < 10; i++) a.float(); // curve parameters
             for (let i = 0; i < 6; i++) a.int();
-            const members = a.object("MemberList", (a) =>
-                a.object("MemberListBody", (a) => readMembers(a)),
-            );
+            const members = readMemberList(a);
+            const name = readFormBase(a);
+            return { name, kind: "curve" as const, outline, members };
+        });
+    }
+    if (type === FORM_LINE) {
+        return a.object("LineForm", (a) => {
+            const ends = a.int();
+            if (ends !== 2) {
+                throw new TextArchiveError(
+                    `Unsupported line form with ${ends} ends`,
+                    a.offset,
+                );
+            }
+            const outline = [readXY(a), readXY(a)];
+            a.float(); // spacing between members, in 8-to-5 steps
+            for (let i = 0; i < 5; i++) a.int();
+            const members = readMemberList(a);
             const name = readFormBase(a);
             return { name, kind: "curve" as const, outline, members };
         });

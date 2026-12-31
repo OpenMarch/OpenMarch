@@ -12,6 +12,7 @@ import {
 import { cueClockAtBeat } from "@/cues/fieldFacing";
 import { equipmentSetIsEmpty } from "@/cues/equipment";
 import { useTravelHeadings } from "@/cues/useTravelHeadings";
+import { beatsThrough } from "@/timeline/endlessTimeline";
 import {
     countsOfBeats,
     facingOfRotation,
@@ -25,7 +26,7 @@ import {
  * Where a prop turned at the playhead lands and how long its turn takes (ADR 0015, 2026-12-05
  * amendment): the Facing cue goes on the playhead's beat, and its turn takes the start flag →
  * playhead window, so the prop turns while it moves. Null where the playhead has no count to put
- * a cue on (past the stored beats).
+ * a cue on (past the last of `beats`).
  *
  * @param beats the show's spec beats in order, beat 0 included
  * @param playhead the beat the field shows
@@ -61,18 +62,45 @@ export function usePropTurnWrite(): (
 ) => Promise<boolean> {
     const queryClient = useQueryClient();
     const { data: cues } = useQuery(allCuesQueryOptions());
-    const beats = useTimingObjects()?.beats;
+    const timing = useTimingObjects();
+    const beats = timing?.beats;
+    const countGrid = timing?.countGrid;
     const { mutateAsync } = useMutation(editCuesMutationOptions(queryClient));
     const travelHeadings = useTravelHeadings(beats, cues);
-    const latest = useRef({ cues, beats, travelHeadings, mutateAsync });
+    const latest = useRef({
+        cues,
+        beats,
+        countGrid,
+        travelHeadings,
+        mutateAsync,
+    });
     useEffect(() => {
-        latest.current = { cues, beats, travelHeadings, mutateAsync };
+        latest.current = {
+            cues,
+            beats,
+            countGrid,
+            travelHeadings,
+            mutateAsync,
+        };
     });
     return useCallback(async (marcherId, rotation) => {
-        const { cues, beats, travelHeadings, mutateAsync } = latest.current;
-        if (!beats) return false;
+        const {
+            cues,
+            beats: shownBeats,
+            countGrid,
+            travelHeadings,
+            mutateAsync,
+        } = latest.current;
+        if (!shownBeats || !countGrid) return false;
         const state = useTimelineSelectionStore.getState();
         const playhead = displayedBeat(state);
+        // The flag of a page added at the show's end is past the last stored count. The cue write
+        // stores those counts first, as for a Facing change there (`playheadCueBeat`)
+        const beats = beatsThrough(
+            countGrid,
+            shownBeats,
+            Math.max(1, Math.floor(playhead + 1e-9)) + 1,
+        );
         const target = propTurnTarget(
             beats,
             playhead,
@@ -85,6 +113,7 @@ export function usePropTurnWrite(): (
             beatId: target.beatId,
             degrees: handTurnDegrees({
                 beats,
+                shownBeats,
                 cues: cues ?? [],
                 travelHeadings,
                 marcherId,

@@ -14,6 +14,7 @@ import {
     type ReportUploadSource,
 } from "../../src/feedback/reportUpload";
 import type { ReportSubmitRequest } from "../../electron/main/reports";
+import type { AuthState } from "../../electron/main/auth/types";
 import { drillUpload } from "../../src/feedback/drillReportFiles";
 import {
     scoreFileProblem,
@@ -113,6 +114,11 @@ async function getToken(): Promise<string | null> {
     return result.token;
 }
 
+async function isSignedIn(): Promise<boolean> {
+    const state = (await ipcRenderer.invoke("auth:get-state")) as AuthState;
+    return state.isAuthenticated;
+}
+
 async function submit(request: ReportSubmitRequest) {
     try {
         const files: ReportUploadSource[] = [];
@@ -169,6 +175,7 @@ async function submit(request: ReportSubmitRequest) {
             {
                 apiBase: OPENMARCH_API_ENDPOINT,
                 getToken,
+                isSignedIn,
                 fetch: (...args) => fetch(...args),
                 onProgress: (step) => emit("report:progress", step),
             },

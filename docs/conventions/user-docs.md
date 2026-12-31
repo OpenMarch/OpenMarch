@@ -1,7 +1,8 @@
 # Writing the user guide
 
 The user guide is the set of pages under `apps/website/src/content/docs/guides` and
-`troubleshooting`, published at openmarch.com/guides. It describes the app as it is on `main`:
+`troubleshooting`, published at openmarch.com/guides. On `main` it describes the app as it is on
+`main`, and openmarch.com shows the copy from the last release:
 what every part of the window does and how to get things done with it. People read it to learn
 the app, and agents read it to learn how the app is meant to behave.
 

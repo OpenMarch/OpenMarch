@@ -5,12 +5,8 @@ import {
     pruneOtherBuilds,
     storedResponse,
 } from "../appCache";
-import {
-    drop3dFiles,
-    ROOM_FOR_SHOWS,
-    store3dFiles,
-    WAIT_AFTER_FULL_MS,
-} from "../threeD";
+import { ROOM_FOR_SHOWS, THREE_D_FULL } from "../room";
+import { drop3dFiles, store3dFiles } from "../threeD";
 import { cacheNames, type AppBuild } from "../protocol";
 
 const scope = "https://editor.test/";
@@ -67,7 +63,20 @@ describe("the stored app", () => {
             return new Response(url === scope ? `<html>${served}</html>` : url);
         },
     );
-    const deps = () => ({ caches, fetch, scope });
+    /** One at a time, as the browser's */
+    let last: Map<string, Promise<unknown>>;
+    const locks = {
+        request: (name: string, ...rest: unknown[]) => {
+            const use = rest.at(-1) as () => Promise<unknown>;
+            const turn = (last.get(name) ?? Promise.resolve()).then(use);
+            last.set(
+                name,
+                turn.catch(() => {}),
+            );
+            return turn;
+        },
+    } as unknown as LockManager;
+    const deps = () => ({ caches, fetch, scope, locks });
     const files = (store: "files" | "threeD" = "files") => [
         ...(opened.get(cacheNames(scope)[store])?.entries.keys() ?? []),
     ];
@@ -76,6 +85,7 @@ describe("the stored app", () => {
 
     beforeEach(() => {
         storage.room = Infinity;
+        last = new Map();
         opened = new Map();
         caches = {
             open: async (name: string) => {
@@ -164,7 +174,8 @@ describe("the stored app", () => {
         const one = build("one", "a.js");
         await installBuild(deps(), one);
         served = "two";
-        storage.room = 1;
+        // One for the list of its files, one for a file
+        storage.room = 2;
         await expect(
             installBuild(deps(), build("two", "a.js", "b.js", "c.js")),
         ).rejects.toThrow("full");
@@ -175,7 +186,7 @@ describe("the stored app", () => {
     });
 
     it("drops the new files when another download failed before the device filled up", async () => {
-        storage.room = 1;
+        storage.room = 2;
         broken.add(`${scope}assets/a.js`);
         await expect(
             installBuild(deps(), build("one", "a.js", "b.js", "c.js")),
@@ -214,32 +225,17 @@ describe("the stored app", () => {
         const urls = wanted.map(({ url }) => scope + url);
         let now: number;
         let estimate: StorageEstimate;
-        /** One at a time, as the browser's */
-        let last: Map<string, Promise<unknown>>;
-        const locks = {
-            request: (name: string, ...rest: unknown[]) => {
-                const use = rest.at(-1) as () => Promise<unknown>;
-                const turn = (last.get(name) ?? Promise.resolve()).then(use);
-                last.set(
-                    name,
-                    turn.catch(() => {}),
-                );
-                return turn;
-            },
-        } as unknown as LockManager;
         const store = () =>
             store3dFiles(
                 {
                     ...deps(),
                     storage: { estimate: async () => estimate },
-                    locks,
                     now: () => now,
                 },
                 wanted,
                 () => {},
             );
         beforeEach(() => {
-            last = new Map();
             now = 0;
             estimate = {};
             vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -301,22 +297,22 @@ describe("the stored app", () => {
             expect(files("threeD")).toEqual([]);
             storage.room = Infinity;
             fetched.length = 0;
-            now = WAIT_AFTER_FULL_MS - 1;
+            now = THREE_D_FULL.waitMs - 1;
             expect(await store()).toBe(false);
             expect(fetched).toEqual([]);
-            now = WAIT_AFTER_FULL_MS;
+            now = THREE_D_FULL.waitMs;
             expect(await store()).toBe(true);
         });
 
         it("go when a show needs the room, and the editor's stay", async () => {
             await installBuild(deps(), build("one", "a.js"));
             await store();
-            expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(true);
+            expect(await drop3dFiles(deps(), now)).toBe(true);
             expect(files("threeD")).toEqual([]);
             expect(files()).toEqual([`${scope}assets/a.js`]);
             expect(await store()).toBe(false);
             // Nothing left to give
-            expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(false);
+            expect(await drop3dFiles(deps(), now)).toBe(false);
         });
 
         it("don't start once a show has taken their room", async () => {
@@ -330,7 +326,7 @@ describe("the stored app", () => {
                 if (!name.endsWith("3d-under-way") || dropped) return opened;
                 const put = opened.put.bind(opened);
                 opened.put = async (...args) => {
-                    dropped = drop3dFiles({ ...deps(), locks }, now);
+                    dropped = drop3dFiles(deps(), now);
                     await new Promise((resolve) => setTimeout(resolve, 20));
                     return put(...args);
                 };
@@ -356,7 +352,7 @@ describe("the stored app", () => {
                 );
                 // Doesn't wait for the download, and works with no room for a note
                 storage.room = -3;
-                expect(await drop3dFiles({ ...deps(), locks }, now)).toBe(true);
+                expect(await drop3dFiles(deps(), now)).toBe(true);
                 storage.room = Infinity;
                 answer();
                 expect(await storing).toBe(false);
