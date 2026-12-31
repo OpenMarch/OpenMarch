@@ -15,6 +15,20 @@ Cloudflare Pages builds openmarch.com from the `website` branch, not from `main`
 - **Blog posts in the CMS** publish at any time: the CMS calls a Cloudflare deploy hook (`WEBSITE_DEPLOY_HOOK_URL`), which must build `website`.
 - **Rolling back:** run **Web Editor and Website** from the Actions tab with an older tag, and choose `website` to leave the web editor where it is. It drops anything published since that release, so publish those again.
 
+### Not switched yet
+
+Until the steps below are done, Cloudflare still builds openmarch.com from `main`: a merged change is live within minutes, and publishing to `website` changes nothing. `git ls-remote origin refs/heads/website` shows whether the branch exists. **Don't switch while v0.2.2 is the latest release:** the site redesign (#1104) merged after it and would disappear.
+
+1. Publish the next release. That creates `website`.
+2. In Cloudflare Pages, change the `openmarch` project's production branch from `main` to `website`. Check that its preview variables include `PAYLOAD_CMS_URL`, so previews of `main` keep the blog.
+3. Add a Pages deploy hook for `website`. From `apps/cms`, run `pnpm exec wrangler secret put WEBSITE_DEPLOY_HOOK_URL` (no `--env`) with its URL, publish a test post, then delete the old hook.
+4. Add `website` to the repository's "Stable branch" ruleset.
+5. Check openmarch.com against the release, then delete this section and the note about it in the `release` skill.
+
+If the site is wrong after step 2, change the production branch back to `main`.
+
+### The `website` branch
+
 Never commit to `website` directly: the next release replaces it. The site as it is on `main`, with the guide for the coming release, is Cloudflare's preview of the `main` branch.
 
 ## Building with Payload CMS

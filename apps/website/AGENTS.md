@@ -9,7 +9,8 @@ to make and check the pages.
 ## When the app changes
 
 The guide on `main` describes the app on `main`, and openmarch.com shows the last release's copy
-(see Deploying in [README.md](README.md)), so a change to how the app looks or behaves updates the
+(see Deploying in [README.md](README.md), which also says how to publish an urgent correction
+before the next release), so a change to how the app looks or behaves updates the
 guide **in the same pull request, before it's pushed**. This is part of finishing the change,
 like its tests. Whoever makes the change, person or agent, does all of it:
 
