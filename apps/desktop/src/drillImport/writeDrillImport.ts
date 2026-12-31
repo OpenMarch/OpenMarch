@@ -218,7 +218,7 @@ async function writeItems(
             ...(item.model ? { model: item.model } : {}),
             beatId: FIRST_BEAT_ID,
             geometry: {
-                outlineType: "rectangle" as const,
+                outlineType: item.outline,
                 width: item.width,
                 depth: item.depth,
                 height: item.height,

@@ -27,7 +27,12 @@ import {
     type PictureSlot,
     type SettingsRecord,
 } from "./settings";
-import { propFacts, settingsAtStart } from "./settingsModel";
+import {
+    markersTurningLater,
+    propFacts,
+    settingsAtStart,
+    wornImageOf,
+} from "./settingsModel";
 import { readAudioSync } from "./sync";
 import { readFieldObjects, type DrillFieldText } from "./text";
 
@@ -311,6 +316,12 @@ async function parseDrill(
     }
     fillFollowGroups(sets, performerTracks, grid);
     const productionNotes = extractProductionNotes(sets);
+    // The picture each performer wears at the start, as a prop's is named
+    const start = settingsAtStart(settings);
+    for (const p of [...performers, ...supplemental]) {
+        const image = wornImageOf(start.get(p.id), pictureSlots ?? []);
+        if (image !== undefined) p.wornImage = image;
+    }
     const kept = [...performers, ...supplemental, ...props];
     if (palette) colorMarkers(kept, pages, palette);
     // A cast member that is a prop is not one the continuity is for
@@ -348,16 +359,24 @@ async function parseDrill(
     return { document, pages };
 }
 
+type ShapePropFacts = NonNullable<ReturnType<typeof propFacts>> &
+    Pick<DrillPerformer, "propTurnsLater">;
+
 /** Each marker whose settings at count 0 make it a prop the file sizes, by id: its prop facts. */
 function shapePropFacts(
     settings: { count: number; records: SettingsRecord[] }[],
     slots: PictureSlot[],
     grid: DrillGrid,
-): Map<string, NonNullable<ReturnType<typeof propFacts>>> {
-    const facts = new Map<string, NonNullable<ReturnType<typeof propFacts>>>();
+): Map<string, ShapePropFacts> {
+    const facts = new Map<string, ShapePropFacts>();
+    const turning = markersTurningLater(settings);
     for (const [id, record] of settingsAtStart(settings)) {
         const fact = propFacts(record, slots, grid);
-        if (fact) facts.set(id, fact);
+        if (fact)
+            facts.set(id, {
+                ...fact,
+                ...(turning.has(id) ? { propTurnsLater: true } : {}),
+            });
     }
     return facts;
 }
