@@ -132,7 +132,7 @@ Do the same for later versions (`prerelease/0.4` for `0.4.0-beta.1`).
 
 ## Ending the beta
 
-Once `main` holds the final version (`0.3.0`, bumped in its own pull request), tag `v0.3.0` on that main commit and publish it as a normal release with **Set as the latest release** ticked. `web-editor.yaml` deploys editor.openmarch.com and openmarch.com with its user guide, and the tag releases the Snap to every channel. Then start the next version's betas.
+Once `main` holds the final version (`0.3.0`, bumped in its own pull request), tag `v0.3.0` on that main commit and publish it as a normal release with **Set as the latest release** ticked. `web-editor.yaml` deploys editor.openmarch.com and openmarch.com with its user guide, `homebrew-tap.yaml` updates `OpenMarch/homebrew-tap` (see [docs/releases/homebrew.md](./homebrew.md)), and the tag releases the Snap to every channel. Then start the next version's betas.
 
 ## How 0.2.0 was released
 
