@@ -325,10 +325,8 @@ export const repairDatabase = async (originalDbPath: string) => {
     );
     fs.mkdirSync(repairTempDir, { recursive: true });
 
-    const sourceDbPath = path.join(
-        repairTempDir,
-        path.basename(originalDbPath),
-    );
+    // Not the show's own name: with a long one, this path can be too long for Windows to open
+    const sourceDbPath = path.join(repairTempDir, "source.dots");
     const tempDbPath = path.join(repairTempDir, "repaired.dots.temp");
     const finalDbPath = path.join(
         originalPathObj.dir,
