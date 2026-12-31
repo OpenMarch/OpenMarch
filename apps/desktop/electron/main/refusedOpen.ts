@@ -3,16 +3,14 @@
  * a show can be refused before that, while the app starts or while the page reloads. Such a
  * refusal is kept, and the page takes it when it loads (`load-file:takeRefusal`).
  *
- * Opens are queued, but each answers just after the next one has started. So `answer`, not only
- * `forget`, drops what an earlier open left.
+ * Opens are queued, and each calls `forget` as it starts and `answer` before the next one starts
+ * (`queueOpen`), so what's kept is always about the last show.
  */
 export interface RefusedOpen {
-    /** Sends the status of an open to the page, or keeps it when the page can't hear it. */
-    answer(status: number): void;
-    /** Keeps a refusal for the page about to load, whether or not the open's caller answers. */
-    keepForNextPage(status: number): void;
     /** Another open starts: what was kept no longer matters. */
     forget(): void;
+    /** Sends the status of an open to the page, or keeps it when the page can't hear it. */
+    answer(status: number): void;
     /** The page has loaded and listens from now on. Returns what was kept for it, if anything. */
     take(): number | null;
     /** The page is about to be reloaded. It still runs for a moment, but nobody will read it. */
@@ -29,17 +27,13 @@ export function createRefusedOpen(
     let kept: number | null = null;
     let page: "loading" | "listening" | "leaving" = "loading";
     return {
-        answer(status) {
-            const nothingToSay = isSaidElsewhere(status);
-            if (page !== "listening")
-                kept = nothingToSay || status === 200 ? null : status;
-            else if (!nothingToSay) send(status);
-        },
-        keepForNextPage(status) {
-            kept = status;
-        },
         forget() {
             kept = null;
+        },
+        answer(status) {
+            if (status === 200 || isSaidElsewhere(status)) return;
+            if (page === "listening") send(status);
+            else kept = status;
         },
         take() {
             if (page === "leaving") return null;

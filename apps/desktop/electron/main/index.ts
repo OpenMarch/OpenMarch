@@ -190,7 +190,7 @@ import {
     stopConversionWorkersOnQuit,
 } from "./convertWorkerHost";
 import {
-    openOnce,
+    queueOpen,
     openShowDatabase,
     openShowFile,
     resumeSqlProxyAfterReload,
@@ -699,14 +699,17 @@ async function showSaveDialogHandler(options: Electron.SaveDialogOptions) {
  * the person to agree to convert it (the renderer asks), so no second dialog shows.
  */
 const refusedOpen = createRefusedOpen(
-    (status) => win?.webContents.send("load-file-response", status),
+    (status) => {
+        if (win && !win.isDestroyed())
+            win.webContents.send("load-file-response", status);
+    },
     (status) =>
         status === OPEN_STOPPED_STATUS || status === NEEDS_CONVERSION_STATUS,
 );
 
 /** Loads the editor's page again. A show refused meanwhile is explained by the new page. */
 function reloadPage() {
-    if (!win) return;
+    if (!win || win.isDestroyed()) return;
     refusedOpen.pageLeaves();
     win.webContents.reload();
 }
@@ -825,9 +828,9 @@ async function confirmPendingConversion(): Promise<number> {
     const resCode = await setActiveDb(pending.filePath, false, {
         conversionConfirmed: true,
         conversionBackupPath: pending.backupPath,
+        explainRefusal: true,
     });
     if (resCode === 200) addRecentFile(pending.filePath, { keepPreview: true });
-    refusedOpen.answer(resCode);
     return resCode;
 }
 
@@ -836,11 +839,7 @@ async function openRecentFile(filePath: string) {
     // show that is open stays the one to reopen.
     addRecentFile(filePath, { keepPreview: true });
 
-    const resCode = await setActiveDb(filePath);
-
-    refusedOpen.answer(resCode);
-
-    return resCode;
+    return setActiveDb(filePath, false, { explainRefusal: true });
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -1020,9 +1019,10 @@ const startup = app.whenReady().then(async () => {
     workingCopies.scanAtStartup();
     const startupShow = resolveStartupShow();
     if (startupShow.path) {
-        const resCode = await setActiveDb(startupShow.path);
-        // Double-clicked or passed on the command line, so say why it didn't open
-        if (startupShow.askedFor) refusedOpen.answer(resCode);
+        await setActiveDb(startupShow.path, false, {
+            // Double-clicked or passed on the command line, so say why it didn't open
+            explainRefusal: startupShow.askedFor,
+        });
     }
     DatabaseServices.initHandlers();
 
@@ -1339,9 +1339,11 @@ async function openShowFromOutside(path: string) {
     if (launchFile.holdForStartup(path)) return;
     // On its way out: the show would close again with the app
     if (windowIsClosing || isQuitting) return;
-    const resCode = await setActiveDb(path, false, { keepIfOpen: true });
+    const resCode = await setActiveDb(path, false, {
+        keepIfOpen: true,
+        explainRefusal: true,
+    });
     if (resCode === 200) addRecentFile(path, { keepPreview: true });
-    refusedOpen.answer(resCode);
 }
 
 app.on("open-file", (event, path) => {
@@ -2048,12 +2050,9 @@ export async function loadDatabaseFile() {
             // Add to recent files
             addRecentFile(path.filePaths[0], { keepPreview: true });
 
-            const resCode = await setActiveDb(path.filePaths[0]);
-
-            // Handle alert dialogs in frontend
-            refusedOpen.answer(resCode);
-
-            return resCode;
+            return setActiveDb(path.filePaths[0], false, {
+                explainRefusal: true,
+            });
         })
         .catch((err) => {
             console.log(err);
@@ -2862,6 +2861,7 @@ const reloadEvents = () => (win && !win.isDestroyed() ? win.webContents : null);
  *
  * @param path path to the database file
  * @param isNewFile True if this is a new file, false if it is an existing file
+ * @param options `explainRefusal`: the page says why the show didn't open, if it doesn't
  * @returns 200, a refusal code, `OPEN_STOPPED_STATUS` when a main-process
  *   dialog already explained why nothing opened, or `NEEDS_CONVERSION_STATUS`
  *   when the renderer must first ask to convert a page-era file
@@ -2869,13 +2869,18 @@ const reloadEvents = () => (win && !win.isDestroyed() ? win.webContents : null);
 function setActiveDb(
     path: string,
     isNewFile = false,
-    options: OpenShowOptions = {},
+    {
+        explainRefusal,
+        ...options
+    }: OpenShowOptions & { explainRefusal?: boolean } = {},
 ): Promise<number> {
     // Get the current path from the store if the path is "."
     // I.e. last opened file
     if (path === ".") path = store.get("databasePath") as string;
-    return openOnce(path, () =>
-        withOpenLock(() => setActiveDbNow(path, isNewFile, options)),
+    return queueOpen(
+        path,
+        () => setActiveDbNow(path, isNewFile, options),
+        explainRefusal ? refusedOpen.answer : undefined,
     );
 }
 
@@ -2980,9 +2985,9 @@ async function setActiveDbNow(
                 if (hadShowOpen && !DatabaseServices.getDbPath()) {
                     // The refusal closed the show that was open: go to the launch page, which
                     // explains why the file didn't open.
-                    refusedOpen.keepForNextPage(result.status);
                     win?.setTitle("OpenMarch"); // i18n-ignore: product name
                     reloadPage();
+                    refusedOpen.answer(result.status);
                 }
             }
             return result.status;

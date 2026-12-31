@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { queueOpen } from "../openShow";
 import { createRefusedOpen, type RefusedOpen } from "../refusedOpen";
 
 const TOO_NEW = 426;
@@ -47,42 +48,6 @@ describe("createRefusedOpen", () => {
         expect(refused.take()).toBe(TOO_NEW);
     });
 
-    it("says why a refusal closed the open show, once", () => {
-        refused.take();
-        refused.keepForNextPage(TOO_NEW);
-        refused.pageLeaves();
-        refused.answer(TOO_NEW);
-        refused.pageReplaced();
-        expect(send).not.toHaveBeenCalled();
-        expect(refused.take()).toBe(TOO_NEW);
-        expect(refused.take()).toBeNull();
-    });
-
-    // The next open in the queue starts before the last one answers
-    it.each([200, STOPPED])(
-        "drops a refusal when the open queued after it ends with %i",
-        (status) => {
-            refused.forget();
-            refused.forget();
-            refused.answer(TOO_NEW);
-            refused.answer(status);
-            expect(refused.take()).toBeNull();
-        },
-    );
-
-    it("says why the last of two shows was refused, when the first closed the open show", () => {
-        refused.take();
-        refused.forget();
-        refused.keepForNextPage(TOO_NEW);
-        refused.pageLeaves();
-        refused.forget();
-        refused.answer(TOO_NEW);
-        refused.answer(NO_PERMISSION);
-        refused.pageReplaced();
-        expect(send).not.toHaveBeenCalled();
-        expect(refused.take()).toBe(NO_PERMISSION);
-    });
-
     it("says nothing for a show that opened, or a status said elsewhere", () => {
         refused.answer(200);
         refused.answer(STOPPED);
@@ -95,5 +60,78 @@ describe("createRefusedOpen", () => {
         refused.answer(TOO_NEW);
         refused.forget();
         expect(refused.take()).toBeNull();
+    });
+
+    describe("with shows opened together", () => {
+        /** Queues opens as the app does: each forgets, may close the open show, then answers */
+        const openTogether = (
+            ...shows: {
+                status: number;
+                reloads?: boolean;
+                explain?: boolean;
+                until?: Promise<void>;
+            }[]
+        ) =>
+            shows.map(({ status, reloads, explain = true, until }, index) =>
+                queueOpen(
+                    `/show-${index}.dots`,
+                    async () => {
+                        refused.forget();
+                        await until;
+                        if (reloads) refused.pageLeaves();
+                        return status;
+                    },
+                    explain ? refused.answer : undefined,
+                ),
+            );
+
+        it("explains the last, when the first closed the open show", async () => {
+            refused.take();
+            await Promise.all(
+                openTogether(
+                    { status: TOO_NEW, reloads: true },
+                    { status: NO_PERMISSION },
+                ),
+            );
+            refused.pageReplaced();
+            expect(send).not.toHaveBeenCalled();
+            expect(refused.take()).toBe(NO_PERMISSION);
+        });
+
+        it.each([
+            { status: 200, reloads: true },
+            { status: 200, reloads: true, explain: false },
+            { status: STOPPED },
+        ])("drops a refusal when the next ends with %o", async (next) => {
+            await Promise.all(openTogether({ status: TOO_NEW }, next));
+            refused.pageReplaced();
+            expect(refused.take()).toBeNull();
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it("doesn't explain the first to a page that loads while the next one asks something", async () => {
+            let cancel = () => {};
+            const asking = new Promise<void>((resolve) => (cancel = resolve));
+            const [first, next] = openTogether(
+                { status: TOO_NEW },
+                { status: STOPPED, until: asking },
+            );
+            await first;
+            expect(refused.take()).toBeNull();
+            cancel();
+            await next;
+            expect(send).not.toHaveBeenCalled();
+        });
+
+        it("explains a show the app was already opening on its own, once", async () => {
+            const open = async () => TOO_NEW;
+            await Promise.all([
+                queueOpen("/last-show.dots", open),
+                queueOpen("/last-show.dots", open, refused.answer),
+            ]);
+            expect(refused.take()).toBe(TOO_NEW);
+            await queueOpen("/last-show.dots", open);
+            expect(send).not.toHaveBeenCalled();
+        });
     });
 });

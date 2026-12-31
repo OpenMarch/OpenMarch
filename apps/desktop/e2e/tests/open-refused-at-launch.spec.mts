@@ -168,12 +168,11 @@ test("a refused show doesn't leave its message over the show opened right after 
     }
 });
 
-test("two refused shows opened together over an open show still say to update", async ({
+test("of two refused shows opened together over an open show, the last says why", async ({
     browserName: _browserName,
 }, testInfo) => {
-    const refused = await newerShow(testInfo.outputDir);
-    const alsoRefused = path.join(testInfo.outputDir, "also newer.dots");
-    await fs.copyFile(refused, alsoRefused);
+    const newer = await newerShow(testInfo.outputDir);
+    const missing = path.join(testInfo.outputDir, "missing.dots");
     const good = path.join(testInfo.outputDir, "good.dots");
     await fs.copyFile(blankShow, good);
     const app = await launch(testInfo.outputDir, good);
@@ -187,9 +186,11 @@ test("two refused shows opened together over an open show still say to update", 
                 for (const show of shows)
                     main.emit("second-instance", {}, ["", show], "/");
             },
-            [refused, alsoRefused],
+            [missing, newer],
         );
         await expectUpdateMessage(app);
+        // On the launch page, which replaced the editor
+        await expect(page.locator("canvas")).toHaveCount(0);
     } finally {
         await app.close();
     }
