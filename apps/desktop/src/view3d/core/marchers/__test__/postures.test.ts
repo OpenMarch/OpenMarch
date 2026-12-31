@@ -103,6 +103,28 @@ describe("what a Lower body cue asks for", () => {
     });
 });
 
+describe("turnout", () => {
+    it("is kept in every dance position, plié and lunge, and through a rond", () => {
+        const least = (poses: BodyPose[]) =>
+            Math.min(...poses.flatMap((p) => [p.left.yaw, -p.right.yaw])) / DEG;
+        const all = ["pos", "demi", "grand"].flatMap((k) =>
+            ["1", "2", "3l", "4r", "5l"].map((n) => k + n),
+        );
+        const lunges = ["lunge", "bar"].flatMap((k) =>
+            [0, 45, 90, 135].map((d) => `${k}${d}l`),
+        );
+        expect(least([...all, ...lunges].map((p) => poseOf(p)))).toBeCloseTo(
+            45,
+        );
+        for (const rond of RONDS)
+            for (let u = 0; u <= 1; u += 0.05)
+                expect(least([poseThrough(rond, u)])).toBeGreaterThan(44.9);
+        // on the way from one to another too
+        for (let u = 0; u <= 1; u += 0.05)
+            expect(least([poseBetween("grand2", "pos5l", u)])).toBeCloseTo(62);
+    });
+});
+
 describe("a lunge's direction", () => {
     it("is the way the foot goes, all the way round", () => {
         for (let d = 0; d < 360; d += 15) {
@@ -178,6 +200,22 @@ describe("a rond de jambe", () => {
             }
         },
     );
+
+    it.each(RONDS)("%s points the foot down the line of the shin", (rond) => {
+        const side: Side = rond.endsWith("l") ? "left" : "right";
+        for (let u = 0.24; u <= 0.76; u += 0.02) {
+            const pose = poseThrough(rond, u);
+            const hip = hipOf(pose, side);
+            const { ankle, ball } = footPoints(pose[side], side);
+            const way = (a: readonly number[], b: readonly number[]) => {
+                const d = a.map((x, i) => b[i] - x);
+                return d.map((x) => x / Math.hypot(...d));
+            };
+            const [leg, foot] = [way(hip, ankle), way(ankle, ball)];
+            const on = leg.reduce((sum, x, i) => sum + x * foot[i], 0);
+            expect(Math.acos(Math.min(on, 1)) / DEG, `${u}`).toBeLessThan(10);
+        }
+    });
 
     it("goes front, side and back outward, and back to front inward", () => {
         const foot = (rond: Rond, u: number) => poseThrough(rond, u).left;

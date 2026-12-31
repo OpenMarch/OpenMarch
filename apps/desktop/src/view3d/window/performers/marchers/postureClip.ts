@@ -14,7 +14,14 @@ import {
     type BodyPose,
 } from "@/view3d/core/marchers/postures";
 import { twoBone } from "@/view3d/core/marchers/twoBone";
-import { aim, at, clipFromStanding, setWorld, turnWorld } from "./legRig";
+import {
+    aimHinged,
+    at,
+    clipFromStanding,
+    hingeOf,
+    setWorld,
+    turnWorld,
+} from "./legRig";
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -62,17 +69,39 @@ export function postureClip(
                     l.stand.thigh,
                     l.stand.shin,
                 );
-                aim(l.thigh, l.shin, new THREE.Vector3(...knee));
-                aim(l.shin, l.foot, ankle);
+                // the whole leg turns out from the hip, the knee over the toes
+                const hinge = hingeOf(hip, ankle, foot.yaw);
+                const s = l.stand;
+                const was = hingeOf(s.hip, s.ankle, rest[side].yaw);
+                aimHinged(l.thigh, new THREE.Vector3(...knee), hinge, {
+                    turn: s.thighTurn,
+                    axis: s.knee.clone().sub(s.hip).normalize(),
+                    hinge: was,
+                });
+                aimHinged(l.shin, ankle, hinge, {
+                    turn: s.shinTurn,
+                    axis: s.ankle.clone().sub(s.knee).normalize(),
+                    hinge: was,
+                });
                 const turned = new THREE.Quaternion().setFromAxisAngle(
                     Y,
                     foot.yaw - rest[side].yaw,
                 );
                 // up on the ball of the foot, about the line across its toes
                 const across = X.clone().applyAxisAngle(Y, foot.yaw);
+                const out = leanTurn(foot.tilt);
                 const tipped = (angle: number) =>
                     new THREE.Quaternion()
-                        .setFromAxisAngle(across, angle)
+                        .setFromAxisAngle(
+                            new THREE.Vector3(...out.axis),
+                            out.angle,
+                        )
+                        .multiply(
+                            new THREE.Quaternion().setFromAxisAngle(
+                                across,
+                                angle,
+                            ),
+                        )
                         .multiply(turned);
                 setWorld(l.foot, tipped(foot.heel).multiply(l.stand.foot));
                 // flat on the ground, or pointed on from the foot

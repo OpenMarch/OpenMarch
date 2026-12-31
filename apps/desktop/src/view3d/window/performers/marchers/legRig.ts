@@ -45,6 +45,45 @@ export function aim(
     turnWorld(bone, new THREE.Quaternion().setFromUnitVectors(now, want));
 }
 
+/** The turn of a bone along `axis` (unit) that hinges about `hinge`, as a frame. */
+const frame = (axis: THREE.Vector3, hinge: THREE.Vector3) => {
+    const across = hinge.clone().addScaledVector(axis, -hinge.dot(axis));
+    across.normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(
+            across,
+            axis,
+            new THREE.Vector3().crossVectors(across, axis),
+        ),
+    );
+};
+
+/** The way a leg from `hip` to `ankle` hinges at the knee when it bends toward `yaw`, radians from straight ahead. */
+export const hingeOf = (
+    hip: THREE.Vector3,
+    ankle: THREE.Vector3,
+    yaw: number,
+): THREE.Vector3 =>
+    new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+        .cross(ankle.clone().sub(hip))
+        .normalize();
+
+/** Aims `bone` at `target` as `aim` does, and rolls it so the knee faces its way: from `rest`, how it stands, to hinge about `hinge`. */
+export function aimHinged(
+    bone: THREE.Object3D,
+    target: THREE.Vector3,
+    hinge: THREE.Vector3,
+    rest: { turn: THREE.Quaternion; axis: THREE.Vector3; hinge: THREE.Vector3 },
+): void {
+    const axis = target.clone().sub(at(bone.matrixWorld)).normalize();
+    setWorld(
+        bone,
+        frame(axis, hinge)
+            .multiply(frame(rest.axis, rest.hinge).invert())
+            .multiply(rest.turn),
+    );
+}
+
 /** One leg's bones, and how the standing clip has them. */
 export interface RigLeg {
     thigh: THREE.Object3D;
@@ -54,12 +93,16 @@ export interface RigLeg {
     /** 1 on the performer's left (+X), -1 on their right. */
     side: 1 | -1;
     stand: {
+        hip: THREE.Vector3;
+        knee: THREE.Vector3;
         ankle: THREE.Vector3;
         ball: THREE.Vector3;
         /** Bone lengths. */
         thigh: number;
         shin: number;
         /** World rotations. */
+        thighTurn: THREE.Quaternion;
+        shinTurn: THREE.Quaternion;
         foot: THREE.Quaternion;
         toe: THREE.Quaternion;
     };
@@ -116,10 +159,16 @@ export function clipFromStanding(
             ...bones,
             side: s === "L" ? 1 : -1,
             stand: {
+                hip,
+                knee,
                 ankle,
                 ball,
                 thigh: hip.distanceTo(knee),
                 shin: knee.distanceTo(ankle),
+                thighTurn: bones.thigh.getWorldQuaternion(
+                    new THREE.Quaternion(),
+                ),
+                shinTurn: bones.shin.getWorldQuaternion(new THREE.Quaternion()),
                 foot: bones.foot.getWorldQuaternion(new THREE.Quaternion()),
                 toe: bones.toe.getWorldQuaternion(new THREE.Quaternion()),
             },

@@ -264,6 +264,9 @@ People see this type as **Lower body**. Its stored type and ids stay
   The other foot stays where it stands, so nobody leaves their dot.
 - A kneel's front foot opens to 100 degrees at most. To kneel farther round,
   turn the performer with Facing.
+- The legs stay turned out from the hip in every dance position, plié, lunge
+  and rond de jambe, the knees over the toes. Sixth position is parallel. A
+  pointed foot goes on down the line of the shin.
 - A rond de jambe is momentary, 4 counts by default. It starts and ends
   standing, so it comes up out of a held shape first. It is skipped, never
   hurried, when the feet go before it could finish or the performer halts too

@@ -187,6 +187,12 @@ export interface FootPose {
     lift: number;
     /** How much the toes point on from the foot, 0 (flat on the ground) to 1. */
     point: number;
+    /**
+     * How far the whole foot tips with a leg that is out, as a body leans
+     * (`BodyPose.lean`): a pointed foot goes on down the line of the shin
+     * whichever way the leg goes, and never breaks to a side at the ankle.
+     */
+    tilt: readonly [left: number, ahead: number];
 }
 
 /** A body on its legs. */
@@ -208,6 +214,7 @@ const standingFoot = (side: Side): FootPose => ({
     heel: 0,
     lift: 0,
     point: 0,
+    tilt: [0, 0],
 });
 
 /** The axis (unit) and angle that lean the body `lean`. */
@@ -244,31 +251,41 @@ export function hipOf(pose: BodyPose, side: Side): Vec3 {
     ) as Vec3;
 }
 
-/** The ball lies a hair further round than the toes point. */
-const FOOT_SKEW = Math.atan2(LEGS.ball[0], LEGS.ball[2]) - TURNED_OUT;
+/** `v` of a foot at `f` in the performer's space, from the foot's own: +X out to its side, +Z the way its toes point, flat on the ground; `pitch` is how far it is up on its ball. */
+function ofFoot(f: FootPose, side: Side, v: Vec3, pitch = f.heel): Vec3 {
+    const [c, s] = [Math.cos(pitch), Math.sin(pitch)];
+    const out = sideSign(side) * v[0];
+    const on = v[2] * c + v[1] * s;
+    const [sin, cos] = [Math.sin(f.yaw), Math.cos(f.yaw)];
+    return leaned(
+        [out * cos + on * sin, v[1] * c - v[2] * s, on * cos - out * sin],
+        f.tilt,
+    );
+}
+
+/** From the ankle to the ball, in the foot's own space: it lies a hair to the outside. */
+const TO_BALL: Vec3 = [
+    LEGS.ball[0] * Math.cos(TURNED_OUT) - LEGS.ball[2] * Math.sin(TURNED_OUT),
+    LEGS.ball[1],
+    LEGS.ball[0] * Math.sin(TURNED_OUT) + LEGS.ball[2] * Math.cos(TURNED_OUT),
+];
 
 /** The ankle of a foot at `f`, and the ball of it. */
 export function footPoints(
     f: FootPose,
     side: Side,
 ): { ankle: Vec3; ball: Vec3 } {
-    // straight ahead: the way out is taken from the yaw
-    const ahead = Math.hypot(LEGS.ball[0], LEGS.ball[2]);
-    const down = -LEGS.ball[1];
-    const out = f.yaw + sideSign(side) * FOOT_SKEW;
-    const [sin, cos] = [Math.sin(out), Math.cos(out)];
-    const ground = LEGS.ankle[1] - down + f.lift;
-    const ball: Vec3 = [f.x + ahead * sin, ground, f.z + ahead * cos];
+    const flat = ofFoot({ ...f, tilt: [0, 0] }, side, TO_BALL, 0);
+    const ball: Vec3 = [
+        f.x + flat[0],
+        LEGS.ankle[1] + flat[1] + f.lift,
+        f.z + flat[2],
+    ];
     // back up from the ball to the ankle, the heel lifted
-    const [c, s] = [Math.cos(f.heel), Math.sin(f.heel)];
-    const back = ahead * c - down * s;
+    const down = ofFoot(f, side, TO_BALL);
     return {
         ball,
-        ankle: [
-            ball[0] - back * sin,
-            ball[1] + down * c + ahead * s,
-            ball[2] - back * cos,
-        ],
+        ankle: [ball[0] - down[0], ball[1] - down[1], ball[2] - down[2]],
     };
 }
 
@@ -304,6 +321,11 @@ const given = (of: "plie" | "lunge", give: number) =>
 
 /** How far a hip turns out in the dance positions. */
 const DANCE_TURNOUT = 62 * DEG;
+/** How far out each ankle is in second position. */
+const SECOND = 0.41;
+/** How much lower the hips are in second with the legs straight, for a demi-plié to bend as far there. */
+const SECOND_DROP =
+    STRAIGHT - Math.sqrt(STRAIGHT ** 2 - (SECOND - LEGS.hip[0]) ** 2);
 /** From the ankle back to the back of the heel. */
 const HEEL = 0.05;
 
@@ -336,8 +358,8 @@ function danceFeet(n: number, front: Side): Pick<BodyPose, Side> {
                     HEEL * (Math.cos(DANCE_TURNOUT) - Math.cos(TURNED_OUT)),
             );
         case 2:
-            // a foot and a half between the heels
-            return both(0.235, LEGS.ankle[2]);
+            // wide enough that a deep plié's knees are over the toes and not past them
+            return both(SECOND, LEGS.ankle[2]);
         case 3:
             // the front heel at the back foot's arch
             return fronted(0, 0.068);
@@ -372,14 +394,12 @@ function roundOf(direction: number, side: Side): number {
     return round === 180 ? 180 : round * sideSign(side);
 }
 
-/** Which way the toes of a foot point, stepped `round` degrees to its own side: toward it, as far as the hip turns. */
+/** Which way the toes of a foot point, stepped `round` degrees to its own side: turned out everywhere, further the further round it goes, and less for a foot that crosses in front. */
 function steppedYaw(round: number, side: Side): number {
     const turned =
         round < 0
-            ? Math.max(0.5 * round, -25)
-            : round <= 90
-              ? 5 + (45 * round) / 90
-              : 50 + (20 * (round - 90)) / 90;
+            ? Math.max(45 + 0.3 * round, 20)
+            : 45 + (20 * Math.min(round, 90)) / 90;
     return sideSign(side) * turned * DEG;
 }
 
@@ -462,7 +482,12 @@ export function poseOf(p: Posture, give = 0): BodyPose {
         case "pos":
             return dance(n, foot, Math.max(given("plie", give), 0), false);
         case "demi":
-            return dance(n, foot, PLIE_DEPTH + given("plie", give), false);
+            return dance(
+                n,
+                foot,
+                PLIE_DEPTH + given("plie", give) + (n === 2 ? SECOND_DROP : 0),
+                false,
+            );
         case "grand":
             return dance(n, foot, GRAND_DEPTH, true);
         case "lunge":
@@ -510,6 +535,7 @@ function footBetween(
         heel: mix(a.heel, b.heel, smooth(w)) + STEP_HEEL * up,
         lift: mix(a.lift, b.lift, w) + STEP_LIFT * up,
         point: mix(a.point, b.point, w),
+        tilt: [mix(a.tilt[0], b.tilt[0], w), mix(a.tilt[1], b.tilt[1], w)],
     };
 }
 
@@ -567,23 +593,45 @@ function within(pose: BodyPose): BodyPose {
 }
 
 /** A rond de jambe: the share of it the foot takes going out from the other, and coming in again. */
-const ROND_OUT = 0.2;
-/** How far out the working foot goes, from under its hip, m: with its toes still on the ground, and in the air. */
-const ROND_FAR = { Ground: 0.33, Air: 0.57 } as const;
-/** The most a foot points, radians. */
-const POINTED = 58 * DEG;
+const ROND_OUT = 0.23;
+/** How far out the working foot goes in the air, from under its hip, m; on the ground, as far as its toes reach. */
+const ROND_AIR = 0.57;
+/** How late the foot points on its way out: with its toes on the ground most of the way, and leaving it. */
+const ROND_POINTS = { Ground: 7, Air: 2 } as const;
+/** The most a foot points, radians: its top goes on in the line of the shin. */
+const POINTED = 70 * DEG;
 /** How far the hips go over the standing leg, m. */
 const ROND_OVER = 0.045;
-/** From the ball of the foot on to the tips of the toes, and how far off the ground the ball may be with them on it, m. */
-const TOES = 0.07;
-const TOES_UP = 0.025;
+/** Where the shoe can touch the ground, from the ankle, in the foot's own space (`ofFoot`): the sole, round the toes and their tips. */
+const SHOE: readonly Vec3[] = [
+    [0, -0.093, 0.039],
+    [0.034, -0.083, 0.06],
+    [-0.04, -0.081, 0.119],
+    [0.01, -0.091, 0.13],
+    [0.041, -0.065, 0.148],
+    [-0.047, -0.055, 0.145],
+    [-0.019, -0.084, 0.16],
+    [-0.026, -0.058, 0.193],
+    [0.003, -0.066, 0.204],
+    [0.02, -0.046, 0.199],
+    [-0.014, -0.034, 0.201],
+];
 
-/** How high the ankle is over a foot pointed `heel` with its toes on the ground, and how far that lifts the ball. */
-function pointed(heel: number): { ankle: number; lift: number } {
-    const lift = Math.max(TOES * Math.sin(heel) - TOES_UP, 0);
-    const foot = { ...standingFoot("left"), heel, lift };
-    return { ankle: footPoints(foot, "left").ankle[1], lift };
+/** The largest number up to `most` that `fits`, everything under it fitting too. */
+function largest(most: number, fits: (x: number) => boolean): number {
+    if (fits(most)) return most;
+    let least = 0;
+    for (let i = 0; i < 14; i++) {
+        const mid = (least + most) / 2;
+        if (fits(mid)) least = mid;
+        else most = mid;
+    }
+    return least;
 }
+
+/** How high the ankle of a foot at `f` is with the lowest of its shoe on the ground. */
+const overGround = (f: FootPose, side: Side) =>
+    -Math.min(...SHOE.map((v) => ofFoot(f, side, v)[1]));
 
 /**
  * The body `u` (0 to 1) of the way through `rond`, from standing to standing:
@@ -605,35 +653,49 @@ export function poseThrough(rond: Rond, u: number): BodyPose {
     within(pose);
     const hip = hipOf(pose, side);
     const home = standingFoot(side);
-    const far = ROND_FAR[height as "Ground" | "Air"];
-    const x = mix(home.x, hip[0] + s * far * Math.sin(round), out);
-    const z = mix(home.z, hip[2] + far * Math.cos(round), out);
-    // the leg straight: how far out the ankle is says how high
-    const flat = Math.hypot(x - hip[0], z - hip[2]);
-    const up = hip[1] - Math.sqrt(Math.max(STRAIGHT ** 2 - flat ** 2, 0));
-    // pointed as far as keeps the toes on the ground, and past that in the air
-    let heel = 0;
-    let most = POINTED;
-    for (let i = 0; i < 14; i++) {
-        const mid = (heel + most) / 2;
-        if (pointed(mid).ankle < up) heel = mid;
-        else most = mid;
-    }
-    const foot: FootPose = {
-        x: 0,
-        z: 0,
-        // turned out all the way round
-        yaw: mix(home.yaw, s * (45 + 25 * Math.sin(round)) * DEG, out),
-        heel,
-        lift: pointed(heel).lift,
-        point: 1,
+    // the leg straight: how far out the ankle is from the hip says how high
+    const upAt = (flat: number) =>
+        hip[1] - Math.sqrt(Math.max(STRAIGHT ** 2 - flat ** 2, 0));
+    // turned out all the way round, and the more it points the more it is in the leg's own line
+    const pointing = (heel: number, dx: number, dz: number): FootPose => {
+        const flat = Math.hypot(dx, dz);
+        const off = Math.atan2(flat, hip[1] - upAt(flat)) / (flat || 1);
+        const lined = (-off * heel) / POINTED;
+        return {
+            ...home,
+            x: 0,
+            z: 0,
+            yaw: mix(home.yaw, s * DANCE_TURNOUT, out),
+            heel,
+            point: 1,
+            tilt: [dx * lined, dz * lined],
+        };
     };
+    const toward = [s * Math.sin(round), Math.cos(round)] as const;
+    // as far out as a foot pointed all the way, or nearly, still has its toes on the ground
+    const touches = (r: number) =>
+        [0.5, 0.6, 0.7, 0.8, 0.9, 1].some(
+            (part) =>
+                upAt(r) <
+                overGround(
+                    pointing(POINTED * part, r * toward[0], r * toward[1]),
+                    side,
+                ),
+        );
+    const far = height === "Air" ? ROND_AIR : largest(ROND_AIR, touches);
+    const x = mix(home.x, hip[0] + far * toward[0], out);
+    const z = mix(home.z, hip[2] + far * toward[1], out);
+    const [dx, dz] = [x - hip[0], z - hip[2]];
+    const up = upAt(Math.hypot(dx, dz));
+    // the heel comes up evenly as the foot brushes out, the toes staying about on the ground
+    const heel = POINTED * out ** ROND_POINTS[height as "Ground" | "Air"];
+    const foot = pointing(heel, dx, dz);
     const { ankle } = footPoints(foot, side);
     pose[side] = {
         ...foot,
         x: x - ankle[0],
         z: z - ankle[2],
-        lift: foot.lift + Math.max(up - ankle[1], 0),
+        lift: Math.max(up, overGround(foot, side)) - ankle[1],
     };
     return within(pose);
 }

@@ -161,6 +161,55 @@ describe("the posture rows", () => {
         }
     });
 
+    it("has each knee over its ankle, or a little past it, in a deep second", () => {
+        const now = held("grand2");
+        for (const s of ["L", "R"]) {
+            const out =
+                Math.abs(now[`shin${s}`].x) - Math.abs(now[`foot${s}`].x);
+            expect(out).toBeGreaterThan(-0.02);
+            expect(out).toBeLessThan(0.08);
+        }
+    });
+
+    it.each(["demi2", "grand1", "pos5l", "lunge0l"])(
+        "%s turns the whole leg out with the foot",
+        (p) => {
+            const pose = poseOf(p);
+            for (const s of ["L", "R"] as const) {
+                const side = s === "L" ? "left" : "right";
+                const turned = pose[side].yaw - poseOf("stand")[side].yaw;
+                const bone = (shape: Posture, name: string) => {
+                    const rig = copy();
+                    const clip = postureClip(standing, copy(), shape, () =>
+                        poseOf(shape),
+                    );
+                    const mixer = new THREE.AnimationMixer(rig);
+                    mixer.clipAction(clip).play();
+                    mixer.update(0);
+                    rig.updateMatrixWorld(true);
+                    return rig
+                        .getObjectByName(`DEF-${name}${s}`)!
+                        .getWorldQuaternion(new THREE.Quaternion());
+                };
+                // the hinge of the knee, level across the leg however it bends
+                const level = new THREE.Vector3(1, 0, 0).applyAxisAngle(
+                    new THREE.Vector3(0, 1, 0),
+                    poseOf("stand")[side].yaw,
+                );
+                const hinge = level
+                    .clone()
+                    .applyQuaternion(bone("stand", "shin").invert())
+                    .applyQuaternion(bone(p, "shin"));
+                const want = level.applyAxisAngle(
+                    new THREE.Vector3(0, 1, 0),
+                    turned,
+                );
+                // (seen from above: a leg that is out leans)
+                expect(hinge.setY(0).angleTo(want)).toBeLessThan(0.35);
+            }
+        },
+    );
+
     it("kneels on the right knee, the left foot flat where it stood", () => {
         const [now, rest] = [held("kneel0l"), held("stand")];
         expect(now.footL.distanceTo(rest.footL)).toBeLessThan(0.003);
