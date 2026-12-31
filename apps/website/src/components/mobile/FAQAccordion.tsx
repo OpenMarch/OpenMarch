@@ -241,7 +241,11 @@ export default function FAQAccordion() {
                             />
                         </Accordion.Trigger>
                     </Accordion.Header>
-                    <Accordion.Content className="overflow-hidden">
+                    {/* Keeps closed answers in the page, so search engines can read them */}
+                    <Accordion.Content
+                        forceMount
+                        className="overflow-hidden data-[state=closed]:hidden"
+                    >
                         <div className="text-text-subtitle text-body flex flex-col gap-12 px-24 pb-20 leading-relaxed max-[520px]:px-16">
                             {faq.answer}
                         </div>

@@ -30,6 +30,12 @@ a statement that fires triggers costs more than running it.
 - **The shared connection keeps up to 500 prepared statements**
   (`electron/database/statementCache.ts`). They go when the connection closes, when the file's
   schema version changes and after any statement that isn't a plain read or write.
+- **An edit may take positions from the resolver in memory, never on trust**
+  (`src/timeline/committedResolver.ts`). A drop or nudge needs to know where the marchers are before
+  it writes. The views' resolver answers for the tables only when, inside the edit's transaction,
+  the change log is empty, all of its triggers are there, every drained batch was delivered, and the
+  resolver is the same afterwards. Otherwise the edit reads the tables. Query caches and stores are
+  never a guard.
 
 ## Consequences
 
@@ -44,5 +50,7 @@ a statement that fires triggers costs more than running it.
 
 - `src/db-functions/__test__/batchedEditWrites.test.ts` runs the same edits batched and one at a time
   and compares every row, undo row, change-log row and error.
+- `src/timeline/__test__/committedResolver.test.ts` compares the resolver in memory with one built
+  from the tables, after random edits and after every known way to change the tables without it.
 - `electron/database/__test__/sqlExecBatch.test.ts` and `statementCache.test.ts` cover refusals,
   failures part way, schema changes and switching shows.

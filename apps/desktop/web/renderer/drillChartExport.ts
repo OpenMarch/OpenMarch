@@ -24,6 +24,7 @@ type DrillChartRender = Pick<
     | "prepareWorkers"
     | "renderDrillChartPdf"
     | "drillChartPdfFileName"
+    | "fieldImageDataUri"
     | "loadFieldImageDataUri"
     | "zipFiles"
 >;
@@ -79,9 +80,14 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
     return {
         /**
          * Starts an export (Electron asks for a folder here). Throws if the
-         * code for it can't be loaded, before anything is drawn.
+         * code for it can't be loaded, before anything is drawn. `fieldImage`
+         * is the field image to draw, when the PDFs can't draw the show's as
+         * it is.
          */
-        async createExportDirectory(defaultName: string | null | undefined) {
+        async createExportDirectory(
+            defaultName: string | null | undefined,
+            fieldImage?: Uint8Array,
+        ) {
             // One export at a time, as with video: drop earlier ones
             sessions.clear();
             let lib: DrillChartRender;
@@ -98,7 +104,9 @@ export function createDrillChartExportHandlers(deps: DrillChartExportDeps) {
                 lib,
                 exportName,
                 files: [],
-                fieldImage: null,
+                fieldImage: fieldImage
+                    ? Promise.resolve(lib.fieldImageDataUri(fieldImage))
+                    : null,
                 ready: null,
             });
             return { exportName, exportDir };
@@ -186,6 +194,12 @@ export function download(file: File) {
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
 }
 
+/** An id for an export, to save it by later. */
+export const newExportId = () =>
+    // randomUUID needs a secure context, which a plain-HTTP address isn't
+    crypto.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export function browserDrillChartExportDeps(
     overrides: Pick<DrillChartExportDeps, "share" | "appleTouch">,
 ): DrillChartExportDeps {
@@ -193,10 +207,7 @@ export function browserDrillChartExportDeps(
         load: () => import("./drillChartRender"),
         explainLoadFailure,
         download,
-        // randomUUID needs a secure context, which a plain-HTTP address isn't
-        newId: () =>
-            crypto.randomUUID?.() ??
-            `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        newId: newExportId,
         ...overrides,
     };
 }
