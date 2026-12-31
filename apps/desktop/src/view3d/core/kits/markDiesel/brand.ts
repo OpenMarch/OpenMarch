@@ -27,7 +27,7 @@ import type { ShowCredits, VenueParams } from "../../types";
  *   ribbon, the video boards' header and card and the plaza's monuments,
  *   most of them beside openmarch.com or On The Move's logo;
  * - the app icon: the marcher (`MARCHER_MARK`) in white on a violet rounded
- *   square, cut off at the bottom, as in `apps/desktop/build/icon.icon`: the
+ *   square, cut off at the bottom, as in `apps/desktop/build/icon.png`: the
  *   drape's logo panel;
  * - the marcher itself (`MARCHER_MARK`): the roof flags and the midfield
  *   helmet;
