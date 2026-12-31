@@ -388,7 +388,7 @@
             "facingTurnLeft": "Arah hadap: Pusing kiri 45°",
             "facingTurnRight": "Arah hadap: Pusing kanan 45°",
             "facingAngle": "Arah hadap: Sudut…",
-            "facingKeywords": "arah hadap menghadap pusing sudut darjah putar facing face turn direction angle degrees spin",
+            "facingTurnKeywords": "arah hadap menghadap pusing sudut darjah putar facing face turn direction angle degrees spin",
             "facingFrontKeywords": "arah hadap menghadap pusing sudut darjah putar depan hadapan facing face turn direction angle degrees spin front",
             "facingBackKeywords": "arah hadap menghadap pusing sudut darjah putar belakang facing face turn direction angle degrees spin back",
             "facingSideKeywords": "arah hadap menghadap pusing sudut darjah putar sisi facing face turn direction angle degrees spin side",

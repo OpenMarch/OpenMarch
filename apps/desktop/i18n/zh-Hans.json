@@ -388,7 +388,7 @@
             "facingTurnLeft": "朝向：左转45°",
             "facingTurnRight": "朝向：右转45°",
             "facingAngle": "朝向：角度…",
-            "facingKeywords": "朝向 面向 转向 方向 角度 度数 旋转 facing face turn direction angle degrees spin",
+            "facingTurnKeywords": "朝向 面向 转向 方向 角度 度数 旋转 facing face turn direction angle degrees spin",
             "facingFrontKeywords": "朝向 面向 转向 方向 角度 度数 旋转 前 facing face turn direction angle degrees spin front",
             "facingBackKeywords": "朝向 面向 转向 方向 角度 度数 旋转 后 facing face turn direction angle degrees spin back",
             "facingSideKeywords": "朝向 面向 转向 方向 角度 度数 旋转 侧 facing face turn direction angle degrees spin side",

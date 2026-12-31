@@ -403,7 +403,7 @@
             "facingTurnLeft": "Facing: Turn left 45°",
             "facingTurnRight": "Facing: Turn right 45°",
             "facingAngle": "Facing: Angle…",
-            "facingKeywords": "facing face turn direction angle degrees spin",
+            "facingTurnKeywords": "facing face turn direction angle degrees spin",
             "facingFrontKeywords": "facing face turn direction angle degrees spin front",
             "facingBackKeywords": "facing face turn direction angle degrees spin back",
             "facingSideKeywords": "facing face turn direction angle degrees spin side",

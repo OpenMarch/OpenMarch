@@ -388,7 +388,7 @@
             "facingTurnLeft": "Orientación: Girar 45° a la izquierda",
             "facingTurnRight": "Orientación: Girar 45° a la derecha",
             "facingAngle": "Orientación: Ángulo…",
-            "facingKeywords": "orientación mirar girar giro dirección ángulo grados vuelta facing face turn direction angle degrees spin",
+            "facingTurnKeywords": "orientación mirar girar giro dirección ángulo grados vuelta facing face turn direction angle degrees spin",
             "facingFrontKeywords": "orientación mirar girar giro dirección ángulo grados vuelta frente facing face turn direction angle degrees spin front",
             "facingBackKeywords": "orientación mirar girar giro dirección ángulo grados vuelta atrás facing face turn direction angle degrees spin back",
             "facingSideKeywords": "orientación mirar girar giro dirección ángulo grados vuelta lado facing face turn direction angle degrees spin side",
