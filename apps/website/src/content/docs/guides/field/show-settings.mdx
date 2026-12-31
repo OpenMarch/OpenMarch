@@ -43,6 +43,8 @@ Show settings are saved in the show file, so they travel with it. Settings that 
 - <Ui k="workspaceSettings.defaultNewPageCounts" />: how long each page is when an export adds pages to the end of the show for moves that run past it (<Ui k="exportCoordinates.addPagesToEnd" />). The add-page button on the timeline doesn't use it: its page runs from the last page to the playhead.
 - <Ui k="workspaceSettings.defaultTempo" /> and <Ui k="workspaceSettings.defaultBeatsPerMeasure" />: the tempo and time signature chosen when the show was created. Changing them doesn't change the show's counts; set tempos and time signatures in Edit music ([Set the tempo to match the music](/guides/music/tempo/)).
 
+If a box holds a number the setting can't take, such as a tempo below 40, a message under it says what to enter, and <Ui k="workspaceSettings.saveChanges" /> waits until you fix it. A box you leave empty takes its lowest number, or 0 for the offsets.
+
 ## How marchers move in the 3D View
 
 <Ui k="workspaceSettings.performer.title" /> sets how the marchers march in the 3D View, everywhere in the show:
