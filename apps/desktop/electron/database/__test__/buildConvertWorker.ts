@@ -22,7 +22,7 @@ export interface BuiltConvertWorker {
 
 const isBare = (id: string) =>
     !id.startsWith(".") &&
-    !id.startsWith("/") &&
+    !path.isAbsolute(id) &&
     !id.startsWith("@/") &&
     !id.startsWith("@om-electron/") &&
     !id.startsWith("\0");

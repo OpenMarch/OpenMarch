@@ -3,6 +3,7 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import { create } from "zustand";
 import type { Resolver } from "@openmarch/core";
 import type { DbConnection } from "@/db-functions/types";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { readHeldMarks, type HeldMark } from "@/db-functions/timelineHeldMarks";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
@@ -46,7 +47,8 @@ const sharedMarks = (
 ): readonly HeldMark[] => replaceEqualDeep(last, read);
 
 /**
- * Reads the Held marks again into `useHeldMarksStore`; a late older read is dropped.
+ * Reads the Held marks again into `useHeldMarksStore`; a late older read is dropped. Under the
+ * write lock, so it never sees rows an edit rolls back: don't await it inside one.
  *
  * @param version the resolver version the read is for; a failed read still records it, so
  *   nothing waits on marks that won't come
@@ -57,7 +59,9 @@ export async function refreshHeldMarks(
 ): Promise<void> {
     const read = ++reads;
     try {
-        const marks = await readHeldMarks(database);
+        const marks = await withTimelineWriteLock(() =>
+            readHeldMarks(database),
+        );
         if (read === reads)
             useHeldMarksStore.setState((last) => ({
                 marks: sharedMarks(last.marks, marks),

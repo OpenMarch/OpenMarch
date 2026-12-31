@@ -41,6 +41,7 @@ import {
     removeStoredApp,
     type AppUpdates,
 } from "./appUpdates";
+import { forgetFull, UPDATE_FULL } from "../offline/room";
 import { dropped3dChannel, store3dFiles } from "../offline/threeD";
 import { runningBuild } from "../offline/runningBuild";
 import { UPDATE_IPC_CHANNELS } from "../../src/global/updates";
@@ -311,6 +312,7 @@ function createUpdates(): AppUpdates | null {
                 files,
                 onProgress,
             ),
+        skipWait: () => forgetFull({ caches, scope }, UPDATE_FULL),
     });
 }
 

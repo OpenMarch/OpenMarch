@@ -19,6 +19,7 @@ dist-browser-host
 dist-web
 .wrangler
 release
+!.claude/skills/release
 *.local
 
 # Vite cache and build artifacts

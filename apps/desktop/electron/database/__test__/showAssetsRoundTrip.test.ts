@@ -138,6 +138,16 @@ function close() {
     DatabaseServices.setDbPath("", false);
 }
 
+/** Copies the open show to `target`, as the File menu's Save Copy does. */
+function saveCopy(target: string) {
+    const db = DatabaseServices.connect();
+    try {
+        db.prepare("VACUUM INTO ?").run(target);
+    } finally {
+        db.close();
+    }
+}
+
 /** Adds the asset and a prop that uses it, as an import would. */
 async function importAsset(db: DbConnection): Promise<ShowAssetRef> {
     return await db.transaction(async (tx) => {
@@ -246,7 +256,7 @@ describe("show assets round-trip on desktop", () => {
 
         // Save Copy, as the File menu does it, then close
         const copyPath = path.join(dir, "show copy.dots");
-        DatabaseServices.connect().prepare("VACUUM INTO ?").run(copyPath);
+        saveCopy(copyPath);
         close();
 
         // Email: the copy's bytes arrive on another machine
@@ -287,7 +297,7 @@ describe("show assets round-trip on desktop", () => {
         // Nothing uses it any more
         await db.update(schema.items).set({ model: null }).run();
         const copyPath = path.join(dir, "copy.dots");
-        DatabaseServices.connect().prepare("VACUUM INTO ?").run(copyPath);
+        saveCopy(copyPath);
         close();
 
         for (const file of [showPath, copyPath]) {
