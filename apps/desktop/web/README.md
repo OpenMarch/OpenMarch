@@ -80,12 +80,17 @@ keeps a whole version of the app on the device, so the editor opens without a co
   use on a preview, put "offline" in the branch's name. That preview then updates as nightly does,
   with **Update now**.
 - **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
-  unregisters itself and the page removes the stored files.
+  unregisters itself and the page removes the stored files. The offline checks (below) test
+  `nightly`, so taking that one out means changing them too, or PR checks fail.
 - **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
   it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
   would stay on their stored version with no update offered. PR checks fail on a build without one.
 - `web:dev` has no service worker. To try it, build with `WEB_CHANNEL=nightly` and run
   `web:preview`.
+- [`e2e/web-offline`](../e2e/web-offline/README.md) checks this in Chromium against the real build,
+  on every pull request that changes the app: opening with the site unreachable, a cut-off update,
+  Update now and the off switch. Run it with `pnpm run build:web-offline`, then `pnpm run e2e:web-offline`. ADR 0028's
+  Verification section lists what still needs a check by hand.
 
 ### Sign-in
 
@@ -175,7 +180,8 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   the show (and the index) is written to a new file, and the previous one is
   removed only once the new one is whole; reading takes the newest whole
   file (for a show, its length must match the page size and count in its
-  SQLite header, so a file cut short isn't taken for whole). A full disk drops the 3D View's stored files, then the show's oldest versions, and tries again.
+  SQLite header, so a file cut short isn't taken for whole). A full disk drops a half-downloaded update, then the
+  3D View's stored files, then the show's oldest versions, and tries again.
   Nothing the index doesn't describe is deleted: a show folder it doesn't
   list is added back, an unreadable index is rebuilt from the folders, and
   an index from a newer version leaves the library untouched (read only).
@@ -244,8 +250,10 @@ of the main process (`renderer/drillChartExport.ts`):
   sanitize-html imports but the notes never need) at a stub. That code is
   a separate chunk (`renderer/drillChartRender.ts`, about 540 KB gzipped),
   loaded on the first export.
-- The field image is read from the show in the page. The PDFs are kept in
-  memory until saved (tens of MB for a large show with a chart per
+- The field image is read from the show in the page. One that isn't a PNG or
+  JPEG is converted there as the export starts, as in Electron
+  (`src/components/exporting/utils/fieldImageForPdf.ts`): PDFKit draws no
+  others. The PDFs are kept in memory until saved (tens of MB for a large show with a chart per
   marcher).
 - As with video, saving needs a fresh tap: the dialog shows **Save drill
   charts** when they're done. On iPads it opens the share sheet (Save to

@@ -11,6 +11,7 @@ adds what is specific to the Electron + React app.
 - Desktop e2e tests run against a production build. First ensure `apps/desktop/dist-electron` exists via `pnpm run build:electron`, install browsers with `pnpm exec playwright install --with-deps`, then run `pnpm run e2e` from `apps/desktop`.
 - New desktop e2e files must be `apps/desktop/e2e/tests/*.spec.mts`; Playwright support files in that suite use `.mts`/`.mjs`.
 - Browser scenario tests (`apps/desktop/e2e/browser/tests/*.spec.mts`) run the renderer in headless Chromium against the real database handlers, with no Electron build or display: `pnpm run build:browser`, then `pnpm run e2e:browser`. Prefer them for user workflows inside an open show; keep Electron e2e for what only Electron does. The same scenarios run in Electron with `pnpm run e2e:scenarios:electron`. See `e2e/browser/README.md`.
+- The web editor's service worker (`web/offline`, `vite.webOffline.mts`, `web/renderer/appUpdates.ts`) has its own Chromium checks on the real web build: `pnpm run build:web-offline`, then `pnpm run e2e:web-offline`. See `e2e/web-offline/README.md`.
 
 ## Dependencies
 
@@ -64,3 +65,4 @@ adds what is specific to the Electron + React app.
 ## Generated Or Derived Files
 
 - `apps/desktop/src/styles/apply-tailwind-vars.cjs` is run by desktop `dev` and `build`; run `pnpm run apply-styles` manually if you need regenerated desktop style variables without starting Vite.
+- `src/components/exporting/utils/pdfFontGaps.json` is made by `pnpm pdf-fonts:gaps`; run it after updating the `@fontsource/noto-sans*` packages.

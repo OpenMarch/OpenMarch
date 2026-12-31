@@ -68,7 +68,12 @@ import {
     WorkingCopyStorageError,
     removeStaleTempFiles,
 } from "../database/workingCopy/WorkingCopySession";
-import { isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
+import {
+    type PreviewDeps,
+    isPreviewSvg,
+    saveBeforeQuit,
+    updatePreview,
+} from "./saveBeforeQuit";
 import { createWorkingCopyTelemetry } from "./workingCopyTelemetry";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -112,6 +117,7 @@ import {
 import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 import { exportShowName } from "./services/exportFileName";
 import {
     addRecentFile,
@@ -813,7 +819,7 @@ async function confirmPendingConversion(): Promise<number> {
         conversionConfirmed: true,
         conversionBackupPath: pending.backupPath,
     });
-    if (resCode === 200) addRecentFile(pending.filePath);
+    if (resCode === 200) addRecentFile(pending.filePath, { keepPreview: true });
     sendLoadFileResponse(resCode);
     return resCode;
 }
@@ -821,7 +827,7 @@ async function confirmPendingConversion(): Promise<number> {
 async function openRecentFile(filePath: string) {
     // setActiveDb saves the path once the file opens; a page-era file only asks first, and the
     // show that is open stays the one to reopen.
-    addRecentFile(filePath);
+    addRecentFile(filePath, { keepPreview: true });
 
     const resCode = await setActiveDb(filePath);
 
@@ -1237,19 +1243,22 @@ const videoExport = async () =>
 
 function initGetters() {
     // Exports
-    ipcMain.handle("export:pdf", async (_, params) => {
-        await publishBeforeExport();
-        return await (
-            await pdfExport()
-        ).export(params.sheets, params.organizeBySection, params.quarterPages);
-    });
+    ipcMain.handle(
+        "export:pdf",
+        async (_, params: CoordinateSheetExportRequest) => {
+            await publishBeforeExport();
+            return await (await pdfExport()).export(params);
+        },
+    );
 
     // Create Export Directory
     ipcMain.handle(
         "export:createExportDirectory",
-        async (_, defaultName: string) => {
+        async (_, defaultName: string, fieldImage?: Uint8Array) => {
             await publishBeforeExport();
-            return await (await pdfExport()).createExportDirectory(defaultName);
+            return await (
+                await pdfExport()
+            ).createExportDirectory(defaultName, fieldImage);
         },
     );
 
@@ -1324,7 +1333,7 @@ async function openShowFromOutside(path: string) {
     // On its way out: the show would close again with the app
     if (windowIsClosing || isQuitting) return;
     const resCode = await setActiveDb(path, false, { keepIfOpen: true });
-    if (resCode === 200) addRecentFile(path);
+    if (resCode === 200) addRecentFile(path, { keepPreview: true });
     sendLoadFileResponse(resCode);
 }
 
@@ -1790,10 +1799,11 @@ export async function finalizeNewShowDraft(
     }
 
     currentNewShowDraftPath = null;
+    // Before it opens, so a show it replaced doesn't leave its thumbnail when opening fails
+    addRecentFile(finalPath);
 
     const resCode = await setActiveDb(finalPath, false);
     if (resCode !== 200) return resCode;
-    addRecentFile(finalPath);
 
     return 200;
 }
@@ -2029,7 +2039,7 @@ export async function loadDatabaseFile() {
 
             // setActiveDb saves the path once the file opens; a page-era file only asks first.
             // Add to recent files
-            addRecentFile(path.filePaths[0]);
+            addRecentFile(path.filePaths[0], { keepPreview: true });
 
             const resCode = await setActiveDb(path.filePaths[0]);
 
@@ -2604,7 +2614,8 @@ function initWorkingCopyIpcHandlers() {
         workingCopyTelemetry.recoveryTaken();
         try {
             const resCode = await setActiveDb(entry.manifest.showPath);
-            if (resCode === 200) addRecentFile(entry.manifest.showPath);
+            if (resCode === 200)
+                addRecentFile(entry.manifest.showPath, { keepPreview: true });
             return resCode;
         } finally {
             approvedRecoveryId = null;
@@ -2627,6 +2638,15 @@ function endWorkingCopy(
     );
 }
 
+/** The open show's Recent Files thumbnail: the window draws it. */
+const previewDeps: PreviewDeps = {
+    requestPreview: () =>
+        win && !win.isDestroyed()
+            ? requestSvgBeforeClose(win)
+            : Promise.reject(new Error("No window to draw it")),
+    recordPreview: updateRecentFileSvgPreview,
+};
+
 /**
  * Before quitting or restarting, while the window is still visible: publishes the open show,
  * updates its Recent Files thumbnail and releases its working copy. False if the person
@@ -2636,11 +2656,7 @@ function saveOpenShowBeforeQuit(): Promise<boolean> {
     return saveBeforeQuit({
         endWorkingCopy: (beforeRelease) =>
             endWorkingCopy("quit", beforeRelease),
-        requestPreview: () =>
-            win && !win.isDestroyed()
-                ? requestSvgBeforeClose(win)
-                : Promise.reject(new Error("No window to draw it")),
-        recordPreview: updateRecentFileSvgPreview,
+        ...previewDeps,
     });
 }
 
@@ -2879,12 +2895,17 @@ async function setActiveDbNow(
         // show just left behind. A page-era file first asks whether to convert it, over the
         // open show, as with working-copy saves off: only Confirm closes the open show.
         const closeConnections = () => DatabaseServices.closeDatabase();
+        // The show being left gets its thumbnail, and the page saves what is still being typed,
+        // as on a quit
+        const beforeRelease = (leaving: WorkingCopySession) =>
+            updatePreview(leaving, previewDeps);
         const recover = isNewFile
-            ? (await endWorkingCopy("switch"))
+            ? (await endWorkingCopy("switch", beforeRelease))
                 ? null
                 : "cancel"
             : await workingCopies.prepareOpen(path, {
                   closeConnections,
+                  beforeRelease,
                   keepCurrentOpen:
                       !options.conversionConfirmed && isPageEraFile(path),
               });

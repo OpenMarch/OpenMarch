@@ -28,6 +28,7 @@ import {
     type SplitMovesResult,
 } from "./timelinePointMoves";
 import { ensureCountsInTransaction } from "./endlessCounts";
+import { flagFitsAt, pagesWithFlagAt } from "./pageFlagPlaces";
 
 /**
  * Page flags in timeline mode (docs/timeline/ui.md UI-9 **+** and Deleting a flag; P8.13).
@@ -355,7 +356,10 @@ export async function deletePageFlagsInTransaction({
     return deleted;
 }
 
-/** Deletes page flags (UI-9) as one undoable edit. See `deletePageFlagsInTransaction`. */
+/**
+ * Deletes page flags (UI-9) as one undoable edit, after the flag moves sent before it. See
+ * `deletePageFlagsInTransaction`.
+ */
 export async function deletePageFlags({
     db,
     pageIds,
@@ -364,6 +368,7 @@ export async function deletePageFlags({
     pageIds: ReadonlySet<number>;
 }): Promise<DatabasePage[]> {
     if (![...pageIds].some((id) => id !== FIRST_PAGE_ID)) return [];
+    askToWriteWaitingFlagMoves();
     return await transactionWithHistory(
         db,
         "deletePageFlags",
@@ -424,13 +429,7 @@ const gridWithFlagAt = (
     beat: number,
 ): PageGrid => ({
     beatIds: grid.beatIds,
-    pages: grid.pages.map((p, i) =>
-        i === index
-            ? { ...p, end: beat }
-            : i === index + 1
-              ? { ...p, start: beat }
-              : p,
-    ),
+    pages: pagesWithFlagAt(grid.pages, index, beat),
 });
 
 /**
@@ -522,6 +521,21 @@ export function pageFlagMoveBlock(
 }
 
 /**
+ * The last flag can go anywhere past the stored counts (they are stored when it lands): only
+ * moves stop it, so past the beat after the furthest edge nothing can.
+ */
+const furthestEdge = (grid: PageGrid, rows: RippleRows, from: number) => {
+    let furthest = Math.max(grid.beatIds.length, from);
+    for (const row of [
+        ...rows.timelines,
+        ...rows.transitions,
+        ...rows.assignments,
+    ])
+        furthest = Math.max(furthest, row.end_beat);
+    return furthest;
+};
+
+/**
  * Where page `pageId`'s flag can go (`PageFlagMoveLimits`), from the grid and timeline rows read
  * once: the beats reachable from the flag, one at a time outward, before something stops it.
  * Null for home, a page that doesn't exist, and outside timeline mode's grid rules.
@@ -537,16 +551,7 @@ export function planPageFlagMoveLimits(
     const next = grid.pages[index + 1];
     const previous = grid.pages[index - 1]!;
     const from = page.end;
-    // The last flag can go anywhere past the stored counts (they are stored when it lands): only
-    // moves stop it, so it walks to just past the furthest edge, and then nothing can
-    let furthest = Math.max(grid.beatIds.length, from);
-    if (!next)
-        for (const row of [
-            ...rows.timelines,
-            ...rows.transitions,
-            ...rows.assignments,
-        ])
-            furthest = Math.max(furthest, row.end_beat);
+    const furthest = furthestEdge(grid, rows, from);
     const walk = (step: -1 | 1) => {
         const bound =
             step < 0 ? page.start + 1 : next ? next.end - 1 : furthest + 1;
@@ -599,6 +604,34 @@ export function planPageFlagMoveLimits(
         maxBlock: up.block,
         holes: [...down.holes, ...up.holes].sort((a, b) => a.beat - b.beat),
     };
+}
+
+/**
+ * Whether the flag of the page at `index` can land on `beat`: what `planPageFlagMoveLimits` says
+ * of that beat (inside its `min` and `max`, and not a hole), from one plan instead of one for
+ * every beat between the flag's neighbors.
+ */
+export function pageFlagCanLandOn(
+    grid: PageGrid,
+    rows: RippleRows,
+    index: number,
+    beat: number,
+): boolean {
+    if (index <= 0) return false;
+    const from = grid.pages[index]!.end;
+    if (beat === from) return true;
+    if (!flagFitsAt(grid.pages, index, beat)) return false;
+    const free = (at: number) =>
+        pageFlagMoveBlock(
+            grid,
+            gridWithFlagAt(grid, index, at),
+            rows,
+            from,
+            at,
+        ) === null;
+    if (beat < from || grid.pages[index + 1]) return free(beat);
+    // The last flag can go anywhere past every move, when it can go just past them
+    return free(Math.min(beat, furthestEdge(grid, rows, from) + 1));
 }
 
 /** `planPageFlagMoveLimits` read from the database (`tx`, or a connection under the write lock). */
@@ -674,13 +707,11 @@ export async function movePageFlagInTransaction({
     const page = grid.pages[index]!;
     const from = page.end;
     if (beat === from) return { pageId, from, to: beat };
-    const limits = planPageFlagMoveLimits(
-        grid,
-        await readRippleRows(tx),
-        pageId,
-    )!;
-    const hole = limits.holes.find((h) => h.beat === beat);
-    if (beat < limits.min || beat > limits.max || hole) {
+    const rows = await readRippleRows(tx);
+    if (!pageFlagCanLandOn(grid, rows, index, beat)) {
+        // Every beat is planned only to word the refusal
+        const limits = planPageFlagMoveLimits(grid, rows, pageId)!;
+        const hole = limits.holes.find((h) => h.beat === beat);
         const block =
             hole?.block ??
             (beat < limits.min ? limits.minBlock : limits.maxBlock);
@@ -695,30 +726,155 @@ export async function movePageFlagInTransaction({
         );
     }
     const next = grid.pages[index + 1];
-    await withTimelinePageRipple(tx, async () => {
-        if (next) {
-            const nextIsLast = index + 1 === grid.pages.length - 1;
-            const lastPageCounts = nextIsLast ? await lastPageCountsIn(tx) : 0;
-            await tx
-                .update(schema.pages)
-                .set({ start_beat: grid.beatIds[beat]! })
-                .where(eq(schema.pages.id, next.id));
-            // The last flag is its page's start plus `last_page_counts`: keep it where it was
-            if (nextIsLast)
+    await withTimelinePageRipple(
+        tx,
+        async () => {
+            if (next) {
+                const nextIsLast = index + 1 === grid.pages.length - 1;
+                const lastPageCounts = nextIsLast
+                    ? await lastPageCountsIn(tx)
+                    : 0;
+                await tx
+                    .update(schema.pages)
+                    .set({ start_beat: grid.beatIds[beat]! })
+                    .where(eq(schema.pages.id, next.id));
+                // The last flag is its page's start plus `last_page_counts`: keep it where it was
+                if (nextIsLast)
+                    await updateLastPageCounts({
+                        tx,
+                        lastPageCounts: next.start + lastPageCounts - beat,
+                    });
+            } else
                 await updateLastPageCounts({
                     tx,
-                    lastPageCounts: next.start + lastPageCounts - beat,
+                    lastPageCounts: beat - page.start,
                 });
-        } else
-            await updateLastPageCounts({
-                tx,
-                lastPageCounts: beat - page.start,
-            });
-    });
+        },
+        { grid, rows },
+    );
     return { pageId, from, to: beat };
 }
 
-/** Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. */
+/** Ends a flag move that has nothing to write, so it makes no history step */
+class NoFlagMove extends Error {
+    constructor(readonly moved: MovedPageFlag | null) {
+        super("the page flag is already there");
+    }
+}
+
+/** The flag moves that haven't asked for their turn to write yet, in the order they were sent */
+const waitingFlagMoves: { askToWrite: () => void }[] = [];
+/** How many flag moves have asked for their turn to write and aren't over */
+let flagMovesBeingWritten = 0;
+
+/**
+ * Asks for the writes of the flag moves still waiting for a turn, in the order they were sent. A
+ * page delete calls it right before asking for its own: arrow key steps are saved one at a time, so
+ * the delete would get in front of the last of them, and an undo pressed after it would take back a
+ * step instead of the delete. It doesn't wait for them, as an undo pressed meanwhile would then get
+ * in front of the delete.
+ */
+export const askToWriteWaitingFlagMoves = (): void => {
+    for (const { askToWrite } of waitingFlagMoves.splice(0)) askToWrite();
+};
+
+/**
+ * Runs a flag move as one undoable edit, after a turn in the edit queue for each of `reads`. A
+ * second undo press joins the queue only once the first is over, and a command that reads before
+ * it writes only once it has read. A move sent after them would otherwise be saved first, and the
+ * undo would take back the move. Each turn has to last as long as a read does, for them to join
+ * meanwhile. The move decides nothing by what is read there: it reads again in its own turn.
+ *
+ * Only one that changes nothing is over in its first turn, when no flag move sent before it is still
+ * to be written. An undo pressed after it would otherwise get in front of its write, which would
+ * then find the flag somewhere else and move it.
+ *
+ * Flag moves keep the order they were sent in, though a step takes more turns than a drop: one
+ * that has had its turns first asks for the writes of the moves still waiting before it. It never
+ * waits for them: an undo pressed meanwhile would get in front of it and take back an older edit.
+ */
+const runFlagMove = async <T extends MovedPageFlag | null>({
+    db,
+    after,
+    nothingToMove,
+    reads,
+    move,
+}: {
+    db: DbConnection;
+    /** Its turns start once this is over. Never rejects */
+    after?: Promise<unknown>;
+    /** Its first turn: where the flag stays, if the move changes nothing as the show is now */
+    nothingToMove: (db: DbConnection) => Promise<{ stays: T } | null>;
+    /** Its turns after that */
+    reads: readonly ((db: DbConnection) => Promise<unknown>)[];
+    move: (tx: DbTransaction) => Promise<T>;
+}): Promise<T> => {
+    const written = new Promise<T>((resolve, reject) => {
+        const waiting = {
+            askToWrite: () => {
+                flagMovesBeingWritten++;
+                resolve(
+                    transactionWithHistory(db, "movePageFlag", async (tx) => {
+                        const moved = await move(tx);
+                        if (!moved || moved.from === moved.to)
+                            throw new NoFlagMove(moved);
+                        return moved;
+                    }).finally(() => flagMovesBeingWritten--),
+                );
+            },
+        };
+        waitingFlagMoves.push(waiting);
+        const takeTurns = async () => {
+            if (after) await after;
+            if (!waitingFlagMoves.includes(waiting)) return;
+            await withTimelineWriteLock(async () => {
+                const nothing = await nothingToMove(db);
+                if (
+                    !nothing ||
+                    waitingFlagMoves[0] !== waiting ||
+                    flagMovesBeingWritten > 0
+                )
+                    return;
+                waitingFlagMoves.shift();
+                resolve(nothing.stays);
+            });
+            for (const read of reads) {
+                // A later move has asked for this one's write
+                if (!waitingFlagMoves.includes(waiting)) return;
+                await withTimelineWriteLock(() => read(db));
+            }
+        };
+        takeTurns().then(
+            () => {
+                const upToThis = waitingFlagMoves.indexOf(waiting) + 1;
+                for (const { askToWrite } of waitingFlagMoves.splice(
+                    0,
+                    upToThis,
+                ))
+                    askToWrite();
+            },
+            (error) => {
+                const index = waitingFlagMoves.indexOf(waiting);
+                // Once a later move has asked for this one's write, that decides
+                if (index < 0) return;
+                waitingFlagMoves.splice(index, 1);
+                reject(error as Error);
+            },
+        );
+    });
+    try {
+        return await written;
+    } catch (error) {
+        if (error instanceof NoFlagMove) return error.moved as T;
+        throw error;
+    }
+};
+
+/**
+ * Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. A flag that is already on
+ * `beat` makes no history step. That is checked in the move's own turn, so a drop is judged
+ * against where the edits before it left the flag.
+ */
 export async function movePageFlag({
     db,
     pageId,
@@ -728,15 +884,72 @@ export async function movePageFlag({
     pageId: number;
     beat: number;
 }): Promise<MovedPageFlag> {
-    // A flag dropped where it was writes nothing, so it makes no history step
-    const from = (
-        await withTimelineWriteLock(() => readPageGrid(db))
-    ).pages.find((p) => p.id === pageId)?.end;
-    if (from === beat && pageId !== FIRST_PAGE_ID)
-        return { pageId, from, to: beat };
-    return await transactionWithHistory(
+    return await runFlagMove({
         db,
-        "movePageFlag",
-        async (tx) => await movePageFlagInTransaction({ tx, pageId, beat }),
-    );
+        nothingToMove: async (db) => {
+            const page = (await readPageGrid(db)).pages.find(
+                (p) => p.id === pageId,
+            );
+            return page?.end === beat && pageId !== FIRST_PAGE_ID
+                ? { stays: { pageId, from: beat, to: beat } }
+                : null;
+        },
+        reads: [],
+        move: async (tx) =>
+            await movePageFlagInTransaction({ tx, pageId, beat }),
+    });
+}
+
+/**
+ * Moves a page flag one beat left or right (its arrow keys) as one undoable edit, from where the
+ * edits before it left the flag and over the beats it can't land on. At its limit it does nothing.
+ * Null for a flag that can't move at all.
+ *
+ * A run of presses gives the press before as `after`. Asking for them all at once would fill the
+ * edit queue with their reads, and their writes would come up together some time later, where an
+ * undo meant for the next edit would take back one of them.
+ */
+export async function stepPageFlag({
+    db,
+    pageId,
+    by,
+    after,
+}: {
+    db: DbConnection;
+    pageId: number;
+    by: -1 | 1;
+    /** The step before it, until the views show it. Never rejects */
+    after?: Promise<unknown>;
+}): Promise<MovedPageFlag | null> {
+    /** Where the step takes the flag from `flag`: to `flag` itself at its limit. Null if it can't move */
+    const plan = async (tx: DbConnection | DbTransaction) => {
+        const limits = await pageFlagMoveLimitsInTransaction({ tx, pageId });
+        if (!limits) return null;
+        const holes = new Set(limits.holes.map((h) => h.beat));
+        let beat = limits.flag + by;
+        while (holes.has(beat)) beat += by;
+        if (beat < limits.min || beat > limits.max) beat = limits.flag;
+        return { flag: limits.flag, beat };
+    };
+    return await runFlagMove<MovedPageFlag | null>({
+        db,
+        after,
+        nothingToMove: async (db) => {
+            const step = await plan(db);
+            if (!step) return { stays: null };
+            if (step.beat !== step.flag) return null;
+            return { stays: { pageId, from: step.flag, to: step.flag } };
+        },
+        // One more, so a step pressed after several undo presses or a slower command stays after them
+        reads: [readPageGrid],
+        move: async (tx) => {
+            const step = await plan(tx);
+            if (!step) return null;
+            return await movePageFlagInTransaction({
+                tx,
+                pageId,
+                beat: step.beat,
+            });
+        },
+    });
 }
