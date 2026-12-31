@@ -215,7 +215,9 @@ async function writeItems(
     const createdItems = await createItemsInTransaction({
         tx,
         newItems: items.map((item) => ({
-            kind: "prop" as const,
+            kind: item.kind,
+            // The drill places and moves it, as it does its props: not locked as equipment is
+            locked: false,
             name: item.name,
             surfaceType: item.surfaceType,
             home: item.home,
@@ -234,7 +236,9 @@ async function writeItems(
         marcherIds.set(items[i]!.key, item.marcher_id),
     );
     const colored = createdItems.flatMap((item, i) =>
-        items[i]!.color ? [{ itemId: item.id, color: items[i]!.color! }] : [],
+        item.kind === "prop" && items[i]!.color
+            ? [{ itemId: item.id, color: items[i]!.color! }]
+            : [],
     );
     if (colored.length > 0) {
         await updateItemsInTransaction({ tx, modifiedItems: colored });

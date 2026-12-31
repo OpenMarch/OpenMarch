@@ -172,6 +172,56 @@ describe("discoverMarkers", () => {
         expect(props.map((p) => p.id)).toEqual(["500", "501"]);
     });
 
+    it("keeps a shape marker far outside a sideline, where no reference tick stands", () => {
+        const markers = [
+            { id: "510", x: 0, y: 33 }, // a podium about 11 steps in front, on the 50
+            { id: "511", x: 20, y: -33 }, // and one behind the back sideline
+            { id: "512", x: 50, y: 40 }, // and one level with an endline
+        ];
+        const found = (shapeIds: Set<string>) =>
+            discoverMarkers(
+                framesFor(markers),
+                new Set<string>(),
+                SAMPLE_GRID,
+                [0, 1],
+                shapeIds,
+            ).props.map((p) => p.id);
+        expect(found(new Set(["510", "511", "512"]))).toEqual([
+            "510",
+            "511",
+            "512",
+        ]);
+        // Position alone still drops them
+        expect(found(new Set())).toEqual([]);
+    });
+
+    it("keeps a shape marker beside the field, level with a sideline", () => {
+        const { props } = discoverMarkers(
+            framesFor([{ id: "513", x: 60, y: 26.25 }]),
+            new Set<string>(),
+            SAMPLE_GRID,
+            [0, 1],
+            new Set(["513"]),
+        );
+        expect(props.map((p) => p.id)).toEqual(["513"]);
+    });
+
+    it("drops ticks with no shape that stand level with a line past its corner", () => {
+        const ticks = [-60, -40, -20, 0, 20, 40, 60].map((x, i) => ({
+            id: `52${i}`,
+            formGroupId: "ticks",
+            x,
+            y: 26.25,
+        }));
+        const { props } = discoverMarkers(
+            framesFor([...ticks, { id: "530", x: 50, y: 29 }]),
+            new Set<string>(),
+            SAMPLE_GRID,
+            [0, 1],
+        );
+        expect(props).toEqual([]);
+    });
+
     it("a prop by its settings alone does not carry its creation group", () => {
         const markers = [
             { id: "600", formGroupId: "g", x: 0, y: 1.25 },

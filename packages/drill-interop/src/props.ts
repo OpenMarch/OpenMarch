@@ -107,13 +107,17 @@ export function isLikelyPropPosition(
     );
 }
 
-/** On the field: inside or on its sidelines and endlines. */
-export function isOnField(point: DrillPoint, grid: DrillGrid): boolean {
+/** On the field: inside or on its sidelines and endlines, or up to `margin` steps outside them. */
+export function isOnField(
+    point: DrillPoint,
+    grid: DrillGrid,
+    margin = 0,
+): boolean {
     const yFromCenter = Math.abs(yUnitsToStepsFromCenter(point.y, grid));
     const xSteps = Math.abs(xUnitsToSteps(point.x, grid));
     return (
-        yFromCenter <= fieldDepthSteps(grid) / 2 &&
-        xSteps <= halfWidthSteps(grid)
+        yFromCenter <= fieldDepthSteps(grid) / 2 + margin &&
+        xSteps <= halfWidthSteps(grid) + margin
     );
 }
 
@@ -192,10 +196,9 @@ export interface DiscoveredMarkers {
  * `shapeIds` are the non-cast markers whose settings give them a shape model and a size
  * (`settingsModel.ts`): the file says they are props. One the cast list leaves out but the block
  * labels (`s`) is a prop, not a supplemental performer. An `X` one is a prop when its first
- * position is on the field ({@link isOnField}) or where a static prop can stand
- * ({@link isLikelyPropPosition}); one outside the field on reference geometry is judged as any
- * other marker. Only the verdict by position and motion carries a creation group: one by the
- * settings alone does not.
+ * position is on the field ({@link isOnField}) or more than a tick's distance outside it, however
+ * far; one hugging the field from outside is judged as any other marker. Only the verdict by
+ * position and motion carries a creation group: one by the settings alone does not.
  */
 export function discoverMarkers(
     pages: ReadonlyArray<{ records: ReadonlyMap<string, CoordinateRecord> }>,
@@ -230,7 +233,13 @@ export function discoverMarkers(
                 continue;
             }
             const point = record.point;
-            if (isOnField(point, grid) || isLikelyPropPosition(point, grid)) {
+            // Off the field, only a tick hugging it is left to the usual rules, however far out the
+            // rest stand: drum major podiums stand well in front of the sideline. Level with a line
+            // but past its corner isn't on it
+            if (
+                isOnField(point, grid) ||
+                !isOnField(point, grid, LINE_TOLERANCE_STEPS)
+            ) {
                 shapePropIds.add(id);
             }
         }

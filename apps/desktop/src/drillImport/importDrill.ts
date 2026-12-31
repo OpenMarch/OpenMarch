@@ -12,6 +12,7 @@ import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
 import type { PageNumbering } from "@/db-functions/timelinePageGrid";
 import {
     planDrillImport,
+    plannedPodiums,
     withPropModels,
     type DrillImportPlan,
 } from "./planDrillImport";
@@ -94,6 +95,7 @@ export async function importDrillShow(
     });
     // Every prop of a new show is created, so every one wears its picture
     const { models, withoutPicture } = await makePropPictureModels(show, {
+        podiums: plannedPodiums(planned),
         deps: pictureDeps,
     });
     const plan = withPropModels(planned, show, models, 1, withoutPicture);

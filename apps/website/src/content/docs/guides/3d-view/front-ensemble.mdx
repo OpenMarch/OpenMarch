@@ -99,6 +99,8 @@ Equipment starts <Ui k="props.locked" plain />: a click, a selection box or <Ui 
 
 To move a piece, right-click it on the field (or click its <Ui k="field.lockedItem.tag" plain /> tag) and choose <Ui k="actions.items.unlockNamed" values={{ name: "Marimba 1" }} />. From then on it moves the way a prop does ([Add props to the field](/guides/3d-view/props/#move-a-prop-during-the-show)), and its right-click menu's <Ui k="actions.items.lockNamed" values={{ name: "Marimba 1" }} /> locks it again. Locking keeps where it goes during the show.
 
+A podium that came in with an imported drill starts unlocked, because the drill may move it. Lock it to keep it from being picked up by accident.
+
 To change a piece, right-click it on the field and choose <Ui k="actions.items.editNamed" values={{ name: "Marimba 1" }} />, or select <Ui k="frontEnsemble.equipment.edit" plain /> on its row in the front ensemble view. There you can rename it, choose another size or finish of the same instrument, or turn <Ui k="props.locked" plain /> on or off.
 
 To remove a piece, select <Ui k="frontEnsemble.equipment.delete" plain /> on its row. Undo brings it back.
