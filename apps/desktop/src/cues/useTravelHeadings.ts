@@ -10,7 +10,14 @@ export function useTravelHeadings(
     beats: readonly { duration: number }[] | undefined,
     cues: readonly CueInput[] | undefined,
 ): CompileInput["travelHeadings"] {
-    const enabled = followsTravel(cues);
+    return useShowPaths(beats, followsTravel(cues));
+}
+
+/** Each marcher's path through the show as it is now, while `enabled`; undefined until it's read. */
+export function useShowPaths(
+    beats: readonly { duration: number }[] | undefined,
+    enabled: boolean,
+): CompileInput["travelHeadings"] {
     const editor = useTimelineResolverStore((s) =>
         enabled ? s.resolver : null,
     );

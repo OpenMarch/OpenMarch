@@ -83,6 +83,7 @@ describe("picking a Position cue just made (fork #1297)", () => {
             ...extra,
         }) as Parameters<typeof cueJustMade>[0][number];
     const made = {
+        type: "position" as const,
         beatId: 109,
         valueId: "builtin:rifle.toss",
         length: 3,

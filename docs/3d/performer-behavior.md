@@ -27,7 +27,7 @@
 - In the 3D View, Position cues drive the arms and Facing cues turn the
   performer.
 
-**Not built yet:** editors for Position, Facing, Silk, Look and Lower body
+**Not built yet:** editors for Silk and Look
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
 animations for battery positions (section 4).
 
@@ -491,7 +491,7 @@ readout are starting points (ADR 0015, "What comes back").
 
 ### 7.4 Not built yet
 
-- Setting Position, Facing, Silk, Look and Lower body, with transition lengths
+- Setting Silk and Look, with transition lengths
   (ADR 0015 build order steps 4 and 5).
 - Showing a cue's flags and its why readout (`traceCue`) in the editor.
 - Copying and pasting cues.

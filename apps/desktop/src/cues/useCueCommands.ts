@@ -68,6 +68,16 @@ import {
     type NaturalLength,
     type TossPlace,
 } from "./position";
+import {
+    lowerBodyAlready,
+    lowerBodyAt,
+    lowerBodyLength,
+    planLowerBodyChange,
+    planLowerBodySet,
+    shapeFrom,
+    type LowerBodyShape,
+} from "./lowerBody";
+import type { LowerBodyKey } from "@/shortcuts/definitions";
 import { toast } from "sonner";
 import { transitionForTurn } from "./cueEdges";
 import { cueSettingNumber, currentCueValueId } from "@openmarch/core";
@@ -209,6 +219,19 @@ export interface CueCommands {
      * (`naturalTossLength`). The lane then picks the new cue.
      */
     readonly setPosition: (valueId: string, turns?: number) => void;
+    /** Whether every selected performer is in the Lower body shape `key` at the playhead already. */
+    readonly lowerBodyAlready: (key: LowerBodyKey) => boolean;
+    /**
+     * Sets the Lower body shape `key` for the selected performers from the paused playhead, as
+     * one undo step: a lasting cue, or a rond de jambe for its counts. A plié keeps the dance
+     * position each stands in. The lane then picks the new cue.
+     */
+    readonly setLowerBody: (key: LowerBodyKey) => void;
+    /** Changes the picked Lower body cue's shape or its settings, as one undo step (`planLowerBodyChange`). */
+    readonly changeLowerBody: (change: {
+        readonly value?: string;
+        readonly settings?: LowerBodyShape["settings"];
+    }) => void;
     /**
      * The picked cue's toss's natural length at the tempo on its count, or null when it isn't a
      * toss with one.
@@ -248,12 +271,13 @@ export interface CueCommands {
 }
 
 /**
- * A Position cue just made, for the lane to pick once the cues reload (the write gives no id
+ * A Position or Lower body cue just made, for the lane to pick once the cues reload (the write gives no id
  * back): where it is, what it does, and the newest cue id before it, so only a cue made since is
  * picked. It lapses after `PICK_MADE_MS`, so a cue that comes back later (an undo, then a redo
  * or another cue like it) is not picked in its name.
  */
 let setJustNow: {
+    type: "position" | "posture";
     beatId: number;
     valueId: string;
     length: number | null;
@@ -274,7 +298,7 @@ export function cueJustMade(
         cues.find(
             (c) =>
                 c.id > made.afterId &&
-                c.type === "position" &&
+                c.type === made.type &&
                 c.beatId === made.beatId &&
                 currentCueValueId(c.value) === made.valueId &&
                 c.length === made.length &&
@@ -282,6 +306,23 @@ export function cueJustMade(
         ) ?? null
     );
 }
+
+/** How many counts `marcherIds` have from `beatId` before their next Lower body cue or the show's end. */
+const lowerBodyRoom = (
+    on: EditorCues,
+    marcherIds: readonly number[],
+    beatId: number,
+    exceptId?: number,
+): number =>
+    positionRoom({
+        cues: on.cues,
+        marcherIds,
+        beatId,
+        exceptId,
+        countOf: (id) => on.countOfBeat.get(id),
+        showEnd: on.beatIds.length,
+        types: ["posture"],
+    });
 
 /** A cue's name for these performers, after its performers change: who they are. */
 export const relabelIn =
@@ -467,9 +508,8 @@ export function useCueCommands(): CueCommands {
                 countOf: (beatId) => on.countOfBeat.get(beatId),
                 count,
                 showEnd: on.beatIds.length,
-                // A toss or spin keeps a length (#1297)
-                momentaryOnly:
-                    target.type === "position" && isMomentaryOnly(target.value),
+                // A toss, a flourish and a rond de jambe keep a length (#1297)
+                momentaryOnly: isMomentaryOnly(target.value),
                 minLength: leastOf(on, target),
             });
         };
@@ -919,6 +959,7 @@ export function useCueCommands(): CueCommands {
                         .pick(on.cues.find((c) => c.id === joined.id) ?? null);
                 else
                     setJustNow = {
+                        type: "position",
                         beatId: beat.id,
                         valueId,
                         length: first.length,
@@ -942,6 +983,103 @@ export function useCueCommands(): CueCommands {
                         setJustNow = null;
                     },
                 });
+            },
+            lowerBodyAlready: (key) =>
+                show !== null &&
+                count !== null &&
+                lowerBodyAlready({
+                    compiled: show.compiled,
+                    key,
+                    marcherIds: selectedIds,
+                    count,
+                }),
+            setLowerBody: (key) => {
+                const on = isPlaying ? null : showNow();
+                if (!beat || !on || count === null || selectedIds.length === 0)
+                    return;
+                // Each from the shape they are in, and a rond de jambe in the room they have:
+                // where those differ, each is a cue of its own
+                const groups = new Map<
+                    string,
+                    {
+                        shape: LowerBodyShape;
+                        length: number | null;
+                        marcherIds: number[];
+                    }
+                >();
+                for (const id of selectedIds) {
+                    const shape = shapeFrom(
+                        key,
+                        lowerBodyAt(on.compiled, id, count),
+                    );
+                    const length = lowerBodyLength(
+                        shape.value,
+                        lowerBodyRoom(on, [id], beat.id),
+                    );
+                    const same = JSON.stringify([shape, length]);
+                    const group = groups.get(same);
+                    if (group) group.marcherIds.push(id);
+                    else groups.set(same, { shape, length, marcherIds: [id] });
+                }
+                const all = [...groups.values()];
+                const plan = planLowerBodySet({
+                    cues: on.cues,
+                    groups: all,
+                    beatId: beat.id,
+                    labelFor: (who) =>
+                        describePerformers({
+                            ids: who,
+                            marchers: on.marchers,
+                            words,
+                            holders: labelHolders(),
+                        }),
+                    relabelFor: relabelIn(on, words),
+                });
+                if (equipmentSetIsEmpty(plan)) return;
+                // A first Lower body cue makes its lane appear, even one hidden before
+                if (!on.cues.some((c) => c.type === "posture"))
+                    revealLane("posture");
+                const first = all[0]!;
+                const joined = plan.modifiedCues.find((m) =>
+                    m.marcherIds?.includes(first.marcherIds[0]!),
+                );
+                if (plan.newCues.length === 0 && joined)
+                    useCueSelectionStore
+                        .getState()
+                        .pick(on.cues.find((c) => c.id === joined.id) ?? null);
+                else
+                    setJustNow = {
+                        type: "posture",
+                        beatId: beat.id,
+                        valueId: first.shape.value,
+                        length: first.length,
+                        marcherId: first.marcherIds[0]!,
+                        afterId: Math.max(0, ...on.cues.map((c) => c.id)),
+                        at: performance.now(),
+                    };
+                write(plan, {
+                    onSuccess: () => requestLaneReveal("posture"),
+                    onError: () => {
+                        setJustNow = null;
+                    },
+                });
+            },
+            changeLowerBody: (change) => {
+                const at = changing();
+                if (!at) return;
+                const plan = planLowerBodyChange({
+                    cues: at.show.cues,
+                    cueId: at.cue.id,
+                    ...change,
+                    room: lowerBodyRoom(
+                        at.show,
+                        at.cue.marcherIds,
+                        at.cue.beatId,
+                        at.cue.id,
+                    ),
+                    relabelFor: relabelIn(at.show, words),
+                });
+                if (!equipmentSetIsEmpty(plan)) write(plan);
             },
             naturalLength,
             setNaturalLength: () => {
@@ -1018,8 +1156,12 @@ export function useCueCommands(): CueCommands {
                 write(plan);
             },
             setChangeCounts: (counts) => {
-                const at = changingPosition();
-                if (!at) return;
+                const at = changing();
+                if (
+                    !at ||
+                    (at.cue.type !== "position" && at.cue.type !== "posture")
+                )
+                    return;
                 const plan = cueChangeEdit(
                     at.show,
                     at.cue.id,

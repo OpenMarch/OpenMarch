@@ -77,7 +77,7 @@ export const isPosture = (p: string): boolean =>
 const DIRECTION_STEP = 5;
 
 /** A stored direction as degrees, 0 to 359, on the step; `fallback` for one that isn't a number. */
-function directionOf(stored: unknown, fallback: number): number {
+export function directionOf(stored: unknown, fallback: number): number {
     const n =
         typeof stored === "string" && stored.trim() === ""
             ? Number.NaN

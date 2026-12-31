@@ -271,6 +271,54 @@ export function planEquipmentSet({
 }
 
 /**
+ * Several plans for different performers on one beat as one undo step: each step plans from the
+ * cues the ones before it left, and the plan is what changed in the end. Every step makes a cue
+ * of its own kind, so a later one never has to join a cue an earlier one made.
+ */
+export function planInSteps(
+    cues: readonly DatabaseCue[],
+    steps: readonly ((now: readonly DatabaseCue[]) => EquipmentSet)[],
+): EquipmentSet {
+    let now: DatabaseCue[] = [...cues];
+    const made: NewCueArgs[] = [];
+    for (const planStep of steps) {
+        const step = planStep(now);
+        const gone = new Set(step.deletedCueIds);
+        const changed = new Map(step.modifiedCues.map((m) => [m.id, m]));
+        now = now
+            .filter((c) => !gone.has(c.id))
+            .map((c) => {
+                const change = changed.get(c.id);
+                return change
+                    ? {
+                          ...c,
+                          marcherIds: [...(change.marcherIds ?? c.marcherIds)],
+                          label:
+                              change.label === undefined
+                                  ? c.label
+                                  : change.label,
+                      }
+                    : c;
+            });
+        made.push(...step.newCues);
+    }
+    const plan = emptyPlan();
+    const after = new Map(now.map((c) => [c.id, c]));
+    for (const cue of cues) {
+        const next = after.get(cue.id);
+        if (!next) plan.deletedCueIds.push(cue.id);
+        else if (next.marcherIds.join() !== cue.marcherIds.join())
+            plan.modifiedCues.push({
+                id: cue.id,
+                marcherIds: next.marcherIds,
+                label: next.label,
+            });
+    }
+    plan.newCues.push(...made);
+    return plan;
+}
+
+/**
  * What moving a cue changes: the beat it's on, how long it lasts (null: lasting), and how many
  * counts its change takes (a Facing turn's; null: instant). An agent's edit can also change what
  * it sets (`value` and `settings`: another item, angle or on/off), keeping its id.

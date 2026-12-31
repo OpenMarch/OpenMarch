@@ -3,7 +3,12 @@
 // The demo show's page boxes, by page id (data-timeline-range-page) and beats:
 // 9 = Page 1 (11–19), 10 = Page 2 (19–27), 11 = Page 3 (27–37), 12 = Page 4 (37–41),
 // 13 = Page 5 (41–53), 14 = Page 5A (53–61). The window opens on the first page.
-import { giveWork, runCommand, stepCounts } from "../positions.mjs";
+import {
+    giveWork,
+    runCommand,
+    selectMarchers,
+    stepCounts,
+} from "../positions.mjs";
 import { ensureSelected } from "../select.mjs";
 
 /** Waits for the field, closes the low-quality notice and hides toasts. */
@@ -272,6 +277,15 @@ async function readyForGuard(page, wait) {
     await wait(500);
 }
 
+/** Page 2's Lower body cues for the lane's pictures: a rond de jambe, a lunge, a kneel. */
+const giveLowerBody = (page) =>
+    giveWork(page, RIFLES, [
+        [-4, "Lower body: Rond de jambe outward"],
+        [5, "Lower body: Lunge left"],
+        [4, "Lower body: Kneel"],
+        [4, "Lower body: Standing"],
+    ]);
+
 /** Scrolls the timeline so Page 2, where the guard's cues are, starts just past the row names. */
 async function scrollToGuard(page, wait) {
     const p = await page.getByTestId("timeline-viewport").boundingBox();
@@ -291,10 +305,10 @@ async function unpickCue(page) {
     await page.waitForTimeout(500);
 }
 
-/** The timeline's rows down to the end of the Position lane, `width` points from its left end. */
-async function positionLaneBox(page, width = 1000) {
+/** The timeline's rows down to the end of the Position lane (or lane `id`), `width` points from its left end. */
+async function positionLaneBox(page, width = 1000, id = "position-lane") {
     const p = await page.getByTestId("timeline-pane").boundingBox();
-    const lane = await page.getByTestId("position-lane").boundingBox();
+    const lane = await page.getByTestId(id).boundingBox();
     const r = await page.getByTestId("timeline-readout").boundingBox();
     const top = Math.ceil(r.y + r.height + 7);
     return {
@@ -1522,6 +1536,93 @@ const shots = [
                     height: bottom - top,
                 }),
             };
+        },
+    },
+    // Lower body cues
+    {
+        id: "timeline-lower-body-set",
+        kind: "clip",
+        covers: ["apps/desktop/src/field/three/FieldContextMenu.tsx"],
+        // Lunge, then Left, chosen from the field menu: the lane appears with the new bar
+        async setup({ page, wait }) {
+            await readyForGuard(page, wait);
+            await selectMarchers(page, RIFLES);
+            await stepCounts(page, 3);
+            await scrollToGuard(page, wait);
+            await page.mouse.move(800, 400);
+            await tidy(page);
+            return { box: await fieldAndTimeline(page) };
+        },
+        async perform({ page, film, overlay }) {
+            await overlay.enable();
+            const g6 = (await marchers(page)).get("G6");
+            let from = { x: 800, y: 400 };
+            const glide = async (to, seconds) => {
+                await film.moveTo(page, from, to, seconds);
+                from = to;
+            };
+            await glide(g6, 0.5);
+            await page.mouse.click(g6.x, g6.y, { button: "right" });
+            await film.hold(0.4);
+            /** Down to an entry, after going across to its menu along the row the pointer is on */
+            const goTo = async (id) => {
+                const b = await page.getByTestId(id).boundingBox();
+                const x = b.x + 30;
+                if (Math.abs(x - from.x) > 60)
+                    await glide({ x, y: from.y }, 0.3);
+                await glide({ x, y: b.y + b.height / 2 }, 0.4);
+                await film.hold(0.5);
+            };
+            await goTo("field-menu-lower-body");
+            await goTo("field-menu-lower-body-lunge");
+            await goTo("field-menu-lowerBodyLungeLeft");
+            await page.mouse.click(from.x, from.y);
+            await film.hold(2);
+        },
+    },
+    {
+        id: "timeline-lower-body-lane",
+        kind: "still",
+        covers: ["apps/desktop/src/cues/lowerBody.ts"],
+        // A rond de jambe, a lunge and a kneel, with the faint counts each way in takes
+        async setup({ page, wait }) {
+            await readyForGuard(page, wait);
+            await giveLowerBody(page);
+            await scrollToGuard(page, wait);
+            await page.keyboard.press("Escape");
+            await page.mouse.move(800, 990);
+            await wait(500);
+            await tidy(page);
+            return {
+                box: await positionLaneBox(page, 1000, "lower-body-lane"),
+            };
+        },
+    },
+    {
+        id: "timeline-lower-body-cue-menu",
+        kind: "still",
+        covers: [
+            "apps/desktop/src/components/timeline/cues/LowerBodyCueMenu.tsx",
+        ],
+        // A lunge's menu in the Lower body lane: Change to, the way it goes and the foot
+        async setup({ page, around, wait }) {
+            await readyForGuard(page, wait);
+            await giveLowerBody(page);
+            await scrollToGuard(page, wait);
+            const bar = await page
+                .locator('[data-testid="lower-body-lane-cue"]', {
+                    hasText: "Lunge left",
+                })
+                .first()
+                .boundingBox();
+            await page.mouse.click(bar.x + bar.width / 2, bar.y + 8, {
+                button: "right",
+            });
+            await page.getByTestId("cue-menu").waitFor();
+            await page.mouse.move(800, 200);
+            await wait(500);
+            await tidy(page);
+            return { box: await around(page.getByTestId("cue-menu"), 12) };
         },
     },
     // Position cues

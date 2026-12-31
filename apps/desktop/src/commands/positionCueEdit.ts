@@ -51,12 +51,12 @@ const placeOf = (
     beats: show.beats,
 });
 
-/** The refusal for making a toss or flourish lasting; undefined for any other length */
+/** The refusal for making a toss, a flourish or a rond de jambe lasting; undefined for any other length */
 export const positionLengthRefusal = (
     cue: DatabaseCue,
     length: number | null | undefined,
 ): CommandRefusal | undefined =>
-    cue.type === "position" && length === null && isMomentaryOnly(cue.value)
+    length === null && isMomentaryOnly(cue.value)
         ? refuse(
               "invalid_params",
               tolgee.t("commands.editCue.alwaysHasLength"),

@@ -28,7 +28,7 @@ export interface PostureMove {
 }
 
 /** The least of a rond de jambe there must be time for, as a share of its length: less is left out, never hurried. */
-const ROND_LEAST = 0.6;
+export const ROND_LEAST = 0.6;
 
 /** A stretch in which a performer stands still: from coming to rest until stepping off. */
 export type Rest = readonly [from: number, to: number];

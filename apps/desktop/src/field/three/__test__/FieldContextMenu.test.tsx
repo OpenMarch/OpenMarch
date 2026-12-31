@@ -461,6 +461,8 @@ describe("FieldContextMenu", () => {
                 "equipment",
                 // Position (#1297): the values that fit what the selection holds
                 "position",
+                // What their legs do, whatever they hold
+                "lower-body",
                 // Facing (#993)
                 "facing",
                 // Visible (#1245): the selection off the field from the playhead, or back on
@@ -651,6 +653,20 @@ describe("FieldContextMenu", () => {
             "true",
         );
         expect(item("positionRifleVertical-reason-icon")).toBeNull();
+    });
+
+    it("Lower body lists the shapes that go no way first, then a list per kind, by its short names", () => {
+        const left = handle("lowerBodyLungeLeft");
+        handle("lowerBodyStand", { enabled: false, checked: true });
+        handle("lowerBodyDemiPlie");
+        open();
+        fireEvent.click(screen.getByTestId("field-menu-lower-body"));
+        expect(item("lowerBodyStand")).toHaveAttribute("aria-checked", "true");
+        expect(item("lowerBodyDemiPlie")).toHaveTextContent("Plié");
+        fireEvent.click(screen.getByTestId("field-menu-lower-body-lunge"));
+        expect(item("lowerBodyLungeLeft")).toHaveTextContent(/^Left$/);
+        fireEvent.click(item("lowerBodyLungeLeft")!);
+        expect(left).toHaveBeenCalledTimes(1);
     });
 
     it("shows a mixed selection's count in the label, and runs", () => {

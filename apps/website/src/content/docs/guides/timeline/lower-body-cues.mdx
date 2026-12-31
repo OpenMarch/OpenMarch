@@ -1,0 +1,112 @@
+---
+title: Set lunges, kneels, pliés and dance positions
+description: Set what marchers' legs do while they stand still (lower body cues), such as lunges, kneels, pliés, the ballet positions and ronds de jambe, and choose which way a lunge or kneel goes.
+type: how-to
+covers:
+  - apps/desktop/src/cues/lowerBody.ts
+  - apps/desktop/src/cues/lowerBodyNames.ts
+  - apps/desktop/src/cues/useCueCommands.ts
+  - apps/desktop/src/components/timeline/cues/EquipmentLane.tsx
+  - apps/desktop/src/components/timeline/cues/LowerBodyCueMenu.tsx
+  - apps/desktop/src/field/three/FieldContextMenu.tsx
+  - apps/desktop/src/view3d/core/marchers/postures.ts
+  - action:lowerBodyLungeLeft
+  - action:toggleLowerBodyLane
+  - i18n:cues.lowerBody
+  - i18n:cues.lowerBodyMenu
+  - i18n:cues.lowerBodyValue
+  - i18n:field.menu.lowerBody
+sidebar:
+  order: 11
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Put the playhead on a count where the marchers stand still, select them, right-click one of them and choose from <Ui k="field.menu.lowerBody" />.</InShort>
+
+A <Term id="lower-body-cue">lower body cue</Term> says what marchers' legs do from a count on: they lunge, kneel, bend into a plié or stand in a ballet position. It works for anyone, whatever they hold. The [3D View](/guides/3d-view/open-the-3d-view/) plays it, and the timeline shows it in the Lower body lane. The 2D field doesn't show it.
+
+<Media
+  id="3d-lower-body"
+  alt="Three guard members in the 3D View, each holding a flag. The first kneels on one knee. The second lunges to their left, body upright. The third is in a bar lunge to their right, with the head, back and straight leg in one slanting line."
+/>
+
+## Set a shape
+
+<Steps>
+
+1. Move the playhead to the count where the marchers should be in the shape.
+2. Select the marchers.
+3. Right-click one of them on the field and open <Ui k="field.menu.lowerBody" />. On a tablet, press and hold one of them.
+4. Choose the shape. For a lunge, a kneel, a dance position or a rond de jambe, open its list first.
+
+</Steps>
+
+<Media
+  id="timeline-lower-body-set"
+  alt="Five guard members are selected. Lower body, then Lunge, then Left is chosen from the right-click menu, and a bar named Lunge left appears in the Lower body lane at the playhead, with a faint bar one count long before it."
+/>
+
+The marchers arrive in the shape on the cue's count and stay in it until their next one. To bring them back up, choose <Ui k="cues.lowerBody.stand" /> on a later count.
+
+| Shape | What it is |
+| --- | --- |
+| <Ui k="cues.lowerBodyValue.neutral" plain /> | At attention, as marchers stand without a cue |
+| <Ui k="cues.lowerBody.demiPlie" plain />, <Ui k="cues.lowerBody.grandPlie" plain /> | The knees bend a little, or deeply. In a dance position, the feet stay in it |
+| <Ui k="cues.lowerBodyValue.position" plain /> | The six ballet positions of the feet, 1st to 6th |
+| <Ui k="cues.lowerBodyValue.lunge" plain /> | A wide step onto a bent knee, with the other leg straight and the body upright |
+| <Ui k="cues.lowerBodyValue.barLunge" plain /> | A lunge that leans, so the head, back and straight leg make one line down to the ground |
+| <Ui k="cues.lowerBodyValue.kneel" plain /> | Down on one knee |
+| <Ui k="cues.lowerBodyValue.rondDeJambe" plain /> | One straight leg draws a half circle, outward or inward, on the ground or in the air |
+
+A rond de jambe lasts a few counts instead of until the next cue, and ends standing.
+
+Each shape is also in the command palette (<Kbd action="openCommandPalette" />), such as "Lower body: Lunge left".
+
+## Choose which way it goes
+
+Lunges go eight ways and kneels five. The ways are the marcher's own: left is to their left, whichever way they [face](/guides/marchers/facing/). To use an angle between them:
+
+1. Right-click the bar in the Lower body lane.
+2. Type the angle in <Ui k="cues.lane.degrees" /> and press <Kbd keys="Enter" />. 0 is straight ahead, 90 is to their left, 180 is behind them and 270 is to their right.
+
+A kneel's front foot only goes as far round as a hip opens, so a kneel can't go behind them.
+
+## Change the shape, the foot or the timing
+
+<Media
+  id="timeline-lower-body-cue-menu"
+  alt="The menu of a Lunge left bar: Lunge left · G6–G10 and Page 2 count 1 at the top, commands to add, remove and select its performers, Change to, Direction, a Degrees box with 90 in it, Lunge onto, Move cue to playhead, End cue at playhead, Make cue lasting, which is checked, lengths of 1 to 16 counts, how many counts the change takes, and Delete cue."
+  maxWidth={300}
+/>
+
+Right-click a bar in the Lower body lane:
+
+- <Ui k="cues.lane.changeTo" /> makes it another shape and keeps what still applies, such as the way it goes.
+- <Ui k="cues.lane.direction" />, <Ui k="cues.lane.depth" />, <Ui k="cues.lowerBodyValue.position" />, <Ui k="cues.lane.rondWay" /> and <Ui k="cues.lane.rondHeight" /> change one thing about the shape. The menu lists only the ones its shape has.
+- <Ui k="cues.lane.footOnto" />, <Ui k="cues.lane.footFront" /> or <Ui k="cues.lane.workingLeg" /> chooses the foot. A lunge's or a kneel's is <Ui k="cues.lane.foot.auto" plain /> until you choose one: the foot on the side it goes to.
+- Under <Ui k="cues.lane.changeTakes" plain />, choose how many counts the marchers take to get into the shape. They arrive on the cue's count either way.
+
+The bars move, change length and get deleted the way the [Position lane's](/guides/timeline/position-cues/#change-move-or-delete-a-cue) do. Each change is one step of undo (<Kbd action="performUndo" />). Pause the show first: lower body cues can't be changed while it plays.
+
+## When marchers are moving
+
+<Media
+  id="timeline-lower-body-lane"
+  alt="The Lower body lane's row for G6 to G10: the end of a Rond de jambe outward, Lunge left, Kneel and Standing. Before the lunge and the kneel is a faint bar for the counts the marchers take to get into them."
+/>
+
+Marchers only leave their step while they stand still. A lunge that starts while they're moving shows once they stop, and they come out of it to march again. A bar that is hollow and dashed, with its name struck through, never shows, because they move all through it. Drag it to counts where they stand still, or give them a [hold](/guides/timeline/holds/) there.
+
+To hide the lane or bring it back, use the <Ui k="cues.lane.lanes" /> button ([Lanes](/guides/timeline/how-the-timeline-works/#lanes)). The cues still play while it's hidden.
+
+## Related
+
+- [Set guard positions, spins and tosses](/guides/timeline/position-cues/): what the guard does with flags, rifles and sabres while their legs do this.
+- [Make marchers stand still](/guides/timeline/holds/): the counts a lower body cue needs.
+- [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): where you see it.

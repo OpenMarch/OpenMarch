@@ -24,14 +24,19 @@ import {
     type CueType,
     type PerformerCarry,
     type SegmentKind,
+    type TravelPath,
 } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
+import { LOWER_BODY_STANDING, marchesThrough } from "./lowerBody";
 import { isMove, positionAfter, shortSpins, unpreparedCues } from "./position";
 
 const lookup = cueValueLookup();
 
-/** What a lane piece shows, as its color: what's held (Equipment), or on or off the field (Visible). */
-export type LaneTone = PerformerCarry | "on" | "off";
+/**
+ * What a lane piece shows, as its color: what's held (Equipment), on or off the field (Visible),
+ * or standing or in a shape (Lower body).
+ */
+export type LaneTone = PerformerCarry | "on" | "off" | "stand" | "shape";
 
 /** One piece of a row: a value held over `[from, to)` counts. */
 export interface LanePiece {
@@ -70,6 +75,11 @@ export interface LanePiece {
      * It is placed all the same, and drawn as a cue that doesn't fit (`unfit`), saying so.
      */
     readonly prep?: number;
+    /**
+     * The Lower body lane: its performers march all through the cue, so the shape never shows
+     * (`marchesThrough`). Drawn as a cue that does nothing (`unfit`), saying so.
+     */
+    readonly marching?: true;
 }
 
 export interface LaneRow {
@@ -121,6 +131,9 @@ export const SUMMARY_ORDER: readonly LaneTone[] = [
 /** The Visible lane's summary order: off the field on top. */
 export const VISIBLE_SUMMARY_ORDER: readonly LaneTone[] = ["off", "on"];
 
+/** The Lower body lane's summary order: who is in a shape on top. */
+export const LOWER_BODY_SUMMARY_ORDER: readonly LaneTone[] = ["shape", "stand"];
+
 const holdsOf = (value: string | null, usual: LaneTone): LaneTone =>
     (value !== null ? lookup(value)?.holds : undefined) ?? usual;
 
@@ -130,6 +143,9 @@ const visibleToneOf = (value: string | null): LaneTone =>
 /** A Position value's color: the equipment it names, or what the performer usually holds. */
 const positionToneOf = (value: string | null, usual: LaneTone): LaneTone =>
     (value !== null ? lookup(value)?.fits[0] : undefined) ?? usual;
+
+const lowerBodyToneOf = (value: string | null): LaneTone =>
+    value === null || value === LOWER_BODY_STANDING ? "stand" : "shape";
 
 /** A performer's history of one cue type as pieces, neighbors with one value and cue merged. */
 function piecesOf(
@@ -164,7 +180,7 @@ function piecesOf(
 }
 
 const pieceKey = (p: LanePiece) =>
-    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}:${p.short ?? ""}:${p.prep ?? ""}`;
+    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}:${p.short ?? ""}:${p.prep ?? ""}:${p.marching ?? ""}`;
 
 /**
  * The lane for the show's Equipment cues: a row per group of performers sharing one history, in
@@ -243,6 +259,34 @@ export function positionLane({
     });
 }
 
+/**
+ * The lane for the show's Lower body cues: a row per group of performers sharing one history.
+ * With `paths`, a cue whose performers march all through it is marked.
+ */
+export function lowerBodyLane({
+    compiled,
+    cues,
+    usual,
+    paths,
+}: {
+    compiled: CompiledCues;
+    cues: readonly DatabaseCue[];
+    /** The show's performers; anyone else is left out. */
+    usual: ReadonlyMap<number, unknown>;
+    paths?: (marcherId: number) => TravelPath | undefined;
+}): EquipmentLane {
+    return cueLane({
+        type: "posture",
+        compiled,
+        cues,
+        usual: new Map([...usual.keys()].map((id) => [id, "stand" as const])),
+        toneOf: lowerBodyToneOf,
+        order: LOWER_BODY_SUMMARY_ORDER,
+        leads: true,
+        paths,
+    });
+}
+
 const NO_COUNTS: ReadonlyMap<number, number> = new Map();
 
 function cueLane({
@@ -254,6 +298,7 @@ function cueLane({
     order,
     leads = false,
     countOfBeat = NO_COUNTS,
+    paths,
 }: {
     type: CueType;
     compiled: CompiledCues;
@@ -264,6 +309,8 @@ function cueLane({
     /** Whether a change leading into a cue is a piece of its own (`transition`), not its bar's start */
     leads?: boolean;
     countOfBeat?: ReadonlyMap<number, number>;
+    /** Each performer's path, to mark what they march through (Lower body) */
+    paths?: (marcherId: number) => TravelPath | undefined;
 }): EquipmentLane {
     const equipment = cues.filter((c) => c.type === type);
     const inLane = [...new Set(equipment.flatMap((c) => c.marcherIds))]
@@ -279,11 +326,12 @@ function cueLane({
         );
         // A Position cue skips a performer it doesn't fit: with no cue showing, they have no row
         if (leads && pieces.every((p) => p.cueId === null)) continue;
-        if (leads) {
+        if (type === "position") {
             caughtPieces(pieces, compiled, id, usual.get(id)!, toneOf);
             shortPieces(pieces, compiled, id);
             unpreparedPieces(pieces, compiled, id);
         }
+        if (paths) marchingPieces(pieces, paths(id));
         const key = pieces.map(pieceKey).join("|");
         const group = groups.get(key);
         if (group) group.ids.push(id);
@@ -326,7 +374,7 @@ function cueLane({
     );
     const all = [
         ...rows,
-        ...equipment.flatMap((cue): LaneRow[] => {
+        ...(type === "position" ? equipment : []).flatMap((cue): LaneRow[] => {
             const ids = cue.marcherIds.filter((id) => usual.has(id));
             if (shown.has(cue.id) || ids.length === 0) return [];
             const piece = unfitPiece(
@@ -398,6 +446,18 @@ function caughtPieces(
             cueId: null,
             caught: true,
         };
+    });
+}
+
+/** The Lower body lane: a cue its performer marches all through is flagged. Changed in place. */
+function marchingPieces(pieces: LanePiece[], path: TravelPath | undefined) {
+    pieces.forEach((piece, i) => {
+        if (
+            piece.cueId !== null &&
+            piece.kind !== "transition" &&
+            marchesThrough(path, piece)
+        )
+            pieces[i] = { ...piece, unfit: true, marching: true };
     });
 }
 

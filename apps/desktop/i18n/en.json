@@ -421,12 +421,15 @@
             "moveLater": "Move a count later",
             "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later",
             "setPosition": "Position: {item}",
+            "setLowerBody": "Lower body: {item}",
             "positionKeywords": "position cue hold horns up down trail sticks guard flag rifle sabre toss spin carry shoulder flat",
+            "lowerBodyKeywords": "lower body posture legs feet dance ballet stand attention plie lunge bar kneel knee rond de jambe position cue",
             "positionCueKeywords": "cue position toss number turns rotations height length natural change counts",
             "togglePositionLane": "Show or hide the Position lane",
+            "toggleLowerBodyLane": "Show or hide the Lower body lane",
             "tossNumber": "Set toss number…",
             "naturalLength": "Set cue to its natural length",
-            "changeOver": "Set how long the position change takes…"
+            "changeOver": "Set how long the change takes…"
         },
         "path": {
             "record": "Record path",
@@ -912,7 +915,7 @@
         },
         "editCue": {
             "addAndRemove": "The same performer can't be added to the cue and removed from it at once.",
-            "alwaysHasLength": "A toss or flourish can't be lasting. Give its length as a number of counts.",
+            "alwaysHasLength": "A toss, a flourish or a rond de jambe can't be lasting. Give its length as a number of counts.",
             "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change how many counts a Position cue's spin or toss takes (`length`), make a Position cue's spin keep going until the next cue (`length` null), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type; not a Position cue's position, spin, toss or toss number), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
             "noPrep": "There's no time to prepare this toss there: something else is going on right before it. Move it later.",
             "removesEveryone": "That would leave the cue with nobody in it. Use delete_cues to delete it.",
@@ -1346,7 +1349,8 @@
             "select": "Select",
             "holding": "Holding",
             "facing": "Facing",
-            "position": "Position"
+            "position": "Position",
+            "lowerBody": "Lower body"
         },
         "view3dCamera": {
             "name": "3D View camera",
@@ -2836,6 +2840,7 @@
         "shortcuts.family.selectHolding": "Select by equipment ({count})",
         "shortcuts.family.setEquipment": "Set equipment ({count})",
         "shortcuts.family.setPosition": "Set position ({count})",
+        "shortcuts.family.setLowerBody": "Set lower body ({count})",
         "shortcuts.filter.all": "All",
         "shortcuts.filter.changed": "Changed",
         "shortcuts.filter.label": "Shortcuts to list",
@@ -5635,6 +5640,19 @@
             "keyPartSelected": "{name} · {names} selected",
             "position": "Position",
             "positionEmpty": "No position cues yet. Select performers, then right-click › Position.",
+            "lowerBody": "Lower body",
+            "lowerBodyEmpty": "No lower body cues yet. Select performers, then right-click › Lower body.",
+            "marching": "Not shown: they're marching here. Move it to where they stand still, or give them a hold.",
+            "direction": "Direction",
+            "degrees": "Degrees",
+            "degreesHint": "0 is ahead, 90 is to their left",
+            "asTheyStand": "As they stand",
+            "depth": "Depth",
+            "footFront": "Foot in front",
+            "footOnto": "Lunge onto",
+            "workingLeg": "Working leg",
+            "rondWay": "Way round",
+            "rondHeight": "Height",
             "tossName": "{name} {number}",
             "changeTo": "Change to",
             "tossNumber": "Toss number",
@@ -5650,7 +5668,16 @@
             "noPrepHalf": "Not played: it needs half a count before it to prepare. Move it later, or lengthen the move before it.",
             "noPrepThreeQuarters": "Not played: it needs three quarters of a count before it to prepare. Move it later, or lengthen the move before it.",
             "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or lengthen the move before it.",
-            "keepGoing": "Keep going until the next cue"
+            "keepGoing": "Keep going until the next cue",
+            "foot": {
+                "auto": "Automatic",
+                "left": "Left",
+                "right": "Right"
+            },
+            "rondHeights": {
+                "ground": "On the ground",
+                "air": "In the air"
+            }
         },
         "item": {
             "flag": "Flag",
@@ -5714,6 +5741,7 @@
         },
         "laneFamily": {
             "equipment": "Equipment",
+            "lowerBody": "Lower body",
             "facing": "Facing",
             "visible": "Visible"
         },
@@ -5739,11 +5767,14 @@
             "firstCount": "It's on the show's first count already",
             "lastCount": "It's on the show's last count already",
             "pausedPosition": "Pause to change position",
+            "pausedLowerBody": "Pause to change the lower body",
             "notPosition": "Pick a cue in the Position lane first",
             "notToss": "Only a numbered toss has a number",
             "noNatural": "Only a toss, spin or figure has a natural length",
             "tossCuts": "A toss or spin starts on its count, with no change to time",
+            "rondCuts": "A rond de jambe starts on its count, with no change to time",
             "momentaryOnly": "A toss or flourish always has a length",
+            "rondMomentary": "A rond de jambe always has a length",
             "noneFit": "This cue doesn't fit the selected performers there: they hold something else, or have no room for it",
             "tooShort": "It needs at least {count, plural, one {# count} other {# counts}} to play whole",
             "alreadyCaught": "Already here after the catch"
@@ -5990,6 +6021,104 @@
                 "overTop": "Over top",
                 "toss": "Toss"
             }
+        },
+        "lowerBody": {
+            "stand": "Standing",
+            "position1": "1st position",
+            "position2": "2nd position",
+            "position3": "3rd position",
+            "position4": "4th position",
+            "position5": "5th position",
+            "position6": "6th position",
+            "demiPlie": "Plié",
+            "grandPlie": "Grand plié",
+            "lungeForward": "Lunge forward",
+            "lungeForwardLeft": "Lunge forward left",
+            "lungeLeft": "Lunge left",
+            "lungeBackLeft": "Lunge back left",
+            "lungeBack": "Lunge back",
+            "lungeBackRight": "Lunge back right",
+            "lungeRight": "Lunge right",
+            "lungeForwardRight": "Lunge forward right",
+            "barLungeForward": "Bar lunge forward",
+            "barLungeForwardLeft": "Bar lunge forward left",
+            "barLungeLeft": "Bar lunge left",
+            "barLungeBackLeft": "Bar lunge back left",
+            "barLungeBack": "Bar lunge back",
+            "barLungeBackRight": "Bar lunge back right",
+            "barLungeRight": "Bar lunge right",
+            "barLungeForwardRight": "Bar lunge forward right",
+            "kneelForward": "Kneel",
+            "kneelForwardLeft": "Kneel forward left",
+            "kneelLeft": "Kneel left",
+            "kneelRight": "Kneel right",
+            "kneelForwardRight": "Kneel forward right",
+            "rondOut": "Rond de jambe outward",
+            "rondIn": "Rond de jambe inward",
+            "rondOutAir": "Rond de jambe outward, in the air",
+            "rondInAir": "Rond de jambe inward, in the air"
+        },
+        "lowerBodyMenu": {
+            "stand": "Standing",
+            "position1": "1st",
+            "position2": "2nd",
+            "position3": "3rd",
+            "position4": "4th",
+            "position5": "5th",
+            "position6": "6th",
+            "demiPlie": "Plié",
+            "grandPlie": "Grand plié",
+            "lungeForward": "Forward",
+            "lungeForwardLeft": "Forward left",
+            "lungeLeft": "Left",
+            "lungeBackLeft": "Back left",
+            "lungeBack": "Back",
+            "lungeBackRight": "Back right",
+            "lungeRight": "Right",
+            "lungeForwardRight": "Forward right",
+            "barLungeForward": "Forward",
+            "barLungeForwardLeft": "Forward left",
+            "barLungeLeft": "Left",
+            "barLungeBackLeft": "Back left",
+            "barLungeBack": "Back",
+            "barLungeBackRight": "Back right",
+            "barLungeRight": "Right",
+            "barLungeForwardRight": "Forward right",
+            "kneelForward": "Forward",
+            "kneelForwardLeft": "Forward left",
+            "kneelLeft": "Left",
+            "kneelRight": "Right",
+            "kneelForwardRight": "Forward right",
+            "rondOut": "Outward",
+            "rondIn": "Inward",
+            "rondOutAir": "Outward, in the air",
+            "rondInAir": "Inward, in the air"
+        },
+        "lowerBodyValue": {
+            "neutral": "Standing",
+            "position": "Dance position",
+            "plie": "Plié",
+            "lunge": "Lunge",
+            "barLunge": "Bar lunge",
+            "kneel": "Kneel",
+            "rondDeJambe": "Rond de jambe"
+        },
+        "lowerBodyShort": {
+            "neutral": "Stand",
+            "plie": "Plié",
+            "lunge": "Lunge",
+            "barLunge": "Bar",
+            "kneel": "Kneel",
+            "rondDeJambe": "Rond"
+        },
+        "lowerBodyAt": {
+            "lunge": "Lunge {degrees}°",
+            "barLunge": "Bar lunge {degrees}°",
+            "kneel": "Kneel {degrees}°"
+        },
+        "lowerBodyIn": {
+            "demiPlie": "Plié in {position}",
+            "grandPlie": "Grand plié in {position}"
         }
     },
     "coordinates": {
@@ -7676,6 +7805,7 @@
             "timeline_lane_moves": "Moves lane",
             "timeline_lane_equipment": "Equipment lane",
             "timeline_lane_position": "Position lane",
+            "timeline_lane_lower_body": "Lower body lane",
             "timeline_lane_facing": "Facing lane",
             "timeline_lane_visible": "Visible lane",
             "record_count_in_amount": "Record count-in length",

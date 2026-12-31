@@ -3,7 +3,7 @@
 // installing the app's dependencies.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DESKTOP = path.resolve(HERE, "../..");
@@ -24,7 +24,10 @@ export async function loadShots() {
     for (const file of fs.readdirSync(dir).sort()) {
         if (!file.endsWith(".mjs")) continue;
         const chapter = file.replace(/\.mjs$/, "");
-        const { default: shots } = await import(path.join(dir, file));
+        const { default: shots } = await import(
+            // a drive letter is no URL: Windows needs the file: form
+            pathToFileURL(path.join(dir, file)).href
+        );
         for (const shot of shots) {
             if (all.some((s) => s.id === shot.id))
                 throw new Error(`two shots are called "${shot.id}"`);

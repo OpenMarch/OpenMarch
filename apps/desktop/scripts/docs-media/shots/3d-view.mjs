@@ -1472,6 +1472,42 @@ const shots = [
         },
     },
     {
+        id: "3d-lower-body",
+        kind: "still",
+        covers: [
+            "apps/desktop/src/cues/lowerBody.ts",
+            "apps/desktop/src/view3d/core/marchers/postures.ts",
+        ],
+        // G6 to G10 each in a Lower body shape on page 2, from the front row
+        async setup(ctx) {
+            const { page, wait } = ctx;
+            await pageBox(page, 1).click();
+            await wait(600);
+            await tidy(page);
+            await stepCounts(page, 4);
+            for (const [who, shape] of [
+                ["G6", "4th position"],
+                ["G7", "Kneel"],
+                ["G8", "Lunge left"],
+                ["G9", "Grand plié"],
+                ["G10", "Bar lunge right"],
+            ])
+                await giveWork(page, [who], [[0, `Lower body: ${shape}`]]);
+            await page.keyboard.press("Escape");
+            await wait(400);
+            const { view } = await open3d(ctx);
+            // The Front row camera: close to the sideline, at the band's height
+            await view.keyboard.press("Digit2");
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await wait(3000);
+            const k = await viewScale(view);
+            return {
+                box: { x: 0, y: 328 * k, width: 768 * k, height: 208 * k },
+                target: view,
+            };
+        },
+    },
+    {
         id: "3d-props-panel",
         kind: "still",
         // The Props panel with a riser drawn and a chair imported

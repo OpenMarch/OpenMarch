@@ -436,6 +436,73 @@ function buildPositionActions(): Record<PositionActionId, ActionDefinition> {
     return result;
 }
 
+/**
+ * What the Lower body menu offers (`cues/lowerBody.ts`): standing, the dance positions, pliés,
+ * lunges, bar lunges and kneels by the way they go, and ronds de jambe. Ways are the performer's
+ * own: Left is to their left.
+ */
+export const LOWER_BODY_KEYS = [
+    "stand",
+    "position1",
+    "position2",
+    "position3",
+    "position4",
+    "position5",
+    "position6",
+    "demiPlie",
+    "grandPlie",
+    "lungeForward",
+    "lungeForwardLeft",
+    "lungeLeft",
+    "lungeBackLeft",
+    "lungeBack",
+    "lungeBackRight",
+    "lungeRight",
+    "lungeForwardRight",
+    "barLungeForward",
+    "barLungeForwardLeft",
+    "barLungeLeft",
+    "barLungeBackLeft",
+    "barLungeBack",
+    "barLungeBackRight",
+    "barLungeRight",
+    "barLungeForwardRight",
+    "kneelForward",
+    "kneelForwardLeft",
+    "kneelLeft",
+    "kneelRight",
+    "kneelForwardRight",
+    "rondOut",
+    "rondIn",
+    "rondOutAir",
+    "rondInAir",
+] as const;
+export type LowerBodyKey = (typeof LOWER_BODY_KEYS)[number];
+type LowerBodyActionId = `lowerBody${Capitalize<LowerBodyKey>}`;
+
+/** The action that sets the Lower body shape `key` for the selection from the playhead. */
+export const lowerBodyActionOf = (key: LowerBodyKey): ActionId =>
+    `lowerBody${capitalize(key)}` as LowerBodyActionId;
+
+/**
+ * Lower body cues: what the selected performers' legs do from the paused playhead on, one action
+ * per shape. The field menu's Lower body submenu runs these. Unbound
+ */
+function buildLowerBodyActions(): Record<LowerBodyActionId, ActionDefinition> {
+    const result = {} as Record<LowerBodyActionId, ActionDefinition>;
+    for (const key of LOWER_BODY_KEYS)
+        result[lowerBodyActionOf(key) as LowerBodyActionId] = {
+            labelKey: "actions.cues.setLowerBody",
+            labelItemKey: `cues.lowerBody.${key}`,
+            keywordsKey: "actions.cues.lowerBodyKeywords",
+            category: "batchEdit",
+            scope: "canvas",
+            defaultBindings: [],
+            args: { lowerBody: key },
+        };
+    return result;
+}
+
 type FieldLineNudgeActionId =
     `fieldEditNudge${keyof typeof NUDGE_KEYS}${"" | "Fine"}`;
 
@@ -964,6 +1031,13 @@ const STATIC_ACTIONS = {
     },
     togglePositionLane: {
         labelKey: "actions.cues.togglePositionLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    toggleLowerBodyLane: {
+        labelKey: "actions.cues.toggleLowerBodyLane",
         keywordsKey: "actions.cues.laneKeywords",
         category: "timeline",
         scope: "global",
@@ -2719,6 +2793,7 @@ export const ACTIONS = {
     ...buildFieldLineNudgeActions(),
     ...buildEquipmentActions(),
     ...buildPositionActions(),
+    ...buildLowerBodyActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;

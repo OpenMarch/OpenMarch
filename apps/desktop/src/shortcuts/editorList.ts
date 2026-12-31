@@ -8,9 +8,11 @@ import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
     NUDGE_ACTION_IDS,
+    LOWER_BODY_KEYS,
     POSITION_KEYS,
     equipmentActionOf,
     getActionDefinition,
+    lowerBodyActionOf,
     positionActionOf,
     selectFamilyActionOf,
     selectHoldingActionOf,
@@ -52,6 +54,7 @@ export type RowFamilyId =
     | "nudgeSizes"
     | "setEquipment"
     | "setPosition"
+    | "setLowerBody"
     | "selectHolding";
 
 /** A family of generated, near-copy rows that the list folds into one row */
@@ -97,6 +100,13 @@ export const ROW_FAMILIES: readonly RowFamily[] = [
         labelKey: "settings.shortcuts.family.setPosition",
         // The field menu's Position submenu: "Position: Rifle toss" and every other value
         members: POSITION_KEYS.map(positionActionOf),
+        foldsDefaultKeys: false,
+    },
+    {
+        id: "setLowerBody",
+        labelKey: "settings.shortcuts.family.setLowerBody",
+        // The field menu's Lower body submenu: "Lower body: Lunge left" and every other shape
+        members: LOWER_BODY_KEYS.map(lowerBodyActionOf),
         foldsDefaultKeys: false,
     },
     {

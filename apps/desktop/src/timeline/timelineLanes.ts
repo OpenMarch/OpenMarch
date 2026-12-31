@@ -28,6 +28,7 @@ export type TimelineLaneId =
     | "moves"
     | "equipment"
     | "position"
+    | "posture"
     | "facing"
     | "visible";
 
@@ -63,6 +64,14 @@ export const TIMELINE_LANES: readonly TimelineLaneDefinition[] = [
         toggleAction: "togglePositionLane",
         cueType: "position",
         familyKey: "cues.laneFamily.equipment",
+    },
+    {
+        // the cue type's stored name; shown as Lower body
+        id: "posture",
+        labelKey: "cues.lane.lowerBody",
+        toggleAction: "toggleLowerBodyLane",
+        cueType: "posture",
+        familyKey: "cues.laneFamily.lowerBody",
     },
     {
         id: "facing",
