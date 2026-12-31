@@ -15,8 +15,10 @@ on:
         required: true
         type: string
 
-# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml. Only the last
-# step gets it, so the packages the build installs and runs can't read it.
+# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml, which can also
+# move `stable`. Building runs the website's own scripts and every package it installs,
+# so that happens in a job of its own. The job with the key starts on a clean machine,
+# makes the same copy again and runs nothing from the repository.
 permissions:
   contents: read
   pull-requests: read
@@ -26,9 +28,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      # Both empty when the change is already on the website.
+      base: ${{ steps.pick.outputs.base }}
+      change: ${{ steps.pick.outputs.change }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,8 +42,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Copy the pull request onto website
-        id: copy
+      - name: Check that the pull request can be published
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pull_request }}
@@ -65,45 +71,83 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base="$(git rev-parse HEAD)"
           git cherry-pick -x "$sha" \
             || fail "#$PR doesn't apply to the released website. It builds on a change that isn't released yet."
-          echo "copied=true" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "change=$sha" >> "$GITHUB_OUTPUT"
 
-      # The change passed these on `main`. They run again because the release may lack
-      # something it uses: a component, or a label, shortcut or picture a page names.
+  # The change passed these on `main`. They run again because the release may lack
+  # something it uses: a component, or a label, shortcut or picture a page names.
+  check:
+    needs: prepare
+    if: needs.prepare.outputs.change
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Copy the pull request onto website
+        env:
+          CHANGE: ${{ needs.prepare.outputs.change }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git cherry-pick -x "$CHANGE"
+
       - name: Install Node.js
-        if: steps.copy.outputs.copied
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
       - name: Setup pnpm
-        if: steps.copy.outputs.copied
         uses: pnpm/action-setup@v4.1.0
 
       - name: Install project dependencies
-        if: steps.copy.outputs.copied
         run: pnpm install --no-frozen-lockfile
 
       - name: Check every page and picture
-        if: steps.copy.outputs.copied
         run: |
           pnpm --dir apps/website check:guide
           pnpm --dir apps/website check:media
 
       - name: Build the website
-        if: steps.copy.outputs.copied
         run: pnpm turbo run build --filter=@openmarch/website
 
-      # Not forced: if a release moved the branch meanwhile, this fails. Run it again.
+  publish:
+    needs: [prepare, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Copy the pull request onto website
+        env:
+          CHANGE: ${{ needs.prepare.outputs.change }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git cherry-pick -x "$CHANGE"
+
+      # The lease refuses the push if a release or a rollback moved the branch after
+      # `prepare` read it. Run the workflow again.
       - name: Publish
-        if: steps.copy.outputs.copied
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_KEY: ${{ secrets.STABLE_DEPLOY_KEY }}
+          BASE: ${{ needs.prepare.outputs.base }}
         run: |
           mkdir -p ~/.ssh
           gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
           eval "$(ssh-agent -s)"
           ssh-add - <<< "$DEPLOY_KEY"
-          git push "git@github.com:$GITHUB_REPOSITORY.git" HEAD:refs/heads/website
+          git push --force-with-lease="refs/heads/website:$BASE" \
+            "git@github.com:$GITHUB_REPOSITORY.git" HEAD:refs/heads/website

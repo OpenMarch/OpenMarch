@@ -140,6 +140,19 @@ gh release upload v$V -R $R $WORK/out/*.yml --clobber
 
 Now there are 23 files. Then test the real update before anyone else gets it: install `$PREV` on Windows, point it at a local copy of the draft's files, and press **Update now**. It should restart on `$V` with the show open.
 
+Publishing resets the `website` branch to `$SHA`. List the website changes published early that this release doesn't have, because they merged after `$SHA`:
+
+```sh
+git fetch origin main
+if git fetch origin website; then
+  git log FETCH_HEAD --not $SHA --format=%B |
+    sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p' |
+    while read -r c; do git merge-base --is-ancestor $c $SHA || git log -1 --format='%h %s' $c; done
+fi
+```
+
+Keep the pull request numbers it prints. No `website` branch yet means there are none.
+
 Publish:
 
 ```sh
@@ -167,7 +180,7 @@ gh api "repos/$R/commits/$SHA/check-runs?per_page=100" \
 - All nine feeds say `$V`.
 - The Snap is `$V` on `stable` for amd64. arm64 has no current Snap and stays on an old version.
 - The web editor deploys from the `stable` branch, which publishing moves. Wait for the `openmarch-editor` build, then open <https://editor.openmarch.com>.
-- openmarch.com and its user guide deploy from the `website` branch, which publishing also moves. Wait for the Cloudflare Pages `openmarch` build, then check that the guide covers this version's changes. If `apps/website/README.md` still has a "Not switched yet" section, openmarch.com builds from `main`: tell the owner this release makes the switch possible, and give them that section's steps.
+- openmarch.com and its user guide deploy from the `website` branch, which publishing also moves. Wait for the Cloudflare Pages `openmarch` build, then check that the guide covers this version's changes. Next, publish the changes step 7 listed again, oldest first: `gh workflow run publish-website.yaml -f pull_request=<number>`, each after the last one finishes. `website` is then ahead of `$SHA`. If `apps/website/README.md` still has a "Not switched yet" section, openmarch.com builds from `main`: tell the owner this release makes the switch possible, and give them that section's steps.
 
 ## 9. Finish
 

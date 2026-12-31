@@ -65,7 +65,8 @@ jobs:
           git push --force origin "HEAD:refs/heads/stable"
 
       # Forced too: it drops changes publish-website.yaml added since the last
-      # release, which this release has from `main`.
+      # release. This release has them from `main`, except any merged after its commit
+      # was picked. The release skill lists those before publishing.
       - name: Move website to this release
         if: inputs.site != 'web editor'
         env:

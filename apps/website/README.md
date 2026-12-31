@@ -11,7 +11,7 @@ pnpm site dev
 Cloudflare Pages builds openmarch.com from the `website` branch, not from `main`, so the user guide describes the version people have:
 
 - **On a release:** `.github/workflows/web-editor.yaml` points `website` at each published release, together with the web editor's `stable` branch. Betas and nightlies don't move it.
-- **Between releases:** merge the change into `main` as usual, then run **Publish to Website** from the Actions tab with the pull request's number (`gh workflow run publish-website.yaml -f pull_request=1234`). It takes website-only changes, such as a guide correction or new pricing. It builds the site with the change before publishing, so a change that needs something unreleased is refused. A pull request that also changes the app or a shared package waits for its release.
+- **Between releases:** merge the change into `main` as usual, then run **Publish to Website** from the Actions tab with the pull request's number (`gh workflow run publish-website.yaml -f pull_request=1234`). It takes website-only changes, such as a guide correction or new pricing. **First check that what the change says is true of the released app.** The workflow builds the site before publishing, which catches a missing component, label or picture, but not a sentence about an unreleased feature. A pull request that also changes the app or a shared package waits for its release.
 - **Blog posts in the CMS** publish at any time: the CMS calls a Cloudflare deploy hook (`WEBSITE_DEPLOY_HOOK_URL`), which must build `website`.
 - **Rolling back:** run **Web Editor and Website** from the Actions tab with an older tag, and choose `website` to leave the web editor where it is. It drops anything published since that release, so publish those again.
 
@@ -25,7 +25,7 @@ Until the steps below are done, Cloudflare still builds openmarch.com from `main
 4. Add `website` to the repository's "Stable branch" ruleset.
 5. Check openmarch.com against the release, then delete this section and the note about it in the `release` skill.
 
-If the site is wrong after step 2, change the production branch back to `main`.
+If the site is wrong after step 2, change the production branch back to `main`. If step 3 is done too, point `WEBSITE_DEPLOY_HOOK_URL` at a deploy hook for `main` again, or new posts won't reach the live site.
 
 ### The `website` branch
 
