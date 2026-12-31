@@ -246,7 +246,13 @@ export interface DrillImportNotice {
          * The drill's music couldn't be stored in the show (refused or failed), so the show has
          * none yet; it can be added from the Music panel (label: "music")
          */
-        | "musicNotStored";
+        | "musicNotStored"
+        /**
+         * The import stored exact paths in a show that had none, so versions of OpenMarch from
+         * before exact paths can't open it any more (`amount` of them). Information, not
+         * something left out
+         */
+        | "newerVersionNeeded";
     /** The page's name; `""` for a notice about the whole show */
     page: string;
     label: string;

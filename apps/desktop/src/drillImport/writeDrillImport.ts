@@ -32,11 +32,14 @@ import { createTimelineTransitionsInTransaction } from "@/db-functions/timelineT
 import { insertTimelineAssignmentsBulkInTransaction } from "@/db-functions/timelineAssignments";
 import { drawRouteInTransaction } from "@/db-functions/timelineRoutes";
 import { setExactPathInTransaction } from "@/db-functions/timelineExactPaths";
+import { fileVersionInTransaction } from "@/db-functions/timelineLanes";
+import { EXACT_PATH_USER_VERSION } from "@om-electron/database/fileVersion";
 import { followTrailInTransaction } from "@/db-functions/timelineTrails";
 import { createCuesInTransaction, type NewCueArgs } from "@/db-functions/cues";
 import { facingOfRotation } from "@/items/propTurns";
 import type { DbTransaction } from "@/db-functions/types";
 import type {
+    DrillImportNotice,
     DrillImportPlan,
     PlannedItem,
     PlannedMarcher,
@@ -55,7 +58,28 @@ export interface DrillImportResult {
     exactPathCount: number;
     trailCount: number;
     cueCount: number;
+    /** What writing it found, beyond the plan's own notices */
+    notices: DrillImportNotice[];
 }
+
+/**
+ * The notice that older versions can't open the show any more: only when this import's exact paths
+ * are the show's first, judged by the file version from before the import wrote anything.
+ */
+export const newerVersionNotices = (
+    versionBefore: number,
+    exactPathCount: number,
+): DrillImportNotice[] =>
+    exactPathCount > 0 && versionBefore < EXACT_PATH_USER_VERSION
+        ? [
+              {
+                  kind: "newerVersionNeeded",
+                  page: "",
+                  label: "exact paths",
+                  amount: exactPathCount,
+              },
+          ]
+        : [];
 
 const same = (a: XY | undefined, b: XY | undefined) =>
     !!a && !!b && Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
@@ -72,6 +96,7 @@ export async function writeDrillImportInTransaction(
     if (existingMarchers.length > 0 || existingPages.length > 1) {
         throw new Error("A drill can only be imported into an empty show");
     }
+    const versionBefore = await fileVersionInTransaction(tx);
 
     // Beats: position p (1…) is count p-1 → p
     const beatsNow = await tx
@@ -132,7 +157,12 @@ export async function writeDrillImportInTransaction(
     ]);
     const moves = await writeMovesInTransaction(tx, plan, homes, marcherIds);
     const cueCount = await writeCuesInTransaction(tx, plan.cues, marcherIds);
-    return { marcherIds, ...moves, cueCount };
+    return {
+        marcherIds,
+        ...moves,
+        cueCount,
+        notices: newerVersionNotices(versionBefore, moves.exactPathCount),
+    };
 }
 
 /** Writes planned cues on their beats; returns how many. Cues for no written marcher are left out. */
@@ -351,7 +381,7 @@ export async function writeMovesInTransaction(
     plan: Pick<DrillImportPlan, "pages" | "routes" | "exactPaths" | "trails">,
     start: Map<string, XY>,
     marcherIds: Map<string, number>,
-): Promise<Omit<DrillImportResult, "marcherIds" | "cueCount">> {
+): Promise<Omit<DrillImportResult, "marcherIds" | "cueCount" | "notices">> {
     // One move per page: whoever changes spot, walks a drawn path or follows a trail
     const drawn = new Map<number, Set<string>>();
     for (const r of [...plan.routes, ...plan.exactPaths]) {

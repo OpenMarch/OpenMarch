@@ -47,6 +47,7 @@ import {
     withTimelinePageRipple,
 } from "@/db-functions/timelineRipple";
 import { showEndBeat } from "@/db-functions/timelinePageGrid";
+import { fileVersionInTransaction } from "@/db-functions/timelineLanes";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { transactionWithHistory } from "@/db-functions/history";
 import { isPodiumModel } from "@/view3d/core/pit/pitModels";
@@ -77,6 +78,7 @@ import {
 import {
     writeCastInTransaction,
     writeCuesInTransaction,
+    newerVersionNotices,
     writeItemTurnsInTransaction,
     writeMovesInTransaction,
     type DrillImportResult,
@@ -649,6 +651,7 @@ export async function appendDrillInTransaction(
     if (append.refusals.length > 0) throw new Error(append.refusals.join("\n"));
     const { plan, matched } = append;
     const end = plan.pages[0]!.startBeat;
+    const versionBefore = await fileVersionInTransaction(tx);
 
     // Where everyone stands when the show's last page ends
     const resolver = createResolver((await readTimelineTables(tx)).snapshot);
@@ -698,7 +701,16 @@ export async function appendDrillInTransaction(
     for (const m of [...fresh, ...freshItems]) start.set(m.key, m.home);
     const moves = await writeMovesInTransaction(tx, plan, start, marcherIds);
     const cueCount = await writeCuesInTransaction(tx, plan.cues, marcherIds);
-    return { ...append, marcherIds, ...moves, cueCount };
+    return {
+        ...append,
+        marcherIds,
+        ...moves,
+        cueCount,
+        notices: [
+            ...append.notices,
+            ...newerVersionNotices(versionBefore, moves.exactPathCount),
+        ],
+    };
 }
 
 /**

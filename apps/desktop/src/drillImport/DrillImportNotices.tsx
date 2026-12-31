@@ -43,8 +43,10 @@ interface FailedImport {
 }
 
 interface ImportToCheck {
-    /** What the import couldn't keep exactly, as sentences */
+    /** That it worked, then what else to say about it, as sentences */
     readonly lines: readonly string[];
+    /** Something came in approximately or was left out (`somethingNotExact`) */
+    readonly approximations: boolean;
     readonly source: DrillImportSource;
 }
 
@@ -179,7 +181,7 @@ export function DrillImportCheckCard() {
         reportMilestone("drill import checked", {
             answer,
             source: check.source,
-            approximations: check.lines.length > 0,
+            approximations: check.approximations,
         });
         useDrillImportNotices.setState({ check: null });
         if (answer === "something wrong") openDrillImportReport();
