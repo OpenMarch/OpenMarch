@@ -123,6 +123,12 @@ describe("fieldForDrill", () => {
                 width: 42.67,
                 depth: 26.67,
             });
+            // Every 4 steps from the front edge, where the drill counts from
+            expect(
+                field.custom.yCheckpoints
+                    .filter((c) => c.visible)
+                    .map((c) => c.stepsFromCenterFront),
+            ).toEqual([0, -4, -8, -12, -16, -20, -24]);
         }
     });
 

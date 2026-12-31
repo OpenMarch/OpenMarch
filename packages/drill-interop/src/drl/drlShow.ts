@@ -47,12 +47,16 @@ const HASH_UNITS = HALF_WIDTH_UNITS - 160 / 3 / 10;
  */
 const FOOTBALL_TOLERANCE_UNITS = 0.25;
 
+/** 1,000 ft across: past any field, so a bigger number is a misread, not a floor. */
+const MAX_HALF_FLOOR_UNITS = 50;
+
 /** A football field, unless the file says it was written on a floor of another size. */
 function floorGrid({ halfWidth, halfDepth }: DrlFloor): DrillGrid {
     const football =
         halfWidth >= HALF_LENGTH_UNITS &&
         Math.abs(halfDepth - HALF_WIDTH_UNITS) <= FOOTBALL_TOLERANCE_UNITS;
-    if (football || !(halfWidth > 0 && halfDepth > 0)) return drlGrid();
+    const usable = (half: number) => half > 0 && half <= MAX_HALF_FLOOR_UNITS;
+    if (football || !usable(halfWidth) || !usable(halfDepth)) return drlGrid();
     return {
         border: {
             minX: -halfWidth,

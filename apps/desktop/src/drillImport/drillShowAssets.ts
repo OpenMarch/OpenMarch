@@ -108,15 +108,35 @@ function sameShape(drill: FieldShape, template: FieldShape): boolean {
     );
 }
 
+/**
+ * A plain grid's depth lines, moved to start on the front edge. The app centers them between the
+ * edges, but a drill counts its steps from the front, so on a depth that isn't a whole number of
+ * lines its spots would all miss the grid.
+ */
+function linesFromFrontEdge(lines: Checkpoint[]): Checkpoint[] {
+    const first = Math.max(
+        ...lines.filter((c) => c.visible).map((c) => c.stepsFromCenterFront),
+    );
+    if (first === 0) return lines;
+    return lines
+        .filter((c) => c.visible || c.stepsFromCenterFront !== 0) // the A line is the front edge now
+        .map((c) =>
+            c.visible
+                ? { ...c, stepsFromCenterFront: c.stepsFromCenterFront - first }
+                : c,
+        );
+}
+
 /** A plain grid field the drill's size, in eight-to-five steps */
-function customField(shape: FieldShape): FieldProperties {
+function customField(shape: FieldShape, fromFront: boolean): FieldProperties {
     const steps = (n: number) => Math.max(4, Math.round(n * 100) / 100);
     const xCheckpoints: Checkpoint[] = createGridXCheckpoints({
         xSteps: steps(shape.width),
     });
-    const yCheckpoints: Checkpoint[] = createGridYCheckpoints({
+    const centered = createGridYCheckpoints({
         ySteps: steps(shape.depths[0]!),
     });
+    const yCheckpoints = fromFront ? linesFromFrontEdge(centered) : centered;
     return new FieldProperties({
         name: IMPORTED_FIELD_NAME,
         xCheckpoints,
@@ -155,7 +175,9 @@ export function fieldForDrill(
                 FieldPropertiesTemplates[id].stepSizeInches ===
                 SOURCE_STEP_INCHES,
         ) ?? matches[0];
-    return templateId ? { templateId } : { custom: customField(shape) };
+    return templateId
+        ? { templateId }
+        : { custom: customField(shape, grid.stepInches !== undefined) };
 }
 
 /**
