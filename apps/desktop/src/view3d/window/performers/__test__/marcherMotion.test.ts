@@ -24,9 +24,12 @@ import { CUE_LEAD } from "@/view3d/core/marchers/cueInputs";
 import {
     hornEventAt,
     planHornChannel,
+    type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import { planMarcher } from "@/view3d/core/marchers/planner";
-import { BODY_WORK_CLIP, bodyWorkOf } from "@/view3d/core/guard/bodyWork";
+import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
+import { planLowerBody } from "@/view3d/core/marchers/lowerBody";
+import type { HoldFamily } from "@/view3d/core/instruments/holds";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import type { MarcherBodies } from "../marchers/marcherBodies";
 import type { MarcherClip } from "@/view3d/render/instanced-marchers.js";
@@ -1461,7 +1464,6 @@ describe("a guard's body work", () => {
         fromState: "up" as const,
         work: { move: "rifle.toss", release, length: 2, nudge: 0, turns: 4 },
     }));
-    const legs = bodyWorkOf(events, "rifle", (c) => c * 0.5);
     const planned = (dy: number) =>
         planShow(
             [1],
@@ -1473,7 +1475,11 @@ describe("a guard's body work", () => {
             null,
         ).plans[0]!;
 
-    function motion(dy: number) {
+    function motion(
+        dy: number,
+        family: HoldFamily = "rifle",
+        played: readonly HornEvent[] = events,
+    ) {
         const plan = planned(dy);
         const rows: Record<
             string,
@@ -1483,6 +1489,7 @@ describe("a guard's body work", () => {
             for (const r of eventRows(e))
                 if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
         rows[BODY_WORK_CLIP] = { row: 500, frames: 30, counts: 1 };
+        rows[SWAY_CLIP] = { row: 600, frames: 30, counts: 1 };
         let clip: MarcherClip | null = null;
         const m = new MarcherMotion(
             [plan],
@@ -1492,14 +1499,20 @@ describe("a guard's body work", () => {
                 setClip: (_: number, c: MarcherClip) => (clip = c),
                 setHorn() {},
             } as unknown as MarcherBodies,
-            [{ family: "rifle", events, legs }],
+            [{ family, events: played }],
             ["attention"],
             [],
             [],
             [],
             [],
             null,
-            { [BODY_WORK_CLIP]: [BODY_WORK_CLIP] },
+            {
+                plans: [planLowerBody(played, family, (c) => c * 0.5)],
+                rows: {
+                    [BODY_WORK_CLIP]: [BODY_WORK_CLIP],
+                    [SWAY_CLIP]: [SWAY_CLIP],
+                },
+            },
         );
         const at = (count: number, closed = false) => {
             if (closed) m.updateClosed(count);
@@ -1522,6 +1535,19 @@ describe("a guard's body work", () => {
         // and paused, closed, the same knees
         expect(at(1.4, true)).toEqual(down);
         expect(at(6.45, true).row).toBe(rows.attention);
+    });
+
+    it("shifts the weight of a performer whose swing flag circles", () => {
+        const circle = {
+            from: 1,
+            to: 10,
+            state: "up" as const,
+            fromState: "up" as const,
+            work: { move: "swing.circle", release: 1, length: 8, nudge: 0 },
+        };
+        const { at, rows } = motion(0, "swingFlag", [circle]);
+        const played = [3, 4, 5, 6].map((c) => at(c).row);
+        expect(new Set(played)).toEqual(new Set([rows[SWAY_CLIP]]));
     });
 
     it("leaves the feet to the drill while the performer marches", () => {

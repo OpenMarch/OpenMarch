@@ -442,7 +442,11 @@ function swing(q: THREE.Quaternion, dir: THREE.Vector3): THREE.Quaternion {
         .multiply(q);
 }
 
-/** The knee for hip, knee, ankle reaching `target`, bending toward `hint` (om-pose `two_bone`). */
+/**
+ * The knee for hip, knee, ankle reaching `target`, bending toward `hint` (om-pose
+ * `two_bone`). `core/marchers/twoBone.ts` is the same but for rounding, which
+ * `bakeParity.test.ts` pins.
+ */
 function twoBone(
     hip: THREE.Vector3,
     target: THREE.Vector3,
