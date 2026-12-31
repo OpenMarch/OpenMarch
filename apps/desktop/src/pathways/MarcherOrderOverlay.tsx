@@ -582,6 +582,10 @@ export default function MarcherOrderOverlay({
         marchers.subscribe,
         () => marchers.version,
     );
+    // Auto's label size is held while a scrub passes over beats, as the labels hold it
+    const scrubbing = useTimelineSelectionStore((s) => s.scrubbing);
+    const [sizedVersion, setSizedVersion] = useState(version);
+    if (!scrubbing && sizedVersion !== version) setSizedVersion(version);
     const view = useFieldViewStore(
         useShallow(
             (s): MaybeTurnedView => ({
@@ -672,9 +676,9 @@ export default function MarcherOrderOverlay({
                         labels.atlas,
                     )
                   : labelSizeOf(labels.style),
-        // `version` is where everyone stands
+        // `sizedVersion` is where everyone stands
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [showing, labels, marchers, version],
+        [showing, labels, marchers, sizedVersion],
     );
     // Every drawn label's ink on screen, when labels are drawn and big enough to read: numbers
     // keep clear of them, and the selection box stands clear of the selection's (step 4j)

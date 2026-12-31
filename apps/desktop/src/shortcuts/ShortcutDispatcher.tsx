@@ -5,6 +5,7 @@ import {
     shortcutStillRuns,
     skipsAppNudge,
 } from "@/components/timeline/timelineHotkeys";
+import { catchUpPlayhead } from "@/timeline/settledPlayhead";
 import { layerIsOpen, readShortcutContext } from "./context";
 import {
     buildKeymap,
@@ -107,6 +108,8 @@ export default function ShortcutDispatcher({
                 event.isComposing
             )
                 return;
+            // Which actions can run depends on the count a scrub has reached
+            catchUpPlayhead();
             const context = readShortcutContext();
             // A focused cue in a cue lane (#1493): a key of the `cueLane` scope is the cue's,
             // run or refused, and never falls through to the field's action on the same key

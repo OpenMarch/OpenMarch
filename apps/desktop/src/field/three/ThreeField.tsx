@@ -278,6 +278,7 @@ function ThreeFieldView() {
     const { selectedPage } = useSelectedPage()!;
     const { selectedMarchers, setSelectedMarchers } = useSelectedMarchers()!;
     const { isPlaying } = useIsPlaying()!;
+    const scrubbing = useTimelineSelectionStore((s) => s.scrubbing);
     const { beats, pages, countGrid } = useTimingObjects()!;
     const preview = useIsPreviewMode();
     const panning = useFieldViewStore((s) => s.panning);
@@ -1073,7 +1074,7 @@ function ThreeFieldView() {
                             theme={fieldProperties.theme}
                             atlas={atlases.label}
                             style={labelStyle}
-                            holdAutoSize={isPlaying}
+                            holdAutoSize={isPlaying || scrubbing}
                             icons={equipmentIcons}
                             pictures={flagPictures}
                             iconPlace={equipmentIconPlace}
