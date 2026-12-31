@@ -1,6 +1,7 @@
 /**
  * Writes a {@link DrillImportPlan} into an empty show, inside one transaction (one undo step):
- * beats and pages, the cast, each page's move with its paths and trails, then the cues.
+ * beats and pages, the cast, each page's move with its paths, exact paths and trails, then the
+ * cues.
  * Uses the same checked write functions the app's tools use, so every timeline rule is checked
  * at commit like any other edit.
  */
@@ -30,6 +31,7 @@ import { createTimelinesInTransaction } from "@/db-functions/timelines";
 import { createTimelineTransitionsInTransaction } from "@/db-functions/timelineTransitionsInTransaction";
 import { insertTimelineAssignmentsBulkInTransaction } from "@/db-functions/timelineAssignments";
 import { drawRouteInTransaction } from "@/db-functions/timelineRoutes";
+import { setExactPathInTransaction } from "@/db-functions/timelineExactPaths";
 import { followTrailInTransaction } from "@/db-functions/timelineTrails";
 import { createCuesInTransaction, type NewCueArgs } from "@/db-functions/cues";
 import { facingOfRotation } from "@/items/propTurns";
@@ -49,6 +51,8 @@ export interface DrillImportResult {
     /** Page index in the plan -> timeline id, for pages with a move */
     timelineIds: Map<number, number>;
     routeCount: number;
+    /** Walks stored as exact paths (ADR 0018) */
+    exactPathCount: number;
     trailCount: number;
     cueCount: number;
 }
@@ -335,18 +339,18 @@ async function writeSectionColorsInTransaction(
 
 /**
  * One move per page of `plan`, from where everyone stands at its start (`start`, by source key):
- * whoever changes spot, walks a drawn path or follows a trail.
+ * whoever changes spot, walks a drawn path or an exact path, or follows a trail.
  */
 // eslint-disable-next-line max-lines-per-function -- moves, then the paths and trails drawn into them
 export async function writeMovesInTransaction(
     tx: DbTransaction,
-    plan: Pick<DrillImportPlan, "pages" | "routes" | "trails">,
+    plan: Pick<DrillImportPlan, "pages" | "routes" | "exactPaths" | "trails">,
     start: Map<string, XY>,
     marcherIds: Map<string, number>,
 ): Promise<Omit<DrillImportResult, "marcherIds" | "cueCount">> {
     // One move per page: whoever changes spot, walks a drawn path or follows a trail
     const drawn = new Map<number, Set<string>>();
-    for (const r of plan.routes) {
+    for (const r of [...plan.routes, ...plan.exactPaths]) {
         drawn.set(
             r.pageIndex,
             (drawn.get(r.pageIndex) ?? new Set()).add(r.key),
@@ -421,6 +425,20 @@ export async function writeMovesInTransaction(
         });
         routeCount++;
     }
+    // Walks a route can't reproduce, as drawn: each its marcher's own path, ends on its spots
+    let exactPathCount = 0;
+    for (const exact of plan.exactPaths) {
+        const timelineId = timelineIds.get(exact.pageIndex);
+        const marcherId = marcherIds.get(exact.key);
+        if (timelineId === undefined || marcherId === undefined) continue;
+        await setExactPathInTransaction({
+            tx,
+            timelineId,
+            marcherId,
+            path: exact.path,
+        });
+        exactPathCount++;
+    }
     let trailCount = 0;
     for (const trail of plan.trails) {
         const timelineId = timelineIds.get(trail.pageIndex);
@@ -437,5 +455,5 @@ export async function writeMovesInTransaction(
         trailCount++;
     }
 
-    return { timelineIds, routeCount, trailCount };
+    return { timelineIds, routeCount, exactPathCount, trailCount };
 }
