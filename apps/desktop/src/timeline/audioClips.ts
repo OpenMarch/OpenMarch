@@ -1,0 +1,104 @@
+/**
+ * Recordings placed in show time: what playback, the waveform lane and video export hear.
+ * Between clips is silence. Pure, and imports nothing, so the audio worklet and workers can
+ * use it.
+ *
+ * Clips aren't meant to overlap. Where they do, their samples are added together.
+ */
+
+/** A recording and where it goes. Its samples are held apart, under `source` */
+export interface AudioClip {
+    /** Which recording. Clips of one recording share its samples */
+    readonly source: number;
+    /** The show time in seconds of the recording's first sample; can be negative */
+    readonly start: number;
+    /** It is heard from this show time */
+    readonly from: number;
+    /** Up to this one; `Infinity` for as long as the recording lasts */
+    readonly to: number;
+}
+
+/** A clip cut off before its recording ends fades out over this long */
+export const CLIP_FADE_SECONDS = 0.05;
+
+/**
+ * The whole of one recording, `offsetSeconds` into the show (negative: that much of it is
+ * skipped). An offset under a millisecond counts as none.
+ */
+export function recordingClip(
+    source: number,
+    offsetSeconds: number,
+): AudioClip {
+    return {
+        source,
+        start: Math.abs(offsetSeconds) >= 0.001 ? offsetSeconds : 0,
+        from: 0,
+        to: Infinity,
+    };
+}
+
+/** A clip with its samples, in whole show samples */
+export interface PlacedClip {
+    readonly channels: readonly Float32Array[];
+    /** The show sample of the recording's first sample */
+    readonly start: number;
+    /** The show samples it is heard at: `begin` up to, not including, `end` */
+    readonly begin: number;
+    readonly end: number;
+    /** How many samples before `end` it fades out over; 0 when it isn't cut off */
+    readonly fade: number;
+}
+
+/**
+ * A clip in samples, or null when none of it is heard. Times round toward the show's start of
+ * zero, so an offset drops the same part of a sample later or earlier.
+ */
+export function placeClip(
+    clip: AudioClip,
+    channels: readonly Float32Array[],
+    sampleRate: number,
+): PlacedClip | null {
+    const sample = (seconds: number) => Math.trunc(seconds * sampleRate);
+    const start = sample(clip.start);
+    const recordingEnd = start + (channels[0]?.length ?? 0);
+    const to = sample(clip.to);
+    const cut = to < recordingEnd;
+    const begin = Math.max(start, sample(clip.from));
+    const end = cut ? to : recordingEnd;
+    if (end <= begin) return null;
+    return {
+        channels,
+        start,
+        begin,
+        end,
+        fade: cut ? Math.round(CLIP_FADE_SECONDS * sampleRate) : 0,
+    };
+}
+
+/**
+ * Adds the show's `channel`, from show sample `at` for `length` samples, to `out`, each sample
+ * times `scale`'s at the same index. A recording with fewer channels repeats its last one.
+ * The audio thread calls this every window, so it allocates nothing.
+ */
+export function addClips(
+    out: Float32Array,
+    clips: readonly PlacedClip[],
+    channel: number,
+    at: number,
+    length: number,
+    scale: Float32Array,
+): void {
+    for (let c = 0; c < clips.length; c++) {
+        const { channels, start, begin, end, fade } = clips[c]!;
+        const samples = channels[Math.min(channel, channels.length - 1)]!;
+        const shift = at - start;
+        const from = Math.max(0, begin - at);
+        const to = Math.min(length, end - at);
+        const faded = Math.min(to, Math.max(from, end - fade - at));
+        for (let i = from; i < faded; i++)
+            out[i]! += scale[i]! * samples[shift + i]!;
+        for (let i = faded; i < to; i++)
+            out[i]! +=
+                scale[i]! * samples[shift + i]! * ((end - at - i) / fade);
+    }
+}
