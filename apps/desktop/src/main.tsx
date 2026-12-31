@@ -21,10 +21,7 @@ import {
     forgetStoredUserPaths,
     registerAnalyticsContext,
 } from "@/utilities/analyticsContext";
-import {
-    scrubUserPaths,
-    scrubUserPathsInString,
-} from "@/utilities/scrubUserPaths";
+import { scrubUserPaths } from "@/utilities/scrubUserPaths";
 import tolgee from "@/global/singletons/Tolgee";
 import { installClickFocusMarker } from "@/utilities/clickFocus";
 import { initEditorModeStore } from "@/stores/EditorModeStore";
@@ -86,19 +83,13 @@ function mountEditor() {
         capture_exceptions: true,
         debug: import.meta.env.MODE === "development",
         opt_out_capturing_by_default: true,
-        disable_session_recording: isPlaywrightSession,
+        // Never on, whatever the PostHog project asks for: recording logs every on-screen change,
+        // and its copies of the field can block the editor for over a minute during playback
+        disable_session_recording: true,
         disable_persistence: isPlaywrightSession,
         disable_surveys: isPlaywrightSession,
         disable_surveys_automatic_display: isPlaywrightSession,
         disable_web_experiments: isPlaywrightSession,
-        session_recording: {
-            // Typed text (show titles, marcher names) never goes into replays
-            maskAllInputs: true,
-            // Replays compress page text before `before_send` sees it, so every text node
-            // passes through the scrubber here: only paths that name the user change
-            maskTextSelector: "*",
-            maskTextFn: (text) => scrubUserPathsInString(text),
-        },
         // Error messages and older builds' page URLs are file paths that name the computer's user
         before_send: (event) => (event ? scrubUserPaths(event) : event),
     };

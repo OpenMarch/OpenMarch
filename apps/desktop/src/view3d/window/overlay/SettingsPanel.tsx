@@ -232,6 +232,7 @@ export function SettingsPanel({
                     <QualityRow />
                     <ResolutionRow />
                     <ControlsRow />
+                    <HighlightSelectedRow />
                     <FollowRows />
                     <CustomUniformsRow />
                     <Row label={t("view3d.settings.shortcuts")} stacked>
@@ -475,6 +476,23 @@ function ResolutionRow() {
             <p className="text-sub text-text/60">
                 {t(`settings.view3d.resolution.${resolution}.description`)}
             </p>
+        </Row>
+    );
+}
+
+/** Whether selected marchers get a diamond and an outline while paused. */
+function HighlightSelectedRow() {
+    const { t } = useTranslate();
+    const on = useView3dSceneStore((s) => s.highlightSelected);
+    const setOn = useView3dSceneStore((s) => s.setHighlightSelected);
+    return (
+        <Row label={t("view3d.settings.highlightSelected")}>
+            <Switch
+                checked={on}
+                onCheckedChange={setOn}
+                aria-label={t("view3d.settings.highlightSelected")}
+                data-testid="view3d-highlight-selected"
+            />
         </Row>
     );
 }

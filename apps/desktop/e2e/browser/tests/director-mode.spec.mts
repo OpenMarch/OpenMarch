@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { chooseVideoCamera, waitForField, waitForIdle } from "../app.mjs";
+import {
+    chooseVideoCamera,
+    touchDrag,
+    waitForField,
+    waitForIdle,
+} from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 /**
@@ -73,4 +78,55 @@ test("a cut made in Preview is saved, undone, and offered to Export video", asyn
     await expect(page.getByTestId("video-picture")).toHaveText(
         "Director cameras",
     );
+});
+
+test.describe("a show whose last page ends with its counts", () => {
+    test.use({
+        seedSql: seedShowSql({
+            beats: 32,
+            measureStarts: [1, 5, 9, 13, 17, 21, 25, 29],
+            pageStarts: [1, 17],
+            lastPageCounts: 16,
+        }),
+    });
+
+    test("a cut dragged to the last page's flag is saved there, and undo and redo in Preview take it back", async ({
+        show,
+        hasTouch,
+    }) => {
+        test.setTimeout(120_000);
+        const { page } = show;
+        const state = async () => [
+            await show.query("SELECT beat_id FROM cinema_shots"),
+            await show.query("SELECT count(*) AS beats FROM beats"),
+        ];
+        await direct(page);
+        await cutTo(page, "frontRow");
+        await expect(cuts(page)).toHaveCount(1);
+        const before = await state();
+        const start = (await cuts(page).boundingBox())!;
+
+        // The cut lasts from the first count to the flag, so its width is how far the flag is
+        const from = { x: start.x + 12, y: start.y + start.height / 2 };
+        const to = { x: from.x + start.width, y: from.y };
+        if (hasTouch) await touchDrag(page, from, to);
+        else {
+            await page.mouse.move(from.x, from.y);
+            await page.mouse.down();
+            await page.mouse.move(to.x, to.y, { steps: 10 });
+            await page.mouse.up();
+        }
+        await expect.poll(state).toEqual([[{ beat_id: 33 }], [{ beats: 34 }]]);
+        const flagX = start.x + start.width;
+        const left = async () => (await cuts(page).boundingBox())?.x ?? -1;
+        await expect.poll(left).toBeGreaterThan(flagX - 4);
+        expect(await left()).toBeLessThan(flagX + 4);
+
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect.poll(state).toEqual(before);
+        await expect.poll(left).toBeLessThan(start.x + 4);
+        await page.keyboard.press("ControlOrMeta+Shift+z");
+        await expect.poll(state).toEqual([[{ beat_id: 33 }], [{ beats: 34 }]]);
+        await expect.poll(left).toBeGreaterThan(flagX - 4);
+    });
 });

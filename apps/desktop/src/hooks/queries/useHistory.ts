@@ -8,6 +8,7 @@ import {
 import { db } from "@/global/database/db";
 import { useEffect } from "react";
 import {
+    type Query,
     QueryClient,
     queryOptions,
     useMutation,
@@ -16,7 +17,10 @@ import {
 } from "@tanstack/react-query";
 import { safelyInvalidateQueries } from "./utils";
 import { takeStoredCounts } from "@/db-functions/endlessCounts";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    subscribeRollbacks,
+} from "@/db-functions/history";
 import { invalidatePageQueries } from "./usePages";
 import { measureKeys } from "./useMeasures";
 import { allMarcherRowsQueryOptions } from "./useMarchers";
@@ -84,6 +88,40 @@ export const refreshAfterStoredCounts = (qc: QueryClient): (() => void) =>
         if (takeStoredCounts())
             void invalidatePageQueries(qc).then(() =>
                 qc.invalidateQueries({ queryKey: measureKeys.all() }),
+            );
+    });
+
+/**
+ * Reads again each query that was read while an edit was open that then rolled back
+ * (`subscribeRollbacks`). One not on screen is read when it next shows. Returns the unsubscribe.
+ */
+export const rereadAfterRollbacks = (qc: QueryClient): (() => void) =>
+    subscribeRollbacks((since) => {
+        const reread = (queries: readonly Query[]) => {
+            // All are stale before any is read, as one built from others takes theirs from the cache
+            for (const query of queries) query.invalidate();
+            // Each by its own key: the 3D View reads everything again for a call without one
+            for (const { queryKey } of queries)
+                void qc.invalidateQueries({ queryKey, exact: true });
+        };
+        const queries = qc.getQueryCache().getAll();
+        const read = queries.filter(
+            ({ state }) =>
+                state.fetchStatus === "idle" &&
+                (state.dataUpdatedAt >= since || state.errorUpdatedAt >= since),
+        );
+        // One still reading is left to answer first: started over now, one built from others could
+        // join a read of theirs that began in the edit
+        const reading = queries.filter((q) => q.state.fetchStatus !== "idle");
+        for (const query of reading) {
+            const answered = () => reread([query]);
+            query.promise?.then(answered, answered);
+        }
+        reread(read);
+        // Once more after those, as one of these built from them has just joined such a read
+        if (reading.length > 0)
+            void Promise.allSettled(reading.map((q) => q.promise)).then(() =>
+                reread(read),
             );
     });
 

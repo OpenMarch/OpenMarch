@@ -1,4 +1,4 @@
-import type { FieldProperties } from "@openmarch/core";
+import { lineUpThrough, type FieldProperties } from "@openmarch/core";
 import { WarningIcon } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
@@ -23,6 +23,7 @@ import {
     scheduleOf,
     type LegWhere,
 } from "./pathEdit";
+import type { TrailTarget } from "./pathTarget";
 
 /**
  * Big steps for a drawn path (pathways): the verdict, its words, and its line in the marcher
@@ -67,6 +68,7 @@ export function bigSteps(
 export function trailDistances(
     members: readonly { from: XY; to: XY }[],
     drawnLength: number,
+    keptLineUp?: TrailTarget["lineUp"],
 ): number[] {
     const along = (points: readonly XY[]) => {
         const cum = [0];
@@ -80,7 +82,12 @@ export function trailDistances(
             );
         return cum;
     };
-    const lineUp = along(members.map((m) => m.from));
+    const { points, at } = lineUpThrough(
+        members.map((m) => [m.from.x, m.from.y]),
+        keptLineUp,
+    );
+    const vertices = along(points.map(([x, y]) => ({ x, y })));
+    const lineUp = at.map((i) => vertices[i]!);
     const endLine = along(members.map((m) => m.to));
     const lineLength = lineUp.at(-1) ?? 0;
     return members.map(
@@ -112,7 +119,11 @@ function trailBigSteps(
         ? ("endDist" in plan ? plan.endDist : plan.ends).map(
               (e, q) => e - plan.startDist[q]!,
           )
-        : trailDistances(trail.members, curveOf(shapeOf(session)).L);
+        : trailDistances(
+              trail.members,
+              curveOf(shapeOf(session)).L,
+              trail.lineUp,
+          );
     const threshold = fieldProperties.stepSizeWarningThresholdInches;
     let worst: { size: StepSize; drill: string } | null = null;
     trail.members.forEach((m, q) => {

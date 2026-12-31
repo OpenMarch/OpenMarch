@@ -7,8 +7,9 @@
  * worker (./drillChartPool.ts), and kept in memory. As with drill charts
  * (./drillChartExport.ts), saving needs a fresh tap, so the dialog shows
  * "Save coordinate sheets" when they're done, which calls
- * `open-export-directory` with the export's id. One PDF is saved as it is;
- * several (organized by section) go in one zip, in their section folders.
+ * `open-export-directory` with the export's id. One PDF is saved as it is,
+ * without its section folder; several (organized by section) go in one zip,
+ * in their section folders.
  */
 import {
     coordinateSheetFiles,
@@ -68,6 +69,9 @@ function showNameFor(showName: string | null | undefined): string {
         .trim();
     return cleaned || "OpenMarch show";
 }
+
+/** A PDF's own name: browsers turn the slash after its folder into "_". */
+const fileNameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 // eslint-disable-next-line max-lines-per-function
 export function createCoordinateSheetExportHandlers(
@@ -200,7 +204,7 @@ export function createCoordinateSheetExportHandlers(
                     session.files.length === 1
                         ? new File(
                               [only.bytes as Uint8Array<ArrayBuffer>],
-                              only.path,
+                              fileNameOf(only.path),
                               { type: "application/pdf" },
                           )
                         : session.lib.zipPaths(

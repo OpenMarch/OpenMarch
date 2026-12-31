@@ -158,6 +158,8 @@ type MyFixtures = {
      * from an existing show (see `e2e/browser/seed.mts` for `seedShowSql`).
      */
     seedSql: string[];
+    /** Saves through a working copy, as the app does by default. */
+    workingCopySaves: boolean;
     setupDb: { databasePath: string };
     electronApp: {
         app: ElectronApplication;
@@ -175,6 +177,7 @@ type MyFixtures = {
 };
 export const test = base.extend<MyFixtures>({
     seedSql: [[], { option: true }],
+    workingCopySaves: [false, { option: true }],
     setupDb: [
         async ({ seedSql }, use, testInfo) => {
             // Ensure the temporary directory exists
@@ -207,7 +210,7 @@ export const test = base.extend<MyFixtures>({
         },
         { auto: true },
     ],
-    electronApp: async ({}, use, testInfo) => {
+    electronApp: async ({ workingCopySaves }, use, testInfo) => {
         const tempDatabaseFile = getTempDotsPath(testInfo);
         // assert that the file exists
         if (!fs.existsSync(tempDatabaseFile)) {
@@ -229,7 +232,10 @@ export const test = base.extend<MyFixtures>({
                     "--disable-audio-output",
                     "--disable-audio-input",
                 ],
-                env: PLAYWRIGHT_ENV,
+                env: {
+                    ...PLAYWRIGHT_ENV,
+                    OPENMARCH_WORKING_COPY: workingCopySaves ? "1" : "0",
+                },
                 userDataDir,
             });
 

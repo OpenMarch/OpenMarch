@@ -4,6 +4,7 @@
  * (`conversionQuestion.ts`): another open, a new show or a close forgets it,
  * and the renderer hears of every change except the person's own Confirm.
  */
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { PendingConversion } from "@om-electron/database/convertOnOpenGate";
 import {
@@ -19,6 +20,7 @@ const question = () => {
     };
 };
 
+const SHOWS = resolve("/shows");
 const OLD = pendingConversionFor(
     "/shows/Fall Show.dots",
     "/shows/Fall Show.pre-conversion.dots",
@@ -27,11 +29,11 @@ const OLD = pendingConversionFor(
 describe("the conversion question", () => {
     it("names the file, its backup and its folder", () => {
         expect(OLD).toEqual({
-            filePath: "/shows/Fall Show.dots",
+            filePath: resolve("/shows/Fall Show.dots"),
             fileName: "Fall Show.dots",
             backupPath: "/shows/Fall Show.pre-conversion.dots",
             backupFileName: "Fall Show.pre-conversion.dots",
-            folder: "/shows",
+            folder: SHOWS,
         });
     });
 

@@ -15,8 +15,9 @@ const CELL_ROW = 2 ** 20;
  */
 export function labelsTouch(boxes: readonly LabelBox[], gap = 2): boolean {
     if (boxes.length < 2) return false;
+    // As large as the largest box each way, so labels that touch are in the same or next cells
     let cell = 1;
-    for (const box of boxes) cell = Math.max(cell, box.width + gap);
+    for (const box of boxes) cell = Math.max(cell, box.width + gap, box.height);
     // The boxes seen so far, by grid cell: the last one in each, and from it the ones before
     const lastIn = new Map<number, number>();
     const before = new Int32Array(boxes.length);
