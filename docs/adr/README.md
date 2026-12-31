@@ -49,3 +49,4 @@ Use this template:
 - [0026: The main process owns the wait for a browser sign-in](0026-desktop-sign-in-wait.md)
 - [0027: An edit sends its statements in batches](0027-batched-edit-statements.md)
 - [0028: The web editor keeps a version of itself on the device](0028-web-editor-offline-versions.md)
+- [0031: A show's parts are rows on one timeline](0031-show-parts-in-one-timeline.md) (proposed)

@@ -132,3 +132,14 @@ Settled by the owner on 2026-12-06 (ADR 0012 §8).
   _Avoid_: path for a Line shape's outline.
 - **Trail**: the path a Follow walks.
 - Internal words, never shown in the app: layer, lane, span, transition.
+
+## Show parts
+
+Proposed in ADR 0031 and [docs/show-parts](docs/show-parts/README.md).
+
+- **Part**: a run of whole pages with a name and its own music. A show is one timeline divided into
+  parts, and a show with none added has one.
+  _Avoid_: movement in the app (a part may be half of one), section (a group of performers).
+- **Join**: the count where one part ends and the next starts.
+- **Recording**: an audio file kept in the show. A part plays one at most.
+- **Clip**: a recording placed in show time for playback or export. A code word, never shown.
