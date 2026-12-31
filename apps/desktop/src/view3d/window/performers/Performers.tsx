@@ -122,7 +122,7 @@ import {
     writePerformerLifts,
     writePerformerPodiumStands,
 } from "../props/performerLift";
-import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
+import { loweredEvents } from "@/view3d/core/guard/lowered";
 import {
     legRowsOf,
     planLowerBody,
@@ -633,8 +633,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
         return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
     }, [showPlans, silkKey, clock]);
-    // Each carrier's Horn/Equipment channel: its poses over the show.
-    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
+    // Each carrier's Horn/Equipment channel: its poses over the show, standing.
+    const standingSlots = useMemo<(HornSlot | null)[] | null>(() => {
         if (!marcherLooks || !performerLooks) return null;
         return marcherLooks.map((look, i) => {
             const carry = look.uniform.options.carry;
@@ -643,20 +643,41 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             return { family: carry?.family ?? null, events: over.poses };
         });
     }, [marcherLooks, performerLooks]);
-    // What each performer's legs do apart from their steps
+    // What each performer's legs do apart from their steps, empty hands or not
     const lowerBodies = useMemo<(LowerBodyPlan | null)[] | null>(
         () =>
-            hornSlots &&
-            hornSlots.map(
-                (h) =>
-                    h &&
-                    planLowerBody(
-                        h.events,
-                        h.family,
-                        (c) => msAtCount(clock, c) / 1000,
-                    ),
-            ),
-        [hornSlots, clock],
+            standingSlots &&
+            standingSlots.map((h, i) => {
+                const plan = showPlans?.plans[i];
+                return planLowerBody(
+                    h?.events ?? [],
+                    h?.family ?? null,
+                    (c) => msAtCount(clock, c) / 1000,
+                    plan && cues
+                        ? {
+                              segments: cues.compiled.segments(
+                                  slots.ids[i],
+                                  "posture",
+                              ),
+                              events: plan.events,
+                              lead: STEP_AHEAD,
+                          }
+                        : null,
+                );
+            }),
+        [standingSlots, showPlans, cues, slots.ids, clock],
+    );
+    // The same poses, with what a posture asks of the hands and the piece
+    const hornSlots = useMemo<(HornSlot | null)[] | null>(
+        () =>
+            standingSlots &&
+            standingSlots.map((h, i) => {
+                const moves = lowerBodies?.[i]?.postures ?? [];
+                return h && moves.length > 0
+                    ? { ...h, events: loweredEvents(h.events, h.family, moves) }
+                    : h;
+            }),
+        [standingSlots, lowerBodies],
     );
     // The leg rows someone plays, for their height class
     const legRowKey = useMemo(() => {
@@ -1069,6 +1090,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             looks.map((l) =>
                 clipName(clip, played.assetsFull ? l.body.heightClass : 1),
             );
+        const legRows = new Set(
+            (played.lowerBodies ?? []).flatMap((l) => (l ? legRowsOf(l) : [])),
+        );
         return new MarcherMotion(
             plans.plans,
             assets.manifest,
@@ -1089,10 +1113,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 : null,
             {
                 plans: played.lowerBodies ?? [],
-                rows: {
-                    [BODY_WORK_CLIP]: rowsOf(BODY_WORK_CLIP),
-                    [SWAY_CLIP]: rowsOf(SWAY_CLIP),
-                },
+                rows: Object.fromEntries(
+                    [...legRows].map((r) => [r, rowsOf(r)]),
+                ),
             },
         );
     }, [marcherBodies, played, livePool, liveScheduler]);

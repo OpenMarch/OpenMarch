@@ -162,6 +162,27 @@ describe("the hold style", () => {
         expect(out.feet[3].onHolds).toBe("stand");
         expect(out.feet[7].onHolds).toBe("stand");
     });
+
+    it.each(["lunge", "barLunge", "plie", "position", "rondDeJambe"])(
+        "stands through a %s, and marks time again once it is over",
+        (value) => {
+            const rond = value === "rondDeJambe";
+            const cue = (id: number, count: number, of: string) =>
+                on(id, count, `builtin:posture.${of}`, { transition: 1 });
+            const out = inputs(
+                drill(holds(16)),
+                rond
+                    ? [on(1, 4, `builtin:posture.${value}`, { length: 5 })]
+                    : [cue(1, 4, value), cue(2, 10, "neutral")],
+                undefined,
+                { bandTravels: () => true, ...markTime },
+            );
+            const at = out.feet.map((f) => f.onHolds);
+            expect(at[1]).toBe("markTime");
+            for (const k of [5, 6, 7]) expect(at[k]).toBe("stand");
+            expect(at[13]).toBe("markTime");
+        },
+    );
 });
 
 describe("Facing cues (#993)", () => {

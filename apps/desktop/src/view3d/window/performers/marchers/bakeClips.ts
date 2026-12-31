@@ -20,7 +20,9 @@ import { plainRow } from "@/view3d/core/marchers/planner";
 import { playingSource } from "@/view3d/core/pit/pitPlayers";
 import { bodyWorkSource } from "@/view3d/core/guard/bodyWork";
 import { holdClip, poseArms, type ArmPose } from "./armPose";
+import { postureOfRow } from "@/view3d/core/marchers/lowerBody";
 import { bodyWorkClip } from "./bodyWorkClip";
+import { postureClip } from "./postureClip";
 import type { MarcherAssets } from "./clipSet";
 import { hornRowSpec } from "./hornRows";
 import type { LoadedBody } from "./marcherAssets";
@@ -157,14 +159,18 @@ export function bakeJobData(
             clips[n] = holdClip(clip, playingPose, n);
             continue;
         }
-        // a guard's body work is attention's legs, bent
+        // a guard's body work and the postures are attention's legs, bent
         const work = bodyWorkSource(n);
-        if (work !== null) {
-            const clip = assets.clips.get(work.standing);
+        const posture = postureOfRow(n);
+        if (work || posture) {
+            const standing = work?.standing ?? `attention${posture!.suffix}`;
+            const clip = assets.clips.get(standing);
             if (!clip)
-                throw new Error(`3D View: clip ${work.standing} isn't loaded`);
+                throw new Error(`3D View: clip ${standing} isn't loaded`);
             const rig = cloneRig(THREE, first.scene);
-            clips[n] = bodyWorkClip(clip, rig, n, work.kind);
+            clips[n] = work
+                ? bodyWorkClip(clip, rig, n, work.kind)
+                : postureClip(clip, rig, n, posture!.poseAt);
             continue;
         }
         // a prep or right-foot row bakes from its base clip

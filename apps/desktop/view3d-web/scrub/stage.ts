@@ -9,6 +9,7 @@
  * place of a venue, and no shadows. The lights are the window's day preset
  * (`createEnvironment`, `createEnvironmentMap`).
  */
+import type { BodyPose } from "@/view3d/core/marchers/postures";
 import {
     ACESFilmicToneMapping,
     CanvasTexture,
@@ -140,6 +141,8 @@ export interface StageFrame {
     feetAt?: (count: number) => FeetPlay;
     /** How far that held the silk in the plane its pole turns in, 0 to 1. */
     inPlaneAt?: (count: number) => number;
+    /** Where the lower body has the rest of the performer at a count; null standing. */
+    bodyAt?: (count: number) => BodyPose | null;
 }
 
 export class ScrubStage {
@@ -241,6 +244,7 @@ export class ScrubStage {
             hornAt: (_, count) => now().hornAt?.(count),
             feetAt: (_, count) => now().feetAt?.(count),
             inPlaneAt: (_, count) => now().inPlaneAt?.(count) ?? 0,
+            bodyAt: (_, count) => now().bodyAt?.(count) ?? null,
             key: () => now().speed + 1000 * now().secondsPerCount,
         };
     }

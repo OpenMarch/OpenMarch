@@ -6,6 +6,8 @@
  */
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { CueSegment } from "@openmarch/core";
+import { standingPoint } from "@/view3d/core/marchers/postures";
 import { buildCountClock } from "@/view3d/core/marchers/countClock";
 import { SILK_BODY, SILK_GRID } from "@/view3d/core/instruments/silkSheet";
 import {
@@ -22,6 +24,7 @@ import {
     armIn,
     flyWay,
     gridOf,
+    inBody,
     measure,
     settle,
     type Grid,
@@ -928,6 +931,96 @@ describe("a silk", () => {
                     expect(playing.angleTo(paused) * DEG).toBeLessThan(3);
                 }
             }
+    });
+
+    describe("around a lower body that isn't standing", () => {
+        const cue = (
+            from: number,
+            on: number,
+            value: string,
+            settings: Record<string, unknown> = {},
+        ): CueSegment[] => {
+            const base = {
+                value: `builtin:posture.${value}`,
+                label: "",
+                settings,
+                cueId: from + 1,
+            };
+            return [
+                { ...base, kind: "transition", from, to: on },
+                { ...base, kind: "lasting", from: on, to: 64 },
+            ];
+        };
+        const LOW: Record<string, CueSegment[]> = {
+            kneel: cue(4, 6, "kneel"),
+            lunge: cue(4, 6, "lunge", { direction: 45 }),
+            "bar left": cue(4, 6, "barLunge", { direction: 90 }),
+            "bar right": cue(4, 6, "barLunge", { direction: 270 }),
+            "grand plié": cue(4, 6, "plie", { position: "2", depth: "grand" }),
+        };
+
+        it.each(Object.keys(LOW))(
+            "stays out of the body and off the ground in a %s",
+            (name) => {
+                for (const [cues, to] of [
+                    [[], 9],
+                    [MOVES.dropSpin, 14],
+                    [MOVES.double, 14],
+                    [into("flatRight"), 10],
+                    [into("flatLeft"), 10],
+                ] as const) {
+                    const stage = stageOf({ cues, posture: LOW[name] });
+                    let deep = 0;
+                    let low = Infinity;
+                    let most = 0;
+                    let was: THREE.Vector3[] | null = null;
+                    for (let c = 3.5; c <= to; c += FRAME) {
+                        stage.set(c);
+                        const g = gridOf(stage.silk()).flat();
+                        const pose = stage.motion.bodyPoseAt(0, c);
+                        for (const p of g) {
+                            low = Math.min(low, p.y);
+                            const at = new THREE.Vector3(
+                                ...(pose
+                                    ? standingPoint(pose, [p.x, p.y, p.z])
+                                    : p.toArray()),
+                            );
+                            deep = Math.max(deep, inBody(at, 1.75));
+                        }
+                        const before = was;
+                        if (before)
+                            g.forEach((p, i) => {
+                                most = Math.max(most, p.distanceTo(before[i]));
+                            });
+                        was = g;
+                    }
+                    const what = cues[0]?.value ?? "carry";
+                    expect(deep, `${what} in the body`).toBeLessThan(0.03);
+                    expect(low, `${what} over the ground`).toBeGreaterThan(
+                        0.02,
+                    );
+                    expect(most, `${what} in a frame`).toBeLessThan(1.1);
+                }
+            },
+        );
+
+        it("is the same jumped to as played, going down, up and tossing", () => {
+            const o = {
+                cues: MOVES.double,
+                posture: LOW["bar left"],
+            };
+            const played = stageOf(o);
+            const seen = new Map<number, number[]>();
+            for (let c = 3; c <= 14; c += FRAME * 5) {
+                played.set(c);
+                seen.set(c, points(played));
+            }
+            const jumped = stageOf(o);
+            for (const c of [...seen.keys()].reverse()) {
+                jumped.set(c);
+                expect(points(jumped), `count ${c}`).toEqual(seen.get(c));
+            }
+        });
     });
 
     it("starts a show at rest, however it starts", () => {

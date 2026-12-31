@@ -61,10 +61,12 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
 import {
+    bodyOfLegs,
     legPoseAt,
     type LegRow,
     type LowerBodyPlan,
 } from "@/view3d/core/marchers/lowerBody";
+import type { BodyPose } from "@/view3d/core/marchers/postures";
 import { hornPlay, silkInPlaneAt } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import type { ChannelRow } from "@/view3d/render/bakeLayout";
@@ -87,8 +89,8 @@ export interface HornSlot {
 export interface MotionLegs {
     /** Per slot; null leaves it standing between its steps. */
     plans: readonly (LowerBodyPlan | null)[];
-    /** Per leg row: its name per slot, for its height class. */
-    rows: Readonly<Record<LegRow, readonly string[]>>;
+    /** Per leg row some slot plays (`legRowsOf`): its name per slot, for its height class. */
+    rows: Readonly<Partial<Record<LegRow, readonly string[]>>>;
 }
 
 export interface ShowPlans {
@@ -760,8 +762,20 @@ export class MarcherMotion {
         if (!legs) return null;
         const pose = legPoseAt(legs, plan.events, index, planC, STEP_AHEAD);
         if (!pose) return null;
-        const row = this.bodies.bake.rows[this.legs!.rows[pose.row][slot]];
+        const name = this.legs!.rows[pose.row]?.[slot];
+        const row = name === undefined ? null : this.bodies.bake.rows[name];
         return row ? bodyWorkPlay(row, pose.at) : null;
+    }
+
+    /** Where the lower body of slot `slot` has the rest of it at show count `count` (`postures.ts`): null standing, or marching. */
+    bodyPoseAt(slot: number, count: number): BodyPose | null {
+        const legs = this.legs?.plans[slot];
+        const plan = this.plans[slot];
+        if (!plan || !legs || legs.postures.length === 0) return null;
+        const c = count + STEP_AHEAD;
+        const index = eventIndexAt(plan, c);
+        const pose = legPoseAt(legs, plan.events, index, c, STEP_AHEAD);
+        return pose && bodyOfLegs(pose);
     }
 
     /** Glides slot `slot`'s upper body at plan clock `planCount`, if it glides at all. */

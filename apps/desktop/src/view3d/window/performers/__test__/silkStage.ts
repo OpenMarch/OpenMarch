@@ -28,11 +28,18 @@ import {
     type HeldHornEvent,
 } from "@/view3d/core/marchers/equipmentSpans";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
-import { planLowerBody } from "@/view3d/core/marchers/lowerBody";
+import {
+    legRowsOf,
+    planLowerBody,
+    postureOfRow,
+    type LegRow,
+} from "@/view3d/core/marchers/lowerBody";
+import { loweredEvents } from "@/view3d/core/guard/lowered";
 import type { HoldRef } from "@/view3d/core/guard";
 import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
 import { cloneRig } from "@/view3d/render/instanced-marchers.js";
 import { bodyWorkClip } from "../marchers/bodyWorkClip";
+import { postureClip } from "../marchers/postureClip";
 import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
 import type { ChannelPlay } from "@/view3d/render/channelState";
 import type { HornRowSpec } from "@/view3d/render/channelBake";
@@ -106,6 +113,8 @@ export interface StageOptions {
     cues?: readonly StageCue[];
     /** The Horn/Equipment channel's events, in place of the cues'. */
     events?: readonly (HornEvent | HeldHornEvent)[];
+    /** Their Lower body cues, compiled. */
+    posture?: readonly CueSegment[];
     /** The pole's own path in place of any of that: the silk's frame (`silkPole.ts`) in the performer's space at count clock `c`, from count 0 to `counts`. */
     pole?: { counts: number; at: (c: number) => THREE.Matrix4 };
     /** Where they stand at each count boundary, m: side to side (+ is toward +X) and forward (+Z, the audience). */
@@ -268,10 +277,9 @@ export class SilkStage {
             bpm: clock.bpm,
             liveChange: changes?.request,
         });
-        const events =
+        const standing =
             o.events ??
             stageEvents(o.cues ?? [], o.start ?? "up", clock, family);
-        this.events = events;
         const attention = clipName("attention", assets.height);
         const rows = new Set([...plannedClips([plan]), attention]);
         const clips: Record<string, THREE.AnimationClip> = {};
@@ -282,21 +290,30 @@ export class SilkStage {
         }
         const skeleton = assets.body.mesh.skeleton;
         const legs = planLowerBody(
-            events,
+            standing,
             family,
             (c) => msAtCount(clock, c) / 1000,
+            o.posture
+                ? { segments: o.posture, events: plan.events, lead: STEP_AHEAD }
+                : null,
         );
-        const legRows = {
-            [BODY_WORK_CLIP]: [clipName(BODY_WORK_CLIP, assets.height)],
-            [SWAY_CLIP]: [clipName(SWAY_CLIP, assets.height)],
-        };
-        for (const kind of [BODY_WORK_CLIP, SWAY_CLIP] as const)
-            clips[legRows[kind][0]] = bodyWorkClip(
-                clips[attention],
-                cloneRig(THREE, assets.body.scene),
-                legRows[kind][0],
-                kind,
-            );
+        const events = loweredEvents(standing, family, legs?.postures ?? []);
+        this.events = events;
+        const legRows: Partial<Record<LegRow, string[]>> = {};
+        for (const row of legs ? legRowsOf(legs) : []) {
+            const name = clipName(row, assets.height);
+            const rig = cloneRig(THREE, assets.body.scene);
+            legRows[row] = [name];
+            clips[name] =
+                row === BODY_WORK_CLIP || row === SWAY_CLIP
+                    ? bodyWorkClip(clips[attention], rig, name, row)
+                    : postureClip(
+                          clips[attention],
+                          rig,
+                          name,
+                          postureOfRow(name)!.poseAt,
+                      );
+        }
         this.armsAt = silkArmsOf(skeleton, 1.758);
         const horn: HornRowSpec[] = hornRowsOf(events, family).map(
             (n) => hornRowSpec(n, skeleton)!,
@@ -394,6 +411,7 @@ export class SilkStage {
                 pole ? pole(c) : this.motion.heldPlayAt(s, c),
             inPlaneAt: (s: number, c: number) =>
                 pole ? 0 : this.motion.inPlaneAt(s, c),
+            bodyPoseAt: (s: number, c: number) => this.motion.bodyPoseAt(s, c),
             pastKey: (s: number) => this.motion.pastKey(s),
             switches: (s: number) => this.motion.switches(s),
         };

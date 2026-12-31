@@ -27,9 +27,9 @@
 - In the 3D View, Position cues drive the arms and Facing cues turn the
   performer.
 
-**Not built yet:** editors for Position, Facing, Silk, Look and Posture
+**Not built yet:** editors for Position, Facing, Silk, Look and Lower body
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
-animations for battery positions and kneel (section 4).
+animations for battery positions (section 4).
 
 The show tells performers what to do, not only where to stand. A designer
 places **cues** on counts for the selected performers; a pure **compile** step
@@ -188,14 +188,14 @@ Each type controls one parameter and is one lane on the timeline (section
 7.3). Cues of different types never touch each other: a Position cue leaves
 Facing alone.
 
-| Group     | Cue type  | Parameter                 | Values                                                                             | Default                  | Built                                     |
-| --------- | --------- | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------- |
-| Equipment | Equipment | What the performer holds  | A catalog item (guard, brass, woodwinds, drums), their own, nothing                | The section's usual      | End to end (fork #992)                    |
-| Equipment | Position  | How it is held            | Horn up, down, trail; sticks playing, in, down; set, port, flats, vertical; tosses | Up, playing or set       | Compile; 3D horn holds. No editor         |
-| Equipment | Silk      | A held flag's design      | Plain color; artwork later                                                         | The section's color      | Compile only                              |
-| Looks     | Look      | Which uniform look        | A look from #972                                                                   | The band or guard look   | Compile only; waits on #972               |
-| Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point         | Front; bass drums side 2 | Compile; 3D headings. No editor           |
-| Body      | Posture   | The body's posture        | Neutral, kneel; body visuals later                                                 | Neutral                  | Compile; the 3D feet stand. No kneel pose |
+| Group     | Cue type               | Parameter                  | Values                                                                             | Default                  | Built                             |
+| --------- | ---------------------- | -------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | --------------------------------- |
+| Equipment | Equipment              | What the performer holds   | A catalog item (guard, brass, woodwinds, drums), their own, nothing                | The section's usual      | End to end (fork #992)            |
+| Equipment | Position               | How it is held             | Horn up, down, trail; sticks playing, in, down; set, port, flats, vertical; tosses | Up, playing or set       | Compile; 3D horn holds. No editor |
+| Equipment | Silk                   | A held flag's design       | Plain color; artwork later                                                         | The section's color      | Compile only                      |
+| Looks     | Look                   | Which uniform look         | A look from #972                                                                   | The band or guard look   | Compile only; waits on #972       |
+| Facing    | Facing                 | Where the performer faces  | Front, back, side 1, side 2, direction of travel, an angle, toward a point         | Front; bass drums side 2 | Compile; 3D headings. No editor   |
+| Body      | Lower body (`posture`) | What the legs do on a hold | Standing, dance position, plié, kneel, lunge, bar lunge, rond de jambe             | Standing                 | Compile; 3D View. No editor       |
 
 - Equipment, Look and Facing are naturally lasting; a toss is momentary only.
   The choice stays open wherever it makes sense.
@@ -239,11 +239,35 @@ Facing alone.
   With the front facing, today's slide rules stand (technique.md, "Slides").
 - "Direction of travel" on a hold keeps the last direction of travel.
 
-### Posture
+### Lower body
 
-- Kneel (right knee down, left foot flat) is valid only while the dot holds
-  (rule 7). The 3D View stands a kneeling performer's feet still; the kneel
-  pose isn't animated yet.
+People see this type as **Lower body**. Its stored type and ids stay
+`posture`, which shows already hold.
+
+| Value          | Settings                                                                            |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Standing       | none                                                                                |
+| Dance position | `position` 1 to 6; `foot`, the one in front in 3 to 5                               |
+| Plié           | `position`, or `standing` for the stance they are in; `depth` demi or grand; `foot` |
+| Kneel          | `direction` of the front foot (0); `foot` in front                                  |
+| Lunge          | `direction` (90); `foot` it goes onto                                               |
+| Bar lunge      | `direction` (90); `foot` it goes onto                                               |
+| Rond de jambe  | `way` outward or inward; `height` ground or air; `foot`, the working leg            |
+
+- All of them show only while the dot holds (rule 7). Performers go down once
+  they have halted, and are up by the count they step off.
+- **A direction is from the performer, not the field:** 0 is the way they
+  face, 90 their left, 180 behind them, 270 their right, to the nearest 5
+  degrees. Give a whole block "lunge 90" and those facing the other way lunge
+  the other way.
+- `foot` is `auto` by default: the foot on the side the direction is on.
+  The other foot stays where it stands, so nobody leaves their dot.
+- A kneel's front foot opens to 100 degrees at most. To kneel farther round,
+  turn the performer with Facing.
+- A rond de jambe is momentary, 4 counts by default. It starts and ends
+  standing, so it comes up out of a held shape first, and is skipped when the
+  feet go before it could finish.
+- Performers with empty hands, horns and drums do them too.
 
 ### Not cues: the feet and the rest
 
@@ -305,7 +329,10 @@ can add values of its own, such as a section's equipment.
 - **Look:** band ("Band"), guard ("Guard").
 - **Facing:** front, back, side 1 ("S1"), side 2 ("S2"), direction of travel,
   an angle, toward a point. 2 counts by default.
-- **Posture:** neutral ("—"), kneel (3 counts by default; shows only on holds).
+- **Lower body:** standing ("Stand"), dance position ("Pos"), plié, kneel (3
+  counts by default), lunge, bar lunge ("Bar"; 3 counts), and the rond de
+  jambe ("Rond"), which is momentary. The rest take 2. All but standing show
+  only on holds.
 
 In the 3D View the horn holds animate, and so does every guard position,
 spin and toss the library has, swing flags' included.
@@ -457,7 +484,7 @@ readout are starting points (ADR 0015, "What comes back").
 
 ### 7.4 Not built yet
 
-- Setting Position, Facing, Silk, Look and Posture, with transition lengths
+- Setting Position, Facing, Silk, Look and Lower body, with transition lengths
   (ADR 0015 build order steps 4 and 5).
 - Showing a cue's flags and its why readout (`traceCue`) in the editor.
 - Copying and pasting cues.
@@ -498,7 +525,7 @@ invalidate no query keys. So:
 performer's compile result into its inputs:
 
 - the feet per count: the defaults (single time, straight leg), the show's
-  step-off foot, and the compile's hold style (stand under a kneel);
+  step-off foot, and the compile's hold style (stand under a Lower body cue);
 - dot mode, from the show setting;
 - a heading per count from Facing. The whole instance turns to it (feet
   included at rest); while moving the legs pick forward, backward or slide
@@ -652,7 +679,7 @@ ADR 0015's build order, with where it stands:
 
 The 3D runtime work in section 8 (window positions, planner inputs, the
 renderer in the repo, the per-channel bake and the compose pass) is built.
-Animations for battery positions and kneel are not; the guard's are
+Animations for battery positions are not; the guard's are
 (guard/README.md).
 
 Owner verdicts on looks go in findings.md, and new technique rules in

@@ -788,8 +788,15 @@ their channels.
   down: by the sides, pointing mostly down.
 - **Rifle drop spin** (2026-10-10): right in front of the body; the tip moves
   counterclockwise from the performer's own view, one turn per count.
-- **Kneel** is on the right knee with the left foot flat; no sit or lie down
-  for now.
+- **Kneel** is on the right knee with the left foot flat, unless its cue
+  turns it or changes the foot; no sit or lie down for now.
+- **Lower body** (2026-12-31). A lunge goes toward any point on a circle
+  around the performer, and so does a kneel's front foot. A bar lunge is a
+  lunge with the upper body tipped over like a bar: one straight line from
+  the top of the head to the ground, at the angle of the straight leg. The
+  dance positions of the feet are 1 to 6, each with its pliés, and there are
+  ronds de jambe. See
+  [performer-behavior.md](performer-behavior.md#lower-body).
 - **Drum majors** hold their hands in front for now; conducting comes later.
 
 ## Pace, holds and facing in the planner
@@ -833,5 +840,7 @@ them.
   of the facing, backward past it, and slide within the slide band of
   sideways. The upper body facing the audience ("Slides") is the Facing
   default.
-- **Kneel over the feet** stands on the spot until kneel has its clips
-  (2026-10-10).
+- **A lower body cue stands the feet** (2026-12-31): in a kneel, a lunge, a
+  plié or a dance position, and on the way in and out, nobody marks time. It
+  shows only while the dot holds. A performer who halts under one goes down
+  once they have stopped, and everybody is up by the count they step off.

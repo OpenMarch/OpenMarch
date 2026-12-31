@@ -16,6 +16,7 @@ import {
     SILK_NET_LOW,
     SILK_LIMBS,
     SILK_READ_ARMS,
+    SILK_READ_CARRY,
     SILK_READ_FLOATS,
     SILK_SETTLE,
     SILK_SPRINGS,
@@ -25,12 +26,20 @@ import {
     type SilkReplay,
 } from "@/view3d/core/instruments/silkSprings";
 import {
-    silkNetDown,
+    silkNetLean,
     silkNetTexels,
     writeSilkNet,
     type SilkNetMore,
 } from "@/view3d/core/instruments/silkNet";
+import {
+    carryBack,
+    silkCarry,
+    silkCarryAt,
+    turnWith,
+    writeSilkCarry,
+} from "@/view3d/core/instruments/silkCarry";
 import { silkFrameAt, silkSpace, silkSpaceAt, type SilkOf } from "./silkPole";
+import type { BodyPose } from "@/view3d/core/marchers/postures";
 import type { MarcherQuality } from "./marcherBodies";
 import type { SilkBones } from "./silkSet";
 
@@ -72,6 +81,8 @@ export interface SilkHistory {
     hornAt?(slot: number, count: number): ChannelPlay | null | undefined;
     /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`), and to 2 where it opens out there (`silkOpens`). */
     inPlaneAt?(slot: number, count: number): number;
+    /** Where its lower body has the rest of it then (`silkCarry.ts`); null standing. */
+    bodyAt?(slot: number, count: number): BodyPose | null;
     /** Changes when the slot's past is another one: a piece picked up, a podium stepped onto. */
     key?(slot: number): number;
     /** How often part of the slot's past has become another one so far: a direction change built, or let go (`liveSites.ts`). */
@@ -170,16 +181,22 @@ export class SilkNets {
     /** The silk's frame at the moment solved for. */
     private readonly now = new Float32Array(16);
     private readonly motion = new Float64Array(3);
+    /** Where the performer's legs have the rest of them, and what that makes of the body. */
+    private readonly carry = silkCarry();
+    private readonly body = new Float64Array(3);
+    private readonly ways = new Float64Array(6);
     /** The performer as that frame has them. */
     private readonly space = silkSpace();
     private readonly more: SilkNetMore & {
         body: number[];
+        side: number[];
+        down: number[];
         arms: Float64Array;
     } = {
-        // (the space's feet, and how tall they are)
-        body: this.space.feet,
-        side: this.space.side,
-        down: this.space.down,
+        body: [0, 0, 0, 0],
+        side: [1, 0, 0],
+        down: [0, -1, 0],
+        ground: this.space,
         air: 0,
         wavePhase: 0,
         arms: new Float64Array(24),
@@ -340,9 +357,14 @@ export class SilkNets {
             out[o + 12] = motion[2] / scale;
             out[o + 13] = history?.inPlaneAt?.(slot, c) ?? 0;
             const arms = o + SILK_READ_ARMS;
+            const carry = o + SILK_READ_CARRY;
             if (this.arms) this.armsInto(this.arms, out, arms);
-            else out.fill(0, arms, o + SILK_READ_FLOATS);
-            if (here) more.arms.set(out.subarray(arms, o + SILK_READ_FLOATS));
+            else out.fill(0, arms, carry);
+            writeSilkCarry(history?.bodyAt?.(slot, c) ?? null, out, carry);
+            if (here) {
+                more.arms.set(out.subarray(arms, carry));
+                silkCarryAt(out, carry, this.carry);
+            }
         };
         const steps = SilkSprings.behind(k.replay, seconds, stagger);
         // (one that wasn't has nothing to keep: it hangs, whatever that takes)
@@ -407,12 +429,12 @@ export class SilkNets {
         read(seconds, this.pole, 0);
         silkSpaceAt(this.now, this.space);
         const { down } = this.space;
-        const { data, springs } = this;
-        const was = i * this.floats + silkNetDown(springs.net);
-        const same =
-            data[was] * down[0] +
-            data[was + 1] * down[1] +
-            data[was + 2] * down[2];
+        const same = silkNetLean(
+            this.data,
+            i * this.floats,
+            this.springs.net,
+            down,
+        );
         return same < SILK_SPREAD.leans;
     }
 
@@ -471,11 +493,40 @@ export class SilkNets {
             }
         };
         into(ends, 1);
+        for (let r = 0; r < 3; r++) {
+            more.body[r] = space.feet[r];
+            more.side[r] = space.side[r];
+            more.down[r] = space.down[r];
+        }
+        if (this.carry.on) this.carried(into);
         if (this.arms) {
             into(more.arms, 1);
             into(this.springs.sides, 0);
         }
         more.body[3] = body;
+    }
+
+    /** The body where the performer's legs have carried it, in place of the one over the dot; `into` takes points and ways to the silk's frame. */
+    private carried(into: (v: Float64Array, at: number) => void): void {
+        const { carry, more, body, ways } = this;
+        const across = { x: 1, y: 0, z: 0 };
+        const down = { x: 0, y: -1, z: 0 };
+        turnWith(carry, across);
+        turnWith(carry, down);
+        const foot = { x: 0, y: 0, z: 0 };
+        carryBack(carry, foot);
+        body[0] = foot.x;
+        body[1] = foot.y;
+        body[2] = foot.z;
+        into(body, 1);
+        ways.set([across.x, across.y, across.z, down.x, down.y, down.z]);
+        into(ways, 0);
+        for (let o = 0; o < 6; o += 3) {
+            const l = Math.hypot(ways[o], ways[o + 1], ways[o + 2]) || 1;
+            const way = o === 0 ? more.side : more.down;
+            for (let r = 0; r < 3; r++) way[r] = ways[o + r] / l;
+        }
+        for (let r = 0; r < 3; r++) more.body[r] = body[r];
     }
 
     /** Call once a frame's silks are written. */

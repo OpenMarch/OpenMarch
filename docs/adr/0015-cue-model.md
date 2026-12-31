@@ -792,3 +792,19 @@ The drill interchange format still groups both under `flag`.
 
 The core cue tests cover defaults, mixed sections and equipment changes.
 Desktop tests cover the Equipment lane and each model's playback.
+
+## Amendment 2026-12-31 — Lower body
+
+The Posture type is shown as **Lower body**. The stored type and the ids it
+already had (`posture.neutral`, `posture.kneel`) stay. The library adds
+`posture.position`, `posture.plie`, `posture.lunge`, `posture.barLunge` and
+`posture.rondDeJambe`, and the kneel gets settings.
+
+A lunge, a bar lunge and a kneel store a `direction` in degrees from the way
+the performer faces, 0 ahead and 90 to their left. It is not a field
+direction: a cue on a block whose performers face different ways sends each
+their own way, and a later Facing cue turns the shape with the performer.
+
+No schema or file format changes. An older app keeps these cues and draws the
+performer standing, as with any built-in value it doesn't know. A kneel cue
+stored without settings kneels as before.
