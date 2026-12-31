@@ -21,6 +21,8 @@ The timeline shows what is cut off, so a missing ending is never a surprise: the
 saying **"12 s of Opener's music isn't heard"**, with **Add counts to fit the music**. That adds
 counts at the end of the part, at its last tempo, in one undo step.
 
+A recording whose beginning is cut off by a join fades in the same way, so it doesn't click.
+
 A part with no recording is silent and its counts still play with the metronome.
 
 ## Playback
@@ -43,7 +45,8 @@ recording plus where it goes:
 
 Memory: decoded music costs about 23 MB per stereo minute at 48 kHz (two channels of 32-bit
 samples). A 10-minute show is about 230 MB whether it is one recording or four. Unused recordings
-in the file are never decoded.
+in the file are never decoded. The waveform lane keeps only a coarse outline of each recording,
+not a second copy of its samples.
 
 ## Tempo
 
