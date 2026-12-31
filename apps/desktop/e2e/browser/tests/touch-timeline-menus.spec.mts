@@ -554,7 +554,9 @@ test.describe("mouse layout", () => {
 
     test("no chip shows, and a right-click on a page box opens its menu as before, without Edit move", async ({
         show,
+        touchScreen,
     }) => {
+        test.skip(touchScreen, "The mouse layout");
         const { page } = show;
         await waitForField(page);
         await goToPage(page, PAGE_START);
