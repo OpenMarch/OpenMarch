@@ -15,7 +15,10 @@ import {
 } from "react";
 import { create } from "zustand";
 import { db } from "@/global/database/db";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import {
     ordersInForce,
     readOrderForms,
@@ -129,7 +132,10 @@ let scope: OrderFormsScope = "all";
 let reading: Promise<void> | null = null;
 let again = false;
 
-/** Reads the forms again; calls while a read runs fold into one more read after it */
+/**
+ * Reads the forms again; calls while a read runs fold into one more read after it. Under the write
+ * lock, so it never sees rows an edit rolls back
+ */
 export function invalidateOrderForms(): void {
     if (reading) {
         again = true;
@@ -137,8 +143,12 @@ export function invalidateOrderForms(): void {
     }
     const reads = scope;
     const key = orderScopeKey(reads);
-    reading = (reads === "all" ? readAllMarcherIds(db) : Promise.resolve(reads))
-        .then((ids) => readOrderForms(db, ids))
+    reading = withTimelineWriteLock(async () =>
+        readOrderForms(
+            db,
+            reads === "all" ? await readAllMarcherIds(db) : reads,
+        ),
+    )
         .then((forms) =>
             useMarcherOrderStore.setState({ forms, formsScope: key }),
         )
@@ -152,7 +162,7 @@ export function invalidateOrderForms(): void {
         });
 }
 
-/** Settles once the forms asked for so far are read */
+/** Settles once the forms asked for so far are read. Don't await it inside the write lock */
 export async function orderFormsRead(): Promise<void> {
     while (reading) await reading;
 }

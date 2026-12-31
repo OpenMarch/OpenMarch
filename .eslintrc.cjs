@@ -45,6 +45,7 @@ function writeLockRestrictions() {
         ":not(CallExpression[callee.name='withTimelineWriteLock'] *)";
     return [
         `CallExpression[callee.property.name='transaction'][callee.object.name!='tx']${unlocked}`,
+        `CallExpression[callee.name='editTransaction']${unlocked}`,
         `CallExpression[callee.object.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
         `CallExpression[callee.object.property.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
         // `db!` and `(db as DbConnection)`
