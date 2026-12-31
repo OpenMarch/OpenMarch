@@ -28,13 +28,6 @@ import type {
 const KEPT_MIN_TURN = Math.PI / 180;
 
 /**
- * A bend this sharp (65°) where marchers stood is a corner, also right beside another one, as in a
- * box. Below it, bends side by side that turn the same way are a line that stood in a curve: six in
- * a circle turn 60° each.
- */
-const KEPT_SHARP_TURN = (65 * Math.PI) / 180;
-
-/**
  * How much longer than straight the way between two marchers may be when others of the earlier
  * trail stood between them. A right angle is at most √2, so a line with a marcher left out still
  * keeps its corners, and a row picked across the arms of a snake doesn't walk back along them.
@@ -74,13 +67,7 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
         endLine = line && (reverse ? [...line].reverse() : line);
     }
     return {
-        corners: wayCorners(
-            trail,
-            origins,
-            endLine,
-            KEPT_MIN_TURN,
-            KEPT_SHARP_TURN,
-        ),
+        corners: wayCorners(trail, origins, endLine, KEPT_MIN_TURN),
         place: new Map(
             entry.members.map((m, q) => [
                 m,
@@ -187,8 +174,18 @@ function readLineUp(
             const onWay = pa.onWay && pb.onWay;
             // off the way, a corner right where someone would stand along it counts too
             const reach = onWay ? LINE_UP_TOLERANCE : -LINE_UP_TOLERANCE;
+            // where someone between them, left out of the line, stands: a row of a staggered form
+            // goes straight past the other row's spots
+            const passed = [...way.place.values()].filter(
+                (p) => p.q > pa.q && p.q < pb.q && p.onWay,
+            );
             const between = way.corners.filter(
-                (c) => c.d > pa.d + reach && c.d < pb.d - reach,
+                (c) =>
+                    c.d > pa.d + reach &&
+                    c.d < pb.d - reach &&
+                    !passed.some(
+                        (p) => Math.abs(p.d - c.d) <= LINE_UP_TOLERANCE,
+                    ),
             );
             if (!onWay && between.length > 0) sure = false;
             const corners = onWay ? between : [];
@@ -199,17 +196,14 @@ function readLineUp(
             )
                 return unknown;
             kept += corners.length;
-            points.push(...corners.map((c) => c.at), b.at);
+            const leg = [a.at, ...corners.map((c) => c.at), b.at];
+            if (leg.some((p, j) => turnsBack(leg[j - 1], p, leg[j + 1])))
+                return unknown;
+            points.push(...leg.slice(1));
         }
         if (kept === 0) return { lineUp: null, sure };
         // a slight corner close to its marchers may be straight enough to store nothing
         const simple = withoutStraight(points);
-        // two marchers on one spot, but for rounding, are no arm of a turn
-        const apart: XY[] = [];
-        for (const p of simple)
-            if (!apart.length || !near(apart.at(-1)!, p)) apart.push(p);
-        if (apart.some((p, i) => turnsBack(apart[i - 1], p, apart[i + 1])))
-            return unknown;
         if (simple.length < 3) return { lineUp: null, sure };
         // a marcher where the way crosses itself may read on another pass, and no corner is walked
         if (lineUpThrough(spots, simple).points.length === spots.length)

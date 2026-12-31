@@ -29,13 +29,12 @@ again later from an earlier move without moving marchers in saved shows.
 - **A click on a stored trail's end spot, with nothing placed, is a redraw when it takes the line round
   other corners** than it walks now. It saves the straight trail the drawing shows. Otherwise it closes
   the drawing and writes nothing, as Enter with nothing placed always does.
-- **A way that turns straight back along itself keeps nothing**, also when a marcher stands on the
-  turn: a spot on it is on both arms at once.
+- **A way that turns straight back along itself between two marchers keeps nothing**: a spot on it is
+  on both arms at once.
+- **A corner where someone left out of the line stands isn't kept**: a row of a staggered form goes
+  straight past the other row, not through its spots.
 - **Marchers who left and are back on their spots keep the corner**, however they came back: it goes by
   where they stand.
-- **Two corners side by side are both kept**, as in a jog or a box, also when marchers stood on them a
-  page before. Bends side by side that turn the same way by less than 65° each are a line that stood
-  in a curve, as six or more in a circle do, and aren't kept.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
   stand along the stored line, within a quarter of a field unit (about 0.02 steps). A member nudged
   off it is joined straight, as before. Removing a marcher, reversing the trail or closing up slots
@@ -43,7 +42,8 @@ again later from an earlier move without moving marchers in saved shows.
 - **A later edit to the earlier corner doesn't reach it.** The later page plays as it was drawn until
   it is drawn again, as its end spots already do.
 - **A file is written as version 28 with its first `lineUp`.** An older build
-  doesn't know the key: it would walk the line across the corner, and refuse an edit of the trail. 26 and 27 belong to branches not merged here and are refused as unknown.
+  doesn't know the key: it would walk the line across the corner, and refuse an edit of the trail. 26
+  and 27 belong to branches not merged here and are refused as unknown.
 
 Two alternatives were turned down. Working the corner out from the earlier move whenever it plays needs
 no new version, but would change how saved shows play and tie one page to edits on another. Storing the
@@ -63,7 +63,12 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
 - Where the way through the line crosses itself, a marcher standing right on the crossing can be read on
   the wrong pass, and that trail can then space its followers wrongly. It takes a loop shorter than the
   line itself, a few steps across.
-- Curves are still walked marcher to marcher: only corners are kept.
+- Curves are still walked marcher to marcher: only corners are kept, and a corner is what the corner
+  counts call one (spec TC-1), at any angle. So where marchers stood on two corners side by side, as in
+  a jog or a box, neither is kept, and the page after next still cuts them. Bends alone don't tell a jog
+  from a staggered form, a wavering line or a tight circle: a rule by angle was tried and kept those too.
+- Where the way turns straight back at a marcher and that marcher later leaves the move, the others can
+  be read on the wrong arm.
 - A bent line placed with the shape tools has no trail behind it, so a trail out of it still goes
   straight from marcher to marcher.
 

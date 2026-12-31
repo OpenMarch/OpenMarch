@@ -218,6 +218,55 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
         await onTheWay(rippled.transitionId);
     });
 
+    it("one row of a staggered form walks straight on, not through the other row's spots", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await convertPagesToTimeline(db);
+        const starts = await spotsAt(db, 9);
+        const step = (starts[1]![0] - starts[0]![0]) / 2;
+        for (const line of [LINE, [1, 2, 3]]) {
+            const spots = line.map(
+                (_, q): XY => [
+                    starts[q]![0] + 14 * step,
+                    starts[q]![1] + (q % 2) * step,
+                ],
+            );
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...FIRST },
+                moves: line.map((marcherId, q) => ({
+                    marcherId,
+                    x: spots[q]![0],
+                    y: spots[q]![1],
+                })),
+            });
+            await dragTrail({ db, window: FIRST, marcherIds: line, leaderId: line.at(-1)!, points: [], spacing: { kind: "keep" }, step, ends: "keep" }); // prettier-ignore
+            const version = await versionOf(db);
+            const row = line.filter((m) => m % 2);
+            const leader = row.at(-1)!;
+            const front = spots[leader - 1]!;
+            const on: XY = [front[0] + 8 * step, front[1]];
+            const second = await dragTrail({ db, window: SECOND, marcherIds: row, leaderId: leader, points: [{ at: on }], spacing: { kind: "keep" }, step, ends: "trail" }); // prettier-ignore
+            expect(
+                (await paramsOf(db, second.transitionId)).lineUp,
+            ).toBeUndefined();
+            expect(await versionOf(db)).toBe(version);
+            const r = await resolverOf(db);
+            for (let b = 17; b <= 33; b += 0.25)
+                for (const m of row)
+                    expect(r.positionAt(m, b)[1]).toBeCloseTo(front[1], 6);
+            row.forEach((m) =>
+                expect(
+                    (r.positionAt(m, 33)[0] - spots[m - 1]![0]) / step,
+                ).toBeCloseTo(8, 6),
+            );
+            // the second trail, the first and the move into the form
+            for (let i = 0; i < 3; i++)
+                expect((await performUndo(db)).success).toBe(true);
+        }
+    });
+
     it("a trail saved without it plays as it did until it's drawn again; Reverse keeps it", async ({
         db,
         marchersAndPages: _,
