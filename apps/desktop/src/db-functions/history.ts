@@ -12,6 +12,7 @@ import {
     checkAndDrainTimelineChangesInTransaction,
     emitTimelineChange,
     notifyTimelineBatch,
+    timelineBatchesDelivered,
 } from "./timelineChanges";
 import {
     closeUndoGroupInTransaction,
@@ -46,6 +47,7 @@ import {
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
+import { savePendingTyping, typingSettled } from "./pendingTyping";
 
 export {
     buildHistoryTriggerSql,
@@ -71,6 +73,15 @@ export interface TransactionWithHistoryOptions<T> {
     readonly step?: StepDescription<T>;
     readonly onStep?: (step: HistoryStep) => void;
     readonly signal?: AbortSignal;
+    readonly joinEntry?: JoinedEntry;
+}
+
+/** The undo entry an edit joins, while it is still the latest (`amendLatestUndoEntry`) */
+export interface JoinedEntry {
+    /** Asked once it is the edit's turn, as the edit that makes the entry may still be running */
+    readonly token: () => string | null;
+    /** Every table the edit writes */
+    readonly tables: readonly string[];
 }
 
 /**
@@ -284,6 +295,10 @@ export function afterHistoryCommit(callback: () => void): void {
  * @param options.signal - Cancels the edit: checked before `func` runs and as the last thing
  *   before the commit. An abort throws there and rolls the whole edit back (ADR 0022, Calls).
  *   A command made of several steps checks it between them too.
+ * @param options.joinEntry - An undo entry to join, as `amendLatestUndoEntry` does and with its
+ *   limits, instead of making one. When it is no longer the latest, the edit makes its own in the
+ *   same turn of the lock, so edits still land in the order they were asked for. The callbacks,
+ *   `step` and `signal` are only for an entry it makes.
  * @returns The result of the function
  */
 // eslint-disable-next-line max-lines-per-function
@@ -443,7 +458,20 @@ export const transactionWithHistory = async <T>(
         return output;
     }
 
-    return withTransactionWithHistoryLock(runLockedTransactionWithHistory);
+    return withTransactionWithHistoryLock(async () => {
+        const { joinEntry } = options;
+        const token = joinEntry?.token() ?? null;
+        if (joinEntry && token !== null) {
+            const joined = await amendLatestUndoEntryUnlocked(
+                db,
+                token,
+                joinEntry.tables,
+                func,
+            );
+            if (joined.amended) return joined.result;
+        }
+        return runLockedTransactionWithHistory();
+    });
 };
 
 function describeStep<T>(
@@ -1049,7 +1077,7 @@ export async function resetTimelineChangeLog(db: DbConnection | DB) {
             .select()
             .from(schema.timeline_change_log)
             .limit(1);
-        if (logged.length === 0) return;
+        if (logged.length === 0 && timelineBatchesDelivered()) return;
         // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
         // even when it is empty, which counts as a write. Every open calls this, and a write
         // would make an unchanged show look edited, so a working copy would publish it again
@@ -1111,59 +1139,69 @@ export async function amendLatestUndoEntry<T>(
     /** Runs in the same transaction once those rows are gone, for clean-up that reads history */
     after?: (tx: DbTransaction, result: T) => Promise<void>,
 ): Promise<{ amended: true; result: T } | { amended: false }> {
-    return await withTransactionWithHistoryLock(async () => {
-        const outcome = await db.transaction(async (tx) => {
-            if ((await getLatestUndoEntryTokenInTransaction(tx)) !== token)
-                return null;
-            const { history_undo } = schema;
-            const before =
-                (
-                    await tx
-                        .select({ last: max(history_undo.sequence) })
-                        .from(history_undo)
-                        .get()
-                )?.last ?? 0;
-            const result = await func(tx);
-            const added = await tx
-                .select({
-                    sequence: history_undo.sequence,
-                    sql: history_undo.sql,
-                })
-                .from(history_undo)
-                .where(gt(history_undo.sequence, before))
-                .all();
-            const amended = new Set(tables);
-            const ours = added.filter((row) =>
-                amended.has(historyStatementTable(row.sql) ?? ""),
-            );
-            if (ours.length > 0)
+    return await withTransactionWithHistoryLock(() =>
+        amendLatestUndoEntryUnlocked(db, token, tables, func, after),
+    );
+}
+
+async function amendLatestUndoEntryUnlocked<T>(
+    db: DbConnection,
+    token: string,
+    tables: readonly string[],
+    func: (tx: DbTransaction) => Promise<T>,
+    after?: (tx: DbTransaction, result: T) => Promise<void>,
+): Promise<{ amended: true; result: T } | { amended: false }> {
+    const outcome = await db.transaction(async (tx) => {
+        if ((await getLatestUndoEntryTokenInTransaction(tx)) !== token)
+            return null;
+        const { history_undo } = schema;
+        const before =
+            (
                 await tx
-                    .delete(history_undo)
-                    .where(
-                        inArray(
-                            history_undo.sequence,
-                            ours.map((row) => row.sequence),
-                        ),
-                    )
-                    .run();
-            const left = await tx
-                .select({ n: count() })
-                .from(history_undo)
-                .where(gt(history_undo.sequence, before))
-                .get();
-            if ((left?.n ?? 0) > 0)
-                throw new Error(
-                    `amendLatestUndoEntry: the amend wrote ${left!.n} history row(s) outside ${[...tables].join(", ")}`,
-                );
-            await after?.(tx, result);
-            // Its writes may have cleared the redo stack
-            return { result, bounds: await readHistoryBounds(tx) };
-        });
-        if (outcome === null) return { amended: false as const };
-        recordBounds(outcome.bounds);
-        notifyHistoryChange();
-        return { amended: true as const, result: outcome.result };
+                    .select({ last: max(history_undo.sequence) })
+                    .from(history_undo)
+                    .get()
+            )?.last ?? 0;
+        const result = await func(tx);
+        const added = await tx
+            .select({
+                sequence: history_undo.sequence,
+                sql: history_undo.sql,
+            })
+            .from(history_undo)
+            .where(gt(history_undo.sequence, before))
+            .all();
+        const amended = new Set(tables);
+        const ours = added.filter((row) =>
+            amended.has(historyStatementTable(row.sql) ?? ""),
+        );
+        if (ours.length > 0)
+            await tx
+                .delete(history_undo)
+                .where(
+                    inArray(
+                        history_undo.sequence,
+                        ours.map((row) => row.sequence),
+                    ),
+                )
+                .run();
+        const left = await tx
+            .select({ n: count() })
+            .from(history_undo)
+            .where(gt(history_undo.sequence, before))
+            .get();
+        if ((left?.n ?? 0) > 0)
+            throw new Error(
+                `amendLatestUndoEntry: the amend wrote ${left!.n} history row(s) outside ${[...tables].join(", ")}`,
+            );
+        await after?.(tx, result);
+        // Its writes may have cleared the redo stack
+        return { result, bounds: await readHistoryBounds(tx) };
     });
+    if (outcome === null) return { amended: false as const };
+    recordBounds(outcome.bounds);
+    notifyHistoryChange();
+    return { amended: true as const, result: outcome.result };
 }
 
 /**
@@ -1338,6 +1376,8 @@ export type PerformHistoryActionResponse = {
  *
  * They come from the action's timeline change batch (`timelineHistoryFocus`, P7.13).
  *
+ * Text still being typed is saved first (`savePendingTyping`), so it is what an undo takes back.
+ *
  * @param type The type of history action to perform, either "undo" or "redo"
  * @param db The database connection to use, or undefined to create a new connection
  * @param options.currentPageId the selected page; the focus stays on it when the action changed it
@@ -1348,12 +1388,17 @@ export async function performHistoryAction(
     db: DB | DbConnection,
     options: { currentPageId?: number } = {},
 ): Promise<PerformHistoryActionResponse> {
+    // Typing is an edit too, and the newest: saved after the step it would clear the redo stack.
+    // Its save has asked for the lock by now, so this turn comes right behind it, before any edit
+    // made meanwhile
+    const typing = savePendingTyping();
     // The focus is read in the action's own lock turn, after it commits and delivers its batch, so
     // a queued undo, redo or edit can't run in between (two quick undo actions would otherwise both read
     // the state after the second)
-    return withTransactionWithHistoryLock(() =>
-        performHistoryActionUnlocked(type, db, options),
-    );
+    return withTransactionWithHistoryLock(async () => {
+        await typingSettled(typing);
+        return performHistoryActionUnlocked(type, db, options);
+    });
 }
 
 async function performHistoryActionUnlocked(
@@ -1428,7 +1473,13 @@ export async function undoAgentStep(
     stepId: string,
     options: { currentPageId?: number } = {},
 ): Promise<AgentUndoResult> {
+    // An unknown step never becomes known, so there is nothing to save the typing for
+    if (locateStep(stepId).where === "unknown")
+        return { ok: false, code: "unknown_step" };
+    // What the person is typing came after the agent's step (as in performHistoryAction)
+    const typing = savePendingTyping();
     return withTransactionWithHistoryLock(async () => {
+        await typingSettled(typing);
         const location = locateStep(stepId);
         if (location.where === "unknown")
             return { ok: false, code: "unknown_step" } as const;

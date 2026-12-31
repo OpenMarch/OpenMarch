@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,31 +7,18 @@ import { PDFExportService } from "../export-service";
 import { exportShowName } from "../exportFileName";
 import { VideoExportService } from "../video-export-service";
 
-const { showSaveDialog, printToPDF, openShow, SHOW } = vi.hoisted(() => ({
+const { showSaveDialog, openShow, SHOW } = vi.hoisted(() => ({
     showSaveDialog: vi.fn(),
-    printToPDF: vi.fn(),
     openShow: { path: "" },
     SHOW: "/Users/ada/Shows/Nocturne.dots",
 }));
 vi.mock("electron", () => ({
     dialog: { showSaveDialog },
-    // The hidden window each sheet is printed in
     BrowserWindow: class {
         // The editor's title, which isn't the show's name
         static getFocusedWindow = () => ({
             getTitle: () => `OpenMarch - ${SHOW}`,
         });
-        loadFile = async () => {};
-        loadURL = async () => {};
-        isDestroyed = () => false;
-        close = () => {};
-        destroy = () => {};
-        webContents = {
-            on: () => {},
-            once: () => {},
-            executeJavaScript: async () => {},
-            printToPDF,
-        };
     },
     app: { getPath: () => "/Users/ada/Documents" },
     shell: {},
@@ -46,7 +34,6 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
         dir = mkdtempSync(join(tmpdir(), "export-names-test-"));
         openShow.path = SHOW;
         showSaveDialog.mockReset();
-        printToPDF.mockReset().mockResolvedValue(Buffer.from("%PDF-"));
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -54,36 +41,55 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     const suggestedPath = () =>
         showSaveDialog.mock.calls[0]![0].defaultPath.replaceAll("\\", "/");
 
-    const sheet = {
-        name: "Ada",
-        drillNumber: "T1",
-        section: "Trumpet",
-        renderedPage: "<p>T1</p>",
-    };
+    /** The request the export dialog sends, with the show's name as the app gives it */
+    const request = (organizeBySection: boolean) => ({
+        sheets: [
+            {
+                name: "Ada",
+                drillNumber: "T1",
+                section: "Trumpet",
+                label: "Trumpet",
+                rows: [
+                    {
+                        page: "1",
+                        counts: "8",
+                        measures: "1 - 3",
+                        x: "On 50 yard line",
+                        y: "On front hash (HS)",
+                    },
+                ],
+            },
+        ],
+        organizeBySection,
+        quarterPages: false,
+        includeMeasures: true,
+        headers: {
+            page: "Pg",
+            counts: "Ct",
+            measures: "Measure",
+            x: "Side to Side",
+            y: "Front to Back",
+        },
+        showName: exportShowName(),
+    });
 
     it("names each marcher's sheet after the show, not its folders", async () => {
         showSaveDialog.mockResolvedValue({ canceled: false, filePath: dir });
-        const result = await PDFExportService.export([sheet], true, false);
+        const result = await PDFExportService.export(request(true));
         expect(result).toMatchObject({ success: true });
         expect(readdirSync(join(dir, "Trumpet"))).toEqual([
             expect.stringMatching(/^Nocturne-[\d-]+-T1 - Ada\.pdf$/),
         ]);
     });
 
-    it("heads each printed sheet with the show's name, not its path", async () => {
-        showSaveDialog.mockResolvedValue({
-            canceled: false,
-            filePath: join(dir, "sheets.pdf"),
-        });
-        await PDFExportService.export([sheet], false, false);
-        const { headerTemplate } = printToPDF.mock.calls[0]![0];
-        expect(headerTemplate).toContain("Nocturne");
-        expect(headerTemplate).not.toContain("/Users/ada");
+    it("heads each sheet with the show's name, not its path", () => {
+        // The export dialog asks the app for this name and prints it atop each sheet
+        expect(exportShowName()).toBe("Nocturne");
     });
 
     it("suggests saving the coordinate sheets beside the show", async () => {
         showSaveDialog.mockResolvedValue({ canceled: true });
-        await PDFExportService.export([sheet], false, false);
+        await PDFExportService.export(request(false));
         expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Shows\/Nocturne-[\d-]+-coordinate-sheets\.pdf$/,
         );
@@ -111,7 +117,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     it("suggests Documents when no show is open", async () => {
         openShow.path = "";
         showSaveDialog.mockResolvedValue({ canceled: true });
-        await PDFExportService.export([sheet], false, false);
+        await PDFExportService.export(request(false));
         expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Documents\/untitled-[\d-]+-coordinate-sheets\.pdf$/,
         );
@@ -125,7 +131,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
         vi.setSystemTime(new Date(2026, 11, 24, 21));
         try {
             showSaveDialog.mockResolvedValue({ canceled: true });
-            await PDFExportService.export([sheet], false, false);
+            await PDFExportService.export(request(false));
             expect(showSaveDialog.mock.calls[0]![0].defaultPath).toContain(
                 "2026-12-24",
             );

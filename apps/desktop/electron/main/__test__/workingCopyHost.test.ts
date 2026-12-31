@@ -322,6 +322,30 @@ describe("createWorkingCopyHost", () => {
         expect(entry).not.toBe("cancel");
     });
 
+    it("saves what the page still had to save before another show opens", async () => {
+        const host = makeHost();
+        const { session } = await openThrough(host);
+        edit(session!, "mine");
+        const steps: string[] = [];
+
+        const entry = await host.prepareOpen(join(root, "Other.dots"), {
+            closeConnections: () => steps.push("closed"),
+            beforeRelease: async (open) => {
+                steps.push(`asked, saved: ${readValues(showPath).join()}`);
+                edit(open, "still being typed");
+            },
+        });
+
+        expect(entry).toBeNull();
+        expect(steps).toEqual(["asked, saved: first,mine", "closed"]);
+        expect(host.current).toBeNull();
+        expect(readValues(showPath)).toEqual([
+            "first",
+            "mine",
+            "still being typed",
+        ]);
+    });
+
     it("keeps the open show open for a file that only asks a question first", async () => {
         const host = makeHost();
         const { session } = await openThrough(host);
@@ -329,6 +353,9 @@ describe("createWorkingCopyHost", () => {
 
         const entry = await host.prepareOpen(join(root, "PageEra.dots"), {
             closeConnections: () => undefined,
+            beforeRelease: async () => {
+                throw new Error("nothing closes, so nothing to ask");
+            },
             keepCurrentOpen: true,
         });
 
