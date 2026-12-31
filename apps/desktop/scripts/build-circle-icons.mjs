@@ -5,18 +5,23 @@
 //   web/public/favicon.ico     the same file: Windows' window icon and the web editor's tab
 //   build/icons/<n>x<n>.png    Linux, one file a size, with a clear margin around the circle
 //
-// Each size is drawn on its own rather than scaled down. Up to 48 px the gap between hat and
-// visor is snapped to one whole pixel; up to 32 px the jacket loses its buttons; up to 16 px
-// only the head is drawn. After changing the marcher or this file, run it and commit the result:
+// Each size is drawn on its own rather than scaled down, as a button row is thinner than a pixel
+// at small sizes and would blur away. Up to 48 px the gap between hat and visor is snapped to one
+// whole pixel; from 28 to 48 px the button rows are too; at 20 and 24 px the whole jacket is
+// placed on the pixel grid, and at 16 px the whole marcher, with room for one button row. After
+// changing the marcher or this file, run it and commit the result:
 //   pnpm --dir apps/desktop run icon:circle
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
 const desktop = new URL("../", import.meta.url);
 const WINDOWS_SIZES = [16, 20, 24, 32, 40, 48, 64, 72, 96, 128, 256];
-/** Icon size → circle diameter: about 7/8 of the icon, centered on whole pixels */
+/**
+ * Icon size → circle diameter: about 7/8 of the icon, centered on whole pixels. At 16 px there's
+ * no margin, as the marcher needs every pixel.
+ */
 const LINUX_SIZES = {
-    16: 14,
+    16: 16,
     22: 20,
     24: 20,
     32: 28,
@@ -32,9 +37,9 @@ const CANVAS = 1024;
 const MARCHER = {
     centerX: 179.85,
     hatTop: 60.6,
+    hatWidth: 84,
     hatBottom: 122,
     visorTop: 123.85,
-    bottom: 300,
 };
 const HAT_HEIGHT = MARCHER.visorTop - MARCHER.hatTop;
 
@@ -58,52 +63,152 @@ const jacketWithButtons = [jacket, ...buttons]
     .replace("195.78", "197.3")
     .replace("195.92", "197.3");
 
-/** The marcher's scale and the pixels above the hat, for a circle `size` pixels across */
-function layout(size) {
+/**
+ * The small circles, in pixels: the clear rows above the hat (`top`), the hat's height down to
+ * the visor (`hat`) and, where it isn't in proportion, its width. The jacket is the logo's with
+ * `buttons` on those rows, or `cells` from the row `cellsTop` down: "X" is white, "x" and "o" are
+ * softer. Without `hat`, the cells are the whole marcher.
+ */
+const SMALL = {
+    16: {
+        cellsTop: 2,
+        cells: [
+            "xXXXXx",
+            "XXXXXX",
+            "XXXXXX",
+            "......",
+            "XXXXXX",
+            "XxXXxX",
+            "X....X",
+            "xXXXXx",
+            "......",
+            "XX..XX",
+            "XxXXxX",
+            "X....X",
+            "X.XX.X",
+            "X....X",
+        ],
+    },
+    20: {
+        top: 2,
+        hat: 5,
+        width: 8,
+        cellsTop: 14,
+        cells: [
+            "XX....XX",
+            "XXXXXXXX",
+            "X......X",
+            "X.XXXX.X",
+            "X......X",
+            "X.XXXX.X",
+        ],
+    },
+    24: {
+        top: 2,
+        hat: 6,
+        width: 8,
+        cellsTop: 17,
+        cells: [
+            "XX....XX",
+            "XXXXXXXX",
+            "X......X",
+            "X.XXXX.X",
+            "X......X",
+            "X.XXXX.X",
+            "X......X",
+        ],
+    },
+    28: { top: 2, hat: 7, buttons: [24, 26] },
+    32: { top: 2, hat: 8, buttons: [27, 29] },
+};
+/** The rows of the buttons, and their width, in circles that are otherwise the full logo */
+const BUTTON_ROWS = {
+    40: { rows: [36, 38], cells: "XXXXXX" },
+    42: { rows: [38, 40], cells: "XXXXXX" },
+    48: { rows: [43, 46], cells: "XXXXXXXX" },
+};
+const CELL_OPACITY = { X: 1, x: 0.6, o: 0.3 };
+
+/** Whole pixels, centered in a circle `size` pixels across */
+function cellRects(size, rows, top) {
     const pixel = CANVAS / size;
-    if (size <= 16) {
-        // The hat, down to the visor, is a whole number of pixels tall
-        const hatPixels = size < 16 ? 4 : 5;
-        return {
-            scale: (hatPixels * pixel) / HAT_HEIGHT,
-            top: 2 * pixel,
-            body: "",
-        };
-    }
-    if (size <= 32)
-        return {
-            // A quarter of the circle, which is whole pixels at 20, 24, 28 and 32
-            scale: CANVAS / 4 / HAT_HEIGHT,
-            top: (size > 20 ? 3 : 2) * pixel,
-            body: jacket,
-        };
-    return { scale: 4.1877, top: 92, body: jacketWithButtons };
+    return rows
+        .flatMap((row, y) =>
+            [...row].map((cell, x) =>
+                cell in CELL_OPACITY
+                    ? `<rect x="${(size / 2 - row.length / 2 + x) * pixel}" y="${(top + y) * pixel}" width="${pixel}" height="${pixel}" fill-opacity="${CELL_OPACITY[cell]}"/>`
+                    : "",
+            ),
+        )
+        .join("");
 }
 
-function circleSvg(size) {
+/** The logo's marcher, with its hat `top` down the canvas, and a jacket if it's drawn from paths */
+function marcherSvg(size, { scaleX, scaleY, top, body }) {
     const pixel = CANVAS / size;
-    const { scale, top, body } = layout(size);
-    const x = CANVAS / 2 - MARCHER.centerX * scale;
-    const y = top - MARCHER.hatTop * scale;
-    const toMarcher = (canvasY) => (canvasY - y) / scale;
+    const x = CANVAS / 2 - MARCHER.centerX * scaleX;
+    const y = top - MARCHER.hatTop * scaleY;
+    const toMarcher = (canvasY) => (canvasY - y) / scaleY;
     let hatEnd = MARCHER.hatBottom;
     let visorStart = MARCHER.visorTop - 0.85;
     if (size <= 48) {
-        const row = Math.ceil((MARCHER.visorTop * scale + y) / pixel - 0.05);
+        const row = Math.ceil((MARCHER.visorTop * scaleY + y) / pixel - 0.05);
         hatEnd = toMarcher((row - 1) * pixel);
         visorStart = toMarcher(row * pixel);
     }
-    const fadeEnd = Math.min(MARCHER.bottom, toMarcher(CANVAS));
+    return `<clipPath id="hat"><rect x="90" y="40" width="180" height="${hatEnd - 40}"/></clipPath>
+<clipPath id="visor"><rect x="90" y="${visorStart}" width="180" height="90"/></clipPath>
+<g transform="translate(${x} ${y}) scale(${scaleX} ${scaleY})"><g clip-path="url(#hat)">${hat}</g><g clip-path="url(#visor)">${visor}</g>${strap}${body}</g>`;
+}
+
+function figureSvg(size) {
+    const small = SMALL[size];
+    if (!small) {
+        if (size < 40) throw new Error(`no small drawing for ${size} px`);
+        const scale = 4.1877;
+        const snapped = BUTTON_ROWS[size];
+        const marcher = marcherSvg(size, {
+            scaleX: scale,
+            scaleY: scale,
+            top: 92,
+            body: snapped ? jacket : jacketWithButtons,
+        });
+        if (!snapped) return marcher;
+        return (
+            marcher +
+            snapped.rows
+                .map((row) => cellRects(size, [snapped.cells], row))
+                .join("")
+        );
+    }
+    const pixel = CANVAS / size;
+    const { top, hat: hatPixels, width, cells, cellsTop, buttons = [] } = small;
+    const cellsSvg = cells ? cellRects(size, cells, cellsTop) : "";
+    if (!hatPixels) return cellsSvg;
+    const scaleY = (hatPixels * pixel) / HAT_HEIGHT;
+    const marcher = marcherSvg(size, {
+        scaleX: width ? (width * pixel) / MARCHER.hatWidth : scaleY,
+        scaleY,
+        top: top * pixel,
+        body: cells ? "" : jacket,
+    });
+    return (
+        marcher +
+        cellsSvg +
+        buttons.map((row) => cellRects(size, ["XXXX"], row)).join("")
+    );
+}
+
+function circleSvg(size) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${CANVAS} ${CANVAS}">
 <defs>
 <clipPath id="circle"><circle cx="512" cy="512" r="512"/></clipPath>
-<clipPath id="hat"><rect x="90" y="40" width="180" height="${hatEnd - 40}"/></clipPath>
-<clipPath id="visor"><rect x="90" y="${visorStart}" width="180" height="90"/></clipPath>
 <linearGradient id="background" x2="0" y2="1"><stop stop-color="#7655ff"/><stop offset="1" stop-color="#5a35f6"/></linearGradient>
-<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="${fadeEnd}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
+<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="92" x2="0" y2="${CANVAS}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
+<mask id="figure" maskUnits="userSpaceOnUse" x="0" y="0" width="${CANVAS}" height="${CANVAS}"><g fill="#fff">${figureSvg(size)}</g></mask>
 </defs>
 <g clip-path="url(#circle)"><rect width="${CANVAS}" height="${CANVAS}" fill="url(#background)"/>
-<g transform="translate(${x} ${y}) scale(${scale})" fill="url(#marcher)"><g clip-path="url(#hat)">${hat}</g><g clip-path="url(#visor)">${visor}</g>${strap}${body}</g></g></svg>`;
+<rect width="${CANVAS}" height="${CANVAS}" fill="url(#marcher)" mask="url(#figure)"/></g></svg>`;
 }
 
 /** Draws the circle centered in a transparent square: its RGBA pixels and its PNG */
