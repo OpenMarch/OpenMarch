@@ -1794,7 +1794,10 @@ export async function finishDrawing(
         session.follow.grabbed !== null &&
         intoEndSpots(session.follow);
     if (session.points.length === 0 && !straightIn) {
-        const redraws = onSpot && (await straightRedraws(session));
+        const redraws =
+            onSpot &&
+            redrawnTrail(session) !== null &&
+            (await straightRedraws(session));
         const now = usePathPenStore.getState().session;
         // Cancelled, drawn on or another drawing (even of this trail) while it was looked at
         if (
@@ -1838,7 +1841,7 @@ export async function finishDrawing(
     if (ok)
         usePathPenStore.setState((state) => ({
             session: {
-                ...session,
+                ...now,
                 points,
                 replaced: undefined,
                 phase: "closed",
@@ -1847,7 +1850,8 @@ export async function finishDrawing(
             },
             saved: state.saved + 1,
         }));
-    else closePath();
+    // Escape while it was being saved let go of the drawing, not of the Follow tool
+    else if (now.follow?.grabbed !== null) closePath();
 }
 
 /**

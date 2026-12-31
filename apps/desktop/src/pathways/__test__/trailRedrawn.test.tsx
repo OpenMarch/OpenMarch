@@ -582,6 +582,49 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         expect(session()!.target.trail).toBeTruthy();
     });
 
+    it("a save of the Follow tool's drag that fails after Escape leaves the tool open", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { routeId } = await setUp(db, wrapper);
+        await act(async () => {
+            await removeTrail({ db, routeId });
+            await timelineResolverSettled();
+        });
+        await waitFor(() => expect(session()).toBeNull());
+        act(() => {
+            useTimelineSelectionStore.setState({
+                selection: { kind: "range", ...SECOND },
+            });
+        });
+        act(() => void runAction("followTrail"));
+        await waitFor(() => expect(session()?.follow).toBeTruthy());
+        /** A trail of no length, which is refused, finished while the show is busy */
+        const refused = async (then: () => void) => {
+            let done = () => {};
+            const writing = new Promise<void>((resolve) => (done = resolve));
+            const busy = withTimelineWriteLock(() => writing);
+            let saved!: Promise<void>;
+            act(() => {
+                grabEnd(6);
+                addPoint(session()!.target.from);
+                saved = finishDrawing();
+                then();
+            });
+            await act(async () => {
+                done();
+                await busy;
+                await saved;
+            });
+        };
+        await refused(() => cancelFollowDrawing());
+        expect(session()?.follow).toBeTruthy();
+        expect(session()!.follow!.grabbed).toBeNull();
+        await refused(() => {});
+        expect(session()).toBeNull();
+    });
+
     it("shows the turning counts it will be saved with", async ({
         db,
         wrapper,

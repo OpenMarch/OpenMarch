@@ -173,12 +173,15 @@ function drawnStretches(W: RoutePath, d0: number): Stretch[] {
 /**
  * TC-1: the corners of a trail `trail` whose line-up runs through `origins` (tail first), and
  * whose end line (R-13′, from the entrance) is `endLine`, or none when its ends are along the way.
+ * A bend where marchers stand that turns `sharpTurn` or more is a corner whatever is beside it
+ * (R-9″); none is for TC-1.
  */
 export function wayCorners(
     trail: FtlTrail,
     origins: readonly XY[],
     endLine: readonly XY[] | null,
     minTurn = CORNER_MIN_TURN,
+    sharpTurn = Infinity,
 ): WayCorner[] {
     // R-9″: a kept corner has nobody on it, so its legs aren't standing and it takes the plain rule
     const stood = new Set(trail.startDist);
@@ -220,7 +223,7 @@ export function wayCorners(
         // TC-1: a bend in the line-up or the end line (both legs standing) must stand out from
         // the standing bends beside it, so a line in a curve or an arc gets no corner at each
         // marcher; the leader's start and the entrance take the plain rule
-        if (standingBend(i)) {
+        if (standingBend(i) && Math.abs(turn) < sharpTurn) {
             const outdone = [i - 1, i + 1].some(
                 (j) =>
                     standingBend(j) &&

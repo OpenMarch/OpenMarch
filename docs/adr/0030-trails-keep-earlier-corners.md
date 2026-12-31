@@ -29,15 +29,20 @@ again later from an earlier move without moving marchers in saved shows.
 - **A click on a stored trail's end spot, with nothing placed, is a redraw when it takes the line round
   other corners** than it walks now. It saves the straight trail the drawing shows. Otherwise it closes
   the drawing and writes nothing, as Enter with nothing placed always does.
-- **A way that turns straight back along itself keeps nothing**: a spot on it is on both arms at once.
+- **A way that turns straight back along itself keeps nothing**, also when a marcher stands on the
+  turn: a spot on it is on both arms at once.
+- **Marchers who left and are back on their spots keep the corner**, however they came back: it goes by
+  where they stand.
+- **Two corners side by side are both kept**, as in a jog or a box, also when marchers stood on them a
+  page before. Where marchers stood on bends side by side of less than 40°, they stood in a curve.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
   stand along the stored line, within a quarter of a field unit (about 0.02 steps). A member nudged
   off it is joined straight, as before. Removing a marcher, reversing the trail or closing up slots
   needs no change to what is stored.
 - **A later edit to the earlier corner doesn't reach it.** The later page plays as it was drawn until
   it is drawn again, as its end spots already do.
-- **A file is written as version 28 with its first `lineUp`.** An older build refuses the key as
-  invalid. 26 and 27 belong to branches not merged here and are refused as unknown.
+- **A file is written as version 28 with its first `lineUp`.** An older build
+  doesn't know the key: it would walk the line across the corner, and refuse an edit of the trail. 26 and 27 belong to branches not merged here and are refused as unknown.
 
 Two alternatives were turned down. Working the corner out from the earlier move whenever it plays needs
 no new version, but would change how saved shows play and tie one page to edits on another. Storing the
