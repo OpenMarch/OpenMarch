@@ -29,9 +29,13 @@ const store = new Store<StoreSchema>({
 /**
  * Adds a file to the recent files list
  * @param filePath The full path to the file
- * @param svgPreview Optional SVG preview of the file's first page
+ * @param options.keepPreview The file is one being opened, so the thumbnail it already has is
+ *   still its own. Leave it out for a file just written, which may have replaced another show.
  */
-export function addRecentFile(filePath: string, svgPreview?: string): void {
+export function addRecentFile(
+    filePath: string,
+    { keepPreview = false }: { keepPreview?: boolean } = {},
+): void {
     if (!filePath) return;
 
     const maxRecentFiles = store.get("maxRecentFiles", 10);
@@ -45,7 +49,9 @@ export function addRecentFile(filePath: string, svgPreview?: string): void {
         path: filePath,
         name,
         lastOpened: Date.now(),
-        svgPreview,
+        svgPreview: keepPreview
+            ? recentFiles.find((file) => file.path === filePath)?.svgPreview
+            : undefined,
     };
 
     // Filter out any existing entry with the same path

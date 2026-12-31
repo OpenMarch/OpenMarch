@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import { repeatableToast } from "@/utilities/repeatableToast";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries";
-import { openEditsFinished } from "@/db-functions/history";
+import {
+    openEditsFinished,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import { readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
@@ -903,7 +906,12 @@ function usePathObjects(drills: ReadonlyMap<number, string>): void {
             cached.version !== version ||
             cached.resolver !== resolver
         ) {
-            cached = { version, resolver, read: readPathObjectIndex(db) };
+            cached = {
+                version,
+                resolver,
+                // Kept until the next version, so never read inside an edit that may roll back
+                read: withTimelineWriteLock(() => readPathObjectIndex(db)),
+            };
             index.current = cached;
         }
         const beat = playheadBeat;

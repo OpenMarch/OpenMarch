@@ -103,6 +103,37 @@ export const readField = (page: Page) =>
         };
     });
 
+/**
+ * Opens a toolbar tab. On a touch screen the tabs open a panel, and a tap on the open one's tab
+ * closes it, so a panel that's already open is left alone.
+ */
+export async function openToolbarTab(page: Page, name: "File" | "Shapes") {
+    const tab = page.getByRole("tab", { name });
+    if ((await tab.getAttribute("aria-expanded")) !== "true") await tab.click();
+}
+
+/** Turns on Edit music: the timeline bar's button, or the touch transport's "…" panel's */
+export async function openTempoMode(page: Page) {
+    const more = page.getByTestId("timeline-touch-more");
+    const button = page.getByTestId("timeline-tempo-mode");
+    await expect(more.or(button)).toBeVisible();
+    if (await more.isVisible()) {
+        await more.click();
+        await page.getByTestId("timeline-touch-tempo-mode").click();
+    } else await button.click();
+}
+
+/**
+ * On a touch screen, waits until the modifier pill has found its spot (it marks itself
+ * `data-placing` meanwhile): it moves off a shape's editor and a selection's handles, and can land
+ * on other marchers. The mouse layout has no pill.
+ */
+export async function waitForTouchPill(page: Page) {
+    await expect(
+        page.locator('[data-testid="touch-modifier-buttons"][data-placing]'),
+    ).toHaveCount(0);
+}
+
 /** Adds marchers through the sidebar form, then closes the sidebar. */
 export async function createMarchers(
     page: Page,
@@ -111,7 +142,11 @@ export async function createMarchers(
     const before = (await drawnMarchers(page)).length;
 
     await page.locator("#sidebar-launcher-marchers").click();
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    // The sidebar's own Add: on a touch screen the modifier pill has an Add too
+    await page
+        .locator("header")
+        .getByRole("button", { name: "Add", exact: true })
+        .click();
     const form = page.locator("#marcherForm");
     await form.getByRole("combobox").click();
     await page.getByRole("option", { name: section, exact: true }).click();
@@ -121,8 +156,13 @@ export async function createMarchers(
     await page.getByTestId("create-marcher-button").click();
     await page.locator("#sidebar-launcher-marchers").click();
 
+    // Drawn with their drill numbers, which come a moment after the dots
     await expect
-        .poll(async () => (await drawnMarchers(page)).length)
+        .poll(
+            async () =>
+                (await drawnMarchers(page)).filter((m) => m.drillNumber !== "")
+                    .length,
+        )
         .toBe(before + quantity);
 }
 

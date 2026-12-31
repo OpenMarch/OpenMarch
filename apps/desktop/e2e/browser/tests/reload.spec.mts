@@ -36,11 +36,12 @@ test("a show built in the app looks the same after a reload", async ({
     // A reload clears the selection, which the timeline marks
     await page.keyboard.press("Escape");
 
-    // The timeline's pages and their flags, by their labels
+    // The timeline's pages and their flags, by their labels. Not the "…" a touch screen has on the
+    // selected page, "Page 1 options": the selection goes with the reload
     const timeline = () =>
         page
             .getByTestId("timeline-viewport")
-            .getByRole("button", { name: /^Page / })
+            .getByRole("button", { name: /^Page (?!.* options$)/ })
             .evaluateAll((buttons) =>
                 buttons.map((button) => button.getAttribute("aria-label")),
             );

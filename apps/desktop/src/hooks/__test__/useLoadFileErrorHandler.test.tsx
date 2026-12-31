@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { useLoadFileErrorHandler } from "../useLoadFileErrorHandler";
@@ -56,6 +57,18 @@ describe("useLoadFileErrorHandler", () => {
     it("explains a refused open that reloaded the window to the launch page", async () => {
         refusal = 404;
         renderHook(() => useLoadFileErrorHandler());
+        await act(async () => {});
+        expect(useAlertModalStore.getState().isOpen).toBe(true);
+    });
+
+    it("explains it in StrictMode too, where the refusal is taken twice", async () => {
+        refusal = FILE_TOO_NEW_STATUS;
+        window.electron.takeLoadFileRefusal = async () => {
+            const taken = refusal;
+            refusal = null;
+            return taken;
+        };
+        renderHook(() => useLoadFileErrorHandler(), { wrapper: StrictMode });
         await act(async () => {});
         expect(useAlertModalStore.getState().isOpen).toBe(true);
     });
