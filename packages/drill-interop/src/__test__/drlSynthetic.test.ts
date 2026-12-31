@@ -183,6 +183,41 @@ describe("parseDrlDocument (synthetic files)", () => {
         expect(older).toEqual(parseDrlDocument(writeDrl(show)));
     });
 
+    it("keeps the size of a floor that isn't a football field, and where everyone stands on it", () => {
+        const base = twoMarchersThreeSets();
+        const football = parseDrlDocument(writeDrl(base));
+        const floor = parseDrlDocument(
+            writeDrl({ ...base, floor: { halfWidth: 4, halfDepth: 2.5 } }),
+        );
+        expect(football.field).toEqual({
+            minX: -15,
+            maxX: 15,
+            minY: -8,
+            maxY: 8,
+        });
+        expect(football.grid.hashesY).toHaveLength(2);
+        expect(floor.field).toEqual({
+            minX: -4,
+            maxX: 4,
+            minY: -2.5,
+            maxY: 2.5,
+        });
+        expect(floor.grid.sidelinesY).toEqual([-2.5, 2.5]);
+        expect(floor.grid.hashesY).toEqual([]);
+        expect(floor.grid.stepInches).toBe(22.5);
+        expect(floor.sets).toEqual(football.sets);
+    });
+
+    it("takes a file with no floor size to be on a football field", () => {
+        const show = parseDrlDocument(
+            writeDrl({
+                ...twoMarchersThreeSets(),
+                floor: { halfWidth: 0, halfDepth: 0 },
+            }),
+        );
+        expect(show.field.maxX).toBe(15);
+    });
+
     it("reads straight-line forms, and the forms and sets after them", () => {
         const base = twoMarchersThreeSets();
         const ends = [

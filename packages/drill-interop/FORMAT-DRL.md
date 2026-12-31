@@ -119,7 +119,7 @@ chart labels: 24.10 pt per unit across, against 7.23 pt per yard.
 
 1. int, look count + (figure model, uniform file)…
 2. A fixed run of field and display settings: 6 integers, label font (a Windows font
-   string), a string, 3 integers, 3 floats, 5 integers, 2 floats, 2 integers, 40 floats (ten
+   string), a string, 3 integers, **half the floor's width, half its depth** (floats, §5.4), a float, 5 integers, 2 floats, 2 integers, 40 floats (ten
    RGBA field colors), 4 integers, 2 floats, int, string, 4 grid-line colors, 7 integers,
    float, int, float, 18 integers. **Eight class headers sit inside this run**; the
    reader reads it value by value and registers eight placeholder classes so
@@ -164,6 +164,15 @@ A form is a type id then an object:
 `FormMember`: performer id (empty for an open slot), `Position` pointer. Form
 base: type id, 3 integers, `FormLabel` {double, 4 floats}, name (`Form 3 Set 26
 Subset 0`).
+
+### 5.4 Floor size
+
+A football field is stored as 18 by 7.875 units: 180 ft to the outside of an end zone, and
+the sideline rounded to the 3.75 ft grid. Another floor stores its own size: in the one seen,
+4 by 2.5 is 80 × 50 ft. Measured from that front edge in 22.5 in steps, nearly every spot is a
+whole step; from a football sideline, none is. Everyone who moves stays inside it, and the
+file's floor picture has its shape. Performers who never move may stand outside it. The
+picture is only a file name; the image isn't in the file.
 
 ## 6. Older releases
 

@@ -66,6 +66,8 @@ export interface SynthSet {
 export interface SynthShow {
     /** Write the older release's layout, where some classes have one value fewer. */
     olderWriter?: boolean;
+    /** Half the floor's width and depth, in units. A football field when left out. */
+    floor?: { halfWidth: number; halfDepth: number };
     title?: string;
     audioPath?: string;
     firstSetNumber: number;
@@ -453,7 +455,8 @@ function trailer(w: Writer, show: SynthShow) {
     w.str("1;24;-32;0;0;0;700;0;0;0;1;0;0;2;48;Courier New");
     w.str("NONE");
     for (const v of [0, 10, 2]) w.int(v);
-    for (const v of [18, 7.875, 2.625]) w.float(v);
+    const floor = show.floor ?? { halfWidth: 18, halfDepth: 7.875 };
+    for (const v of [floor.halfWidth, floor.halfDepth, 2.625]) w.float(v);
     for (const v of [413, 2, 4, 4, 2]) w.int(v);
     w.float(7.5);
     w.float(7.5);
@@ -469,7 +472,7 @@ function trailer(w: Writer, show: SynthShow) {
     for (const v of [43, 0, 1, 0, 0, 0, 0]) w.int(v);
     w.float(0);
     w.int(1);
-    w.float(-7.875);
+    w.float(-floor.halfDepth);
     for (const v of [0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 12, 0, 1]) {
         w.int(v);
     }

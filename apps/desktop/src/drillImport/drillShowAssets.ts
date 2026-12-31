@@ -139,8 +139,14 @@ export function fieldForDrill(
     // Some files carry no grid size at all: they say nothing about the field
     const usable = (n: number) => Number.isFinite(n) && n > 0;
     if (!usable(shape.width) || !usable(shape.depths[0]!)) return null;
-    const matches = FIELD_TEMPLATE_IDS.filter((id) =>
-        sameShape(shape, templateShape(FieldPropertiesTemplates[id])),
+    // A drill that says its step size takes no template in another: its spots would miss the grid
+    const inDrillStep = (id: FieldTemplateId) =>
+        grid.stepInches === undefined ||
+        FieldPropertiesTemplates[id].stepSizeInches === grid.stepInches;
+    const matches = FIELD_TEMPLATE_IDS.filter(
+        (id) =>
+            inDrillStep(id) &&
+            sameShape(shape, templateShape(FieldPropertiesTemplates[id])),
     );
     // Two templates can be the same size in different steps: the drill's own step size wins
     const templateId =

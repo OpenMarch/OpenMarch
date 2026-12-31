@@ -26,18 +26,49 @@ import type {
     DrillShow,
     DrillTrailPoint,
 } from "../types";
-import type { DrlDocument, DrlPerformer, DrlXY } from "./drlDocument";
+import type { DrlDocument, DrlFloor, DrlPerformer, DrlXY } from "./drlDocument";
 import { drlChanges } from "./drlChanges";
 import { isPlainWalk, positionAt, walkBetween, type Walk } from "./drlPaths";
 
-/** 10 ft per unit ÷ 22.5 in per 8-to-5 step. */
-export const DRL_STEPS_PER_UNIT = 120 / 22.5;
+/** The source writes in 8-to-5 steps on every floor. */
+const STEP_INCHES = 22.5;
+/** 10 ft per unit ÷ one step. */
+export const DRL_STEPS_PER_UNIT = 120 / STEP_INCHES;
 /** Goal line to goal line is ±15 units (±50 yd). */
 const HALF_LENGTH_UNITS = 15;
 /** Sideline to sideline is ±8 units (±26⅔ yd). */
 const HALF_WIDTH_UNITS = 8;
 /** High-school hashes: 53 ft 4 in in from each sideline. */
 const HASH_UNITS = HALF_WIDTH_UNITS - 160 / 3 / 10;
+
+/**
+ * How far the file's floor may be from a football field and still be one, in units: the source
+ * stores a football field as 18 (end zones included) by 7.875.
+ */
+const FOOTBALL_TOLERANCE_UNITS = 0.25;
+
+/** A football field, unless the file says it was written on a floor of another size. */
+function floorGrid({ halfWidth, halfDepth }: DrlFloor): DrillGrid {
+    const football =
+        halfWidth >= HALF_LENGTH_UNITS &&
+        Math.abs(halfDepth - HALF_WIDTH_UNITS) <= FOOTBALL_TOLERANCE_UNITS;
+    if (football || !(halfWidth > 0 && halfDepth > 0)) return drlGrid();
+    return {
+        border: {
+            minX: -halfWidth,
+            maxX: halfWidth,
+            minY: -halfDepth,
+            maxY: halfDepth,
+        },
+        stepsPerUnitX: DRL_STEPS_PER_UNIT,
+        stepsPerUnitY: DRL_STEPS_PER_UNIT,
+        sidelinesY: [-halfDepth, halfDepth],
+        hashesY: [],
+        yardLinesX: [],
+        stepInches: STEP_INCHES,
+        measurementSystem: "imperial",
+    };
+}
 
 export function drlGrid(): DrillGrid {
     const border = {
@@ -242,7 +273,7 @@ export function drlToDrillShow(doc: DrlDocument): DrillShow {
     });
 
     const totalCounts = startCount + trailingCounts;
-    const grid = drlGrid();
+    const grid = floorGrid(doc.floor);
     const setStart: number[] = [];
     pages.forEach((page, i) => {
         if (page.subset === 0) setStart[page.setIndex] = sets[i]!.startCount;

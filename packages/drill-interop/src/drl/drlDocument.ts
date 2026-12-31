@@ -122,12 +122,21 @@ export interface DrlSet {
     tempo: number;
 }
 
+export interface DrlFloor {
+    /** Center to the side edge, in units. A football field's includes its end zones (18). */
+    halfWidth: number;
+    /** Center to the front edge, in units. */
+    halfDepth: number;
+}
+
 export interface DrlDocument {
     title: string;
     subtitle: string;
     /** The audio file the drill was written against (a path on the author's machine). */
     audioPath: string;
     performers: DrlPerformer[];
+    /** The floor the drill was written on. */
+    floor: DrlFloor;
     /** The number of the first set (sets are numbered from here). */
     firstSetNumber: number;
     sets: DrlSet[];
@@ -518,7 +527,8 @@ function readTrailer(a: TextArchive) {
     a.string(); // label font
     a.string();
     for (let i = 0; i < 3; i++) a.int();
-    for (let i = 0; i < 3; i++) a.float();
+    const floor: DrlFloor = { halfWidth: a.float(), halfDepth: a.float() };
+    a.float(); // unknown
     for (let i = 0; i < 5; i++) a.int();
     for (let i = 0; i < 2; i++) a.float();
     for (let i = 0; i < 2; i++) a.int();
@@ -559,7 +569,7 @@ function readTrailer(a: TextArchive) {
     a.string(); // audio path again
     const audioLengthMs = a.int();
     a.int();
-    return { firstSetNumber, sets, setStartMs, audioLengthMs };
+    return { floor, firstSetNumber, sets, setStartMs, audioLengthMs };
 }
 
 function readSet(a: TextArchive): DrlSet {
