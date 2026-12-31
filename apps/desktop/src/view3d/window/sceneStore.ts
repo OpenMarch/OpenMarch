@@ -40,6 +40,9 @@
  * - `pausedPose`: how marchers stand while the show is paused, the closed
  *   position or the actual step (`pausedPose.ts`), saved per computer. The
  *   transport bar toggles it with `setPausedPose`.
+ * - `highlightSelected`: whether selected marchers get a diamond and an
+ *   outline while the show is paused (`selectionHighlight.ts`), saved per
+ *   computer. Set it with `setHighlightSelected`.
  *
  * The quality, resolution and controls choices are saved in local storage;
  * `startPrefsSync()` picks up a change saved elsewhere while the window is open.
@@ -92,6 +95,11 @@ import {
     savePausedPose,
     type PausedPose,
 } from "./pausedPose";
+import {
+    HIGHLIGHT_SELECTED_STORAGE_KEY,
+    loadHighlightSelected,
+    saveHighlightSelected,
+} from "./selectionHighlight";
 
 /** People within this many meters of a seat camera are hidden (ui.md UI-3). */
 export const CROWD_CLEAR_RADIUS = 4.9;
@@ -228,6 +236,9 @@ export interface View3dSceneState {
     pausedPose: PausedPose;
     /** Saves the choice and applies it. */
     setPausedPose: (pose: PausedPose) => void;
+    highlightSelected: boolean;
+    /** Saves the choice and applies it. */
+    setHighlightSelected: (on: boolean) => void;
     /** True when WebGL draws in software: the scene stays on `low`. */
     softwareGl: boolean;
     /** Window only, before the scene mounts: what the WebGL probe found. */
@@ -326,6 +337,11 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
         savePausedPose(pausedPose);
         set({ pausedPose });
     },
+    highlightSelected: loadHighlightSelected(),
+    setHighlightSelected: (highlightSelected) => {
+        saveHighlightSelected(highlightSelected);
+        set({ highlightSelected });
+    },
     softwareGl: false,
     _setSoftwareGl: (softwareGl) =>
         set({
@@ -352,6 +368,8 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
             set({ controlScheme: loadControlScheme() });
         if (key === null || key === PAUSED_POSE_STORAGE_KEY)
             set({ pausedPose: loadPausedPose() });
+        if (key === null || key === HIGHLIGHT_SELECTED_STORAGE_KEY)
+            set({ highlightSelected: loadHighlightSelected() });
     },
     _setKit: (kitId, kit) =>
         set({

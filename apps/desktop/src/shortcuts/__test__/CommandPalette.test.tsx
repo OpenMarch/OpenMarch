@@ -189,6 +189,54 @@ describe("CommandPalette", () => {
         expect(run).not.toHaveBeenCalled();
     });
 
+    describe("searching for face front", () => {
+        const search = () => {
+            const input = renderPalette();
+            fireEvent.change(input, { target: { value: "face front" } });
+            return input;
+        };
+
+        it("puts Front first when the marchers face front already, and Enter does nothing", () => {
+            const front = handle("facingFront", false);
+            const others = [
+                handle("facingBack"),
+                handle("facingSide1"),
+                handle("facingTurnLeft"),
+                handle("openFrontEnsemble"),
+            ];
+            const input = search();
+            const [first, second] = screen.getAllByRole("option");
+            expect(first).toHaveTextContent(/^Facing: Front/);
+            expect(first).toHaveTextContent(/Not now, for a test/);
+            expect(first).toHaveAttribute("aria-disabled", "true");
+            expect(first).toHaveAttribute("aria-selected", "true");
+            expect(second).toHaveTextContent(/^Open front ensemble/);
+            expect(optionLabels()).toHaveLength(2);
+
+            fireEvent.keyDown(input, { key: "Enter" });
+            // Still open: nothing ran, and nothing will once it closes
+            expect(screen.getByRole("combobox")).toBe(input);
+            for (const run of [front, ...others])
+                expect(run).not.toHaveBeenCalled();
+
+            fireEvent.keyDown(input, { key: "ArrowDown" });
+            expect(second).toHaveAttribute("aria-selected", "true");
+            fireEvent.keyDown(input, { key: "ArrowUp" });
+            expect(first).toHaveAttribute("aria-selected", "true");
+        });
+
+        it("puts Front first however often Back is used", () => {
+            handle("facingFront");
+            handle("facingBack");
+            for (let i = 0; i < 20; i++)
+                recordPaletteUsage("action:facingBack");
+            search();
+            expect(optionLabels()).toEqual([
+                expect.stringMatching(/^Facing: Front/),
+            ]);
+        });
+    });
+
     it("doesn't list a disabled action that can't say why", () => {
         handle("exportVideo", false, null);
         handle("exportDrillCharts");

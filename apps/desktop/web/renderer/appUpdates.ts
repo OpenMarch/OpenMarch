@@ -62,6 +62,8 @@ export interface AppUpdatesDeps {
         files: readonly AppFile[],
         onProgress: (transferred: number, total: number) => void,
     ) => Promise<boolean>;
+    /** Lets a download start on a device that just ran out of room */
+    skipWait: () => Promise<void>;
 }
 
 export interface AppUpdates {
@@ -355,6 +357,13 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         const before = state.phase;
         if (asked && before.kind !== "downloading")
             setPhase({ kind: "checking" });
+        // The person may have made room; a check of our own waits
+        if (asked)
+            await deps
+                .skipWait()
+                .catch((error) =>
+                    console.warn("Couldn't skip the wait:", error),
+                );
         try {
             const again = !isRegistered() || (await isDropped());
             if (again) await register();
