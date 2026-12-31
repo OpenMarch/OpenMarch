@@ -111,13 +111,17 @@ export class PDFExportService {
     /**
      * Create a directory for exporting files
      * @param defaultName - Default name for the export directory
+     * @param fieldImage - The field image to draw, when PDFKit can't draw the show's as it is
+     *   (see `convertFieldImageForPdf`)
      * @returns An object containing the export name and directory path
      */
     public static async createExportDirectory(
         defaultName: string,
+        fieldImage?: Uint8Array,
     ): Promise<{ exportName: string; exportDir: string }> {
         // Clear the field image cache at the start of a new export session
         this.clearFieldImageCache();
+        if (fieldImage) this.fieldImageCache = fieldImageDataUri(fieldImage);
 
         // Prompt user for export location
         const result = await dialog.showSaveDialog({

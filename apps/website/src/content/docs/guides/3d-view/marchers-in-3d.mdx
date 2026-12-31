@@ -7,6 +7,7 @@ covers:
   - apps/desktop/src/view3d/window/performers/marchers/liveSites.ts
   - apps/desktop/src/view3d/window/overlay/DirectionChangeProgress.tsx
   - i18n:view3d.directionChanges
+  - i18n:view3d.settings.highlightSelected
   - apps/desktop/src/view3d/core/instruments/catalog.ts
   - apps/desktop/src/view3d/core/performerDefaults.ts
   - packages/core/src/cues
@@ -37,7 +38,18 @@ What a marcher carries comes from their <Term id="section">section</Term>'s name
 
 That's what each marcher holds until an equipment change: from that count on they hold the item it sets, drawn as that instrument or piece of equipment and held the usual way for it ([Change what performers hold](/guides/marchers/equipment/)).
 
-Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. A section's color on the field ([Change how marchers look](/guides/marchers/appearance/)) stays on the field: drum shells are OpenMarch purple, and flag silks take the guard uniform's color. Marchers you take off the field ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)) are hidden here too, and marchers you select in the editor get a ring at their feet. Uniforms and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)). Flags with your own designs are handed to the performers who carry them, like any other equipment ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)).
+Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. A section's color on the field ([Change how marchers look](/guides/marchers/appearance/)) stays on the field: drum shells are OpenMarch purple, and flag silks take the guard uniform's color. Marchers you take off the field ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)) are hidden here too. Uniforms and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)). Flags with your own designs are handed to the performers who carry them, like any other equipment ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)).
+
+## Find the marchers you selected
+
+Marchers you select in the editor get a ring at their feet. While the show is paused, they also get a diamond over their head and an outline around them and what they carry, which show up against any uniform color. The diamond and outline leave while the show plays.
+
+To keep only the ring, turn off <Ui k="view3d.settings.highlightSelected" plain /> on the <Ui k="view3d.settings.tabs.preferences" plain /> tab of <Ui k="view3d.settings.panelTitle" plain /> (the gear).
+
+<Media
+  id="3d-selected"
+  alt="Two snare drummers selected in the drumline: each has a purple diamond over their head, a white line with a dark edge around them and their drum, and a ring at their feet."
+/>
 
 ## How marchers move
 

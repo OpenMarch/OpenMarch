@@ -8,7 +8,10 @@
  *   (tags, section, field theme), the same values the 2D
  *   canvas applies to its marchers.
  * - Selected marchers get an accent ring at their feet: a second instanced
- *   mesh, drawn only for the selected ones.
+ *   mesh, drawn only for the selected ones. While the show is paused they
+ *   also get a diamond over their head (`selectionDiamonds.ts`) and an
+ *   outline round their body (`marchers/selectionOutline.ts`), unless the
+ *   viewer turned that off (`selectionHighlight.ts`).
  * - Matrices update in `useFrame` from the sync store's `showMs()`. When the
  *   editor is paused, the store holds the selected page's end, so the blocks
  *   hold that page like the 2D canvas. Nothing is recomputed while the show
@@ -143,6 +146,7 @@ import {
     createStandInMaterial,
     writeStandInMatrices,
 } from "./performerStandIn";
+import { SelectionDiamonds, writeDiamondMatrices } from "./selectionDiamonds";
 import { BlobShadows } from "./marchers/blobShadows";
 import type { MarcherSlotLook } from "./marchers/marcherBodies";
 import {
@@ -1119,6 +1123,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             bodies,
             contact,
             rings,
+            diamonds: new SelectionDiamonds(count, readAccentColor()),
+            /** Per slot: 1 while it is outlined */
+            outlined: new Uint8Array(count),
             srgb: new Float32Array(count * 3),
             scales: new Float32Array(count).fill(1),
             visible: new Uint8Array(count),
@@ -1140,6 +1147,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             meshes?.bodies.dispose();
             meshes?.contact.dispose();
             meshes?.rings.dispose();
+            meshes?.diamonds.dispose();
         },
         [meshes],
     );
@@ -1289,6 +1297,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         lastMs: Number.NaN,
         /** Whether the last frame drew the closed position. */
         closed: false,
+        /** Whether the last frame gave the selected their diamond and outline. */
+        highlighting: false,
         selection: null as View3dSelection | null,
         selected: new Set<number>(),
         /** The slot left out for the camera's point of view, or -1. */
@@ -1336,10 +1346,15 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             draw();
             if (hidden >= 0) meshes.placed[hidden] = wasPlaced;
         };
+        const playing = !!sync.clock?.playing;
+        const { pausedPose, highlightSelected } =
+            useView3dSceneStore.getState();
+        // the diamonds and outlines leave while the show plays
+        const highlighting = !playing && highlightSelected;
+        const highlightingChanged = highlighting !== frame.highlighting;
+        frame.highlighting = highlighting;
         // paused, the marchers close unless the viewer asked for the step
-        const closed =
-            !sync.clock?.playing &&
-            useView3dSceneStore.getState().pausedPose === "closed";
+        const closed = !playing && pausedPose === "closed";
         // new bodies (a look changed) have no poses yet: write them before their first draw,
         // or the marchers vanish until an effect marks the frame dirty (fork #1287)
         const freshBodies = marcherBodies !== frame.bodies;
@@ -1359,7 +1374,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const cameraMoved = !(
             Math.hypot(cam[0] - lod[0], cam[1] - lod[1], cam[2] - lod[2]) < 0.5
         );
-        if (!moved && !selectionChanged) {
+        if (!moved && !selectionChanged && !highlightingChanged) {
             // a still show: only the instruments' detail follows the camera
             if (cameraMoved && marcherBodies) {
                 withoutHidden(() =>
@@ -1537,6 +1552,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             }
         }
         let ringCount = 0;
+        let diamondCount = 0;
+        const { diamonds, outlined } = meshes;
+        const marking = highlighting && frame.selected.size > 0;
         withoutHidden(() => {
             ringCount = writeRingMatrices(
                 slots,
@@ -1546,7 +1564,22 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 rings.instanceMatrix.array as Float32Array,
                 lift,
             );
+            if (!marking) return;
+            diamondCount = writeDiamondMatrices(
+                slots,
+                frame.selected,
+                xz,
+                placed,
+                meshes.scales,
+                lift,
+                diamonds.mesh.instanceMatrix.array as Float32Array,
+            );
+            for (let i = 0; i < count; i++)
+                outlined[i] =
+                    placed[i] && frame.selected.has(slots.ids[i]) ? 1 : 0;
         });
+        diamonds.show(diamondCount);
+        marcherBodies?.setOutlined(marking ? outlined : null, xz, lift);
         // With no selection there is nothing to upload (P5.1).
         if (ringCount > 0 || rings.count > 0)
             rings.instanceMatrix.needsUpdate = true;
@@ -1570,6 +1603,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 </>
             )}
             <primitive object={meshes.rings} />
+            <primitive object={meshes.diamonds.mesh} />
         </>
     );
 }

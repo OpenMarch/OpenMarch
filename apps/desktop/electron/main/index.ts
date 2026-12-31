@@ -1254,9 +1254,11 @@ function initGetters() {
     // Create Export Directory
     ipcMain.handle(
         "export:createExportDirectory",
-        async (_, defaultName: string) => {
+        async (_, defaultName: string, fieldImage?: Uint8Array) => {
             await publishBeforeExport();
-            return await (await pdfExport()).createExportDirectory(defaultName);
+            return await (
+                await pdfExport()
+            ).createExportDirectory(defaultName, fieldImage);
         },
     );
 

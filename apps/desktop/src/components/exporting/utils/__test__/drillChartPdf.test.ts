@@ -137,6 +137,291 @@ describe("renderDrillChartPdf", () => {
         expect(text).toContain("Big hit, then hold & turn");
     });
 
+    it("prints angle brackets and ampersands in notes as typed", async () => {
+        const pdf = await renderDrillChartPdf(
+            args({
+                pages: [
+                    page("0"),
+                    page(
+                        "1",
+                        "<h2>Set &lt;A&gt;</h2><p>Horns up &lt;fast&gt; &amp; <strong>x &lt; y</strong> &amp;lt;</p>",
+                    ),
+                ],
+                notesAppendixPages: [
+                    { pageName: "1", notes: "<p>Then &lt;p&gt; slow</p>" },
+                ],
+            }),
+        );
+        const text = drawnText(pdf).replace(/\n/g, "");
+
+        expect(text).toContain("Set <A>");
+        expect(text).toContain("Horns up <fast> & x < y &lt;");
+        expect(text).toContain("Then <p> slow");
+    });
+
+    it("prints the text after a heading in notes", async () => {
+        const text = drawnText(
+            await renderDrillChartPdf(
+                args({
+                    pages: [
+                        page("0"),
+                        page("1", "<h1>Opener</h1><p>Horns up</p>"),
+                    ],
+                }),
+            ),
+        );
+
+        expect(text).toContain("Opener");
+        expect(text).toContain("Horns up");
+    });
+
+    describe("lines of notes", () => {
+        /** Each line drawn in the notes column, with its bold text in *asterisks* */
+        const noteLines = async (notes: string): Promise<string[]> => {
+            const pdf = await renderDrillChartPdf(
+                args({ svgPages: [svg(false)], pages: [page("0", notes)] }),
+            );
+            const raw = latin1(pdf);
+            const boldFonts = new Set(
+                [...raw.matchAll(/\/(F\d+) (\d+) 0 R/g)]
+                    .filter(([, , id]) =>
+                        raw.match(
+                            new RegExp(
+                                `\\n${id} 0 obj\\s*<<[^>]*Helvetica-Bold`,
+                            ),
+                        ),
+                    )
+                    .map(([, name]) => name),
+            );
+            expect(boldFonts.size).toBeGreaterThan(0);
+
+            const content = [
+                ...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g),
+            ]
+                .map(([, data]) => {
+                    try {
+                        return inflateSync(
+                            Buffer.from(data!, "latin1"),
+                        ).toString("latin1");
+                    } catch {
+                        return "";
+                    }
+                })
+                .join("\n");
+            const lines = new Map<string, { text: string; bold: boolean }[]>();
+            for (const [, x, y, font, array] of content.matchAll(
+                /1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+\/(F\d+) [\d.]+ Tf[^[]*\[([^\]]*)\] TJ/g,
+            )) {
+                // The notes column, above the footer
+                if (Number(x) < 500 || Number(y) < 22) continue;
+                const text = [...array!.matchAll(/<([0-9a-f]*)>/gi)]
+                    .map(([, hex]) =>
+                        Buffer.from(hex!, "hex").toString("latin1"),
+                    )
+                    .join("")
+                    // PDFKit writes "•" as WinAnsi's 0x95
+                    .replace("", "•");
+                const line = lines.get(y!) ?? [];
+                const bold = boldFonts.has(font!);
+                if (line.at(-1)?.bold === bold) line.at(-1)!.text += text;
+                else line.push({ text, bold });
+                lines.set(y!, line);
+            }
+            const all = [...lines.values()].map((line) =>
+                line
+                    .map(({ text, bold }) => (bold ? `*${text}*` : text))
+                    .join(""),
+            );
+            return all.slice(all.indexOf("*Notes:*") + 1);
+        };
+
+        it.each([
+            [
+                "a line break",
+                "<p><strong>One<br>Two</strong> three</p>",
+                ["*One*", "*Two* three"],
+            ],
+            [
+                "several line breaks",
+                "<p>Go <b>one<br><br>two<br>three</b></p><p>four</p>",
+                ["Go *one*", "*two*", "*three*", "four"],
+            ],
+            [
+                "a line break in a list item",
+                "<ul><li><p><strong>One<br>Two</strong></p></li></ul>",
+                ["• *One*", "*Two*"],
+            ],
+            [
+                "paragraphs",
+                "<strong><p>One</p><p>Two</p></strong><p>three</p>",
+                ["*One*", "*Two*", "three"],
+            ],
+            [
+                "bold inside it",
+                "<p><strong>One <b>two</b> three</strong> four</p>",
+                ["*One two three* four"],
+            ],
+        ])("keeps bold across %s", async (_, html, expected) => {
+            expect(await noteLines(html)).toEqual(expected);
+        });
+
+        it.each([
+            [
+                "items without paragraphs",
+                "<ul><li>One</li><li>Two</li></ul><p>After</p>",
+                ["• One", "• Two", "After"],
+            ],
+            [
+                "nested items without paragraphs",
+                "<ul><li>Parent<ul><li>Child</li></ul></li><li>Next</li></ul>",
+                ["• Parent", "• Child", "• Next"],
+            ],
+            [
+                "text around a list",
+                "Before<ul><li>One</li></ul>After",
+                ["Before", "• One", "After"],
+            ],
+            [
+                "a heading that starts an item",
+                "<ul><li><h2>Head</h2><p>Text</p></li></ul>",
+                ["*• Head*", "Text"],
+            ],
+            [
+                "a line break that starts an item",
+                "<ul><li><p><br>One</p></li></ul>",
+                ["• One"],
+            ],
+            [
+                "an empty item",
+                "<ul><li><p></p></li><li><p>Two</p></li></ul>",
+                ["•", "• Two"],
+            ],
+            [
+                "a line break in a heading",
+                "<h1>One<br>Two</h1><p>Three</p>",
+                ["*One*", "*Two*", "Three"],
+            ],
+            ["a small heading", "<h4>One</h4><p>Two</p>", ["One", "Two"]],
+        ])("prints %s on the right lines", async (_, html, expected) => {
+            expect(await noteLines(html)).toEqual(expected);
+        });
+    });
+
+    describe("long notes", () => {
+        /** What's drawn in the notes column of a one-page chart, piece by piece */
+        const notesOf = async (
+            notes: string,
+            overrides: Partial<DrillChartPdfArgs> = {},
+        ) => {
+            const pdf = await renderDrillChartPdf(
+                args({
+                    svgPages: [svg(false)],
+                    pages: [page("0", notes)],
+                    ...overrides,
+                }),
+            );
+            const text = drawnText(pdf);
+            return {
+                pages: pageCount(pdf),
+                notes: text
+                    .slice(text.indexOf("Notes:\n") + "Notes:\n".length)
+                    .split("\nExported ")[0]!
+                    .split("\n"),
+            };
+        };
+        // PDFKit writes "…" as WinAnsi's 0x85
+        const ELLIPSIS = "\x85";
+        const lines = (count: number) =>
+            Array.from({ length: count }, (_, i) => `Line ${i}`);
+
+        it.each([
+            [
+                "a 600-character paragraph",
+                `<p>${"Horns up on four. ".repeat(34)}</p>`,
+            ],
+            [
+                "twelve short paragraphs",
+                lines(12)
+                    .map((line) => `<p>${line}</p>`)
+                    .join(""),
+            ],
+            ["twelve lines", `<p>${lines(12).join("<br>")}</p>`],
+            [
+                "bold and plain words",
+                `<p>${"Horns <strong>up on</strong> four. ".repeat(34)}</p>`,
+            ],
+            ["a long word", `<p>${"a".repeat(600)}</p>`],
+            [
+                "headings",
+                lines(6)
+                    .map((line) => `<h1>${line}</h1>`)
+                    .join(""),
+            ],
+        ])("cuts %s to its page", async (_, html) => {
+            const marcher = await notesOf(html);
+            expect(marcher.pages).toBe(1);
+            expect(marcher.notes.at(-1)!.endsWith(ELLIPSIS)).toBe(true);
+
+            // The overview's wider column holds some of these whole
+            const overview = await notesOf(html, { individualCharts: false });
+            expect(overview.pages).toBe(1);
+        });
+
+        it.each([15, 17, 40])(
+            "prints notes that start with %i blank lines above the footer",
+            async (blank) => {
+                const html = `<p>${"<br>".repeat(blank)}Hello</p>`;
+                for (const individualCharts of [true, false]) {
+                    const { pages, notes } = await notesOf(html, {
+                        individualCharts,
+                    });
+                    expect(pages).toBe(1);
+                    expect(notes).toEqual(["Hello"]);
+                }
+            },
+        );
+
+        it("keeps notes that fit whole", async () => {
+            const { pages, notes } = await notesOf(
+                "<p>One</p><p>Two</p><p>Three</p><p>Four</p>",
+            );
+            expect(pages).toBe(1);
+            expect(notes).toEqual(["One", "Two", "Three", "Four"]);
+        });
+
+        it("marks the last line that fits when the rest is left out", async () => {
+            const { notes } = await notesOf(
+                lines(12)
+                    .map((line) => `<p>${line}</p>`)
+                    .join(""),
+            );
+            expect(notes).toEqual([
+                "Line 0",
+                "Line 1",
+                "Line 2",
+                "Line 3",
+                `Line 4${ELLIPSIS}`,
+            ]);
+        });
+
+        it("still prints them whole in the appendix", async () => {
+            const html = lines(80)
+                .map((line) => `<p>${line}.</p>`)
+                .join("");
+            const pdf = await renderDrillChartPdf(
+                args({
+                    svgPages: [svg(false)],
+                    pages: [page("0", html)],
+                    notesAppendixPages: [{ pageName: "0", notes: html }],
+                }),
+            );
+            const text = drawnText(pdf);
+            // One chart, then the appendix over two pages
+            expect(pageCount(pdf)).toBe(3);
+            for (const line of lines(80)) expect(text).toContain(`${line}.`);
+        });
+    });
+
     it("leaves out coordinates on the overview chart", async () => {
         const text = drawnText(
             await renderDrillChartPdf(
@@ -202,6 +487,20 @@ describe("fieldImageDataUri", () => {
     it("is null without an image", () => {
         expect(fieldImageDataUri(null)).toBeNull();
         expect(fieldImageDataUri(new Uint8Array())).toBeNull();
+    });
+
+    it.each([
+        ["png", "89504e470d0a1a0a"],
+        ["jpeg", "ffd8ffe000104a46"],
+        ["gif", "474946383961"],
+        ["webp", "524946461c00000057454250"],
+        // Not one it knows: as before
+        ["png", "00000020667479706176"],
+    ])("says the image is a %s", (type, hex) => {
+        const image = Uint8Array.from(Buffer.from(hex, "hex"));
+        expect(fieldImageDataUri(image)).toMatch(
+            new RegExp(`^data:image/${type};base64,`),
+        );
     });
 
     it("encodes large images like Node's base64", () => {
