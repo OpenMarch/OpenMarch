@@ -3,7 +3,10 @@ import { create } from "zustand";
 import { db } from "@/global/database/db";
 import { readAllShapeRecipes } from "@/db-functions/shapeRecipes";
 import { readTimelineEndBeats } from "@/db-functions/timelines";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import {
     displayedBeat,
     useTimelineSelectionStore,
@@ -51,13 +54,16 @@ async function readPlacedRecipes() {
     return { recipes, ends };
 }
 
-/** Reads the recipes again; calls while a read runs fold into one more read after it */
+/**
+ * Reads the recipes again; calls while a read runs fold into one more read after it. Under the
+ * write lock, so it never sees rows an edit rolls back
+ */
 export function invalidatePlacedBoxes(): void {
     if (reading) {
         again = true;
         return;
     }
-    reading = readPlacedRecipes()
+    reading = withTimelineWriteLock(readPlacedRecipes)
         .then(({ recipes, ends }) => {
             const now = usePlacedBoxStore.getState();
             const next = {
@@ -76,7 +82,7 @@ export function invalidatePlacedBoxes(): void {
         });
 }
 
-/** Settles once the recipes asked for so far are read back */
+/** Settles once the recipes asked for so far are read back. Don't await it inside the write lock */
 export async function placedBoxesRead(): Promise<void> {
     while (reading) await reading;
 }
