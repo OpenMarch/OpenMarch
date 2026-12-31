@@ -11,7 +11,11 @@ describe("startupShowToOpen", () => {
                 fromLaunch: undefined,
                 isPageEraFile: pageEra,
             }),
-        ).toEqual({ path: "/shows/new.dots", forgetRemembered: false });
+        ).toEqual({
+            path: "/shows/new.dots",
+            forgetRemembered: false,
+            askedFor: false,
+        });
     });
 
     it("doesn't reopen a 0.1 show after an update, and forgets it", () => {
@@ -21,7 +25,7 @@ describe("startupShowToOpen", () => {
                 fromLaunch: undefined,
                 isPageEraFile: pageEra,
             }),
-        ).toEqual({ path: "", forgetRemembered: true });
+        ).toEqual({ path: "", forgetRemembered: true, askedFor: false });
     });
 
     it("opens a 0.1 show the person launched the app with", () => {
@@ -31,7 +35,11 @@ describe("startupShowToOpen", () => {
                 fromLaunch: "/shows/old.dots",
                 isPageEraFile: pageEra,
             }),
-        ).toEqual({ path: "/shows/old.dots", forgetRemembered: false });
+        ).toEqual({
+            path: "/shows/old.dots",
+            forgetRemembered: false,
+            askedFor: true,
+        });
     });
 
     it("opens nothing when there's nothing to open", () => {
@@ -41,6 +49,6 @@ describe("startupShowToOpen", () => {
                 fromLaunch: undefined,
                 isPageEraFile: pageEra,
             }),
-        ).toEqual({ path: "", forgetRemembered: false });
+        ).toEqual({ path: "", forgetRemembered: false, askedFor: false });
     });
 });

@@ -39,6 +39,19 @@ function conversionErrorText(error: Error): string {
     return error.message;
 }
 
+/**
+ * Why a backup failed, for the dialog. The messages say themselves that the file wasn't changed,
+ * except for a backup that was stopped, where it's added here, and a file that isn't there.
+ */
+function backupErrorText(
+    failure: Parameters<ConvertOnOpenDialogs["backupFailed"]>[1],
+): string {
+    const error = t(failure.messageKey, failure.messageParams);
+    return failure.messageKey === "convertShow.backupError.stopped"
+        ? t("convertShow.openFailed.backupDetail", { error })
+        : error;
+}
+
 /** Native dialogs over `win` (or app-modal when there is no window yet, at startup). */
 export function electronConvertOnOpenDialogs(
     win: BrowserWindow | null,
@@ -65,9 +78,7 @@ export function electronConvertOnOpenDialogs(
                 message: t("convertShow.openFailed.backupMessage", {
                     fileName,
                 }),
-                detail: t("convertShow.openFailed.backupDetail", {
-                    error: t(failure.messageKey, failure.messageParams),
-                }),
+                detail: backupErrorText(failure),
                 buttons: [t("convertShow.openFailed.ok")],
             });
         },

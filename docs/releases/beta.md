@@ -119,7 +119,7 @@ The desktop app checks GitHub releases with electron-updater:
 - **Earlier 0.1.x versions, beta.1 and beta.2** have the same crash, so they don't update themselves either.
 - **A beta install** looks at the newest release in the feed, beta or full, and updates if it's newer. It only looks at the single newest one, though. If a `0.1.x` patch is published after the latest beta, beta installs see `0.1.8`, which is older than they are, and stop finding updates until the next beta is published.
 - **Nightlies** never auto-update.
-- **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases).
+- **The web editor** at editor.openmarch.com and **the website and user guide** at openmarch.com only take full releases (`web-editor.yaml` skips pre-releases).
 
 ## A version's first beta
 
@@ -132,7 +132,7 @@ Do the same for later versions (`prerelease/0.4` for `0.4.0-beta.1`).
 
 ## Ending the beta
 
-Once `main` holds the final version (`0.3.0`, bumped in its own pull request), tag `v0.3.0` on that main commit and publish it as a normal release with **Set as the latest release** ticked. `web-editor.yaml` deploys editor.openmarch.com, and the tag releases the Snap to every channel. Then start the next version's betas.
+Once `main` holds the final version (`0.3.0`, bumped in its own pull request), tag `v0.3.0` on that main commit and publish it as a normal release with **Set as the latest release** ticked. `web-editor.yaml` deploys editor.openmarch.com and openmarch.com with its user guide, and the tag releases the Snap to every channel. Then start the next version's betas.
 
 ## How 0.2.0 was released
 

@@ -2,6 +2,7 @@ import { test, expect } from "../fixtures.mjs";
 
 test("says when the window is too small, and comes back when it grows", async ({
     show,
+    touchScreen,
 }) => {
     const { page } = show;
     const notice = page.getByTestId("window-too-small");
@@ -20,6 +21,8 @@ test("says when the window is too small, and comes back when it grows", async ({
 
     await page.setViewportSize({ width: 768, height: 600 });
     await expect(notice).toBeHidden();
+    // This narrow, the touch layout's Inspector is a drawer
+    if (touchScreen) await page.getByTestId("inspector-tab").click();
     await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
 });
 

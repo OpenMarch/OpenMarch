@@ -258,6 +258,43 @@ function notifyHistoryChange(change: HistoryChange = {}): void {
     }
 }
 
+const rollbackListeners = new Set<(since: number) => void>();
+
+/**
+ * Calls `listener` after every `editTransaction` that fails (each edit, undo and redo is one),
+ * until the returned function unsubscribes it. `since` is when it began (`Date.now()`): it shares its
+ * connection with every read, so one made since may hold rows that were never saved (#907).
+ */
+export function subscribeRollbacks(
+    listener: (since: number) => void,
+): () => void {
+    rollbackListeners.add(listener);
+    return () => rollbackListeners.delete(listener);
+}
+
+/**
+ * `db.transaction` for a write that holds the write lock, telling `subscribeRollbacks` if it fails.
+ * With undo history, use `transactionWithHistory`.
+ */
+export const editTransaction = async <T>(
+    db: DbConnection,
+    func: (tx: DbTransaction) => Promise<T>,
+): Promise<T> => {
+    const since = Date.now();
+    try {
+        return await db.transaction(func);
+    } catch (error) {
+        for (const listener of [...rollbackListeners]) {
+            try {
+                listener(since);
+            } catch (listenerError) {
+                console.error("A rollback listener failed", listenerError);
+            }
+        }
+        throw error;
+    }
+};
+
 /** What the running `transactionWithHistory` does once it commits (`afterHistoryCommit`) */
 let commitCallbacks: (() => void)[] | null = null;
 
@@ -321,7 +358,7 @@ export const transactionWithHistory = async <T>(
         let stepGroup = 0;
         let bounds: HistoryBounds | undefined;
         // eslint-disable-next-line max-lines-per-function
-        const output = await db.transaction(async (tx) => {
+        const output = await editTransaction(db, async (tx) => {
             let result: T;
             // Renderer-only: a main-process log is an IPC round trip per edit (#1119)
             console.debug(`=========== start ${funcName} ============`);
@@ -958,7 +995,7 @@ async function executeHistoryActionUnlocked(
             // back and leaves the data, both stacks and the triggers unchanged (spec §6.1): the
             // switch of the triggers to the other stack, the new redo group and its pruning, the
             // replay, the removal of the replayed group, the group refresh and the switch back
-            const drained = await db.transaction(async (tx) => {
+            const drained = await editTransaction(db, async (tx) => {
                 // Switch the triggers so that the replay's inverses go to the other stack. In
                 // undo mode, don't clear the redo table while redoing.
                 if (type === "undo")
@@ -1151,7 +1188,7 @@ async function amendLatestUndoEntryUnlocked<T>(
     func: (tx: DbTransaction) => Promise<T>,
     after?: (tx: DbTransaction, result: T) => Promise<void>,
 ): Promise<{ amended: true; result: T } | { amended: false }> {
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await editTransaction(db, async (tx) => {
         if ((await getLatestUndoEntryTokenInTransaction(tx)) !== token)
             return null;
         const { history_undo } = schema;

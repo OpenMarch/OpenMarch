@@ -195,14 +195,13 @@ export function useLoadFileErrorHandler() {
             }
         };
         const unsubscribe = window.electron.onLoadFileResponse(explain);
-        // A refused open that closed the show reloads to the launch page, which explains it.
-        let unmounted = false;
+        // A show refused before this page loaded. Taking it clears it, so it's explained even if
+        // this effect was cleaned up meanwhile, as StrictMode does; the alert outlives the effect.
         void window.electron.takeLoadFileRefusal?.().then((resCode) => {
-            if (!unmounted && resCode !== null) explain(resCode);
+            if (resCode !== null) explain(resCode);
         });
 
         return () => {
-            unmounted = true;
             unsubscribe();
         };
     }, [setActions, setContent, setOpen, setTitle]);

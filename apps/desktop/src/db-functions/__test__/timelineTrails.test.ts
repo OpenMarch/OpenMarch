@@ -339,6 +339,7 @@ describeDbTests("Follow a drawn trail (AP-T1 to AP-T6)", (it) => {
                 reverse: false,
                 along: false,
                 geometry,
+                lineUp: null,
                 marcherIds: result.marcherIds,
             },
         ]);

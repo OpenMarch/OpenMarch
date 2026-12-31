@@ -1010,6 +1010,7 @@ test("change: the group menu takes a whole list, edits a row in place, and remov
 
 test("change: clicks draw an L, its corner holds a marcher until switched off, and it places with every point", async ({
     show,
+    touchScreen,
 }) => {
     const { page } = show;
     const grid = await fieldGrid(show);
@@ -1021,7 +1022,7 @@ test("change: clicks draw an L, its corner holds a marcher until switched off, a
         .toEqual(ALL);
     await page.keyboard.press("l");
     await expect(page.getByTestId("shape-tool-hint")).toContainText(
-        "click point after point",
+        touchScreen ? "tap point after point" : "click point after point",
     );
 
     // An L of 8 steps then 5: 8 marchers, 4 gaps of 2 on the long leg and 3 of 1⅔ on the short
@@ -1037,7 +1038,7 @@ test("change: clicks draw an L, its corner holds a marcher until switched off, a
     };
     await click(a);
     await expect(page.getByTestId("shape-tool-hint")).toContainText(
-        "removes the last point",
+        touchScreen ? "Tap to add points" : "removes the last point",
     );
     await click(b);
     // The next segment follows the pointer before it's clicked
@@ -1112,6 +1113,7 @@ test("change: clicks draw an L, its corner holds a marcher until switched off, a
 
 test("change: while clicking points, a right-click, Backspace and undo each take the last point back, down to the first, and the marchers stay", async ({
     show,
+    touchScreen,
 }) => {
     const { page } = show;
     const grid = await fieldGrid(show);
@@ -1148,12 +1150,22 @@ test("change: while clicking points, a right-click, Backspace and undo each take
         );
     };
     await click(a);
-    // The hint names the remove key, Enter and Escape, each as one keycap
+    // The hint names the remove key, Enter and Escape, each as one keycap; on a touch screen it
+    // names the taps, and has buttons for them
     const hint = page.getByTestId("shape-tool-hint");
-    await expect(hint).toContainText(
-        "removes the last point · Double-click or",
-    );
-    await expect(hint.locator("kbd.shortcut")).toHaveCount(3);
+    if (touchScreen) {
+        await expect(hint).toContainText(
+            "Tap to add points · Double-tap or Finish to end",
+        );
+        for (const name of ["Undo point", "Discard", "Finish"])
+            await expect(hint.getByRole("button", { name })).toBeVisible();
+        await expect(hint.locator("kbd.shortcut")).toHaveCount(0);
+    } else {
+        await expect(hint).toContainText(
+            "removes the last point · Double-click or",
+        );
+        await expect(hint.locator("kbd.shortcut")).toHaveCount(3);
+    }
     await click(b);
     for (const p of wrong) await click(p);
     // a, b, the three wrong points and the pointer's segment
@@ -1194,11 +1206,11 @@ test("change: while clicking points, a right-click, Backspace and undo each take
     await page.keyboard.press("Backspace");
     await click(a, "right");
     await expect(page.getByTestId("shape-tool-hint")).toContainText(
-        "removes the last point",
+        touchScreen ? "Tap to add points" : "removes the last point",
     );
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-tool-hint")).toContainText(
-        "click point after point",
+        touchScreen ? "tap point after point" : "click point after point",
     );
     const [row] = await show.query<{ count: number }>(
         "SELECT COUNT(*) AS count FROM marchers",
@@ -2018,7 +2030,8 @@ test("change: a placed Arc is outlined along its path however its marchers are s
     expect(drawn.length).toBeGreaterThan(8);
     const { zoom } = (await readField(page)).viewport;
     expect(bow(drawn)).toBeGreaterThan(2 * S * zoom);
-    await page.mouse.click(right + 150, bottom + 150);
+    // Empty field to its right: below it is the timeline's edge on a touch screen
+    await page.mouse.click(right + 150, topY);
     await expect
         .poll(async () => (await readField(page)).selection)
         .toEqual([]);
