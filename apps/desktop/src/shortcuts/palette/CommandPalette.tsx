@@ -14,7 +14,7 @@ import { bindingFromEvent, platformBinding } from "../bindings";
 import { getEffectiveBindings } from "../keymap";
 import type { Translate } from "../labels";
 import { isMacPlatform } from "../platform";
-import { searchItems } from "../search";
+import { clearBestMatch, searchItems } from "../search";
 import { useActionHandler } from "../useActionHandler";
 import { getActionPaletteItems } from "./actionSource";
 import {
@@ -81,7 +81,9 @@ interface Choice {
 /**
  * Browsing: "Suggested" (at the top level), then every other item under its group heading.
  * Searching: one ranked list of the whole tree below the branch shown, runnable items first, a
- * one-liner ("box 4x3 2") ahead of everything. Indexes are positions in the returned `items`.
+ * one-liner ("box 4x3 2") ahead of everything. An item that can't run still leads when it's
+ * clearly the one searched for, so Enter doesn't run the row after it ("face front" turning marchers
+ * who already face front to the back). Indexes are positions in the returned `items`.
  */
 function arrange(
     all: readonly PaletteItem[],
@@ -93,6 +95,8 @@ function arrange(
     items: PaletteItem[];
     sections: Section[];
     choices: Map<PaletteItem, Choice>;
+    /** The item listed first though it can't run: highlighted, and Enter does nothing */
+    blockedLead?: PaletteItem;
 } {
     const choices = new Map<PaletteItem, Choice>();
     if (query.trim() !== "") {
@@ -104,7 +108,7 @@ function arrange(
                 name,
                 ...(item.keywords ?? []),
             ]);
-            if (!prefill) return [];
+            if (!prefill || item.command.takes?.(prefill) === false) return [];
             const filled = {
                 ...item,
                 id: `${item.id}:filled`,
@@ -113,16 +117,24 @@ function arrange(
             choices.set(filled, { path, prefill });
             return [filled];
         });
-        const matches = searchItems(
-            tree.map((f) => f.item),
-            query,
-            (item) => [item.label, item.group, ...(item.keywords ?? [])],
-            (item) => Math.min(3, Math.log10(1 + (usage.get(item.id) ?? 0))),
+        const searched = tree.map((f) => f.item);
+        const fields = (item: PaletteItem) => [
+            item.label,
+            item.group,
+            ...(item.keywords ?? []),
+        ];
+        const matches = searchItems(searched, query, fields, (item) =>
+            Math.min(3, Math.log10(1 + (usage.get(item.id) ?? 0))),
         );
+        const runnableOneLiners = oneLiners.filter((item) => !item.disabled);
+        const best = clearBestMatch(searched, query, fields);
+        const blockedLead =
+            best?.disabled && runnableOneLiners.length === 0 ? best : undefined;
         const items = [
-            ...oneLiners.filter((item) => !item.disabled),
+            ...(blockedLead ? [blockedLead] : []),
+            ...runnableOneLiners,
             ...matches.filter((item) => !item.disabled),
-            ...matches.filter((item) => item.disabled),
+            ...matches.filter((item) => item.disabled && item !== blockedLead),
             ...oneLiners.filter((item) => item.disabled),
         ];
         return {
@@ -131,6 +143,7 @@ function arrange(
                 { items: items.map((item, index) => ({ item, index })) },
             ],
             choices,
+            blockedLead,
         };
     }
     const suggested = browsingBranch ? [] : pickSuggested(all, usage);
@@ -209,7 +222,7 @@ export default function CommandPalette() {
         [],
     );
 
-    const { items, sections, choices, trail } = useMemo(
+    const { items, sections, choices, trail, blockedLead } = useMemo(
         () => {
             // While closing, keep the last results so the exit animation doesn't show an empty list.
             if (!open) return lastArrangement.current;
@@ -239,8 +252,11 @@ export default function CommandPalette() {
         return () => clearTimeout(timer);
     }, [open, items.length, query]);
     const selectable = useMemo(
-        () => items.flatMap((item, index) => (item.disabled ? [] : [index])),
-        [items],
+        () =>
+            items.flatMap((item, index) =>
+                item.disabled && item !== blockedLead ? [] : [index],
+            ),
+        [items, blockedLead],
     );
 
     useEffect(() => setActiveIndex(selectable[0] ?? 0), [selectable]);

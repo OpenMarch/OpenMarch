@@ -79,15 +79,14 @@ function useSetFacing(
     useActionHandler(FACING_ACTIONS[pick], () => commands.setFacing(choice), {
         enabled: !isPlaying && commands.canSetFacing() && !checked,
         checked,
-        disabledReason: checked
-            ? undefined
-            : setReason(
-                  commands,
-                  isPlaying,
-                  false,
-                  "cues.reason.pausedFacing",
-                  commands.facingIds,
-              ),
+        disabledReason:
+            setReason(
+                commands,
+                isPlaying,
+                false,
+                "cues.reason.pausedFacing",
+                commands.facingIds,
+            ) ?? (checked ? tolgee.t("cues.reason.alreadyFacing") : undefined),
         label: sideName
             ? () => tolgee.t("actions.cues.setFacing", { item: sideName })
             : undefined,

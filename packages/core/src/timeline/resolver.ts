@@ -719,16 +719,24 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         const route = t.route == null ? null : routeGeo.get(t.route)?.walk;
         // R-13″: with its ends along the way, there is no destination path
         const along = t.dest == null && t.params?.ends === "along";
+        // R-9″: the corners the line-up keeps
+        const kept = t.params?.lineUp;
         const trail = along
-            ? makeAlongTrail(os, route)
-            : makeTrail(os, t.params?.waypoints ?? [], dest.walked, route);
+            ? makeAlongTrail(os, route, kept)
+            : makeTrail(
+                  os,
+                  t.params?.waypoints ?? [],
+                  dest.walked,
+                  route,
+                  kept,
+              );
         const pts = dests.get(tid)!;
         // each member's point: R-9's sample, or its own slot's destination (R-13′)
         const pointOf = keyed.map(([, s], q) => dest.member(q, m, s.row!.slot));
         const target = new Map<number, XY>(
             members.map((mm, q) => [mm, pts[pointOf[q]!]!]),
         );
-        const startDist = os.map((_, q) => trail.cum[q]!);
+        const { startDist } = trail;
         const ends = along
             ? alongEnds(
                   trail,
