@@ -1,6 +1,7 @@
 // Random utils that I don't know where else to put
 
 import { toast } from "sonner";
+import { repeatableToast } from "./repeatableToast";
 // Light helpers, kept in their own modules so the main process and its workers can load them
 // without `sonner` (P9.8).
 export { mainProcessLog } from "./mainProcessLog";
@@ -17,7 +18,7 @@ export { assert } from "./assert";
  */
 export const conToastError = (message: string, ...additional: any[]) => {
     console.error(message, ...additional);
-    toast.error(message, { id: `error:${message}` });
+    toast.error(message, repeatableToast(`error:${message}`));
 };
 
 /**

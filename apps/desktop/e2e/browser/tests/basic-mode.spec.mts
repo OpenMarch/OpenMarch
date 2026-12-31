@@ -212,9 +212,11 @@ async function expectMode(page: Page, mode: "Basic" | "Expert") {
     );
 }
 
-/** The Basic lock toast (`toastBasicLock`), in either of its wordings. */
+/** The Basic lock toast (`toastBasicLock`), in either of its wordings; not one that is fading out. */
 const lockToast = (page: Page) =>
-    page.locator("[data-sonner-toast]", { hasText: /uses? Expert moves/ });
+    page.locator('[data-sonner-toast][data-removed="false"]', {
+        hasText: /uses? Expert moves/,
+    });
 
 test("a drag at a page flag moves the marcher on that page only, and one Undo restores it", async ({
     show,
