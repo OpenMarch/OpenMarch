@@ -16,7 +16,9 @@ import {
     transactionWithHistory,
     withTimelineWriteLock,
 } from "../history";
+import { deletePagesWithMoves, deletePageYankWithMoves } from "../pageDelete";
 import {
+    deletePageFlags,
     movePageFlag,
     pageFlagCanLandOn,
     pageFlagMoveLimits,
@@ -614,6 +616,76 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
             ]);
             await undo;
             expect(await flags(db)).toEqual([12, 17, 25, 33, 36, 49]);
+        });
+
+        /** Each way a person deletes a page, and what it leaves of page 3 */
+        const deletes = [
+            [
+                "Delete page",
+                (db: DbConnection) =>
+                    deletePageFlags({ db, pageIds: new Set([3]) }),
+            ],
+            [
+                "Delete page and its moves",
+                (db: DbConnection) =>
+                    deletePagesWithMoves({ db, pageIds: new Set([3]) }),
+            ],
+            [
+                "Yank",
+                (db: DbConnection) =>
+                    deletePageYankWithMoves({ db, pageId: 3 }),
+            ],
+        ] as const;
+
+        for (const [name, deletePage] of deletes)
+            it.for([
+                ["pressed at once", true],
+                ["pressed once all is saved", false],
+            ] as const)(
+                `${name} after a run of arrow keys that are still waiting: the undo, %s, brings the page back`,
+                async ([, atOnce], { db, marchersAndPages: _ }) => {
+                    await setUpWithEarlierEdit(db);
+                    // As the timeline sends them: each waits for the one before it
+                    const run: Promise<unknown>[] = [];
+                    for (let i = 0; i < 4; i++)
+                        run.push(
+                            stepPageFlag({
+                                db,
+                                pageId: 1,
+                                by: 1,
+                                after: run[i - 1],
+                            }),
+                        );
+                    const deleted = deletePage(db);
+                    const edits = Promise.all([...run, deleted]);
+                    if (!atOnce) {
+                        await edits;
+                        expect(await flags(db)).toHaveLength(5);
+                    }
+                    await Promise.all([edits, performUndo(db)]);
+                    expect(await flags(db)).toEqual([13, 17, 25, 33, 36, 49]);
+                    // The steps are still an undo each
+                    await performUndo(db);
+                    expect(await flags(db)).toEqual([12, 17, 25, 33, 36, 49]);
+                },
+            );
+
+        it("deleting nothing (home) leaves a run of arrow keys to its own turns", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUpWithEarlierEdit(db);
+            let shown = () => {};
+            const after = new Promise<void>((resolve) => (shown = resolve));
+            const step = stepPageFlag({ db, pageId: 1, by: 1, after });
+            await deletePageFlags({ db, pageIds: new Set([0]) });
+            await deletePagesWithMoves({ db, pageIds: new Set([0]) });
+            await deletePageYankWithMoves({ db, pageId: 0 });
+            await withTimelineWriteLock(async () => {});
+            expect(await flags(db)).toEqual(START_FLAGS);
+            shown();
+            await step;
+            expect(await flags(db)).toEqual([10, 17, 25, 33, 36, 49]);
         });
 
         it("another edit during a run of arrow keys: the undo takes back that edit, and the run goes on", async ({

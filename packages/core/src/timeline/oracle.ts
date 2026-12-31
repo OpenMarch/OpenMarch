@@ -265,10 +265,10 @@ export function createOracle(db: TimelineSnapshot): Oracle {
         // R-13″: ends along the way (line-up, then the drawn part), no destination path
         const along = t.dest == null && t.params?.ends === "along";
         const trail = along
-            ? makeAlongTrail(origins, route)
-            : makeTrail(origins, wps, dest.walked, route);
+            ? makeAlongTrail(origins, route, t.params?.lineUp)
+            : makeTrail(origins, wps, dest.walked, route, t.params?.lineUp);
         const pointOf = keyed.map(([, s], q) => dest.member(q, m, s.row!.slot));
-        const startDist = origins.map((_, q) => trail.cum[q]!);
+        const { startDist } = trail;
         const pts = destinationsOf(t, db.shapes);
         const ends = along
             ? alongEnds(
