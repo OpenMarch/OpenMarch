@@ -2,7 +2,10 @@ import { type Measure, type Beat } from "./utils";
 import { SAMPLE_RATE } from "./tone_creator";
 import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "./tones";
 
-/** How loud the loudest click is, of 1. The app's volume can double it without clipping. */
+/**
+ * How loud the loudest click is on its own, of 1: the app's volume can double it without clipping.
+ * Clicks that overlap add up.
+ */
 const CLICK_PEAK = 0.5;
 
 /**

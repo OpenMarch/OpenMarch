@@ -4,8 +4,15 @@ import { SAMPLE_RATE } from "../tone_creator";
 import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "../tones";
 import type { Beat, Measure } from "../utils";
 
-const peakOf = (samples: Float32Array) =>
-    samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+/** A plain loop: the longest track here has 79 million samples */
+function peakOf(samples: Float32Array) {
+    let peak = 0;
+    for (let i = 0; i < samples.length; i++) {
+        const absVal = Math.abs(samples[i]!);
+        if (absVal > peak) peak = absVal;
+    }
+    return peak;
+}
 
 /** The track scaled over every sample, silence included: what the track must equal. */
 function fullPassTrack(
@@ -32,7 +39,8 @@ function fullPassTrack(
     // The loudest click at half of full scale, or less where overlapping ones would clip
     const loudest = Math.max(peakOf(click), peakOf(accentClick));
     const divisor = Math.max(peakOf(output), loudest / 0.5);
-    for (let i = 0; i < output.length; i++) output[i]! /= divisor;
+    for (let i = 0; i < output.length; i++)
+        if (output[i] !== 0) output[i]! /= divisor;
     return output;
 }
 
