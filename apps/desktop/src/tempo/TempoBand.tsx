@@ -1066,7 +1066,10 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                           to: measureLabel(to - 1),
                       }),
             range: { from, to },
-            onCommit: (value) => {
+            onCommit: (value, typed) => {
+                // Within one tempo stretch, nothing typed is no edit. Over several, the box shows
+                // the first one's tempo and Enter gives it to them all
+                if (!typed && to <= (segmentAt(from)?.to ?? from)) return;
                 const parsed = parseTempo(value);
                 if ("tempo" in parsed)
                     setTempo(from, to, parsed.tempo[0], parsed.tempo[1]);
@@ -1779,7 +1782,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                 where: measureLabel(b),
             }),
             range: { from: b, to: b + 1 },
-            onCommit: (value) => {
+            onCommit: (value, typed) => {
+                if (!typed) return;
                 const seconds = Number(value.replace(/s$/i, "").trim());
                 if (!(seconds >= 0.05 && seconds <= 600)) {
                     toast.error(t("tempoMode.band.toast.holdInvalid"));

@@ -56,6 +56,8 @@ const deps = {
     caches,
     fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
     scope: worker.registration.scope,
+    storage: navigator.storage,
+    locks: navigator.locks,
 };
 
 /**
