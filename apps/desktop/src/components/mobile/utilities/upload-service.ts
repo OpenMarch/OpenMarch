@@ -214,16 +214,20 @@ export async function uploadDatabaseToServer(
 
         return { ...revisionUploadResult, simplified, partLeftOut };
     } catch (error) {
+        // No answer: passed on as it is, for the form to say why
+        if (error instanceof EditorApiError && error.status === undefined)
+            throw error;
         const errorMessage =
             error instanceof Error ? error.message : String(error);
-        // Keep the HTTP status so callers can tell an expired ensemble (403)
-        throw new EditorApiError(
-            tolgee.t(
-                "mobileExport.revision.uploadFailed",
-                "Upload failed: {error}",
-                { error: errorMessage },
-            ),
-            editorApiStatus(error),
+        const message = tolgee.t(
+            "mobileExport.revision.uploadFailed",
+            "Upload failed: {error}",
+            { error: errorMessage },
         );
+        // Keep the HTTP status so callers can tell an expired ensemble (403).
+        // A failure on this computer isn't a request's, so it's a plain Error
+        throw error instanceof EditorApiError
+            ? new EditorApiError(message, error.status)
+            : new Error(message);
     }
 }

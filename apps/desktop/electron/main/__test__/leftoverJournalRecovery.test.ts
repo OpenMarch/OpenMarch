@@ -23,6 +23,8 @@ const sha256 = (filePath: string) =>
 
 /** Permissions don't stop root, so the unreadable-journal cases can't happen there. */
 const isRoot = process.getuid?.() === 0;
+/** On Windows `chmod` only sets the read-only flag: it can't make a file unreadable or a folder read-only. */
+const lacksModes = isRoot || process.platform === "win32";
 
 function createDb(filePath: string) {
     const db = new DatabaseSync(filePath);
@@ -139,7 +141,7 @@ describe("recoverFromLeftoverJournal", () => {
         ]);
     });
 
-    it.skipIf(isRoot)(
+    it.skipIf(lacksModes)(
         "keeps a sound show as it is when the journal can't be read",
         () => {
             fs.writeFileSync(journalPathFor(showPath), Buffer.alloc(1024, 7));
@@ -164,7 +166,7 @@ describe("recoverFromLeftoverJournal", () => {
         },
     );
 
-    it.skipIf(isRoot)(
+    it.skipIf(lacksModes)(
         "changes nothing when neither the played-back copy nor the show alone is sound",
         () => {
             tearMidSave(showPath);
@@ -183,7 +185,7 @@ describe("recoverFromLeftoverJournal", () => {
         },
     );
 
-    it.skipIf(isRoot)(
+    it.skipIf(lacksModes)(
         "changes nothing when it can't write in the show's folder",
         () => {
             tearMidSave(showPath);

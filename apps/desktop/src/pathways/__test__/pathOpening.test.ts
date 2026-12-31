@@ -11,6 +11,7 @@ import {
     selectPoint,
     setPathHidden,
     showPath,
+    finishDrawing,
     startDrawing,
     usePathPenStore,
 } from "../pathPenStore";
@@ -151,6 +152,13 @@ describe("closing it", () => {
         // Another move of the marcher's
         showPath(target(6, 8), "T4");
         expect(phase()).toBe("closed");
+    });
+
+    it("a click on a path's own end spot with nothing placed closes the drawing at once", () => {
+        startDrawing(target(5), "T4");
+        void finishDrawing(null, true);
+        // before anything else can happen: only a stored trail has something to look up first
+        expect(usePathPenStore.getState().session!.phase).toBe("closed");
     });
 
     it("a drawing cancelled over a stored path shows that path again, closed; over none, nothing", () => {

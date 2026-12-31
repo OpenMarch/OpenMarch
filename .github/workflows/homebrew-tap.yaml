@@ -1,0 +1,282 @@
+# Updates Casks/openmarch.rb in OpenMarch/homebrew-tap whenever a stable
+# release is published (or when run manually for the latest published tag).
+#
+# `prepare` verifies both macOS DMGs and runs `brew style` without access to
+# secrets. `publish` runs in a clean job with only the HOMEBREW_TAP_DEPLOY_KEY
+# SSH deploy key (write access on OpenMarch/homebrew-tap), matching
+# publish-website.yaml. See docs/releases/homebrew.md for setup and graduation.
+name: Homebrew Tap
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Latest published release tag to sync (e.g. v0.2.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    # Skip forks, drafts, and pre-releases (betas and nightlies).
+    if: >-
+      github.repository == 'OpenMarch/OpenMarch' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (!github.event.release.prerelease && !github.event.release.draft))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      arm64: ${{ steps.release.outputs.arm64 }}
+      x64: ${{ steps.release.outputs.x64 }}
+      changed: ${{ steps.cask.outputs.changed }}
+      cask_exists: ${{ steps.cask.outputs.exists }}
+    steps:
+      - name: Resolve release and verify checksums
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          skip_or_fail() {
+            if [ "$EVENT" = "workflow_dispatch" ]; then
+              echo "::error::$1"
+              exit 1
+            fi
+            echo "::notice::$1"
+            exit 0
+          }
+
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            skip_or_fail "Skipping $TAG: not a stable vX.Y.Z tag"
+          fi
+
+          release_json=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
+          is_draft=$(jq -r '.draft' <<< "$release_json")
+          is_prerelease=$(jq -r '.prerelease' <<< "$release_json")
+          if [ "$is_draft" = "true" ] || [ "$is_prerelease" = "true" ]; then
+            skip_or_fail "Skipping $TAG: release is a draft or pre-release"
+          fi
+
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')
+          if [ "$TAG" != "$latest" ]; then
+            skip_or_fail "Skipping $TAG: latest published release is $latest"
+          fi
+
+          for arch in arm64 x64; do
+            asset_name="OpenMarch-macos-${arch}.dmg"
+            want=$(jq -r --arg name "$asset_name" \
+              '[.assets[] | select(.name == $name) | .digest // ""] | if length == 1 then .[0] else "" end' \
+              <<< "$release_json")
+            if [[ ! "$want" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::$asset_name is missing from $TAG or has no SHA-256 digest"
+              exit 1
+            fi
+
+            url="https://github.com/$GH_REPO/releases/download/$TAG/$asset_name"
+            tmp_file="$RUNNER_TEMP/$asset_name"
+            curl --fail --silent --show-error --location \
+              --retry 3 --retry-all-errors \
+              -o "$tmp_file" "$url"
+
+            got=$(sha256sum "$tmp_file" | awk '{print $1}')
+            rm -f "$tmp_file"
+
+            if [ "sha256:$got" != "$want" ]; then
+              echo "::error::$asset_name checksum mismatch (downloaded sha256:$got, expected $want)"
+              exit 1
+            fi
+
+            echo "${arch}=${got}" >> "$GITHUB_OUTPUT"
+          done
+
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out OpenMarch/homebrew-tap
+        if: steps.release.outputs.version != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenMarch/homebrew-tap
+          path: tap
+          persist-credentials: false
+
+      - name: Update cask
+        id: cask
+        if: steps.release.outputs.version != ''
+        working-directory: tap
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          ARM_SHA: ${{ steps.release.outputs.arm64 }}
+          INTEL_SHA: ${{ steps.release.outputs.x64 }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -f Casks/openmarch.rb ]; then
+            if [ -f tap_migrations.json ]; then
+              echo "::notice::OpenMarch has migrated to homebrew/cask; remove .github/workflows/homebrew-tap.yaml"
+              exit 0
+            fi
+            echo "::error::Casks/openmarch.rb not found in OpenMarch/homebrew-tap"
+            exit 1
+          fi
+
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          arm_sha = os.environ["ARM_SHA"]
+          intel_sha = os.environ["INTEL_SHA"]
+
+          cask_path = Path("Casks/openmarch.rb")
+          text = cask_path.read_text(encoding="utf-8")
+
+          replacements = [
+              (r'^(  version )"[^"]+"$', rf'\g<1>"{version}"', "version"),
+              (r'^(  sha256 arm: +)"[0-9a-f]{64}",$', rf'\g<1>"{arm_sha}",', "arm sha256"),
+              (r'^( +intel: +)"[0-9a-f]{64}"$', rf'\g<1>"{intel_sha}"', "intel sha256"),
+          ]
+
+          for pattern, repl, label in replacements:
+              text, count = re.subn(pattern, repl, text, flags=re.MULTILINE)
+              if count != 1:
+                  raise SystemExit(f"Expected 1 match for {label}, found {count}")
+
+          cask_path.write_text(text, encoding="utf-8")
+          PY
+
+          if git diff --quiet -- Casks/openmarch.rb; then
+            echo "OpenMarch/homebrew-tap is already at $VERSION with matching checksums"
+            exit 0
+          fi
+
+          git diff -- Casks/openmarch.rb
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Homebrew
+        if: >-
+          steps.cask.outputs.exists == 'true' &&
+          (steps.cask.outputs.changed == 'true' || github.event_name == 'workflow_dispatch')
+        uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c # 2026.12.28.1
+        with:
+          stable: true
+
+      - name: Verify cask style
+        if: >-
+          steps.cask.outputs.exists == 'true' &&
+          (steps.cask.outputs.changed == 'true' || github.event_name == 'workflow_dispatch')
+        run: |
+          set -euo pipefail
+          tap_dir="$(brew --repository)/Library/Taps/openmarch/homebrew-tap"
+          mkdir -p "$(dirname "$tap_dir")"
+          ln -sfn "$PWD/tap" "$tap_dir"
+          brew trust openmarch/tap
+          brew style --cask openmarch/tap/openmarch
+
+  # Runs in a clean job so HOMEBREW_TAP_DEPLOY_KEY never shares a runner or PATH
+  # with Homebrew's third-party Ruby gems or bottles. On manual dispatch when the
+  # tap is already up to date, runs a dry-run push to verify key auth and write
+  # access without creating a commit.
+  publish:
+    needs: [prepare]
+    if: >-
+      needs.prepare.outputs.changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' && needs.prepare.outputs.cask_exists == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: homebrew-tap-publish
+      cancel-in-progress: false
+    steps:
+      - name: Check out OpenMarch/homebrew-tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenMarch/homebrew-tap
+          path: tap
+          persist-credentials: false
+
+      - name: Commit and push to OpenMarch/homebrew-tap
+        working-directory: tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARM_SHA: ${{ needs.prepare.outputs.arm64 }}
+          INTEL_SHA: ${{ needs.prepare.outputs.x64 }}
+          CHANGED: ${{ needs.prepare.outputs.changed }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::HOMEBREW_TAP_DEPLOY_KEY secret is not configured. See docs/releases/homebrew.md."
+            exit 1
+          fi
+
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')
+          if [ "v$VERSION" != "$latest" ]; then
+            echo "::error::Refusing to sync v$VERSION: latest published release is now $latest"
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > ~/.ssh/known_hosts
+          test -s ~/.ssh/known_hosts
+
+          eval "$(ssh-agent -s)"
+          trap 'ssh-agent -k >/dev/null 2>&1 || true' EXIT
+          ssh-add - <<< "$DEPLOY_KEY"
+
+          if [ "$CHANGED" != "true" ]; then
+            git push --dry-run "git@github.com:OpenMarch/homebrew-tap.git" HEAD:refs/heads/main
+            echo "Verified HOMEBREW_TAP_DEPLOY_KEY write access; tap is already up to date at $VERSION"
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          arm_sha = os.environ["ARM_SHA"]
+          intel_sha = os.environ["INTEL_SHA"]
+
+          cask_path = Path("Casks/openmarch.rb")
+          text = cask_path.read_text(encoding="utf-8")
+
+          replacements = [
+              (r'^(  version )"[^"]+"$', rf'\g<1>"{version}"', "version"),
+              (r'^(  sha256 arm: +)"[0-9a-f]{64}",$', rf'\g<1>"{arm_sha}",', "arm sha256"),
+              (r'^( +intel: +)"[0-9a-f]{64}"$', rf'\g<1>"{intel_sha}"', "intel sha256"),
+          ]
+
+          for pattern, repl, label in replacements:
+              text, count = re.subn(pattern, repl, text, flags=re.MULTILINE)
+              if count != 1:
+                  raise SystemExit(f"Expected 1 match for {label}, found {count}")
+
+          cask_path.write_text(text, encoding="utf-8")
+          PY
+
+          if git diff --quiet -- Casks/openmarch.rb; then
+            echo "OpenMarch/homebrew-tap is already at $VERSION with matching checksums"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "openmarch $VERSION" -- Casks/openmarch.rb
+          git push "git@github.com:OpenMarch/homebrew-tap.git" HEAD:refs/heads/main

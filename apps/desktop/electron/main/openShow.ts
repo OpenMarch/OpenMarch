@@ -72,6 +72,33 @@ export function openOnce<T>(
     return run;
 }
 
+const pendingAnswers = new Map<string, (status: number) => void>();
+
+/**
+ * Queues an open (`openOnce`, `withOpenLock`). `answer` gets its status before the next open in
+ * the queue starts, so what it leaves behind is that next open's to clear. It's called once
+ * however often the file is asked for meanwhile, also when only a later request brings it.
+ */
+export function queueOpen(
+    filePath: string,
+    open: () => Promise<number>,
+    answer?: (status: number) => void,
+): Promise<number> {
+    const key = filePath ? path.resolve(filePath) : "";
+    if (answer) pendingAnswers.set(key, answer);
+    return openOnce(filePath, () =>
+        withOpenLock(async () => {
+            try {
+                const status = await open();
+                pendingAnswers.get(key)?.(status);
+                return status;
+            } finally {
+                pendingAnswers.delete(key);
+            }
+        }),
+    );
+}
+
 /** Number of opens queued or running; for tests. */
 export const pendingOpenCount = () => pendingOpens.size;
 

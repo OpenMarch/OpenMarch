@@ -8,7 +8,7 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
-import { withTimelineWriteLock } from "@/db-functions/history";
+import { editTransaction, withTimelineWriteLock } from "@/db-functions/history";
 import {
     addShowAssetInTransaction,
     hashShowAsset,
@@ -75,7 +75,7 @@ export const addShowFlagMutationOptions = (qc: QueryClient) =>
             // Hashed before the lock, so an edit never waits for it
             const hashes = await hashShowAsset(asset);
             const { ref } = await withTimelineWriteLock(() =>
-                db.transaction((tx) =>
+                editTransaction(db, (tx) =>
                     addShowAssetInTransaction({ tx, asset, hashes }),
                 ),
             );

@@ -69,6 +69,7 @@ import { db } from "./global/database/db";
 import {
     historyKeys,
     refreshAfterStoredCounts,
+    rereadAfterRollbacks,
 } from "./hooks/queries/useHistory";
 import tolgee from "./global/singletons/Tolgee";
 import { clearNewShowDialogSessionFlag } from "./utilities/openNewShowDialog";
@@ -266,6 +267,8 @@ function App() {
     }, [databaseIsReady]);
 
     useEffect(() => refreshAfterStoredCounts(queryClient), [databaseIsReady]);
+
+    useEffect(() => rereadAfterRollbacks(queryClient), []);
 
     useEffect(() => {
         if (databaseIsReady)
