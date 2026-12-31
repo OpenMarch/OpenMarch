@@ -59,6 +59,81 @@ describe("countContinuation", () => {
             }
     });
 
+    describe("a fermata isn't repeated", () => {
+        const fermata = (duration: number) => ({ duration, fermata: true });
+        const lengths = (
+            beats: Parameters<typeof countContinuation>[0]["beats"],
+            measureStarts: number[],
+            count = 8,
+        ) =>
+            continuedCounts(
+                countContinuation({ beats, measureStarts }),
+                count,
+            ).map((c) => c.duration);
+
+        it("on the last count, which reads as the one before it", () => {
+            const beats = show(0.5, 0.5, 0.5, 0.5, 0.6, 0.7, 0.8);
+            expect(lengths([...beats, fermata(4)], [1, 5])).toEqual([
+                0.6, 0.7, 0.8, 0.8, 0.6, 0.7, 0.8, 0.8,
+            ]);
+        });
+
+        it("on a downbeat, which reads as the last count of the measure before", () => {
+            const beats = [
+                ...show(0.5, 0.5, 0.5, 0.5),
+                fermata(3),
+                fermata(2),
+                { duration: 0.6 },
+                { duration: 0.6 },
+            ];
+            expect(lengths(beats, [1, 5], 4)).toEqual([0.5, 0.5, 0.6, 0.6]);
+        });
+
+        it("in the measure before, when the last one is short of it", () => {
+            const beats = [
+                ...show(0.5, 0.5, 0.5),
+                fermata(4),
+                { duration: 0.5 },
+            ];
+            expect(lengths(beats, [1, 5])).toEqual(repeat(8, 0.5));
+        });
+
+        it("at the start of the show, which reads as the first count after it", () => {
+            const beats = [{ duration: 0 }, fermata(4), { duration: 0.7 }];
+            expect(lengths(beats, [1], 4)).toEqual(repeat(4, 0.7));
+        });
+
+        it("without measures", () => {
+            expect(lengths([...show(0.4), fermata(4)], [], 2)).toEqual([
+                0.4, 0.4,
+            ]);
+        });
+
+        it("unless there's nothing else to go by", () => {
+            const beats = [{ duration: 0 }, fermata(3), fermata(2)];
+            expect(lengths(beats, [1], 3)).toEqual([2, 2, 2]);
+            expect(lengths(beats, [], 1)).toEqual([2]);
+        });
+
+        it("and storing counts after it changes none of the ones after those", () => {
+            const beats = [
+                ...show(0.5, 0.5, 0.5, 0.5, 0.6, 0.7, 0.8),
+                fermata(4),
+            ];
+            const ahead = lengths(beats, [1, 5], 20);
+            for (const k of [1, 3, 4, 6]) {
+                const grown = [
+                    ...beats,
+                    ...ahead.slice(0, k).map((duration) => ({ duration })),
+                ];
+                const starts = [1, 5, ...(k > 4 ? [9, 13] : [9])];
+                expect(lengths(grown, starts, 20 - k), `+${k}`).toEqual(
+                    ahead.slice(k),
+                );
+            }
+        });
+    });
+
     it("without measures, carries on at the last count's length", () => {
         const c = countContinuation({
             beats: show(0.5, 0.5, 0.4),
