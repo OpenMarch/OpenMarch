@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { searchItems, searchScore } from "../search";
+import { clearBestMatch, searchItems, searchScore } from "../search";
 
 describe("searchScore", () => {
     it("requires every word, in any order", () => {
@@ -42,5 +42,23 @@ describe("searchItems", () => {
 
     it("returns everything for an empty query", () => {
         expect(searchItems(items, "  ", (i) => [i])).toEqual(items);
+    });
+});
+
+describe("clearBestMatch", () => {
+    const best = (items: string[], query: string) =>
+        clearBestMatch(items, query, (i) => [i]);
+
+    it("is the one item that matches better than the rest", () => {
+        expect(best(["Export video", "Port settings"], "port")).toBe(
+            "Port settings",
+        );
+    });
+
+    it("is nothing when the best match is tied, or nothing matches", () => {
+        expect(
+            best(["Swap", "Port settings", "Port video"], "port"),
+        ).toBeUndefined();
+        expect(best(["Swap"], "port")).toBeUndefined();
     });
 });

@@ -47,6 +47,11 @@ export interface CommandRun {
 /** A palette item's command: began when chosen, null when it can't run now */
 export interface ParamCommand {
     begin(): CommandRun | null;
+    /**
+     * Whether what a one-liner types after the name can be answers, for a command that can tell
+     * without beginning; if not, it isn't offered. Absent, anything can be.
+     */
+    takes?(answers: readonly string[]): boolean;
 }
 
 /** A typed parameter with its label worked out, as the bar asks it ({@link ActionParam}) */
@@ -103,6 +108,9 @@ export function paramsCommand(
             );
         });
     return {
+        // Every param is a number, so a word is a search for another command: "face front". A number
+        // that's unfinished or out of range is left for the bar to say so
+        takes: ([first = ""]) => /^[-−+]?[.,]?\p{N}|^[-−+]$/u.test(first),
         begin: () => ({
             path,
             preview(answers) {
@@ -222,7 +230,8 @@ export function itemsAt(
 /**
  * A one-liner: a command's name then its answers, "box 4x3 2" for Box with 4 × 3 and 2. The
  * answers are split on spaces and commas, keeping sizes such as "4 x 3" or "4 by 3" whole.
- * Null when `query` doesn't start with one of `names` and a space.
+ * Null when `query` doesn't start with one of `names`, with or without the … it may end in, and a
+ * space.
  */
 export function oneLinerAnswers(
     query: string,
@@ -231,6 +240,7 @@ export function oneLinerAnswers(
     const q = query.trimStart().toLowerCase();
     const name = names
         .map((n) => n.toLowerCase())
+        .flatMap((n) => [n, n.replace(/…$/, "")])
         .filter((n) => n !== "" && q.startsWith(`${n} `))
         .sort((a, b) => b.length - a.length)[0];
     if (name === undefined) return null;

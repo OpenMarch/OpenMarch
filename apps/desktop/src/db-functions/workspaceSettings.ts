@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import * as z from "zod";
 import { DbConnection, DbTransaction } from "./types";
-import { withTimelineWriteLock } from "./history";
+import { editTransaction, withTimelineWriteLock } from "./history";
 import { schema } from "@/global/database/db";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
 
@@ -48,7 +48,7 @@ export async function updateWorkspaceSettings({
         // Initialize the workspace settings record if it doesn't exist
         await initializeWorkspaceSettingsUnderLock(db);
 
-        return await db.transaction(async (tx: DbTransaction) => {
+        return await editTransaction(db, async (tx: DbTransaction) => {
             await tx
                 .update(schema.workspace_settings)
                 .set({
