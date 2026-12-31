@@ -1830,6 +1830,8 @@ export async function finishDrawing(
         }
         return;
     }
+    // Everything saved is read again now, an earlier drawing's late save too
+    if (ok) savedUnseen = false;
     // A trail dragged out (step 4b): the stored trail is read again and shown as any trail is
     if (ok && session.follow) {
         usePathPenStore.setState((state) => ({
@@ -1851,7 +1853,7 @@ export async function finishDrawing(
             saved: state.saved + 1,
         }));
     // Escape while it was being saved let go of the drawing, not of the Follow tool
-    else if (now.follow?.grabbed !== null) closePath();
+    else if (!now.follow || now.follow.grabbed !== null) closePath();
 }
 
 /**

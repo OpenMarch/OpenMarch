@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { createOracle } from "../oracle";
 import { createCachedResolver } from "../resolver";
+import { lineUpThrough } from "../geom";
 import { lineUpToKeep, lineUpToRedraw } from "../keptLineUp";
 import { trailCornerCounts } from "../trailCorners";
 import { walkedPath, walkedPathPointAt } from "../walkedPath";
@@ -144,6 +145,8 @@ const redrawnFrom = (
         stored,
     );
 
+const everyone = (db: TimelineSnapshot) => db.marchers.map((m) => m.id);
+
 describe("the line a trail starts along (lineUpToKeep)", () => {
     it("is the earlier trail's way through the line, with the corner between two marchers", () => {
         expect(FIRST.spots[1]).toEqual([18, 0]);
@@ -158,39 +161,50 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(line).toEqual(KEPT);
     });
 
-    it("is null for a corner too slight to be off straight, and otherwise always valid", () => {
-        // two marchers half a unit before and after a corner of `degrees`
-        const corner = (degrees: number) => {
-            const a = (degrees * Math.PI) / 180;
-            const out = (d: number): XY => [
-                10 + d * Math.cos(a),
-                d * Math.sin(a),
-            ];
-            return keptIn(
-                show(
-                    [
-                        [0, 0],
-                        [1, 0],
-                    ],
-                    [
-                        {
-                            trail: [[10, 0], out(0.5)],
-                            spots: [[9.5, 0], out(0.5)],
-                        },
-                    ],
-                ),
-                [1, 2],
-            );
-        };
-        expect(corner(2)).toBeNull();
-        const line = corner(4);
-        expect(line).toHaveLength(3);
+    /** Two marchers `arm` before and `past` after a corner of `degrees` */
+    const roundCorner = (degrees: number, arm: number, past = arm) => {
+        const a = (degrees * Math.PI) / 180;
+        const out = (d: number): XY => [100 + d * Math.cos(a), d * Math.sin(a)];
+        return keptIn(
+            show(
+                [
+                    [0, 0],
+                    [arm + past, 0],
+                ],
+                [
+                    {
+                        trail: [[100, 0], out(past)],
+                        spots: [[100 - arm, 0], out(past)],
+                    },
+                ],
+            ),
+            [1, 2],
+        );
+    };
+
+    it("keeps a corner of 20 degrees or more that would be cut by more than half a unit", () => {
+        expect(roundCorner(19, 12)).toBeNull();
+        expect(roundCorner(21, 12)).toHaveLength(3);
+        // right angles, the chord 0.49 and 0.57 from the corner
+        expect(roundCorner(90, 0.7)).toBeNull();
+        expect(roundCorner(90, 0.8)).toHaveLength(3);
         expect(
             validatePathParams("follow_the_leader", {
                 waypoints: [],
-                lineUp: line!,
+                lineUp: roundCorner(90, 12)!,
             }),
         ).toEqual({ ok: true });
+    });
+
+    it("leaves a turn so sharp that a marcher just past it could stand on either arm", () => {
+        for (const degrees of [135, 150, 165, 169]) {
+            // on the second arm, within a quarter unit of the first
+            const close = 0.24 / Math.sin((degrees * Math.PI) / 180);
+            expect(roundCorner(degrees, 12, close), `${degrees}`).toBeNull();
+            expect(roundCorner(degrees, close, 12), `${degrees}`).toBeNull();
+            // and clear of it
+            expect(roundCorner(degrees, 12), `${degrees}`).toHaveLength(3);
+        }
     });
 
     it("is null when a marcher stands on the corner, when none is between them, or nobody followed", () => {
@@ -241,7 +255,113 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
     it("keeps the corner when the trail itself ends someone off its way, not beside the corner", () => {
         const db = show(HOMES, [FIRST]);
         db.transitions[1]!.points![0] = [16, 2];
-        expect(keptIn(db)).toEqual([[16, 2], [18, 0], ...KEPT.slice(1)]);
+        // without their spot: nobody goes there if they leave the later move
+        const kept = keptIn(db)!;
+        expect(kept).toEqual([[18, 0], ...KEPT.slice(1)]);
+        // past the corner, too
+        const aside = show(HOMES, [FIRST]);
+        aside.transitions[1]!.points![3] = [29, 3];
+        expect(keptIn(aside)).toEqual(KEPT);
+    });
+
+    it("keeps nothing after an almost straight trail, or one off a curve's own direction", () => {
+        const S = 12;
+        const row = Array.from({ length: 6 }, (_, q): XY => [2 * S * q, 0]);
+        const drag: XY = [
+            10 * S + 8 * S * Math.cos(0.026),
+            8 * S * Math.sin(0.026),
+        ];
+        const way: XY[] = [row[0]!, row[5]!, drag];
+        const nearly = show(row, [
+            {
+                trail: [drag],
+                spots: row.map((_, q) => along(way, 2 * S * q + 8 * S)),
+            },
+        ]);
+        expect(keptIn(nearly, everyone(nearly))).toBeNull();
+        for (const n of [10, 16, 24]) {
+            const r = (n * 2 * S) / (2 * Math.PI);
+            const circle = Array.from({ length: n }, (_, q): XY => {
+                const a = (2 * Math.PI * q) / n;
+                return [r * Math.cos(a), r * Math.sin(a)];
+            });
+            const a = (2 * Math.PI * (n - 1)) / n;
+            const last = circle.at(-1)!;
+            const on: XY = [
+                last[0] - S * Math.sin(a),
+                last[1] + S * Math.cos(a),
+            ];
+            const gap = Math.hypot(circle[1]![0] - r, circle[1]![1]);
+            const db = show(circle, [
+                {
+                    trail: [on],
+                    spots: circle.map((_, q) =>
+                        along([...circle, on], gap * q + S),
+                    ),
+                },
+            ]);
+            expect(keptIn(db, everyone(db)), `${n}`).toBeNull();
+        }
+    });
+
+    it("never sends anyone further than the earlier trail had them apart, also where it crosses itself", () => {
+        const S = 12;
+        const rnd = mulberry32(1409);
+        let kept = 0;
+        for (let k = 0; k < 600; k++) {
+            const n = 5 + (k % 8);
+            const homes = Array.from(
+                { length: n },
+                (_, q): XY => [2 * S * q, 0],
+            );
+            // legs of 1 to 8 steps, turning by eighths, often back over itself
+            const trail: XY[] = [];
+            let at = homes.at(-1)!;
+            let a = 0;
+            let length = 0;
+            for (let leg = 0; leg < 2 + (k % 5); leg++) {
+                const l = (1 + Math.floor(rnd() * 8)) * S;
+                at = [at[0] + l * Math.cos(a), at[1] + l * Math.sin(a)];
+                trail.push(at);
+                length += l;
+                a += ((rnd() < 0.5 ? -1 : 1) * Math.PI * (1 + (k % 3))) / 4;
+            }
+            const way = [homes[0]!, homes.at(-1)!, ...trail];
+            const db = show(homes, [
+                {
+                    trail,
+                    spots: homes.map((_, q) => along(way, 2 * S * q + length)),
+                },
+            ]);
+            const line = everyone(db);
+            for (const who of [line, line.filter(() => rnd() < 0.7)]) {
+                const lineUp = keptIn(db, who);
+                if (!lineUp) continue;
+                kept++;
+                for (const order of [who, [...who].reverse()]) {
+                    const spots = order.map(
+                        (m) => db.transitions[1]!.points![m - 1]!,
+                    );
+                    const d = lineUpThrough(spots, lineUp);
+                    const cum = [0];
+                    d.points.slice(1).forEach((p, i) => {
+                        const b = d.points[i]!;
+                        cum.push(
+                            cum[i]! + Math.hypot(p[0] - b[0], p[1] - b[1]),
+                        );
+                    });
+                    order.slice(1).forEach((m, i) => {
+                        const apart = Math.abs(m - order[i]!) * 2 * S;
+                        const walked = cum[d.at[i + 1]!]! - cum[d.at[i]!]!;
+                        expect(
+                            walked,
+                            `show ${k}, M${order[i]} to M${m}`,
+                        ).toBeLessThan(apart + 0.1);
+                    });
+                }
+            }
+        }
+        expect(kept).toBeGreaterThan(200);
     });
 
     /** A line standing at `homes`, `by` on along itself and then the way its front pair points */
@@ -260,7 +380,6 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         });
         return show(homes, [{ trail: [on], spots }]);
     };
-    const everyone = (db: TimelineSnapshot) => db.marchers.map((m) => m.id);
 
     it("keeps nothing for a line that stood in a curve or wavered: only corners", () => {
         for (const n of [5, 6, 7, 8, 9, 10, 12, 16]) {
@@ -423,13 +542,13 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
             trail: [
                 [20, 0],
                 [20, 2],
-                [14, 2],
+                [15, 2],
             ],
-            spots: homes.map((_, q) => along(snake, 2 * q + 14)),
+            spots: homes.map((_, q) => along(snake, 2 * q + 13)),
         };
         const db = show(homes, [leg]);
-        expect(leg.spots[0]).toEqual([14, 0]);
-        expect(leg.spots[7]).toEqual([14, 2]);
+        expect(leg.spots[0]).toEqual([13, 0]);
+        expect(leg.spots[7]).toEqual([15, 2]);
         expect(keptIn(db, [1, 8])).toBeNull();
     });
 });
@@ -548,14 +667,14 @@ describe("the line-up keeps its corners (spec R-9″)", () => {
 
     it("a third trail keeps the corner again when the second was short", () => {
         const short: Leg = {
-            trail: [[19, 5.5]],
-            spots: after(16.5),
+            trail: [[19, 5.25]],
+            spots: after(16.25),
             params: { waypoints: [], ends: "along", lineUp: KEPT },
         };
         expect(keptIn(show(HOMES, [FIRST, short]), LINE, 32)).toEqual([
-            [16.5, 0],
+            [16.25, 0],
             [19, 0],
-            [19, 5.5],
+            [19, 5.25],
         ]);
     });
 
@@ -615,6 +734,49 @@ describe("the line-up keeps its corners (spec R-9″)", () => {
             [1, 2],
             [0, 6],
         ]);
+    });
+
+    it("a curve beside a kept corner still has no counts of its own (TC-1)", () => {
+        let a = (65 * Math.PI) / 180;
+        const spots: XY[] = [
+            [18, 0],
+            [19, 1],
+        ];
+        for (let i = 0; i < 4; i++) {
+            const [x, y] = spots.at(-1)!;
+            spots.push([x + 2 * Math.cos(a), y + 2 * Math.sin(a)]);
+            a -= (25 * Math.PI) / 180;
+        }
+        const corners = trailCornerCounts({
+            origins: spots,
+            route: null,
+            lineUp: [spots[0]!, [19, 0], ...spots.slice(1)],
+            ends: { kind: "along", spots: spots.map(() => spots.at(-1)!) },
+            counts: 16,
+        });
+        expect(corners.map((c) => c.at)).toEqual([[19, 0]]);
+        // a kept corner no sharper than the marcher's bend beside it has its counts all the same
+        const mild = trailCornerCounts({
+            origins: [
+                [0, 0],
+                [8, 3],
+                [10, 3],
+                [12, 3],
+            ],
+            route: null,
+            lineUp: [
+                [0, 0],
+                [5, 0],
+                [8, 3],
+                [12, 3],
+            ],
+            ends: {
+                kind: "along",
+                spots: Array.from({ length: 4 }, (): XY => [12, 3]),
+            },
+            counts: 16,
+        });
+        expect(mild.map((c) => c.at)).toContainEqual([5, 0]);
     });
 
     it("agrees with the reference on random lines and random kept polylines", () => {

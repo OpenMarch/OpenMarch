@@ -95,6 +95,8 @@ interface Stretch {
     dirOut: XY | null;
     /** A leg of the line-up or the end line (through where marchers stand), not the drawn part */
     standing?: boolean;
+    /** R-9″: it starts at a kept corner, where nobody stands */
+    atKept?: boolean;
 }
 
 const unit = (v: XY): XY | null => {
@@ -108,13 +110,13 @@ const rotate = (u: XY, a: number): XY => [
 ];
 
 /**
- * Straight stretches through `pts` from distance `d0`, skipping repeated points. `stands` says
- * whether someone stands on a point (everyone does when absent).
+ * Straight stretches through `pts` from distance `d0`, skipping repeated points. `kept` says
+ * whether a point is a kept corner (R-9″), where nobody stands.
  */
 function polylineStretches(
     pts: readonly XY[],
     d0: number,
-    stands: (i: number) => boolean = () => true,
+    kept: (i: number) => boolean = () => false,
 ): Stretch[] {
     const out: Stretch[] = [];
     const cum = cumOf(pts);
@@ -127,7 +129,8 @@ function polylineStretches(
             a: pts[i - 1]!,
             dirIn: dir,
             dirOut: dir,
-            standing: stands(i - 1) && stands(i),
+            standing: true,
+            atKept: kept(i - 1),
         });
     }
     return out;
@@ -180,10 +183,10 @@ export function wayCorners(
     endLine: readonly XY[] | null,
     minTurn = CORNER_MIN_TURN,
 ): WayCorner[] {
-    // R-9″: a kept corner has nobody on it, so its legs aren't standing and it takes the plain rule
+    // R-9″: a kept corner has nobody on it, so it takes the plain rule
     const stood = new Set(trail.startDist);
     const stretches: Stretch[] = origins.length
-        ? polylineStretches(trail.lineUp, 0, (i) => stood.has(trail.cum[i]!))
+        ? polylineStretches(trail.lineUp, 0, (i) => !stood.has(trail.cum[i]!))
         : [];
     const lineLen = trail.startDist.at(-1) ?? 0;
     if (trail.drawn)
@@ -212,7 +215,8 @@ export function wayCorners(
         i > 0 &&
         i < stretches.length &&
         !!stretches[i - 1]!.standing &&
-        !!stretches[i]!.standing;
+        !!stretches[i]!.standing &&
+        !stretches[i]!.atKept;
     const corners: WayCorner[] = [];
     for (let i = 1; i < stretches.length; i++) {
         const turn = turns[i];

@@ -29,8 +29,15 @@ again later from an earlier move without moving marchers in saved shows.
 - **A click on a stored trail's end spot, with nothing placed, is a redraw when it takes the line round
   other corners** than it walks now. It saves the straight trail the drawing shows. Otherwise it closes
   the drawing and writes nothing, as Enter with nothing placed always does.
-- **A way that turns straight back along itself between two marchers keeps nothing**: a spot on it is
-  on both arms at once.
+- **Only a corner that would be cut is kept**: one the corner counts would call a corner (20° or more,
+  spec TC-1), more than half a field unit, about an inch, from the straight leg between its two
+  marchers. An almost straight trail stores nothing and leaves the file's version alone.
+- **Only what reads back is kept.** The line is stored when, read by place, it takes everyone from
+  marcher to marcher along the earlier trail, whichever end leads. Where someone could stand on two
+  parts of the way at once, nothing is kept: just past a very sharp turn, where it turns straight back
+  along itself, or where it crosses itself.
+- **A marcher off the earlier trail isn't on the stored line**, so nobody is sent by their spot once
+  they leave the move.
 - **A corner where someone left out of the line stands isn't kept**: a row of a staggered form goes
   straight past the other row, not through its spots.
 - **Marchers who left and are back on their spots keep the corner**, however they came back: it goes by
@@ -60,15 +67,12 @@ corners against slot numbers breaks when a marcher leaves and the slots close up
   followers get up to 0.75 steps from the path, the same as with no corner kept. In the six nudges
   measured it was never worse than without the kept corner. Drawing the later trail again doesn't
   help while they stand off the line; putting them back does.
-- Where the way through the line crosses itself, a marcher standing right on the crossing can be read on
-  the wrong pass, and that trail can then space its followers wrongly. It takes a loop shorter than the
-  line itself, a few steps across.
 - Curves are still walked marcher to marcher: only corners are kept, and a corner is what the corner
-  counts call one (spec TC-1), at any angle. So where marchers stood on two corners side by side, as in
+  counts call one. So where marchers stood on two corners side by side, as in
   a jog or a box, neither is kept, and the page after next still cuts them. Bends alone don't tell a jog
   from a staggered form, a wavering line or a tight circle: a rule by angle was tried and kept those too.
-- Where the way turns straight back at a marcher and that marcher later leaves the move, the others can
-  be read on the wrong arm.
+- An edit to the earlier page can put someone where two parts of the stored line pass each other, or
+  the marcher on a turn straight back can leave the move. The others can then be read on the wrong part.
 - A bent line placed with the shape tools has no trail behind it, so a trail out of it still goes
   straight from marcher to marcher.
 

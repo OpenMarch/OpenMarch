@@ -24,8 +24,15 @@ import type {
     XY,
 } from "./types";
 
-/** The smallest turn kept, in radians (1°): below it, a chord and the way are the same */
-const KEPT_MIN_TURN = Math.PI / 180;
+/**
+ * How far a corner between two marchers must be from the straight leg between them to be kept, in
+ * field units: half a unit is about an inch, and cutting less than that can't be seen. A show with
+ * a kept corner no longer opens in older versions, so it's only for a corner someone would cut.
+ */
+const KEPT_MIN_CUT = 0.5;
+
+/** How far a line-up read back may be from the way it was read from, between two marchers */
+const READ_BACK = 0.05;
 
 /**
  * How much longer than straight the way between two marchers may be when others of the earlier
@@ -67,7 +74,7 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
         endLine = line && (reverse ? [...line].reverse() : line);
     }
     return {
-        corners: wayCorners(trail, origins, endLine, KEPT_MIN_TURN),
+        corners: wayCorners(trail, origins, endLine),
         place: new Map(
             entry.members.map((m, q) => [
                 m,
@@ -81,14 +88,40 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
     };
 }
 
+/** How far `p` is from the straight leg `a` to `b` */
+function offLeg(p: XY, a: XY, b: XY): number {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const f =
+        l2 > 0
+            ? Math.max(
+                  0,
+                  Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2),
+              )
+            : 0;
+    return dist(p, [a[0] + dx * f, a[1] + dy * f]);
+}
+
+const lengthOf = (points: readonly XY[]): number =>
+    points.slice(1).reduce((d, p, i) => d + dist(points[i]!, p), 0);
+
 /**
- * Whether the way turns back along itself at `p` (within 10° of a half turn): the spots after it
- * are then on both arms at once, and which one a marcher stands on can't be told
+ * Whether a line standing at `spots` walks `legs` between its marchers with `kept` stored. It
+ * doesn't when someone could stand on two parts of the way at once: just past a very sharp turn,
+ * where it turns back along itself, or where it crosses itself.
  */
-function turnsBack(a: XY | undefined, p: XY, b: XY | undefined): boolean {
-    if (!a || !b) return false;
-    const ahead = (b[0] - p[0]) * (p[0] - a[0]) + (b[1] - p[1]) * (p[1] - a[1]);
-    return ahead < -Math.cos(Math.PI / 18) * dist(a, p) * dist(p, b);
+function readsBack(
+    spots: readonly XY[],
+    kept: readonly XY[],
+    legs: readonly number[],
+): boolean {
+    const { points, at } = lineUpThrough(spots, kept);
+    return legs.every(
+        (want, i) =>
+            Math.abs(lengthOf(points.slice(at[i]!, at[i + 1]! + 1)) - want) <=
+            READ_BACK,
+    );
 }
 
 /** `points` without those that lie on the straight line through their neighbours */
@@ -161,7 +194,9 @@ function readLineUp(
         // someone in the move who didn't walk its trail
         if (stood.some((s) => !s.place)) continue;
         if (stood[0]!.place!.q > stood[1]!.place!.q) stood.reverse();
-        const points: XY[] = [stood[0]!.at];
+        // someone off the way isn't on the line kept: the others would go by their spot without them
+        const points: XY[] = stood[0]!.place!.onWay ? [stood[0]!.at] : [];
+        const legs: number[] = [];
         let kept = 0;
         let sure = true;
         for (let i = 1; i < stood.length; i++) {
@@ -179,36 +214,42 @@ function readLineUp(
             const passed = [...way.place.values()].filter(
                 (p) => p.q > pa.q && p.q < pb.q && p.onWay,
             );
-            const between = way.corners.filter(
-                (c) =>
-                    c.d > pa.d + reach &&
-                    c.d < pb.d - reach &&
-                    !passed.some(
-                        (p) => Math.abs(p.d - c.d) <= LINE_UP_TOLERANCE,
-                    ),
-            );
-            if (!onWay && between.length > 0) sure = false;
-            const corners = onWay ? between : [];
+            let corners = way.corners
+                .filter(
+                    (c) =>
+                        c.d > pa.d + reach &&
+                        c.d < pb.d - reach &&
+                        !passed.some(
+                            (p) => Math.abs(p.d - c.d) <= LINE_UP_TOLERANCE,
+                        ),
+                )
+                .map((c) => c.at);
             if (
+                onWay &&
                 corners.length > 0 &&
                 pb.q - pa.q > 1 &&
                 pb.d - pa.d > SKIP_DETOUR * dist(a.at, b.at)
             )
                 return unknown;
+            if (corners.every((c) => offLeg(c, a.at, b.at) <= KEPT_MIN_CUT))
+                corners = [];
+            else if (!onWay) {
+                corners = [];
+                sure = false;
+            }
+            legs.push(lengthOf([a.at, ...corners, b.at]));
             kept += corners.length;
-            const leg = [a.at, ...corners.map((c) => c.at), b.at];
-            if (leg.some((p, j) => turnsBack(leg[j - 1], p, leg[j + 1])))
-                return unknown;
-            points.push(...leg.slice(1));
+            points.push(...corners);
+            if (pb.onWay) points.push(b.at);
         }
-        if (kept === 0) return { lineUp: null, sure };
-        // a slight corner close to its marchers may be straight enough to store nothing
-        const simple = withoutStraight(points);
-        if (simple.length < 3) return { lineUp: null, sure };
-        // a marcher where the way crosses itself may read on another pass, and no corner is walked
-        if (lineUpThrough(spots, simple).points.length === spots.length)
-            return unknown;
-        return { lineUp: simple, sure };
+        const lineUp = withoutStraight(points);
+        if (kept === 0 || lineUp.length < 3) return { lineUp: null, sure };
+        // only what reads back as it is, whichever end leads
+        const at = stood.map((p) => p.at);
+        return readsBack(at, lineUp, legs) &&
+            readsBack([...at].reverse(), lineUp, [...legs].reverse())
+            ? { lineUp, sure }
+            : unknown;
     }
     return unknown;
 }

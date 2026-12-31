@@ -1089,7 +1089,7 @@ class PathPenMode implements FieldMode {
             onEndSpot(s, pointer.field, env)
         ) {
             setDrawnPoints([...before, ...drawn.slice(0, -1)]);
-            void finishDrawing(enterAt(s, pointer.field, env));
+            void finishDrawing(enterAt(s, pointer.field, env), true);
             return true;
         }
         // The stroke ends on a corner, so a click after it draws a straight leg (owner): the

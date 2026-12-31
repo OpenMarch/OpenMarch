@@ -267,6 +267,24 @@ describeDbTests("A trail keeps an earlier trail's corner (#1400)", (it) => {
         }
     });
 
+    it("two trails almost straight on leave the file at its version", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await convertPagesToTimeline(db);
+        const [first, second] = await spotsAt(db, 9);
+        const leader = (await spotsAt(db, 9))[5]!;
+        const step = (second![0] - first![0]) / 2;
+        const drag = (window: typeof FIRST, at: XY) =>
+            dragTrail({ db, window, marcherIds: LINE, leaderId: 6, points: [{ at }], spacing: { kind: "keep" }, step, ends: "trail" }); // prettier-ignore
+        const on: XY = [leader[0] + 7 * step, leader[1] - 0.2 * step];
+        await drag(FIRST, on);
+        const version = await versionOf(db);
+        const then = await drag(SECOND, [on[0] + 8 * step, on[1]]);
+        expect((await paramsOf(db, then.transitionId)).lineUp).toBeUndefined();
+        expect(await versionOf(db)).toBe(version);
+    });
+
     it("a trail saved without it plays as it did until it's drawn again; Reverse keeps it", async ({
         db,
         marchersAndPages: _,

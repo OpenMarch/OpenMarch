@@ -286,6 +286,29 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         expect(await worst()).toBeCloseTo(before, 9);
     });
 
+    it("a straight stroke to its end spot keeps the corner as that click does", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, lineUp, kept, drawAgain } = await setUp(
+            db,
+            wrapper,
+        );
+        await drawAgain();
+        const along = (f: number): XY => [
+            turned[0] + (on[0] - turned[0]) * f,
+            turned[1] + (on[1] - turned[1]) * f,
+        ];
+        act(() => {
+            pathPenMode.press(pointer(along(0.1)), { isMac: false });
+            for (let f = 0.1; f <= 1; f += 0.02)
+                pathPenMode.move(pointer(along(f)));
+            pathPenMode.release(pointer(on), null);
+        });
+        await waitFor(async () => expect(await kept()).toEqual(lineUp));
+    });
+
     it("a trail with a point on the way becomes the straight one that click draws", async ({
         db,
         wrapper,
