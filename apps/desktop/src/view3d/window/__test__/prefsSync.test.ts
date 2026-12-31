@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { QUALITY_STORAGE_KEY } from "../qualityPreference";
 import { RESOLUTION_STORAGE_KEY } from "../renderPrefs";
+import { HIGHLIGHT_SELECTED_STORAGE_KEY } from "../selectionHighlight";
 import { startPrefsSync, useView3dSceneStore } from "../sceneStore";
 
 /** What the browser does in this window when another one saves a key. */
@@ -25,6 +26,14 @@ describe("startPrefsSync", () => {
         expect(s.qualityMode).toBe("low");
         expect(s.quality).toBe("low");
         expect(s.resolution).toBe("fast");
+    });
+
+    it("picks up the selection highlight turned off elsewhere", () => {
+        stop = startPrefsSync();
+        savedElsewhere(HIGHLIGHT_SELECTED_STORAGE_KEY, "0");
+        expect(useView3dSceneStore.getState().highlightSelected).toBe(false);
+        savedElsewhere(HIGHLIGHT_SELECTED_STORAGE_KEY, "1");
+        expect(useView3dSceneStore.getState().highlightSelected).toBe(true);
     });
 
     it("keeps an automatic drop to low when the quality is unchanged", () => {

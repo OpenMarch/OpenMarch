@@ -388,12 +388,13 @@ describeDbTests("the resolver in memory, offered to an edit", (it) => {
                 const committed = await settled(run());
                 // Straight after it, whatever is still pending, and inside the next edit
                 const now = await offered(db);
-                await settled(
+                // Rolled back. Only that error: a failed comparison in `offered` fails the test
+                await expect(
                     transactionWithHistory(db, "look", async (tx) => {
                         await offered(db, tx);
                         throw new Error("only looking");
                     }),
-                );
+                ).rejects.toThrow("only looking");
                 seen[now ? "reused" : "read"]++;
                 const count = ran.get(name) ?? { committed: 0, reusedAfter: 0 };
                 if (committed) count.committed++;
