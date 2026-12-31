@@ -20,6 +20,11 @@ export interface AudioClip {
 
 /** A clip cut off before its recording ends fades out over this long */
 export const CLIP_FADE_SECONDS = 0.05;
+/**
+ * A clip that starts partway into its recording fades in over this long: enough to take out the
+ * click, and short, so a clip that starts on a beat keeps its attack
+ */
+export const CLIP_FADE_IN_SECONDS = 0.005;
 
 /**
  * The whole of one recording, `offsetSeconds` into the show (negative: that much of it is
@@ -44,8 +49,13 @@ export interface ClipSpan {
     /** The show samples it is heard at: `begin` up to, not including, `end` */
     readonly begin: number;
     readonly end: number;
+    /**
+     * How many samples from `begin` it fades in over; 0 when it starts with its recording or
+     * with the show
+     */
+    readonly fadeIn: number;
     /** How many samples before `end` it fades out over; 0 when it isn't cut off */
-    readonly fade: number;
+    readonly fadeOut: number;
 }
 
 /** A span with its recording's samples */
@@ -67,15 +77,16 @@ export function placeClip(
     const start = sample(clip.start);
     const recordingEnd = start + length;
     const to = sample(clip.to);
-    const cut = to < recordingEnd;
     const begin = Math.max(start, sample(clip.from));
-    const end = cut ? to : recordingEnd;
+    const end = Math.min(to, recordingEnd);
     if (end <= begin) return null;
+    const samples = (seconds: number) => Math.round(seconds * sampleRate);
     return {
         start,
         begin,
         end,
-        fade: cut ? Math.round(CLIP_FADE_SECONDS * sampleRate) : 0,
+        fadeIn: begin > start && begin > 0 ? samples(CLIP_FADE_IN_SECONDS) : 0,
+        fadeOut: to < recordingEnd ? samples(CLIP_FADE_SECONDS) : 0,
     };
 }
 
@@ -93,16 +104,25 @@ export function addClips(
     scale: Float32Array,
 ): void {
     for (let c = 0; c < clips.length; c++) {
-        const { channels, start, begin, end, fade } = clips[c]!;
+        const { channels, start, begin, end, fadeIn, fadeOut } = clips[c]!;
         const samples = channels[Math.min(channel, channels.length - 1)]!;
         const shift = at - start;
         const from = Math.max(0, begin - at);
         const to = Math.min(length, end - at);
-        const faded = Math.min(to, Math.max(from, end - fade - at));
-        for (let i = from; i < faded; i++)
-            out[i]! += scale[i]! * samples[shift + i]!;
-        for (let i = faded; i < to; i++)
+        // At full level from `full` up to `tail`
+        const full = Math.min(to, Math.max(from, begin + fadeIn - at));
+        const tail = Math.min(to, Math.max(full, end - fadeOut - at));
+        // Fading in, and out too in a clip shorter than both
+        for (let i = from; i < full; i++)
             out[i]! +=
-                scale[i]! * samples[shift + i]! * ((end - at - i) / fade);
+                scale[i]! *
+                samples[shift + i]! *
+                ((at + i - begin + 1) / fadeIn) *
+                Math.min(1, (end - at - i) / fadeOut);
+        for (let i = full; i < tail; i++)
+            out[i]! += scale[i]! * samples[shift + i]!;
+        for (let i = tail; i < to; i++)
+            out[i]! +=
+                scale[i]! * samples[shift + i]! * ((end - at - i) / fadeOut);
     }
 }

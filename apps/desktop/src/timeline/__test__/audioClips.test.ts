@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     addClips,
+    CLIP_FADE_IN_SECONDS,
     CLIP_FADE_SECONDS,
     placeClip,
     recordingClip,
@@ -9,6 +10,7 @@ import {
 
 const RATE = 1000;
 const FADE = CLIP_FADE_SECONDS * RATE;
+const FADE_IN = CLIP_FADE_IN_SECONDS * RATE;
 const ONES = new Float32Array(4096).fill(1);
 const level = (value: number, length: number) =>
     new Float32Array(length).fill(value);
@@ -67,15 +69,24 @@ describe("placeClip", () => {
             expect(place({ to }, channels)).toMatchObject({
                 begin: 0,
                 end: 500,
-                fade: 0,
+                fadeIn: 0,
+                fadeOut: 0,
             });
     });
 
     it("fades one that is cut off before its end", () => {
         expect(place({ to: 0.4 }, channels)).toMatchObject({
             end: 400,
-            fade: FADE,
+            fadeOut: FADE,
         });
+    });
+
+    it("fades in only a clip that starts partway into its recording", () => {
+        // From the recording's first sample, or from the show's start
+        for (const clip of [{ start: 0.1 }, { start: -0.1 }])
+            expect(place(clip, channels)!.fadeIn).toBe(0);
+        for (const clip of [{ from: 0.1 }, { start: -0.1, from: 0.1 }])
+            expect(place(clip, channels)!.fadeIn).toBe(FADE_IN);
     });
 
     it("is nothing when nothing of the recording is heard", () => {
@@ -89,11 +100,40 @@ describe("placeClip", () => {
 describe("addClips", () => {
     it("is the recording inside its range and nothing outside it", () => {
         const source = Float32Array.from({ length: 10 }, (_, i) => i + 1);
-        const clip = place({ start: -0.002, from: 0.003 }, [source])!;
-        // Show sample 0 is the recording's third; it is heard from show sample 3
-        expect(read([clip], 0, 10)).toEqual([0, 0, 0, 6, 7, 8, 9, 10, 0, 0]);
+        const clip = place({ start: -0.002 }, [source])!;
+        // Show sample 0 is the recording's third; nothing of it plays before that
+        expect(read([clip], -2, 12)).toEqual([
+            0, 0, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0,
+        ]);
         expect(read([clip], 5, 4)).toEqual([8, 9, 10, 0]);
     });
+
+    it("fades in a clip that starts partway in, wherever it is read from", () => {
+        const clip = place({ from: 0.1 }, [level(1, 500)])!;
+        const whole = read([clip], 0, 120);
+        expect(whole[99]).toBe(0);
+        for (let i = 0; i < FADE_IN; i++)
+            expect(whole[100 + i]).toBeCloseTo((i + 1) / FADE_IN, 6);
+        expect(whole[100 + FADE_IN]).toBe(1);
+        expect(read([clip], 102, 8)).toEqual(whole.slice(102, 110));
+    });
+
+    it.each([0.103, 0.12, 0.155])(
+        "fades a clip both ways when it ends at %s s, too short for both",
+        (to) => {
+            const clip = place({ from: 0.1, to }, [level(1, 500)])!;
+            const end = Math.trunc(to * RATE);
+            const heard = read([clip], 100, end - 100 + 1);
+            heard.slice(0, -1).forEach((value, i) => {
+                expect(value).toBeCloseTo(
+                    Math.min(1, (i + 1) / FADE_IN) *
+                        Math.min(1, (end - 100 - i) / FADE),
+                    6,
+                );
+            });
+            expect(heard.at(-1)).toBe(0);
+        },
+    );
 
     it("fades a cut over its last 50 ms, wherever it is read from", () => {
         const clip = place({ to: 0.2 }, [level(1, 500)])!;

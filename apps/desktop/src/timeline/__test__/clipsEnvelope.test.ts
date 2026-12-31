@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordingClip } from "../audioClips";
+import { addClips, placeClip, recordingClip } from "../audioClips";
 import { clipsEnvelope, loudness } from "../audioEnvelope";
 
 const RATE = 44100;
@@ -157,6 +157,36 @@ describe("clipsEnvelope", () => {
         expect(at(1.595)).toBe(loud);
         expect(envelope.seconds).toBe(1.6);
         expect(envelope.peaks).toHaveLength(320);
+    });
+
+    it("fades each clip as playback does, however short", () => {
+        const level = new Float32Array(1000).fill(0.8);
+        // Cut in and out, too short for both fades, and cut in only
+        const clips = [
+            { source: 1, start: 0, from: 0.1, to: 0.3 },
+            { source: 1, start: 0.3, from: 0.4, to: 0.42 },
+            { source: 1, start: 0.3, from: 0.5, to: Infinity },
+        ];
+        const heard = new Float32Array(1300);
+        addClips(
+            heard,
+            clips.map((clip) => ({
+                ...placeClip(clip, level.length, 1000)!,
+                channels: [level],
+            })),
+            0,
+            0,
+            heard.length,
+            new Float32Array(heard.length).fill(1),
+        );
+        // A value a sample, so the envelope is what's heard
+        const { peaks } = clipsEnvelope({
+            clips,
+            recordings: new Map([[1, loudness([level], 1000, 1000)]]),
+            sampleRate: 1000,
+            rate: 1000,
+        });
+        expect(peaks).toEqual(heard);
     });
 
     it("is silent where a clip's recording isn't there", () => {

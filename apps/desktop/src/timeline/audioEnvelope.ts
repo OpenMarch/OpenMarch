@@ -72,7 +72,7 @@ export function loudness(
 }
 
 /**
- * The show's envelope from its clips, faded where a clip is cut. Each value is the loudest of
+ * The show's envelope from its clips, faded as playback fades them. Each value is the loudest of
  * the bins its slot reaches into, so where an offset leaves bins across slots it can also take
  * in up to a bin's length, less a sample, either side. `seconds` is exactly where the last clip
  * ends; silence is added after it up to `minimumDuration`. Where clips overlap it has the louder
@@ -106,21 +106,24 @@ export function clipsEnvelope({
             : Math.ceil(minimumDuration * sampleRate);
     const window = slotSamples(sampleRate, rate);
     const peaks = new Float32Array(Math.ceil(length / window));
-    for (const { recording, start, begin, end, fade } of placed) {
+    for (const { recording, start, begin, end, fadeIn, fadeOut } of placed) {
         const { peaks: bins, bin } = recording;
         for (let from = Math.max(0, begin); from < end; ) {
             const slot = Math.floor(from / window);
             const to = Math.min((slot + 1) * window, end);
             const last = Math.floor((to - 1 - start) / bin);
+            const faded = from < begin + fadeIn || to > end - fadeOut;
             let peak = peaks[slot]!;
             for (let b = Math.floor((from - start) / bin); b <= last; b++) {
                 let value = bins[b]!;
-                // As loud as the fade leaves the first of the bin's samples in this slot
-                if (to > end - fade)
-                    value *= Math.min(
-                        1,
-                        (end - Math.max(from, start + b * bin)) / fade,
-                    );
+                if (faded) {
+                    // As loud as the fades leave any of the bin's samples in this slot: the
+                    // last of them fading in, the first fading out
+                    const first = Math.max(from, start + b * bin);
+                    const past = Math.min(to, start + (b + 1) * bin);
+                    value *= Math.min(1, (past - begin) / fadeIn);
+                    value *= Math.min(1, (end - first) / fadeOut);
+                }
                 if (value > peak) peak = value;
             }
             peaks[slot] = peak;

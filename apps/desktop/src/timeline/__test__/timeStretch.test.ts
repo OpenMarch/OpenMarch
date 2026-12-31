@@ -259,6 +259,21 @@ describe("StretchPlayer with clips", () => {
         }
     });
 
+    it("cuts in without a click at any speed", () => {
+        for (const rate of [0.5, 1, 2]) {
+            const player = new StretchPlayer(RATE);
+            player.setSource(1, [level(0.5, 0.5)]);
+            player.setClips([{ source: 1, start: 0, from: 0.2, to: Infinity }]);
+            const { music } = render(playing(player, rate), at(0.4 / rate));
+            expect(music[at(0.14 / rate)]).toBe(0);
+            expect(music[at(0.3 / rate)]).toBeCloseTo(0.5, 2);
+            // 5 ms of fade: about 0.002 a sample
+            expect(
+                largestStep(music, at(0.1 / rate), music.length),
+            ).toBeLessThan(0.004);
+        }
+    });
+
     it("plays a mono recording on both channels beside a stereo one", () => {
         const player = new StretchPlayer(RATE);
         player.setSource(1, [level(0.5, 0.2)]);
