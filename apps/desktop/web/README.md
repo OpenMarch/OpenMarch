@@ -81,12 +81,17 @@ keeps a whole version of the app on the device, so the editor opens without a co
   with **Update now**.
 - **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
   unregisters itself and the page removes the stored files. Windows that are open then offer that
-  build as an update.
+  build as an update. The offline checks (below) test `nightly`, so taking that one out means
+  changing them too, or PR checks fail.
 - **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
   it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
   would stay on their stored version with no update offered. PR checks fail on a build without one.
 - `web:dev` has no service worker. To try it, build with `WEB_CHANNEL=nightly` and run
   `web:preview`.
+- [`e2e/web-offline`](../e2e/web-offline/README.md) checks this in Chromium against the real build,
+  on every pull request that changes the app: opening with the site unreachable, a cut-off update,
+  Update now and the off switch. Run it with `pnpm run build:web-offline`, then `pnpm run e2e:web-offline`. ADR 0028's
+  Verification section lists what still needs a check by hand.
 
 ### Sign-in
 
