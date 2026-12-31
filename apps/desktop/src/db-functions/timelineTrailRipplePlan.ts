@@ -146,12 +146,14 @@ export function rippleEntrance(
  * The trail is the resolver's own (`makeTrail`, R-9′): the line-up, `W = walk(leader's start,
  * points, entrance)` with the route's `from` the leader's start and `to` the entrance, then the
  * line through the dealt spots (R-13′, `pointsPath`). So the drawing is what plays once written.
+ * `lineUp` is the line they stand along, when it has a corner to keep (`keptLineUpAt`, R-9″).
  */
 export function planRipple(
     starts: readonly XY[],
     form: RippleForm,
     points: readonly RoutePointInput[],
     enter?: number | null,
+    lineUp?: readonly XY[] | null,
 ): RipplePlan {
     const m = starts.length;
     if (form.ids.length !== m)
@@ -165,16 +167,22 @@ export function planRipple(
         (p): XY => [p[0], p[1]],
     );
     const path = pointsPath(spots);
-    const trail = makeTrail(starts, [], path, {
-        from: [leader[0], leader[1]],
-        to: spots[0]!,
-        points: points.map((p) => ({
-            at: [p.at[0], p.at[1]],
-            ...(p.tension === undefined ? {} : { tension: p.tension }),
-            ...(p.bulge === undefined ? {} : { bulge: p.bulge }),
-        })),
-    });
-    const startDist = starts.map((_, q) => trail.cum[q]!);
+    const trail = makeTrail(
+        starts,
+        [],
+        path,
+        {
+            from: [leader[0], leader[1]],
+            to: spots[0]!,
+            points: points.map((p) => ({
+                at: [p.at[0], p.at[1]],
+                ...(p.tension === undefined ? {} : { tension: p.tension }),
+                ...(p.bulge === undefined ? {} : { bulge: p.bulge }),
+            })),
+        },
+        lineUp,
+    );
+    const { startDist } = trail;
     const endDist = spots.map((_, q) => trail.destOffset + path.stops![q]!);
     const lead = endDist[m - 1]! - startDist[m - 1]!;
     return {
