@@ -105,6 +105,7 @@ function openWindow(reopened?: { controlled: boolean }) {
         prepareReload,
         siteAnswers,
         reload,
+        skipWait: async () => {},
         store3d: async () => true,
     });
     /** The browser finds the site's `sw.js` is the retired one, and it's installed */
