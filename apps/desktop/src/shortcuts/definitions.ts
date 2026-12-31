@@ -843,7 +843,7 @@ const STATIC_ACTIONS = {
     facingFront: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.front",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingFrontKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+0"],
@@ -851,7 +851,7 @@ const STATIC_ACTIONS = {
     facingBack: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.back",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingBackKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+B"],
@@ -859,7 +859,7 @@ const STATIC_ACTIONS = {
     facingSide1: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.side1",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingSideKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+1"],
@@ -867,7 +867,7 @@ const STATIC_ACTIONS = {
     facingSide2: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.side2",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingSideKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+2"],
@@ -875,21 +875,21 @@ const STATIC_ACTIONS = {
     facingTravel: {
         labelKey: "actions.cues.setFacing",
         labelItemKey: "cues.facing.travel",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingTurnKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: [],
     },
     facingTurnLeft: {
         labelKey: "actions.cues.facingTurnLeft",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingTurnKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+BracketLeft"],
     },
     facingTurnRight: {
         labelKey: "actions.cues.facingTurnRight",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingTurnKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+BracketRight"],
@@ -897,7 +897,7 @@ const STATIC_ACTIONS = {
     // Angle…: asks the degrees (unwrapped: 360 is a spin, −270 turns the long way to side 2)
     facingAngle: {
         labelKey: "actions.cues.facingAngle",
-        keywordsKey: "actions.cues.facingKeywords",
+        keywordsKey: "actions.cues.facingTurnKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: [],
