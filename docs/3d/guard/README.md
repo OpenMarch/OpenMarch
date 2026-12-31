@@ -33,6 +33,7 @@ their circle, reverse circle, low sweep and over the top, and their toss
 | The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts` |
 | A toss's number and arc  | `core/guard/arc.ts` (`TOSS_PEAK`, `tossCounts`, `riseFor`)                                     |
 | The legs' part           | `core/guard/bodyWork.ts` (`bodyWorkOf`, `bodyWorkAt`)                                          |
+| Everything the legs do   | `core/marchers/lowerBody.ts` (`planLowerBody`, `legPoseAt`), apart from the drill's steps      |
 | A piece's cross-section  | `core/guard/section.ts`: which face of the piece a hand is on                                  |
 | The format's types       | `core/guard/move.ts` (`GuardMove`, `MoveKey`, `HandKey`)                                       |
 | The checks               | `core/guard/__test__/checkMove.ts` (`checkMove`, `checkChange`)                                |
@@ -450,6 +451,8 @@ A performer who stands still also works with their legs
 
 Both are Feet rows made at the bake from the standing clip
 (`marchers/bodyWorkClip.ts`), feet planted and the legs bent to reach them.
+`core/marchers/lowerBody.ts` says when the legs play them; anything else that
+asks something of the legs goes through it too.
 What plays is a place in the row, a function of the count like the rest, and
 the silk reads the same past.
 

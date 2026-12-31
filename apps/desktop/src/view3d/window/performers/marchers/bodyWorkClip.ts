@@ -18,6 +18,7 @@ import {
     SWAY_SHIFT,
     type BodyWorkClip,
 } from "@/view3d/core/guard/bodyWork";
+import { twoBone } from "@/view3d/core/marchers/twoBone";
 import type { ChannelRow } from "@/view3d/render/bakeLayout";
 import type { FeetPlay } from "@/view3d/render/channelState";
 
@@ -50,23 +51,6 @@ function aim(
     const now = at(child.matrixWorld).sub(o).normalize();
     const want = target.clone().sub(o).normalize();
     turnWorld(bone, new THREE.Quaternion().setFromUnitVectors(now, want));
-}
-
-/** Where the knee goes between hip `h` and ankle `a`, bending toward `pole`. */
-function kneeAt(
-    h: THREE.Vector3,
-    a: THREE.Vector3,
-    thigh: number,
-    shin: number,
-    pole: THREE.Vector3,
-): THREE.Vector3 {
-    const line = a.clone().sub(h);
-    const d = Math.min(line.length(), (thigh + shin) * 0.99999);
-    line.normalize();
-    const along = (thigh * thigh - shin * shin + d * d) / (2 * d);
-    const off = Math.sqrt(Math.max(thigh * thigh - along * along, 0));
-    const out = pole.clone().addScaledVector(line, -pole.dot(line)).normalize();
-    return h.clone().addScaledVector(line, along).addScaledVector(out, off);
 }
 
 /** `standing`, a still clip, as the body work row named `name`, on a copy of the rig `scene`. */
@@ -165,14 +149,16 @@ export function bodyWorkClip(
         legs.forEach((l, i) => {
             const s = stand[i];
             if (give !== 0) {
-                const knee = kneeAt(
-                    at(l.thigh.matrixWorld),
-                    ankles[i],
+                const hip = at(l.thigh.matrixWorld);
+                const { knee } = twoBone(
+                    hip.toArray(),
+                    ankles[i].toArray(),
+                    // forward, over the toe
+                    [hip.x + KNEE_OUT * l.side, hip.y, hip.z + 1],
                     s.thigh,
                     s.shin,
-                    new THREE.Vector3(KNEE_OUT * l.side, 0, 1),
                 );
-                aim(l.thigh, l.shin, knee);
+                aim(l.thigh, l.shin, new THREE.Vector3(...knee));
                 aim(l.shin, l.foot, ankles[i]);
             }
             // the foot flat where it stands, or tipped about its ball; the toes flat either way

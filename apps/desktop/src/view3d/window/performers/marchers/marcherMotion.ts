@@ -61,13 +61,10 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
 import {
-    bodyWorkAt,
-    hasBodyWork,
-    isStanding,
-    standingShare,
-    type BodyWork,
-    type BodyWorkClip,
-} from "@/view3d/core/guard/bodyWork";
+    legPoseAt,
+    type LegRow,
+    type LowerBodyPlan,
+} from "@/view3d/core/marchers/lowerBody";
 import { hornPlay, silkInPlaneAt } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import type { ChannelRow } from "@/view3d/render/bakeLayout";
@@ -84,8 +81,14 @@ import type { LiveSiteIndex, SiteRef } from "./liveSites";
 export interface HornSlot {
     family: HoldFamily | null;
     events: readonly (HornEvent | HeldHornEvent)[];
-    /** What the legs do about its moves while it stands still (`bodyWorkOf`); none leaves them standing. */
-    legs?: BodyWork;
+}
+
+/** What the slots' legs do apart from their steps (`core/marchers/lowerBody.ts`), and the Feet rows they do it in. */
+export interface MotionLegs {
+    /** Per slot; null leaves it standing between its steps. */
+    plans: readonly (LowerBodyPlan | null)[];
+    /** Per leg row: its name per slot, for its height class. */
+    rows: Readonly<Record<LegRow, readonly string[]>>;
 }
 
 export interface ShowPlans {
@@ -588,13 +591,8 @@ export class MarcherMotion {
         private readonly steady: readonly boolean[] = [],
         /** The show's direction changes and the pool they're built into; none plays every swap. */
         private readonly live: MotionLive | null = null,
-        /**
-         * Per slot: the Feet row of each kind of guard body work, for its
-         * height class. None given, everyone stands through their moves.
-         */
-        private readonly bodyWork: Partial<
-            Record<BodyWorkClip, readonly string[]>
-        > = {},
+        /** None given, everyone stands between their steps. */
+        private readonly legs: MotionLegs | null = null,
     ) {
         this.plans = [...base];
         this.chosen = base.map((p) =>
@@ -748,10 +746,9 @@ export class MarcherMotion {
     }
 
     /**
-     * What slot `slot`'s Feet play at plan count `planC` for its moves
-     * (`bodyWork.ts`), standing in event `index`: null while they ask
-     * nothing of the legs, or it isn't standing still, or the row isn't
-     * baked.
+     * What slot `slot`'s Feet play at plan count `planC`, in event `index`,
+     * for legs doing something other than the plan's steps (`legPoseAt`):
+     * null while they aren't, or their row isn't baked.
      */
     private legsAt(
         slot: number,
@@ -759,27 +756,12 @@ export class MarcherMotion {
         index: number,
         planC: number,
     ): (FeetPlay & { row: ChannelRow }) | null {
-        const legs = this.horns[slot]?.legs;
-        if (!legs || !hasBodyWork(legs)) return null;
-        const { events } = plan;
-        const stands = (e: MarcherPlan["events"][number] | undefined) =>
-            !!e && e.kind === "rest" && isStanding(e.clip);
-        if (!stands(events[index])) return null;
-        const { kind, at } = bodyWorkAt(legs, planC - STEP_AHEAD);
-        if (at === 0) return null;
-        let first = index;
-        while (stands(events[first - 1])) first--;
-        let next = index + 1;
-        while (stands(events[next])) next++;
-        const share = standingShare(
-            planC,
-            // standing since the show began: nothing to come to rest from
-            first === 0 ? -Infinity : events[first].count,
-            events[next]?.count ?? Infinity,
-        );
-        const row = this.bodies.bake.rows[this.bodyWork[kind]?.[slot] ?? ""];
-        if (!row || share === 0) return null;
-        return bodyWorkPlay(row, at * share);
+        const legs = this.legs?.plans[slot];
+        if (!legs) return null;
+        const pose = legPoseAt(legs, plan.events, index, planC, STEP_AHEAD);
+        if (!pose) return null;
+        const row = this.bodies.bake.rows[this.legs!.rows[pose.row][slot]];
+        return row ? bodyWorkPlay(row, pose.at) : null;
     }
 
     /** Glides slot `slot`'s upper body at plan clock `planCount`, if it glides at all. */

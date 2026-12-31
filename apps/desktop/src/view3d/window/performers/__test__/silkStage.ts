@@ -28,12 +28,9 @@ import {
     type HeldHornEvent,
 } from "@/view3d/core/marchers/equipmentSpans";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
+import { planLowerBody } from "@/view3d/core/marchers/lowerBody";
 import type { HoldRef } from "@/view3d/core/guard";
-import {
-    BODY_WORK_CLIP,
-    bodyWorkOf,
-    SWAY_CLIP,
-} from "@/view3d/core/guard/bodyWork";
+import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
 import { cloneRig } from "@/view3d/render/instanced-marchers.js";
 import { bodyWorkClip } from "../marchers/bodyWorkClip";
 import { silkNetPoint } from "@/view3d/core/instruments/silkNet";
@@ -284,7 +281,7 @@ export class SilkStage {
             clips[n] = clip;
         }
         const skeleton = assets.body.mesh.skeleton;
-        const legs = bodyWorkOf(
+        const legs = planLowerBody(
             events,
             family,
             (c) => msAtCount(clock, c) / 1000,
@@ -366,7 +363,7 @@ export class SilkStage {
                 propInBody: true,
             });
         }
-        const slot: HornSlot = { family, events, legs };
+        const slot: HornSlot = { family, events };
         this.motion = new MarcherMotion(
             [plan],
             manifest,
@@ -382,7 +379,7 @@ export class SilkStage {
                 has: (row) => this.pool?.pool.has(row) ?? false,
                 version: () => this.pool?.pool.version ?? 0,
             },
-            legRows,
+            { plans: [this.polePlay ? null : legs], rows: legRows },
         );
         const plans = {
             plans: [plan],
