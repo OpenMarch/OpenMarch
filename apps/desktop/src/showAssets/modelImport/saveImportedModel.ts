@@ -6,7 +6,7 @@
  * lock, and an edit never waits for the hashing. It is outside undo history: the prop's
  * `items.model` reference is what an edit changes.
  */
-import { withTimelineWriteLock } from "@/db-functions/history";
+import { editTransaction, withTimelineWriteLock } from "@/db-functions/history";
 import {
     addShowAssetInTransaction,
     hashShowAsset,
@@ -40,7 +40,7 @@ export async function saveImportedModel({
     };
     const hashes = await hashShowAsset(asset);
     const { ref, added } = await withTimelineWriteLock(() =>
-        db.transaction((tx) =>
+        editTransaction(db, (tx) =>
             addShowAssetInTransaction({ tx, asset, hashes }),
         ),
     );

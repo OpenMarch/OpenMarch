@@ -33,6 +33,26 @@ export function searchScore(
 }
 
 /**
+ * The one item that matches `query` better than every other, by its text alone (no `boost`);
+ * undefined when two match equally well, or none does.
+ */
+export function clearBestMatch<T>(
+    items: readonly T[],
+    query: string,
+    fields: (item: T) => readonly string[],
+): T | undefined {
+    let best: { item: T; score: number } | undefined;
+    let tied = false;
+    for (const item of items) {
+        const score = searchScore(query, fields(item));
+        if (score === undefined || (best && score < best.score)) continue;
+        tied = best?.score === score;
+        best = { item, score };
+    }
+    return tied ? undefined : best?.item;
+}
+
+/**
  * Items matching `query`, best first; ties keep their original order.
  * `boost` adds to a match's score, e.g. to favour frequently used commands.
  */

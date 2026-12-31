@@ -1,0 +1,153 @@
+# Puts a website change that's merged into `main` on openmarch.com now, without
+# waiting for the next release.
+#
+# openmarch.com is built from the `website` branch, which web-editor.yaml points at
+# each published release. This copies one merged pull request onto that branch. The
+# next release resets the branch, and has the change already because it's on `main`.
+# See apps/website/README.md.
+name: Publish to Website
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: "Number of the merged pull request to publish (website-only changes)"
+        required: true
+        type: string
+
+# The push uses the STABLE_DEPLOY_KEY deploy key, as in web-editor.yaml, which can also
+# move `stable`. Building runs the website's own scripts and every package it installs,
+# so that happens in a job of its own. The job with the key starts on a clean machine,
+# makes the same copy again and runs nothing from the repository.
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: publish-website
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      # Both empty when the change is already on the website.
+      base: ${{ steps.pick.outputs.base }}
+      change: ${{ steps.pick.outputs.change }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: website
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the pull request can be published
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          PR="${PR#\#}"
+          [[ "$PR" =~ ^[0-9]+$ ]] || fail "Give a pull request number, such as 1234."
+          read -r state base sha < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json state,baseRefName,mergeCommit \
+            --jq '[.state, .baseRefName, .mergeCommit.oid // "none"] | join(" ")') \
+            || fail "Couldn't read #$PR."
+          [[ "$state" == MERGED && "$base" == main ]] || fail "#$PR isn't merged into main."
+
+          if git merge-base --is-ancestor "$sha" HEAD ||
+            [[ -n "$(git log --fixed-strings --grep="(cherry picked from commit $sha)" --format=%h HEAD)" ]]; then
+            echo "::notice::#$PR is already on the website."
+            exit 0
+          fi
+
+          # A pull request that also changes the app describes something people don't have yet.
+          other="$(git diff --name-only "$sha^" "$sha" -- . \
+            ':!apps/website' ':!docs' ':!cspell.config.yaml' ':!apps/desktop/scripts/docs-media')"
+          [[ -z "$other" ]] || fail "#$PR changes more than the website, so it goes out with the next release: ${other//$'\n'/, }"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base="$(git rev-parse HEAD)"
+          git cherry-pick -x "$sha" \
+            || fail "#$PR doesn't apply to the released website. It builds on a change that isn't released yet."
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "change=$sha" >> "$GITHUB_OUTPUT"
+
+  # The change passed these on `main`. They run again because the release may lack
+  # something it uses: a component, or a label, shortcut or picture a page names.
+  check:
+    needs: prepare
+    if: needs.prepare.outputs.change
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Copy the pull request onto website
+        env:
+          CHANGE: ${{ needs.prepare.outputs.change }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git cherry-pick -x "$CHANGE"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
+
+      - name: Install project dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check every page and picture
+        run: |
+          pnpm --dir apps/website check:guide
+          pnpm --dir apps/website check:media
+
+      - name: Build the website
+        run: pnpm turbo run build --filter=@openmarch/website
+
+  publish:
+    needs: [prepare, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Copy the pull request onto website
+        env:
+          CHANGE: ${{ needs.prepare.outputs.change }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git cherry-pick -x "$CHANGE"
+
+      # The lease refuses the push if a release or a rollback moved the branch after
+      # `prepare` read it. Run the workflow again.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.STABLE_DEPLOY_KEY }}
+          BASE: ${{ needs.prepare.outputs.base }}
+        run: |
+          mkdir -p ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$DEPLOY_KEY"
+          git push --force-with-lease="refs/heads/website:$BASE" \
+            "git@github.com:$GITHUB_REPOSITORY.git" HEAD:refs/heads/website

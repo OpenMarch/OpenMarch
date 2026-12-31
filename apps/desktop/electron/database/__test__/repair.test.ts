@@ -1415,7 +1415,10 @@ describe("DatabaseSync Repair", () => {
 
             const tempDbPath = path.join(tempDir, "test.dots.temp");
 
-            await expect(repairDatabase(originalDbPath)).rejects.toThrow();
+            // The real reason, not that Windows could not delete a file still open
+            await expect(repairDatabase(originalDbPath)).rejects.toThrow(
+                /not a database/,
+            );
 
             // Temp file should be cleaned up even on failure
             expect(fs.existsSync(tempDbPath)).toBe(false);

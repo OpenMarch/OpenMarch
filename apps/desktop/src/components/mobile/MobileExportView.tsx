@@ -61,6 +61,7 @@ import { formatLocale } from "@/utilities/formatLocale";
 import { getGetApiEditorV1EnsemblesQueryKey } from "@/api/generated/ensembles/ensembles";
 import { useProductionEnsemble } from "./queries/useProductionEnsemble";
 import { editorApiStatus } from "@/api/editor-client";
+import { noAnswerReason } from "./utilities/noAnswerReason";
 import { ExpiryNotice } from "./EnsembleExpiry";
 import { formatExpiryDate } from "./utilities/ensembleExpiry";
 import { useMobileUploadDraftStore } from "./mobileUploadDraftStore";
@@ -346,7 +347,13 @@ export const SubmitRevisionForm = ({
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             console.error("Failed to set active audio on server:", err);
-            toast.error(t("mobileExport.revision.audioSyncFailed", { msg }));
+            // No "try again": the form's only action would push a second
+            // revision, and the next one syncs this anyway
+            toast.error(
+                noAnswerReason(err)
+                    ? t("mobileExport.revision.audioNotSynced")
+                    : t("mobileExport.revision.audioSyncFailed", { msg }),
+            );
         } finally {
             setAudioUploadLoading(false);
         }
@@ -384,7 +391,9 @@ export const SubmitRevisionForm = ({
             const msg = err instanceof Error ? err.message : String(err);
             console.error("Failed to sync background image on server:", err);
             toast.error(
-                t("mobileExport.revision.backgroundSyncFailed", { msg }),
+                noAnswerReason(err)
+                    ? t("mobileExport.revision.backgroundNotSynced")
+                    : t("mobileExport.revision.backgroundSyncFailed", { msg }),
             );
         } finally {
             setBackgroundImageUploadLoading(false);
@@ -434,7 +443,8 @@ export const SubmitRevisionForm = ({
                         queryKey: getGetApiEditorV1EnsemblesQueryKey(),
                     });
                 }
-                const display = toDisplayError(errorMessage);
+                const display =
+                    noAnswerReason(error) ?? toDisplayError(errorMessage);
                 setUploadStatus("error");
                 setUploadError(display);
                 toast.error(display);

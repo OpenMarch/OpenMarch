@@ -191,3 +191,49 @@ test("Direction of travel follows each selected marcher through a corner and a h
         { value: "builtin:facing.travel", transition: null },
     ]);
 });
+
+test("searching the palette for face front finds Front, and never turns marchers to the back", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await waitForSettledField(page);
+    await goTo(page, "m3");
+    await clickMarcher(page, "T1");
+    await clickMarcher(page, "T2", { add: true });
+
+    // They face the front already: Front is first, says so, and Enter does nothing
+    await page.keyboard.press("ControlOrMeta+k");
+    const search = page.getByPlaceholder("Search commands…");
+    await search.fill("face front");
+    const first = page.getByRole("option").first();
+    await expect(first).toContainText("Facing: Front");
+    await expect(first).toContainText("Already facing that way");
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    await expect(
+        page.getByRole("option", { name: "Facing: Back" }),
+    ).toHaveCount(0);
+    await search.press("Enter");
+    await expect(search).toBeVisible();
+    expect(await savedFacing(show)).toHaveLength(0);
+
+    // Turned to the back from the palette, so Back is the one just used
+    await search.fill("face back");
+    await expect(first).toContainText("Facing: Back");
+    await search.press("Enter");
+    await expect.poll(() => savedFacing(show)).toHaveLength(1);
+    await waitForIdle(page);
+
+    await setFacing(page, true);
+    await expect.poll(async () => (await facings(page)).T1?.facing).toBe(180);
+
+    // Front is still first, and can run now
+    await page.keyboard.press("ControlOrMeta+k");
+    await search.fill("face front");
+    await expect(first).toContainText("Facing: Front");
+    await expect(first).not.toHaveAttribute("aria-disabled", "true");
+    await search.press("Enter");
+    await expect
+        .poll(async () => ((await facings(page)).T1?.facing ?? NaN) % 360)
+        .toBe(0);
+});

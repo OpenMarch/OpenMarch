@@ -38,7 +38,7 @@ import {
     createMarchersMutationOptions,
     updateMarchersMutationOptions,
 } from "@/hooks/queries";
-import { ModifiedMarcherArgs, NewMarcherArgs } from "@/db-functions";
+import { NewMarcherArgs } from "@/db-functions";
 import { FileCsvIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import MarcherCsvImportForm from "./csv/MarcherCsvImportForm";
 
@@ -171,20 +171,29 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
         // if (!drillOrderError && section && drillPrefix && drillOrder && quantity) {
         if (!submitIsDisabled && isEditReady) {
             if (isEditMode && existingMarcher) {
-                const updatedMarcher: ModifiedMarcherArgs = {
-                    id: existingMarcher.id,
+                const edited = {
                     section: section || "Other",
-                    name,
-                    year,
+                    // An empty field is stored as null
+                    name: name || null,
+                    year: year || null,
                     drill_prefix: drillPrefix,
                     drill_order: drillOrder,
-                    notes,
-                    // Only when the switch was used, so saving a name never undoes a lock made
-                    // on the field or by an agent since the form opened
-                    ...(locked !== existingMarcher.locked && { locked }),
+                    notes: notes || null,
+                    locked,
                 };
-
-                updateMarchers([updatedMarcher]);
+                // Only what changed, so saving a name never undoes a lock made on the field or by
+                // an agent since the form opened. Nothing changed is no edit: it would add an undo
+                // step and lose Redo
+                const changed: Partial<typeof edited> = Object.fromEntries(
+                    Object.entries(edited).filter(
+                        ([key, value]) =>
+                            (value || null) !==
+                            (existingMarcher[key as keyof typeof edited] ||
+                                null),
+                    ),
+                );
+                if (Object.keys(changed).length > 0)
+                    updateMarchers([{ id: existingMarcher.id, ...changed }]);
             } else if (!isEditMode) {
                 const newMarchers: NewMarcherArgs[] = nextDrillNumbers(
                     existingDrillOrders,
