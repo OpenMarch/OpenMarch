@@ -32,6 +32,7 @@ import {
     closePath,
     commitPoints,
     finishDrawing,
+    openPath,
     startDrawing,
     usePathPenStore,
 } from "../pathPenStore";
@@ -623,6 +624,35 @@ describeDbTests("A stored trail drawn again with the pen (#1400)", (it) => {
         expect(session()!.follow!.grabbed).toBeNull();
         await refused(() => {});
         expect(session()).toBeNull();
+    });
+
+    it("a late save leaves the trail opened for editing since open", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { on, turned, drawAgain } = await setUp(db, wrapper);
+        await drawAgain();
+        let done = () => {};
+        const writing = new Promise<void>((resolve) => (done = resolve));
+        const busy = withTimelineWriteLock(() => writing);
+        let saved!: Promise<void>;
+        act(() => {
+            addPoint({ x: on[0], y: (on[1] + turned[1]) / 2 });
+            saved = finishDrawing();
+            closePath();
+            openPath();
+        });
+        expect(session()!.phase).toBe("open");
+        await act(async () => {
+            done();
+            await busy;
+            await saved;
+            await timelineResolverSettled();
+        });
+        expect(session()!.phase).toBe("open");
+        // what was saved shows
+        await waitFor(() => expect(session()!.points).toHaveLength(2));
     });
 
     it("shows the turning counts it will be saved with", async ({

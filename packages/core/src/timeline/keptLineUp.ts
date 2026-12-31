@@ -28,10 +28,11 @@ import type {
 const KEPT_MIN_TURN = Math.PI / 180;
 
 /**
- * A bend this sharp (40°) where marchers stood is a corner, also right beside another one, as in a
- * jog or a box. Below it, bends beside each other are a line that stood in a curve (TC-1).
+ * A bend this sharp (65°) where marchers stood is a corner, also right beside another one, as in a
+ * box. Below it, bends side by side that turn the same way are a line that stood in a curve: six in
+ * a circle turn 60° each.
  */
-const KEPT_SHARP_TURN = (40 * Math.PI) / 180;
+const KEPT_SHARP_TURN = (65 * Math.PI) / 180;
 
 /**
  * How much longer than straight the way between two marchers may be when others of the earlier
@@ -95,11 +96,10 @@ function wayOf(host: TimelineSnapshot, resolver: Reads, t: TransitionRow) {
 
 /**
  * Whether the way turns back along itself at `p` (within 10° of a half turn): the spots after it
- * are then on both arms at once, and which one a marcher stands on can't be told. Two marchers on
- * one spot aren't an arm.
+ * are then on both arms at once, and which one a marcher stands on can't be told
  */
 function turnsBack(a: XY | undefined, p: XY, b: XY | undefined): boolean {
-    if (!a || !b || near(a, p) || near(p, b)) return false;
+    if (!a || !b) return false;
     const ahead = (b[0] - p[0]) * (p[0] - a[0]) + (b[1] - p[1]) * (p[1] - a[1]);
     return ahead < -Math.cos(Math.PI / 18) * dist(a, p) * dist(p, b);
 }
@@ -204,9 +204,17 @@ function readLineUp(
         if (kept === 0) return { lineUp: null, sure };
         // a slight corner close to its marchers may be straight enough to store nothing
         const simple = withoutStraight(points);
-        if (simple.some((p, i) => turnsBack(simple[i - 1], p, simple[i + 1])))
+        // two marchers on one spot, but for rounding, are no arm of a turn
+        const apart: XY[] = [];
+        for (const p of simple)
+            if (!apart.length || !near(apart.at(-1)!, p)) apart.push(p);
+        if (apart.some((p, i) => turnsBack(apart[i - 1], p, apart[i + 1])))
             return unknown;
-        return { lineUp: simple.length > 2 ? simple : null, sure };
+        if (simple.length < 3) return { lineUp: null, sure };
+        // a marcher where the way crosses itself may read on another pass, and no corner is walked
+        if (lineUpThrough(spots, simple).points.length === spots.length)
+            return unknown;
+        return { lineUp: simple, sure };
     }
     return unknown;
 }

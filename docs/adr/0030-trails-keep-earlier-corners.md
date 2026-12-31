@@ -34,7 +34,8 @@ again later from an earlier move without moving marchers in saved shows.
 - **Marchers who left and are back on their spots keep the corner**, however they came back: it goes by
   where they stand.
 - **Two corners side by side are both kept**, as in a jog or a box, also when marchers stood on them a
-  page before. Where marchers stood on bends side by side of less than 40°, they stood in a curve.
+  page before. Bends side by side that turn the same way by less than 65° each are a line that stood
+  in a curve, as six or more in a circle do, and aren't kept.
 - **It is used by place, not by slot** (R-9″). A corner is kept between two members who both still
   stand along the stored line, within a quarter of a field unit (about 0.02 steps). A member nudged
   off it is joined straight, as before. Removing a marcher, reversing the trail or closing up slots

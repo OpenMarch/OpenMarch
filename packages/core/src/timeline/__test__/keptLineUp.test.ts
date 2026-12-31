@@ -131,6 +131,19 @@ const KEPT: XY[] = [
 const keptIn = (db: TimelineSnapshot, line = LINE, beat = 16) =>
     lineUpToKeep(db, createCachedResolver(structuredClone(db)), line, beat);
 
+const redrawnFrom = (
+    db: TimelineSnapshot,
+    stored: XY[] | null,
+    line: number[],
+) =>
+    lineUpToRedraw(
+        db,
+        createCachedResolver(structuredClone(db)),
+        line,
+        16,
+        stored,
+    );
+
 describe("the line a trail starts along (lineUpToKeep)", () => {
     it("is the earlier trail's way through the line, with the corner between two marchers", () => {
         expect(FIRST.spots[1]).toEqual([18, 0]);
@@ -257,23 +270,50 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         ]);
     });
 
-    it("keeps nothing for a line that stood in a curve, only for corners", () => {
-        // eight on a half circle, about 26 degrees from each to the next
-        const homes = Array.from({ length: 8 }, (_, i): XY => {
-            const a = Math.PI - (i * Math.PI) / 7;
-            return [10 * Math.cos(a), 10 * Math.sin(a)];
-        });
-        const way: XY[] = [...homes, [10, -20]];
-        const leg = Math.hypot(
-            homes[1]![0] - homes[0]![0],
-            homes[1]![1] - homes[0]![1],
+    /** A line of `n` standing along bends of `degrees` each, 2 apart, half a gap on along it */
+    const alongBends = (degrees: readonly number[]) => {
+        let a = 0;
+        const homes: XY[] = [
+            [0, 0],
+            [2, 0],
+        ];
+        for (const turn of degrees) {
+            a += (turn * Math.PI) / 180;
+            const [x, y] = homes.at(-1)!;
+            homes.push([x + 2 * Math.cos(a), y + 2 * Math.sin(a)]);
+        }
+        const last = homes.at(-1)!;
+        const on: XY = [last[0] + Math.cos(a), last[1] + Math.sin(a)];
+        const spots = homes.map((_, q) => along([...homes, on], 2 * q + 1));
+        const db = show(homes, [{ trail: [on], spots }]);
+        const kept = keptIn(
+            db,
+            homes.map((_, q) => q + 1),
         );
-        const spots = homes.map((_, q) => along(way, (q + 0.5) * leg));
-        const db = show(homes, [{ trail: [spots[7]!], spots }]);
-        const kept = keptIn(db, [1, 2, 3, 4, 5, 6, 7, 8]);
-        // the leader's turn out of the curve is at most its own bend
-        for (const p of homes.slice(1, 7))
-            expect(kept ?? []).not.toContainEqual(p);
+        return { bends: homes.slice(1, -1), kept: kept?.slice(1, -1) ?? [] };
+    };
+
+    it.each([5, 6, 7, 8, 9, 10, 12, 16])(
+        "keeps nothing for %i in a circle, but for five: they stood in a curve",
+        (n) => {
+            const { bends, kept } = alongBends(
+                Array.from({ length: n - 2 }, () => 360 / n),
+            );
+            expect(kept).toHaveLength(n === 5 ? bends.length : 0);
+        },
+    );
+
+    it("keeps the corners of a jog of any size, not a line that wavers", () => {
+        for (const turn of [25, 35, 45, 90]) {
+            const { bends, kept } = alongBends([0, turn, -turn, 0]);
+            expect(kept, `${turn} degrees`).toHaveLength(2);
+            expect(near(kept[0]!, bends[1]!)).toBe(true);
+            expect(near(kept[1]!, bends[2]!)).toBe(true);
+        }
+        expect(alongBends([90, 90]).kept).toHaveLength(2);
+        expect(alongBends([5, -5, 5, -5]).kept).toHaveLength(0);
+        // out of one curve into the other
+        expect(alongBends([25, 25, 25, -25, -25, -25]).kept).toHaveLength(0);
     });
 
     it("is null on a way that turns back along itself, where a spot may be read on either pass", () => {
@@ -301,6 +341,25 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         expect(keptIn(db)?.slice(0, 2)).toEqual(KEPT.slice(0, 2));
     });
 
+    it("is null when the line would walk none of its corners, with a marcher where it crosses", () => {
+        const homes: XY[] = [
+            [-1, 0],
+            [0, 0],
+            [1, 0],
+        ];
+        const loop: XY[] = [
+            [4, 0],
+            [4, 4],
+            [0, 4],
+            [0, 0],
+            [1, 0],
+        ];
+        const db = show(homes, [{ trail: loop, spots: homes }]);
+        expect(keptIn(db, [1, 2, 3])).toBeNull();
+        // it can't say, so what's stored stays
+        expect(redrawnFrom(db, KEPT, [1, 2, 3])).toEqual(KEPT);
+    });
+
     it("is null when the way turns back at a marcher, too", () => {
         // out to (20, 0), straight back to (12, 0), then up: the third stops on the half turn
         const way: XY[] = [
@@ -315,6 +374,9 @@ describe("the line a trail starts along (lineUpToKeep)", () => {
         const db = show(homes, [
             { trail: [way[1]!, way[2]!, spots[5]!], spots },
         ]);
+        expect(keptIn(db, [1, 2, 3, 4, 5, 6])).toBeNull();
+        // also with the next one right beside them, a little off the way
+        db.transitions[1]!.points![3] = [19.8, 0.05];
         expect(keptIn(db, [1, 2, 3, 4, 5, 6])).toBeNull();
     });
 
@@ -353,14 +415,7 @@ describe("what a trail drawn again keeps (lineUpToRedraw)", () => {
         db: TimelineSnapshot,
         stored: XY[] | null = OLD,
         line = LINE,
-    ) =>
-        lineUpToRedraw(
-            db,
-            createCachedResolver(structuredClone(db)),
-            line,
-            16,
-            stored,
-        );
+    ) => redrawnFrom(db, stored, line);
 
     it("is read afresh when the earlier trail says it all, also that no corner is left", () => {
         expect(redrawn(show(HOMES, [FIRST]), null)).toEqual(KEPT);

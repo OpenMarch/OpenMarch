@@ -1823,7 +1823,7 @@ export async function finishDrawing(
     // Another drawing started, or the path let go, while it was being saved: that stays, and what
     // was saved shows once the drawing is let go of
     const now = usePathPenStore.getState().session;
-    if (!now || now.drawing !== session.drawing) {
+    if (now?.phase !== "drawing" || now.drawing !== session.drawing) {
         if (ok) {
             savedUnseen = now?.phase === "drawing";
             usePathPenStore.setState((s) => ({ saved: s.saved + 1 }));
