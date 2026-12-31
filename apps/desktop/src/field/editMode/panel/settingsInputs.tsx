@@ -59,7 +59,12 @@ export function CommitInput<T>({
             setDraft(stored);
             return;
         }
-        if (parsed === null || Object.is(parsed.value, current)) {
+        // The box can show fewer decimals than the stored number has, so the text is compared too
+        if (
+            parsed === null ||
+            draft === stored ||
+            Object.is(parsed.value, current)
+        ) {
             setDraft(stored);
             return;
         }
