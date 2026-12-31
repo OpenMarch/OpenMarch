@@ -1,6 +1,9 @@
 {
     "fill": {
-        "automatic-gradient": "display-p3:0.39216,0.25882,1.00000,1.00000",
+        "linear-gradient": [
+            "display-p3:0.52000,0.40000,1.00000,1.00000",
+            "display-p3:0.33000,0.18000,0.92000,1.00000"
+        ],
         "orientation": {
             "start": {
                 "x": 0.5,
@@ -8,13 +11,13 @@
             },
             "stop": {
                 "x": 0.5,
-                "y": 0.7
+                "y": 1
             }
         }
     },
     "groups": [
         {
-            "name": "hat",
+            "name": "figure",
             "layers": [
                 {
                     "name": "hat",
@@ -33,20 +36,7 @@
                             }
                         }
                     ]
-                }
-            ],
-            "shadow": {
-                "kind": "neutral",
-                "opacity": 0.5
-            },
-            "translucency": {
-                "enabled": true,
-                "value": 0.2
-            }
-        },
-        {
-            "name": "strap",
-            "layers": [
+                },
                 {
                     "name": "strap",
                     "image-name": "strap.svg",
@@ -64,20 +54,7 @@
                             }
                         }
                     ]
-                }
-            ],
-            "shadow": {
-                "kind": "neutral",
-                "opacity": 0.5
-            },
-            "translucency": {
-                "enabled": true,
-                "value": 0.2
-            }
-        },
-        {
-            "name": "body",
-            "layers": [
+                },
                 {
                     "name": "body",
                     "image-name": "body.svg",
@@ -85,13 +62,39 @@
                     "fill-specializations": [
                         {
                             "value": {
-                                "solid": "extended-gray:1.00000,1.00000"
+                                "linear-gradient": [
+                                    "extended-gray:1.00000,1.00000",
+                                    "srgb:0.62000,0.52000,1.00000,1.00000"
+                                ],
+                                "orientation": {
+                                    "start": {
+                                        "x": 0.5,
+                                        "y": 0
+                                    },
+                                    "stop": {
+                                        "x": 0.5,
+                                        "y": 1
+                                    }
+                                }
                             }
                         },
                         {
                             "appearance": "dark",
                             "value": {
-                                "solid": "srgb:0.58824,0.49412,1.00000,1.00000"
+                                "linear-gradient": [
+                                    "srgb:0.58824,0.49412,1.00000,1.00000",
+                                    "srgb:0.27000,0.21000,0.52000,1.00000"
+                                ],
+                                "orientation": {
+                                    "start": {
+                                        "x": 0.5,
+                                        "y": 0
+                                    },
+                                    "stop": {
+                                        "x": 0.5,
+                                        "y": 1
+                                    }
+                                }
                             }
                         }
                     ]
