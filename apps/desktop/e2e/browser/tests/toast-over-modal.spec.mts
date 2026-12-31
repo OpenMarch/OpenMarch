@@ -53,17 +53,26 @@ test("a toast's action works over an open modal, and the modal stays open", asyn
     await expect(action).toBeVisible();
 
     if (touchScreen) {
-        // The toast moves to the bottom when a modal opens: tap where it has settled
+        // The toast moves to the bottom when a modal opens, sliding in from below the screen:
+        // tap where it has settled, on the screen
         let box = await action.boundingBox();
+        let still = 0;
         await expect
-            .poll(async () => {
-                const next = await action.boundingBox();
-                const still =
-                    !!box && !!next && box.x === next.x && box.y === next.y;
-                box = next;
-                return still;
-            })
-            .toBe(true);
+            .poll(
+                async () => {
+                    const next = await action.boundingBox();
+                    const same =
+                        !!box && !!next && box.x === next.x && box.y === next.y;
+                    const onScreen =
+                        !!next &&
+                        next.y + next.height <= page.viewportSize()!.height;
+                    still = same && onScreen ? still + 1 : 0;
+                    box = next;
+                    return still;
+                },
+                { intervals: [100] },
+            )
+            .toBeGreaterThanOrEqual(3);
         if (!box) throw new Error("The toast's action has no box");
         await tap(page, {
             x: box.x + box.width / 2,

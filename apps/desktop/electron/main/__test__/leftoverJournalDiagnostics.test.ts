@@ -50,7 +50,8 @@ describe("describeLeftoverJournal", () => {
                 journalAfterShowSeconds: 5,
                 journalAgeSeconds: 60,
                 journalOpenForRead: "ok",
-                journalOpenForWrite: "EACCES",
+                journalOpenForWrite:
+                    process.platform === "win32" ? "EPERM" : "EACCES",
                 folderWritable: true,
             });
             expect(JSON.stringify(facts)).not.toContain("Halftime");

@@ -8,6 +8,7 @@ import { schema } from "@/global/database/db";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
+import { askToWriteWaitingFlagMoves } from "./pageFlags";
 import {
     pageNumberOffsetInTransaction,
     readPageGrid,
@@ -220,6 +221,7 @@ export async function changedPagesAround<T>(
 /**
  * **Delete page and its moves**: the page-mode delete (`deletePages`) as one undoable edit. Pages
  * that stay keep their beats; the page before a deleted page takes its box, and so ends at its flag.
+ * The flag moves sent before it are saved before it.
  */
 export async function deletePagesWithMoves({
     db,
@@ -236,6 +238,7 @@ export async function deletePagesWithMoves({
             grownPages: [],
             changedPages: [],
         };
+    askToWriteWaitingFlagMoves();
     return await transactionWithHistory(
         db,
         "deletePages",
@@ -295,6 +298,7 @@ export async function deletePageYankWithMoves({
             grownPages: [],
             changedPages: [],
         };
+    askToWriteWaitingFlagMoves();
     return await transactionWithHistory(
         db,
         "deletePageYank",

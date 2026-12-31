@@ -1,4 +1,5 @@
 import { db } from "@/global/database/db";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import {
     readFieldSnapshot,
     restoreFieldSnapshot,
@@ -12,12 +13,17 @@ import {
  */
 let started: Promise<FieldSnapshot | null> | null = null;
 
-/** Remembers the field as it is now. Called as the panel opens. */
+/**
+ * Remembers the field as it is now, read between edits so X can't put back one that rolled back.
+ * Called as the panel opens.
+ */
 export function beginFieldEditSession() {
-    started = readFieldSnapshot(db).catch((error) => {
-        console.error("Couldn't remember the field to cancel to", error);
-        return null;
-    });
+    started = withTimelineWriteLock(() => readFieldSnapshot(db)).catch(
+        (error) => {
+            console.error("Couldn't remember the field to cancel to", error);
+            return null;
+        },
+    );
 }
 
 /** Forgets the remembered field (Done, or the mode ending another way) */

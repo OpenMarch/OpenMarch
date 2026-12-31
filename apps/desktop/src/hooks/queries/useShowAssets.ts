@@ -4,7 +4,7 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
-import { withTimelineWriteLock } from "@/db-functions/history";
+import { editTransaction, withTimelineWriteLock } from "@/db-functions/history";
 import {
     getShowAssetBlobSizes,
     getShowAssetReferences,
@@ -102,7 +102,7 @@ export async function removeUnusedShowAssets(
     refs: readonly ShowAssetRef[],
 ): Promise<{ readonly removed: number; readonly freedBytes: number }> {
     return await withTimelineWriteLock(() =>
-        db.transaction(async (tx) => {
+        editTransaction(db, async (tx) => {
             const [sizesBefore, namedRefs, assets] = await Promise.all([
                 getShowAssetBlobSizes({ db: tx }),
                 getShowAssetReferences({ db: tx }),
@@ -177,7 +177,7 @@ export const setShowAssetCreditsMutationOptions = (qc: QueryClient) =>
             credits: JsonObject;
         }) =>
             await withTimelineWriteLock(() =>
-                db.transaction((tx) =>
+                editTransaction(db, (tx) =>
                     setShowAssetCreditsInTransaction({ tx, ref, credits }),
                 ),
             ),

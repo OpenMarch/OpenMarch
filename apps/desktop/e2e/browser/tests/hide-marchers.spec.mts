@@ -5,6 +5,7 @@ import {
     expectCanvasMatchesShow,
     readField,
     waitForIdle,
+    waitForTouchPill,
 } from "../app.mjs";
 import { fieldGrid, savedPositions } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
@@ -100,6 +101,7 @@ const opacitiesOf = async (page: Page, ids: number[]) => {
 async function selectShapeMarchers(page: Page) {
     const drawn = await drawnMarchers(page);
     for (const [i, id] of SHAPE.entries()) {
+        await waitForTouchPill(page);
         const { screen } = drawn.find((m) => m.id === id)!;
         if (i > 0) await page.keyboard.down("Shift");
         await page.mouse.click(screen.x, screen.y);

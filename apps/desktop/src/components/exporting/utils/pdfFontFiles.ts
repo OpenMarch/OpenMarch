@@ -17,6 +17,8 @@ import {
     type PdfFontFace,
     type PdfFontFile,
 } from "./pdfFonts";
+import pdfFontGaps from "./pdfFontGaps.json";
+import { unpackWoff } from "./unpackWoff";
 
 // cspell:words fontsource woff hangul
 
@@ -91,6 +93,31 @@ export function parseUnicodeRange(range: string): [number, number][] {
     });
 }
 
+/** Code point ranges without the characters in `gaps` */
+export function withoutGaps(
+    ranges: [number, number][],
+    gaps: [number, number][],
+): [number, number][] {
+    let left = ranges;
+    for (const [from, to] of gaps) {
+        left = left.flatMap(([start, end]): [number, number][] => {
+            if (to < start || from > end) return [[start, end]];
+            const rest: [number, number][] = [
+                [start, from - 1],
+                [to + 1, end],
+            ];
+            return rest.filter(([a, b]) => a <= b);
+        });
+    }
+    return left;
+}
+
+/**
+ * Characters Fontsource lists for a piece that has no glyph for them, by piece, where another
+ * piece does (made by `scripts/pdf-fonts/gaps.mjs`)
+ */
+const GAPS: Partial<Record<string, string>> = pdfFontGaps;
+
 interface FontPiece {
     family: string;
     /** The Fontsource subset, e.g. `latin-ext` or `119` */
@@ -106,11 +133,18 @@ function pieces(family: string): FontPiece[] {
             const name = path.split("/").at(-2)!;
             piecesByFamily.set(
                 name,
-                Object.entries(subsets).map(([subset, range]) => ({
-                    family: name,
-                    subset: subset.replace(/[[\]]/g, ""),
-                    ranges: parseUnicodeRange(range),
-                })),
+                Object.entries(subsets).map(([key, range]) => {
+                    const subset = key.replace(/[[\]]/g, "");
+                    const gaps = GAPS[`${name}-${subset}`];
+                    const listed = parseUnicodeRange(range);
+                    return {
+                        family: name,
+                        subset,
+                        ranges: gaps
+                            ? withoutGaps(listed, parseUnicodeRange(gaps))
+                            : listed,
+                    };
+                }),
             );
         }
     }
@@ -204,7 +238,10 @@ export async function loadPdfFonts(
 ): Promise<PdfFontFace[]> {
     return Promise.all(
         pdfFontFilesFor(texts, language, showTexts).map(
-            async ({ url, ...file }) => ({ ...file, data: await load(url) }),
+            async ({ url, ...file }) => ({
+                ...file,
+                data: unpackWoff(await load(url)),
+            }),
         ),
     );
 }

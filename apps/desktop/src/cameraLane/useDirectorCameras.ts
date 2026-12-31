@@ -18,6 +18,9 @@ import {
 } from "@/hooks/queries/useCameraCuts";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { playheadCueBeat } from "@/cues/useCueCommands";
+import type Beat from "@/global/classes/Beat";
+import type { CountGrid } from "@/timeline/countGrid";
+import { beatsThrough } from "@/timeline/endlessTimeline";
 import { getLivePlaybackPosition } from "@/components/timeline/audio/AudioPlayer";
 import {
     cameraOnAir,
@@ -54,14 +57,29 @@ export interface DirectorCameras {
 /**
  * Where a click while playing cuts: the nearest count, unless that is the next count and a cut
  * is already there; then the count playing, so a live cut never changes the next cut's camera.
+ * Nor on the count where playing stops (`stopBeat`), which never plays: the count playing again.
+ * Playing goes on past the stored counts, so this counts on with it (`beatsThrough`): there it is
+ * an endless beat, which the cut's write stores.
  */
-function liveCut<B extends { id: number; timestamp: number; duration: number }>(
-    beats: readonly B[],
+function liveCut(
+    stored: readonly Beat[],
+    grid: CountGrid,
     cuts: readonly { beatId: number }[],
-): B | null {
+    stopBeat: number | null,
+): Beat | null {
     const seconds = getLivePlaybackPosition();
+    // The count playing and the one after it
+    const beats = beatsThrough(
+        grid,
+        stored,
+        Math.floor(grid.beatAtTime(seconds)) + 2,
+    );
     const nearest = liveCutBeat(beats, seconds);
-    if (!nearest || !cuts.some((cut) => cut.beatId === nearest.id))
+    if (
+        !nearest ||
+        (nearest.index !== stopBeat &&
+            !cuts.some((cut) => cut.beatId === nearest.id))
+    )
         return nearest;
     if (nearest.timestamp <= seconds) return nearest;
     const playing = [...beats].reverse().find((b) => b.timestamp <= seconds);
@@ -111,7 +129,8 @@ export function useDirectorCameras(): DirectorCameras {
         ...cameraCutsQueryOptions(),
         enabled: ready,
     });
-    const beats = useTimingObjects()?.beats;
+    const timing = useTimingObjects();
+    const beats = timing?.beats;
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
     const playheadBeat = useTimelineSelectionStore((s) => s.playheadBeat);
     const look = useDirectorModeStore((s) => s.look);
@@ -139,10 +158,10 @@ export function useDirectorCameras(): DirectorCameras {
 
     const cutTo = (cameraId: string) => {
         if (!beats) return;
-        const beat = useTimelineSelectionStore.getState();
+        const timeline = useTimelineSelectionStore.getState();
         const at = isPlaying
-            ? liveCut(beats, cuts ?? [])
-            : playheadCueBeat(beats, beat.playheadBeat);
+            ? liveCut(beats, timing.countGrid, cuts ?? [], timeline.showEndBeat)
+            : playheadCueBeat(beats, timeline.playheadBeat);
         if (!at) return;
         const there = cuts?.find((cut) => cut.beatId === at.id);
         // Already showing it: nothing to cut

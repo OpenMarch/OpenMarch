@@ -15,7 +15,7 @@
  */
 const USER_FOLDER = /(^|[\\/])(Users|home)(\/|\\\\|\\)([^\\/"'\n\r]+)/gi;
 
-/** Strings longer than this are skipped: inlined images and style sheets in replays. */
+/** Strings longer than this are skipped: inlined images and style sheets. */
 const MAX_LENGTH = 20_000;
 
 /** How deep {@link scrubUserPaths} walks before leaving the rest as it is. */

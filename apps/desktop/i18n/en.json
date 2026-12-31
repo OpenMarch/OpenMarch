@@ -403,7 +403,10 @@
             "facingTurnLeft": "Facing: Turn left 45°",
             "facingTurnRight": "Facing: Turn right 45°",
             "facingAngle": "Facing: Angle…",
-            "facingKeywords": "facing face turn direction angle degrees spin front back side",
+            "facingTurnKeywords": "facing face turn direction angle degrees spin",
+            "facingFrontKeywords": "facing face turn direction angle degrees spin front",
+            "facingBackKeywords": "facing face turn direction angle degrees spin back",
+            "facingSideKeywords": "facing face turn direction angle degrees spin side",
             "hideFromPlayhead": "Hide from playhead",
             "showFromPlayhead": "Show from playhead",
             "visibleKeywords": "visible hidden hide show off field on field appear disappear enter exit leave",
@@ -1343,6 +1346,10 @@
         "lockedItem": {
             "tag": "Locked",
             "open": "Locked: click to unlock or edit it"
+        },
+        "stackedProps": {
+            "title": "Select one of these",
+            "titleAdd": "Add or remove one of these"
         },
         "audienceMark": "Audience"
     },
@@ -2748,7 +2755,7 @@
         "noResults": "No settings match.",
         "privacy": "Privacy",
         "privacy.analytics": "Share usage analytics",
-        "privacy.analytics.description": "To help us improve OpenMarch, we collect analytics data, error logs, and session recordings. This helps us understand how you use the app and identify bugs. Read our <a>privacy policy</a> to learn more.",
+        "privacy.analytics.whatWeCollect": "To help us improve OpenMarch, we collect analytics data and error logs. This helps us understand how you use the app and identify bugs. Read our <a>privacy policy</a> to learn more.",
         "privacy.analytics.disabled": "You are not sharing analytics. If you experience issues or bugs, we will not be aware of them. If you have an issue, please <a>submit feedback</a> so that we can address it.",
         "privacy.analytics.enabled.thanks": "Thank you for helping us improve OpenMarch for everyone.",
         "privacy.analytics.enabled.use": "You're sharing usage analytics. We only use it to improve OpenMarch, never to train AI models that generate drill or other content.",
@@ -4603,6 +4610,7 @@
             "showNote": "Saved with this show. Undo in the editor reverts a change.",
             "computerNote": "Saved on this computer only. Not part of the show.",
             "shortcuts": "Keyboard shortcuts",
+            "highlightSelected": "Highlight selected marchers when paused",
             "followTurns": "Following: turn with the performer",
             "povShowsBody": "Point of view: show their arms and instrument",
             "customUniforms": "Custom uniforms (preview)",
@@ -5704,6 +5712,7 @@
             "pausedVisible": "Pause to hide or show",
             "alreadyOff": "Already hidden at the playhead",
             "alreadyOn": "Already shown at the playhead",
+            "alreadyFacing": "Already facing that way",
             "firstCount": "It's on the show's first count already",
             "lastCount": "It's on the show's last count already"
         },
