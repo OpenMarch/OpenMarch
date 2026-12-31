@@ -214,6 +214,7 @@ export default function LabelsLayer({
     atlas,
     style = DEFAULT_STYLE,
     holdAutoSize = false,
+    drawnSize = null,
     icons = null,
     pictures = null,
     iconPlace = "beside",
@@ -235,6 +236,8 @@ export default function LabelsLayer({
     style?: LabelStyle;
     /** Keeps Auto's size as it is (during playback or a scrub), so labels don't change size as marchers pass. */
     holdAutoSize?: boolean;
+    /** The size the labels are drawn at, written each frame */
+    drawnSize?: { current: number | null } | null;
     /**
      * An icon after some drill numbers at the beat drawn: what a performer holds (fork #992), for
      * whom the Equipment icons setting says. Read every frame; laid out again only when the icons
@@ -393,6 +396,7 @@ export default function LabelsLayer({
             iconsNow?.icons,
             iconKey,
         );
+        if (drawnSize) drawnSize.current = size;
         const opacity = Math.min(
             1,
             Math.max(

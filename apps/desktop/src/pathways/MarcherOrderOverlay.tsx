@@ -46,6 +46,7 @@ import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import {
     fieldBeat,
+    timelineMoving,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -295,6 +296,8 @@ export interface OrderLabels {
      * `labelFadeFrom`
      */
     readonly fadeFrom: number;
+    /** The size they're drawn at now, which a scrub holds (`LabelsLayer`) */
+    readonly drawnSize?: { readonly current: number | null };
 }
 
 /** A line as drawn, on screen, and how it looks */
@@ -583,7 +586,7 @@ export default function MarcherOrderOverlay({
         () => marchers.version,
     );
     // Auto's label size is held while a scrub passes over beats, as the labels hold it
-    const scrubbing = useTimelineSelectionStore((s) => s.scrubbing);
+    const scrubbing = useTimelineSelectionStore(timelineMoving);
     const [sizedVersion, setSizedVersion] = useState(version);
     if (!scrubbing && sizedVersion !== version) setSizedVersion(version);
     const view = useFieldViewStore(
@@ -669,16 +672,17 @@ export default function MarcherOrderOverlay({
             !showing || !labels
                 ? 0
                 : labels.style.form === "auto"
-                  ? autoLabelSizeOf(
+                  ? ((scrubbing ? labels.drawnSize?.current : null) ??
+                    autoLabelSizeOf(
                         labels.style,
                         marchers,
                         labels.text,
                         labels.atlas,
-                    )
+                    ))
                   : labelSizeOf(labels.style),
         // `sizedVersion` is where everyone stands
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [showing, labels, marchers, sizedVersion],
+        [showing, labels, marchers, sizedVersion, scrubbing],
     );
     // Every drawn label's ink on screen, when labels are drawn and big enough to read: numbers
     // keep clear of them, and the selection box stands clear of the selection's (step 4j)

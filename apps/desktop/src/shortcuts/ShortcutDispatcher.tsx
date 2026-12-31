@@ -33,6 +33,13 @@ import {
     type ReleaseReason,
 } from "./registry";
 
+const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+    "Alt",
+    "AltGraph",
+    "Control",
+    "Meta",
+    "Shift",
+]);
 const NUDGE_IDS: ReadonlySet<ActionId> = new Set(NUDGE_ACTION_IDS);
 
 /** The single keydown listener for all app shortcuts. Mount once. Uses the saved overrides unless given some. */
@@ -108,8 +115,9 @@ export default function ShortcutDispatcher({
                 event.isComposing
             )
                 return;
-            // Which actions can run depends on the count a scrub has reached
-            catchUpPlayhead();
+            // Which actions can run depends on the count a scrub has reached. A modifier alone runs
+            // none, and Alt is held through a scrub to turn page snapping off
+            if (!MODIFIER_KEYS.has(event.key)) catchUpPlayhead();
             const context = readShortcutContext();
             // A focused cue in a cue lane (#1493): a key of the `cueLane` scope is the cue's,
             // run or refused, and never falls through to the field's action on the same key

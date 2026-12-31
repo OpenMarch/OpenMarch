@@ -1,4 +1,10 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    renderHook,
+    waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeAll, expect, vi } from "vitest";
 import { schema } from "@/global/database/db";
 import tolgee from "@/global/singletons/Tolgee";
@@ -11,6 +17,9 @@ import {
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { describeDbTests } from "@/test/base";
 import { harnessQueryClient, setUpFeature } from "@/test/featureHarness";
+import { createCountGrid } from "@/timeline/countGrid";
+import { seekTimeline } from "@/timeline/timelineTransport";
+import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
 import { useSettledPlayheadBeat } from "@/timeline/settledPlayhead";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 
@@ -66,6 +75,117 @@ describeDbTests("the cue commands while the playhead is scrubbed", (it) => {
             timeline().seek(from + 1);
         });
         expect(result.current).toBe(from + 1);
+    });
+
+    it("hold still while the playhead is dragged by its own line", async ({
+        marchersAndPages: _,
+        db: __,
+    }) => {
+        await setUpFeature(<CueHandlers />, 2, [1, 2]);
+        const { result } = renderHook(useSettledPlayheadBeat);
+        const from = timeline().playheadBeat;
+        const drag = (beat: number, gesture: "drag" | "end") =>
+            act(() => {
+                seekTimeline(
+                    createCountGrid({ beats: [], measureStarts: [] }),
+                    beat,
+                    gesture,
+                    {
+                        isPlaying: false,
+                        setIsPlaying: () => {},
+                        line: "playhead",
+                    },
+                );
+            });
+        drag(from - 1, "drag");
+        drag(from - 2, "drag");
+        expect(timeline().playheadBeat).toBe(from - 2);
+        expect(result.current).toBe(from);
+        drag(from - 2, "end");
+        expect(result.current).toBe(from - 2);
+    });
+
+    it("catch up when a scrub is cancelled or a move is isolated under it", async ({
+        marchersAndPages: _,
+        db: __,
+    }) => {
+        await setUpFeature(<CueHandlers />, 2, [1, 2]);
+        const { result } = renderHook(useSettledPlayheadBeat);
+        const move = timeline().storedTimelines![0]!;
+        act(() => {
+            timeline().setStartStays(true);
+        });
+        const scrub = (by: number) =>
+            act(() => {
+                timeline().beginScrub();
+                timeline().seek(timeline().playheadBeat + by);
+            });
+        scrub(-2);
+        expect(result.current).not.toBe(timeline().playheadBeat);
+        act(() => {
+            timeline().cancelLineDrag();
+        });
+        expect(result.current).toBe(timeline().playheadBeat);
+        scrub(-1);
+        act(() => {
+            timeline().isolate(move.id);
+        });
+        expect(timeline().playheadBeat).toBe(move.end);
+        expect(result.current).toBe(move.end);
+    });
+
+    it("can run what the count reached allows, and only that", async ({
+        marchersAndPages: _,
+        db,
+    }) => {
+        await setUpFeature(<CueHandlers />, 2, [1, 2]);
+        await waitFor(() => expect(isActionEnabled("facingSide1")).toBe(true));
+        const from = timeline().playheadBeat;
+        const cues = () => db.select().from(schema.cues);
+        const run = () => {
+            let ran = false;
+            act(() => {
+                ran = runAction("facingSide1");
+            });
+            return ran;
+        };
+        expect(run()).toBe(true);
+        // They face that way here now, so it's off
+        await waitFor(() => expect(isActionEnabled("facingSide1")).toBe(false));
+
+        act(() => {
+            timeline().beginScrub();
+            timeline().seek(from - 3);
+        });
+        expect(run()).toBe(true);
+        await waitFor(async () => expect(await cues()).toHaveLength(2));
+        await waitFor(() => expect(isActionEnabled("facingSide1")).toBe(false));
+        act(() => {
+            timeline().seek(from - 5);
+        });
+        // Back on a count where it's already set, still scrubbing
+        act(() => {
+            timeline().seek(from);
+        });
+        expect(run()).toBe(false);
+        expect(await cues()).toHaveLength(2);
+    });
+
+    it("catch up for a key press, but not for a modifier alone", async ({
+        marchersAndPages: _,
+        db: __,
+    }) => {
+        await setUpFeature(<ShortcutDispatcher />, 2, [1, 2]);
+        const { result } = renderHook(useSettledPlayheadBeat);
+        const from = timeline().playheadBeat;
+        act(() => {
+            timeline().beginScrub();
+            timeline().seek(from - 1);
+        });
+        fireEvent.keyDown(document.body, { key: "Alt", code: "AltLeft" });
+        expect(result.current).toBe(from);
+        fireEvent.keyDown(document.body, { key: "F9", code: "F9" });
+        expect(result.current).toBe(from - 1);
     });
 
     it("say what they'd do at beat 0 once a scrub ends there", async ({

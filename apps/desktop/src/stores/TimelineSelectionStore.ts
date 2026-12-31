@@ -804,7 +804,8 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                         ...isolatedWindow(s, isolation, timeline.end),
                         isolation,
                         windowTimelineId: timelineId,
-                        // Isolated, there is no line drag (UI-21)
+                        // Isolated, there is no line drag (UI-21), and a scrub starts afresh
+                        scrubbing: false,
                         lineDrag: null,
                         playheadRevision: s.playheadRevision + 1,
                     };
@@ -1019,6 +1020,8 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                     if (!drag) return {};
                     return {
                         lineDrag: null,
+                        // An Expert scrub is this drag (`beginScrub`)
+                        ...(drag.scrub ? { scrubbing: false } : {}),
                         ...windowFields(
                             drag.startBeat,
                             drag.playheadBeat,
@@ -1389,6 +1392,17 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
 export const displayedBeat = (
     state: Pick<TimelineSelectionState, "cursorBeat" | "playheadBeat">,
 ): number => state.cursorBeat ?? state.playheadBeat;
+
+/**
+ * A gesture is moving a timeline line, whichever way it began: a scrub over the timeline, a drag of
+ * the playhead's or the start flag's own line, or a drag that holds playback.
+ */
+export const timelineMoving = (
+    state: Pick<
+        TimelineSelectionState,
+        "scrubbing" | "lineDrag" | "playbackHeld"
+    >,
+): boolean => state.scrubbing || state.lineDrag !== null || state.playbackHeld;
 
 /**
  * The beat the paused field shows (UI-26): the line being dragged (the start flag while it is

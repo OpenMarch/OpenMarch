@@ -57,7 +57,8 @@ const setup = () => {
         },
     });
     marchers.fill(0);
-    const layer = (hold: boolean) => (
+    const drawnSize = { current: null as number | null };
+    const layer = (hold: boolean, style = AUTO) => (
         <LabelsLayer
             marchers={marchers}
             dimming={dimming}
@@ -65,15 +66,17 @@ const setup = () => {
             labels={LABELS}
             theme={DEFAULT_FIELD_THEME}
             atlas={atlas}
-            style={AUTO}
+            style={style}
             holdAutoSize={hold}
+            drawnSize={drawnSize}
         />
     );
     three.sizes = [];
     const { rerender } = render(layer(false));
     three.frame();
-    const show = (hold: boolean) => rerender(layer(hold));
-    return { marchers, show, size: () => three.sizes.at(-1)! };
+    const show = (hold: boolean, style?: LabelStyle) =>
+        rerender(layer(hold, style));
+    return { marchers, show, drawnSize, size: () => three.sizes.at(-1)! };
 };
 
 describe("Auto label size", () => {
@@ -92,6 +95,31 @@ describe("Auto label size", () => {
         expect(three.invalidate).toHaveBeenCalled();
         three.frame();
         expect(size()).toBeLessThan(apart);
+    });
+
+    it("changes at once when its style does, held or not", () => {
+        const { marchers, show, size } = setup();
+        const apart = size();
+        show(true);
+        marchers.fill(1);
+        show(true, { ...AUTO, scale: 2 });
+        three.frame();
+        const restyled = size();
+        expect(restyled).not.toBe(apart);
+        show(false, { ...AUTO, scale: 2 });
+        three.frame();
+        expect(size()).toBe(restyled);
+    });
+
+    it("tells the order line the size drawn", () => {
+        const { marchers, show, size, drawnSize } = setup();
+        show(true);
+        marchers.fill(1);
+        three.frame();
+        expect(drawnSize.current).toBe(size());
+        show(false);
+        three.frame();
+        expect(drawnSize.current).toBe(size());
     });
 
     it("follows the marchers when it isn't held", () => {

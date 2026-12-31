@@ -1,9 +1,12 @@
 import { flushSync } from "react-dom";
 import { create } from "zustand";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    timelineMoving,
+    useTimelineSelectionStore,
+} from "@/stores/TimelineSelectionStore";
 
 /**
- * The playhead's beat, kept still while a gesture scrubs it, for work that only matters once it
+ * The playhead's beat, kept still while a gesture moves it, for work that only matters once it
  * stops: what the cue commands would do is costly to work out on every beat passed.
  */
 const useSettledPlayhead = create<{ readonly beat: number }>(() => ({
@@ -17,7 +20,7 @@ const settle = () => {
 };
 
 useTimelineSelectionStore.subscribe((state) => {
-    if (!state.scrubbing) settle();
+    if (!timelineMoving(state)) settle();
 });
 
 export const useSettledPlayheadBeat = (): number =>
