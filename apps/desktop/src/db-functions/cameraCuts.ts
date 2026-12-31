@@ -20,6 +20,7 @@ import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { NothingToDo } from "./timelineErrors";
 import { beatsAfterDeletion } from "./cues";
+import { storedBeatIdInTransaction } from "./endlessCounts";
 import { nearestSurvivingBeatByTime } from "./itemBeatRemap";
 import { markCameraShotModelInTransaction } from "./timelineLanes";
 
@@ -170,17 +171,21 @@ async function asOneStep<T>(
 
 /**
  * Cuts to `cameraId` on `beatId`, making the show's camera sequence with its first cut. A cut
- * already on that beat changes camera instead. Returns the cut's id. Writes file version 25.
+ * already on that beat changes camera instead. A cut on an endless beat (`endlessIdOf`, set at the
+ * playhead past the stored counts) has the counts up to it stored first, in the same edit, as a cue
+ * does. Returns the cut's id. Writes file version 25.
  */
 export async function addCameraCutInTransaction({
     tx,
-    beatId,
+    beatId: at,
     cameraId,
 }: {
     tx: DbTransaction;
     beatId: number;
     cameraId: string;
 }): Promise<number> {
+    // First, so a second click made before the app has read the stored counts finds the first's cut
+    const beatId = await storedBeatIdInTransaction({ tx, beatId: at });
     let sequenceId = await laneSequenceId(tx);
     if (sequenceId === undefined) {
         const row = await tx
@@ -232,12 +237,13 @@ export async function addCameraCut({
 
 /**
  * Moves cut `cutId` to `beatId` (a drag on the lane), as one undo step. A cut already on that
- * beat is replaced: the one moved there wins, as a cue does where it lands.
+ * beat is replaced: the one moved there wins, as a cue does where it lands. An endless beat
+ * (`endlessIdOf`) has the counts up to it stored first, in the same step, as `addCameraCut` does.
  */
 export async function moveCameraCut({
     db,
     cutId,
-    beatId,
+    beatId: to,
 }: {
     db: DbConnection;
     cutId: number;
@@ -245,6 +251,7 @@ export async function moveCameraCut({
 }): Promise<void> {
     await asOneStep(db, "moveCameraCut", undefined, async (tx) => {
         const cut = await mustGetCut(tx, cutId);
+        const beatId = await storedBeatIdInTransaction({ tx, beatId: to });
         if (cut.beatId === beatId) throw new NothingToDo(undefined);
         const there = await cutOnBeat(tx, cut.sequenceId, beatId);
         if (there)
@@ -504,7 +511,20 @@ export async function remapCameraCutsOntoReplacementBeatsInTransaction({
 const CAMERA_LANE_ROW =
     /^(?:DELETE FROM|UPDATE|INSERT INTO) "cinema_(?:sequences|shots)"/;
 
-/** Whether the top step of the undo or redo stack only changes the camera lane. */
+/**
+ * A history row of the counts a cut past the stored ones adds with it (`appendCountsInTransaction`):
+ * undo takes the beats and measures away again, redo adds them. The other way round is a drill edit
+ * that carried cuts, deleting counts for one. `utility` keeps the last page as long as it is drawn.
+ */
+const STORED_COUNTS_ROW = {
+    undo: /^(?:DELETE FROM "(?:beats|measures)"|UPDATE "utility")/,
+    redo: /^(?:INSERT INTO "(?:beats|measures)"|UPDATE "utility")/,
+} as const;
+
+/**
+ * Whether the top step of the undo or redo stack only changes the camera lane, the counts stored
+ * for a cut past the last one included.
+ */
 export async function topStepIsCameraLaneOnly(
     conn: DbConnection,
     type: "undo" | "redo",
@@ -520,6 +540,11 @@ export async function topStepIsCameraLaneOnly(
         .from(table)
         .where(eq(table.history_group, top.group));
     return (
-        rows.length > 0 && rows.every((row) => CAMERA_LANE_ROW.test(row.sql))
+        rows.some((row) => CAMERA_LANE_ROW.test(row.sql)) &&
+        rows.every(
+            (row) =>
+                CAMERA_LANE_ROW.test(row.sql) ||
+                STORED_COUNTS_ROW[type].test(row.sql),
+        )
     );
 }

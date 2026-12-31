@@ -81,7 +81,9 @@ describe("copyExtendedAttributes", () => {
 
             await copyFileMetadata(from, to, { platform: "linux", exec });
             expect(calls).toEqual([]);
-            expect(fs.statSync(to).mode & 0o777).toBe(0o600);
+            // Windows has only a read-only flag
+            if (process.platform !== "win32")
+                expect(fs.statSync(to).mode & 0o777).toBe(0o600);
 
             await copyFileMetadata(from, to, { platform: "darwin", exec });
             expect(calls).toEqual([["/usr/bin/xattr", from]]);
