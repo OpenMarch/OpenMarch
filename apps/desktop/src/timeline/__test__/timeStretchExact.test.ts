@@ -4,6 +4,7 @@
  * that old behavior written out: the offset copy, then two half-overlapped Hann windows.
  */
 import { describe, expect, it } from "vitest";
+import { recordingClip } from "../audioClips";
 import { STRETCH_WINDOW, StretchPlayer } from "../timeStretch";
 
 const RATE = 44100;
@@ -65,8 +66,9 @@ function render(player: StretchPlayer, frames: number): Float32Array[] {
 
 /** A player with one recording placed `offset` seconds into the show */
 function playerWith(channels: Float32Array[], offset: number): StretchPlayer {
-    const player = new StretchPlayer();
-    player.setMusic(channels.map((c) => offsetCopy(c, offset)));
+    const player = new StretchPlayer(RATE);
+    player.setSource(1, channels);
+    player.setClips([recordingClip(1, offset)]);
     return player;
 }
 

@@ -3,7 +3,7 @@
  *
  * The exported video's audio track must line up exactly with the show
  * timeline: the same user-configured offset that live playback applies
- * (see audioOffset.worker.ts) is applied here, and the result is trimmed or
+ * (see `recordingClip`) is applied here, and the result is trimmed or
  * padded with silence to exactly the show duration so that audio timestamp 0
  * equals video timestamp 0 and both tracks end together.
  */

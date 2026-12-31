@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { audioEnvelope } from "../audioEnvelope";
+import { recordingClip } from "../audioClips";
+import { clipsEnvelope, loudness } from "../audioEnvelope";
 import {
     forEachWaveformBar,
     parseWaveformStyle,
@@ -30,11 +31,36 @@ const burst = (
     };
 };
 
+/** The envelope of a show that is this buffer from its start */
+const envelopeOf = (
+    buffer: {
+        numberOfChannels: number;
+        sampleRate: number;
+        getChannelData: (channel: number) => Float32Array;
+    },
+    rate?: number,
+) =>
+    clipsEnvelope({
+        clips: [recordingClip(1, 0)],
+        loudness: new Map([
+            [
+                1,
+                loudness(
+                    Array.from({ length: buffer.numberOfChannels }, (_, c) =>
+                        buffer.getChannelData(c),
+                    ),
+                ),
+            ],
+        ]),
+        sampleRate: buffer.sampleRate,
+        rate,
+    });
+
 describe("the timeline waveform (UI-12)", () => {
     it("keeps the loudest sample of each window, across channels", () => {
         const left = new Float32Array([0.1, -0.4, 0.2, 0]);
         const right = new Float32Array([0, 0, -0.9, 0.3]);
-        const envelope = audioEnvelope(
+        const envelope = envelopeOf(
             {
                 numberOfChannels: 2,
                 sampleRate: 4,
@@ -72,7 +98,7 @@ describe("the timeline waveform (UI-12)", () => {
                 const slot = Math.floor(i / window);
                 expected[slot] = Math.max(expected[slot]!, Math.abs(sample));
             });
-        const envelope = audioEnvelope(buffer, 140);
+        const envelope = envelopeOf(buffer, 140);
         expect(envelope.rate).toBe(1000 / window);
         expect([...envelope.peaks]).toEqual([...expected]);
     });
@@ -83,12 +109,7 @@ describe("the timeline waveform (UI-12)", () => {
             { timestamp: 0, duration: 0 },
             ...[0, 1, 2, 3].map((t) => ({ timestamp: t, duration: 1 })),
         ];
-        const peaks = peaksByBeat(
-            audioEnvelope(burst(4, 2, 3), 100),
-            beats,
-            1,
-            4,
-        );
+        const peaks = peaksByBeat(envelopeOf(burst(4, 2, 3), 100), beats, 1, 4);
         expect(peaks).toHaveLength(4);
         expect(peaks[0]).toEqual([0, 0, 0, 0]);
         expect(peaks[2]).toEqual([1, 1, 1, 1]);
@@ -97,12 +118,7 @@ describe("the timeline waveform (UI-12)", () => {
 
     it("gives beats past the end of the audio no peaks", () => {
         const beats = [0, 1, 2].map((t) => ({ timestamp: t, duration: 1 }));
-        const peaks = peaksByBeat(
-            audioEnvelope(burst(1, 0, 1), 100),
-            beats,
-            0,
-            2,
-        );
+        const peaks = peaksByBeat(envelopeOf(burst(1, 0, 1), 100), beats, 0, 2);
         expect(peaks[0]).toEqual([1, 1]);
         expect(peaks[1]).toEqual([]);
         expect(peaks[2]).toEqual([]);
@@ -115,7 +131,7 @@ describe("the waveform's scale", () => {
         const data = new Float32Array(2000);
         for (let i = 0; i < 1000; i++) data[i] = i % 2 ? 0.8 : -0.8;
         for (let i = 1000; i < 2000; i++) data[i] = i % 2 ? 0.08 : -0.08;
-        const envelope = audioEnvelope(
+        const envelope = envelopeOf(
             {
                 numberOfChannels: 1,
                 sampleRate: 1000,

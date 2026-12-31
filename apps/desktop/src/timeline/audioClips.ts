@@ -50,8 +50,8 @@ export interface PlacedClip {
 }
 
 /**
- * A clip in samples, or null when none of it is heard. Times round toward the show's start of
- * zero, so an offset drops the same part of a sample later or earlier.
+ * A clip in samples, or null when none of it is heard. Times round toward show time zero, so an
+ * offset moves a recording by as many samples later as it does earlier.
  */
 export function placeClip(
     clip: AudioClip,

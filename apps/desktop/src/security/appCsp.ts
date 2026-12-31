@@ -21,7 +21,7 @@ export const DESKTOP_PAGE_CSP =
 const COMPUTE_ONLY = "default-src 'none'; script-src 'self'";
 
 export interface WorkerPolicy {
-    /** The worker's file name without its extension, as in `audioOffset.worker.ts` */
+    /** The worker's file name without its extension, as in `audioEnvelope.worker.ts` */
     file: string;
     csp: string;
 }
@@ -36,8 +36,8 @@ export const WORKER_POLICIES: readonly WorkerPolicy[] = [
         file: "figureBake.worker",
         csp: "default-src 'none'; script-src 'self'; connect-src 'self' blob: data:",
     },
-    // Trims and pads decoded music
-    { file: "audioOffset.worker", csp: COMPUTE_ONLY },
+    // Measures decoded music for the waveform lane
+    { file: "audioEnvelope.worker", csp: COMPUTE_ONLY },
     // 3D View: bleeds a composed uniform flats atlas (fork #1255)
     { file: "flatsBleed.worker", csp: COMPUTE_ONLY },
     // 3D View: samples the marchers' motion (`motion.worker.ts`): fetches the app's own clips and

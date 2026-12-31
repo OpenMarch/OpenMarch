@@ -2,8 +2,9 @@ import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useAudioOffsetSeconds } from "@/tempo/audioOffset";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useShowMusic } from "./useShowMusic";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
-import AudioFile, {
+import {
     SILENT_AUDIO_ID,
     computePlaceholderAudioDurationFromPages,
 } from "@/global/classes/AudioFile";
@@ -23,11 +24,8 @@ import {
 } from "@/stores/TimelineSelectionStore";
 import { measuresThrough, metronomeBeats } from "@/timeline/endlessTimeline";
 import { usePlaybackStopBeat } from "@/timeline/usePlaybackStopBeat";
-import AudioOffsetWorker from "@/workers/audioOffset.worker.ts?worker";
-import type { AudioEnvelope } from "@/timeline/audioEnvelope";
 import { useAudioEnvelopeStore } from "@/timeline/timelineWaveform";
 import { useTimelineDueStore } from "@/timeline/timelineDue";
-import { forgetOpeningMusic, openingMusic } from "./openingMusic";
 import { forgetOpeningInputs, usePendingUntilDue } from "../useTimelineOpening";
 import timeStretchWorkletUrl from "@/timeline/timeStretch.worklet.ts?worker&url";
 import {
@@ -161,8 +159,8 @@ export default function AudioPlayer() {
         countGrid,
         isLoading: timingLoading,
     } = useTimingObjects();
-    // The music is padded to the show's length, so reading it before the counts and pages are in
-    // would read and decode it twice as a show opens
+    // Silence standing in for no music is made as long as the show, so reading it before the
+    // counts and pages are in would make it too short
     const timingLoaded = useDatabaseReady() && !timingLoading;
     // The metronome counts on past the stored counts, up to where playing on stops (EC-6)
     const stopBeat = usePlaybackStopBeat();
@@ -196,22 +194,13 @@ export default function AudioPlayer() {
         useMetronomeStore();
 
     // The music and metronome are loaded into the engine; they play once both are
-    const [audioLoaded, setAudioLoaded] = useState<boolean>(false);
-    const [audioEnvelopeState, setAudioEnvelopeState] =
-        useState<AudioEnvelope | null>(null);
-    /**
-     * The music couldn't be read, or there is nothing to play it: no envelope is coming for the show
-     * as it opened. It stays so when other music is picked, whose lane shows once it's been read
-     */
-    const [envelopeFailed, setEnvelopeFailed] = useState<boolean>(false);
-    const [isAudioProcessing, setIsAudioProcessing] = useState<boolean>(false);
+    /** There is nothing to play the music: no envelope is coming */
+    const [engineFailed, setEngineFailed] = useState<boolean>(false);
     const [metronomeLoaded, setMetronomeLoaded] = useState<boolean>(false);
 
     // AudioContext state management
     const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
     const [engine, setEngine] = useState<PlaybackEngine | null>(null);
-    // The file whose music the engine has, or plays as silence
-    const loadedFileId = useRef<number | null>(null);
     // UI-9, UI-11: play starts at the playback cursor (or the playhead when there is none), not
     // the selected page. Every cursor or playhead write restarts playback from it, which is how a
     // preview loops back to its start.
@@ -237,7 +226,7 @@ export default function AudioPlayer() {
                 setAudioContext(ctx);
                 audioContextRef = ctx;
             } catch (e) {
-                setEnvelopeFailed(true);
+                setEngineFailed(true);
                 toast.error(t("audio.context.error"));
             }
         } else {
@@ -283,7 +272,7 @@ export default function AudioPlayer() {
             .catch((error) => {
                 if (cancelled) return;
                 console.error("Audio worklet error", error);
-                setEnvelopeFailed(true);
+                setEngineFailed(true);
                 toast.error(t("audio.context.error"));
             });
         return () => {
@@ -294,8 +283,6 @@ export default function AudioPlayer() {
             created?.musicGain.disconnect();
             created?.metronomeGain.disconnect();
             setEngine(null);
-            loadedFileId.current = null;
-            setAudioLoaded(false);
             setMetronomeLoaded(false);
         };
     }, [audioContext, t]);
@@ -335,10 +322,27 @@ export default function AudioPlayer() {
         return largestMinimumDuration.current;
     }, [pages]);
 
-    // The timeline's waveform lane (UI-12) reads the offset audio's envelope. Until the first one
+    // The selected file's music in the engine, where the offset places it
+    const music = useShowMusic({
+        audioContext,
+        engine,
+        selectedAudioFile,
+        ready: timingLoaded,
+        offsetSeconds: audioOffsetSeconds,
+        minimumDuration: minimumAudioDuration,
+        onUnreadable: () => toast.error(t("audio.decode.error")),
+    });
+    const { loaded: audioLoaded, processing: isAudioProcessing } = music;
+    /**
+     * The music couldn't be read, or there is nothing to play it: no envelope is coming for the show
+     * as it opened. It stays so when other music is picked, whose lane shows once it's been read
+     */
+    const envelopeFailed = engineFailed || music.failed;
+
+    // The timeline's waveform lane (UI-12) reads the placed music's envelope. Until the first one
     // is in, the lane keeps its place. Music read before the field is there waits for it
     const fieldDrawn = useTimelineDueStore((s) => s.fieldDrawn);
-    const shownEnvelope = fieldDrawn ? audioEnvelopeState : null;
+    const shownEnvelope = fieldDrawn ? music.envelope : null;
     const envelopeLoading =
         !selectedAudioFile || shownEnvelope || envelopeFailed
             ? null
@@ -383,161 +387,6 @@ export default function AudioPlayer() {
         },
         [],
     );
-
-    // The file already reported as one that can't play: it is decoded again after every offset or
-    // length change, and one message is enough
-    const reportedFileId = useRef<number | null>(null);
-    useEffect(() => {
-        reportedFileId.current = null;
-    }, [selectedAudioFile?.id]);
-
-    // Populate audio data when selectedAudioFile changes
-    useEffect(() => {
-        if (!audioContext || !engine || !selectedAudioFile || !timingLoaded)
-            return;
-        let isCancelled = false;
-        let worker: Worker | null = null;
-
-        // Music that can't play is silent: Play still runs the show and its metronome, and the
-        // music and waveform of the file before it go away
-        const playWithoutMusic = (error: unknown) => {
-            if (isCancelled) return;
-            console.error("Audio decode error", error);
-            if (reportedFileId.current !== selectedAudioFile.id)
-                toast.error(t("audio.decode.error"));
-            reportedFileId.current = selectedAudioFile.id;
-            loadedFileId.current = selectedAudioFile.id;
-            engine.send({ type: "music", channels: [] });
-            setAudioEnvelopeState(null);
-            setEnvelopeFailed(true);
-            setAudioLoaded(true);
-            setIsAudioProcessing(false);
-        };
-
-        openingMusic(selectedAudioFile)
-            .then(async (decodedEarly) => {
-                if (isCancelled) return;
-                const data = decodedEarly
-                    ? undefined
-                    : (
-                          await AudioFile.getSelectedAudioFile(
-                              minimumAudioDuration,
-                          )
-                      )?.data;
-                if (isCancelled) return;
-
-                try {
-                    if (!decodedEarly && !data)
-                        throw new Error("The audio file has no data");
-                    setIsAudioProcessing(true);
-
-                    // Decode audio in the main thread (AudioContext is available here)
-                    const decodedBuffer =
-                        decodedEarly ??
-                        (await audioContext.decodeAudioData(data!.slice(0)));
-
-                    if (isCancelled) return;
-                    // Its samples go to the worker below
-                    forgetOpeningMusic();
-
-                    // Extract channel data to send to worker
-                    const channelData: Float32Array[] = [];
-                    for (let i = 0; i < decodedBuffer.numberOfChannels; i++) {
-                        channelData.push(decodedBuffer.getChannelData(i));
-                    }
-
-                    // Create a new worker instance
-                    worker = new AudioOffsetWorker();
-
-                    // Set up worker message handler
-                    worker.onmessage = (e: MessageEvent) => {
-                        if (isCancelled) return;
-
-                        if (e.data.type === "audioProcessed") {
-                            const { audioBuffer: bufferData, envelope } =
-                                e.data as {
-                                    audioBuffer: {
-                                        numberOfChannels: number;
-                                        length: number;
-                                        sampleRate: number;
-                                        channelData: Float32Array[];
-                                    };
-                                    envelope: AudioEnvelope;
-                                };
-                            const channels = bufferData.channelData;
-
-                            setAudioEnvelopeState(envelope);
-                            engine.send(
-                                { type: "music", channels },
-                                channels.map((c) => c.buffer as ArrayBuffer),
-                            );
-                            loadedFileId.current = selectedAudioFile.id;
-                            setAudioLoaded(true);
-                            setIsAudioProcessing(false);
-
-                            // Clean up worker
-                            worker?.terminate();
-                        } else if (e.data.type === "error") {
-                            playWithoutMusic(e.data.message);
-                            worker?.terminate();
-                        }
-                    };
-
-                    worker.onerror = (error) => {
-                        playWithoutMusic(error);
-                        worker?.terminate();
-                    };
-
-                    // Send the decoded audio buffer data to the worker for offset processing
-                    const transferList: Transferable[] = [];
-                    channelData.forEach((data) =>
-                        transferList.push(data.buffer as ArrayBuffer),
-                    );
-
-                    worker.postMessage(
-                        {
-                            type: "processAudio",
-                            audioBuffer: {
-                                numberOfChannels:
-                                    decodedBuffer.numberOfChannels,
-                                length: decodedBuffer.length,
-                                sampleRate: decodedBuffer.sampleRate,
-                                channelData,
-                            },
-                            offsetSeconds: audioOffsetSeconds,
-                            minimumDuration: minimumAudioDuration,
-                            // Nothing reads the WAV copy
-                            encodeWaveform: false,
-                        },
-                        transferList,
-                    );
-                } catch (error) {
-                    playWithoutMusic(error);
-                }
-            })
-            .catch((error: unknown) => {
-                // A failed read of the file already loaded (after an offset or length change)
-                // keeps its music. Another file's must not play on under this one's name
-                if (loadedFileId.current !== selectedAudioFile.id)
-                    playWithoutMusic(error);
-                else if (!isCancelled) console.error("Audio read error", error);
-            });
-
-        // Cleanup
-        return () => {
-            isCancelled = true;
-            worker?.terminate();
-            setIsAudioProcessing(false);
-        };
-    }, [
-        audioContext,
-        engine,
-        selectedAudioFile,
-        audioOffsetSeconds,
-        minimumAudioDuration,
-        timingLoaded,
-        t,
-    ]);
 
     // Play/pause audio when isPlaying changes
     useEffect(() => {
