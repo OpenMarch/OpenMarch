@@ -28,7 +28,8 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import { planMarcher } from "@/view3d/core/marchers/planner";
 import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
-import { planLowerBody } from "@/view3d/core/marchers/lowerBody";
+import { hornRowsOf } from "../marchers/hornRows";
+import { legRowsOf, planLowerBody } from "@/view3d/core/marchers/lowerBody";
 import type { HoldFamily } from "@/view3d/core/instruments/holds";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import type { MarcherBodies } from "../marchers/marcherBodies";
@@ -1570,6 +1571,79 @@ describe("a guard's body work", () => {
             expect(Math.abs(phases[i] - phases[i - 1])).toBeLessThan(0.06);
     });
 
+    it("kneels a performer with empty hands, playing, paused and to a silk", () => {
+        const plan = planned(90);
+        const base = {
+            value: "builtin:posture.kneel",
+            label: "",
+            settings: {},
+            cueId: 1,
+        };
+        const legs = planLowerBody([], null, (c) => c * 0.5, {
+            segments: [
+                { ...base, kind: "transition", from: 0, to: 1 },
+                { ...base, kind: "lasting", from: 1, to: 16 },
+            ],
+            events: plan.events,
+            lead: STEP_AHEAD,
+        })!;
+        const rows: Record<
+            string,
+            { row: number; frames: number; counts: number }
+        > = { attention: { row: 0, frames: 30, counts: 1 } };
+        for (const e of plan.events)
+            for (const r of eventRows(e))
+                if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
+        const low = legRowsOf(legs);
+        low.forEach((r, i) => {
+            rows[r] = { row: 500 + i, frames: 31, counts: 1 };
+        });
+        let clip: MarcherClip | null = null;
+        const m = new MarcherMotion(
+            [plan],
+            manifest,
+            {
+                bake: { rows },
+                setClip: (_: number, c: MarcherClip) => (clip = c),
+                setHorn() {},
+            } as unknown as MarcherBodies,
+            [null],
+            ["attention"],
+            [],
+            [],
+            [],
+            [],
+            null,
+            {
+                plans: [legs],
+                rows: Object.fromEntries(low.map((r) => [r, [r]])),
+            },
+        );
+        const seen = new Set<number>();
+        for (let c = 0; c < 15; c += 0.125) {
+            m.update(c, new Float32Array(2), Uint8Array.from([1]));
+            const played = clip as unknown as MarcherClip;
+            const kneels = played.row.row >= 500;
+            if (kneels) seen.add(played.row.row);
+            // the silk's body is down exactly when the legs are
+            expect(m.bodyPoseAt(0, c) !== null, `count ${c}`).toBe(kneels);
+            if (!kneels) continue;
+            // on a podium nobody's legs are in it, and off it they are again
+            const on = Uint8Array.from([1]);
+            m.update(c, new Float32Array(2), on, undefined, undefined, on);
+            expect(m.bodyPoseAt(0, c)).toBeNull();
+            m.update(c, new Float32Array(2), on);
+            expect(clip).toEqual(played);
+            expect(m.feetPlayAt(0, c)).toEqual(played);
+            m.updateClosed(c);
+            expect(clip).toEqual(played);
+        }
+        expect(seen.size).toBe(low.length);
+        // marching from count 4 to 12, on their feet
+        for (const c of [4, 6, 8, 10, 11.9])
+            expect(m.bodyPoseAt(0, c), `count ${c}`).toBeNull();
+    });
+
     it("leaves a performer on a podium in the podium's stance", () => {
         const { m, rows } = motion(0);
         const on = Uint8Array.from([1]);
@@ -1587,5 +1661,47 @@ describe("a guard's body work", () => {
         expect(m.feetPlayAt(0, 1.4)).toBeUndefined();
         set(Uint8Array.from([0]));
         expect(m.feetPlayAt(0, 1.4)!.row).toBe(rows[BODY_WORK_CLIP]);
+    });
+
+    it("holds the piece as standing on a podium, whatever posture a cue asks for", () => {
+        const plan = planned(0);
+        const still: HornEvent = {
+            from: 0,
+            to: 0,
+            state: "up",
+            fromState: null,
+            body: "kneel0l",
+        };
+        const rows: Record<
+            string,
+            { row: number; frames: number; counts: number }
+        > = { attention: { row: 0, frames: 30, counts: 1 } };
+        for (const e of plan.events)
+            for (const r of eventRows(e))
+                if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
+        const [plain, low] = hornRowsOf([still], "flag");
+        rows[plain] = { row: 700, frames: 1, counts: 1 };
+        rows[low] = { row: 701, frames: 1, counts: 1 };
+        const played: number[] = [];
+        const m = new MarcherMotion(
+            [plan],
+            manifest,
+            {
+                bake: { rows },
+                setClip() {},
+                setHorn: (_: number, p: { row: number }) => played.push(p.row),
+            } as unknown as MarcherBodies,
+            [{ family: "flag", events: [still] }],
+            ["attention"],
+        );
+        const on = Uint8Array.from([1]);
+        const set = (podium?: Uint8Array) =>
+            m.update(1, new Float32Array(2), on, undefined, undefined, podium);
+        set();
+        set(on);
+        expect(m.heldPlayAt(0, 1)!.row).toBe(700);
+        set(on);
+        set();
+        expect(played).toEqual([701, 700, 701]);
     });
 });

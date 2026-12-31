@@ -63,7 +63,12 @@ const IDS_AFTER_GUARD = [
     "builtin:facing.angle",
     "builtin:facing.point",
     "builtin:posture.neutral",
+    "builtin:posture.position",
+    "builtin:posture.plie",
     "builtin:posture.kneel",
+    "builtin:posture.lunge",
+    "builtin:posture.barLunge",
+    "builtin:posture.rondDeJambe",
     "builtin:visible.on",
     "builtin:visible.off",
 ];

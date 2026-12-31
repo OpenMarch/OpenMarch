@@ -43,18 +43,34 @@ const ARM_TEXELS = 5;
 export const silkNetTexels = (net: SilkNet): number =>
     net.rows * net.segments + 3 + 2 * ARM_TEXELS;
 
-/** The float of a silk's texels the way down starts at. */
-export const silkNetDown = (net: SilkNet): number =>
-    (net.rows * net.segments + 2) * 4;
+/** The floats of the first arm's texels nothing else is in: the ground, its way down and how far along it. */
+const GROUND_AT = [3, 7, 11, 19] as const;
+
+/** How near `down` is to the way to the ground a silk's texels, from float `o` of `data`, were written with: their cosine. */
+export function silkNetLean(
+    data: ArrayLike<number>,
+    o: number,
+    net: SilkNet,
+    down: ArrayLike<number>,
+): number {
+    const a = o + (net.rows * net.segments + 3) * 4;
+    return (
+        data[a + GROUND_AT[0]] * down[0] +
+        data[a + GROUND_AT[1]] * down[1] +
+        data[a + GROUND_AT[2]] * down[2]
+    );
+}
 
 /** What a silk's surface needs besides its springs: the performer's body in the silk's frame, the air and the wave's phase. */
 export interface SilkNetMore {
-    /** Where the performer's feet stand, and how tall they are (m; 0 for no body). */
+    /** Where the performer's body meets the ground, or would were it standing under them, and how tall they are (m; 0 for no body). */
     body: ArrayLike<number>;
     /** Shoulder to shoulder, a unit vector. */
     side: ArrayLike<number>;
-    /** The way to the ground, a unit vector. */
+    /** The way down the body, a unit vector. */
     down: ArrayLike<number>;
+    /** The way to the ground, a unit vector, and a point on it; none when the body stands on its dot, upright. */
+    ground?: { down: ArrayLike<number>; feet: ArrayLike<number> };
     /** The speed of the sleeve through the air, m/s. */
     air: number;
     wavePhase: number;
@@ -84,6 +100,10 @@ export function writeSilkNet(
         data[b + 4 + k] = more.side[k];
         data[b + 8 + k] = more.down[k];
     }
+    const { down, feet } = more.ground ?? { down: more.down, feet: more.body };
+    for (let k = 0; k < 3; k++) data[b + 12 + GROUND_AT[k]] = down[k];
+    data[b + 12 + GROUND_AT[3]] =
+        down[0] * feet[0] + down[1] * feet[1] + down[2] * feet[2];
     data[b + 7] = more.air;
     data[b + 11] = more.wavePhase;
     for (let arm = 0; arm < 2; arm++) {
@@ -408,6 +428,8 @@ function clear(p: number[], n: number[]): number {
 }
 
 const CLEAR = [0, 0, 0];
+/** The way to the ground of the silk being drawn. */
+const GROUND = [0, 0, 0];
 
 /** Moves `p`, `out` m from the pole, `z` m off the sheet along its face, and out of the performer's body. */
 function place(
@@ -422,7 +444,8 @@ function place(
     p[1] += z * ny;
     p[2] += z * nz;
     const held = Math.min(out / SILK_BODY.fade, 1);
-    const { body: b, down: d } = BY;
+    const { body: b } = BY;
+    const d = GROUND;
     if (b[3] > 0) offArms(p, b[3], held);
     const inside = clear(p, CLEAR);
     if (inside < 0) {
@@ -434,8 +457,10 @@ function place(
     }
     if (!(b[3] > 0)) return;
     // above the ground its performer stands on, bending up from it
+    const { data, o } = ARMS_AT;
+    for (let k = 0; k < 3; k++) d[k] = data[o + GROUND_AT[k]];
     const high =
-        (b[0] - p[0]) * d[0] + (b[1] - p[1]) * d[1] + (b[2] - p[2]) * d[2];
+        data[o + GROUND_AT[3]] - p[0] * d[0] - p[1] * d[1] - p[2] * d[2];
     const { ground, groundSoft } = SILK_CLOTH;
     const over = high - ground - groundSoft;
     if (over >= 0) return;
@@ -571,9 +596,10 @@ vec3 silkOffBody(vec3 p, float far) {
     if (still < 0.0) p -= still * held * n;
   }
   if (!(silkBody.body.w > 0.0)) return p;
-  float over = dot(silkBody.body.xyz - p, silkBody.down) - ${f6(S.ground + S.groundSoft)};
+  vec3 down = vec3(silkArms[0].w, silkArms[1].w, silkArms[2].w);
+  float over = silkArms[4].w - dot(p, down) - ${f6(S.ground + S.groundSoft)};
   if (over >= 0.0) return p;
-  return p - (${f6(S.groundSoft)} * exp(over / ${f6(S.groundSoft)}) - ${f6(S.groundSoft)} - over) * silkBody.down;
+  return p - (${f6(S.groundSoft)} * exp(over / ${f6(S.groundSoft)}) - ${f6(S.groundSoft)} - over) * down;
 }
 void silkNetPoint(float u, float v, vec3 size, float cut, out vec3 pos, out vec3 nrm) {
   const float DU = ${f6(SLOPE_U)}, DD = ${f6(SLOPE_DEPTH)};

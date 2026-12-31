@@ -53,17 +53,19 @@ import {
     useMarcherBodies,
 } from "@/view3d/window/performers/marchers/useMarcherBodies";
 import {
-    BODY_WORK_CLIP,
-    bodyWorkAt,
-    SWAY_CLIP,
-} from "@/view3d/core/guard/bodyWork";
+    bodyOfLegs,
+    legPoseAt,
+    legRowsOf,
+} from "@/view3d/core/marchers/lowerBody";
 import { bodyWorkPlay } from "@/view3d/window/performers/marchers/bodyWorkClip";
 import { hornEventAt } from "@/view3d/core/marchers/hornChannel";
 import {
     BASE_COUNT,
     FEET_ROW,
     FT,
+    LEGS,
     PIECES,
+    STANDS,
     STEP_M,
     eventAt,
     framingOf,
@@ -75,6 +77,7 @@ import {
     scrubTurns,
     stateSearch,
     type Feet,
+    type Legs,
     type ScrubPlan,
     type ScrubState,
     type View,
@@ -122,7 +125,15 @@ declare global {
 
 /** The one height class and body the page draws: the average. */
 const HEIGHT_CLASSES = [1] as const;
-const CLIPS = [...Object.values(FEET_ROW), BODY_WORK_CLIP, SWAY_CLIP];
+const LEGS_LABEL: Record<Legs, string> = {
+    neutral: "Standing",
+    position: "Dance position",
+    plie: "Plié",
+    kneel: "Kneel",
+    lunge: "Lunge",
+    barLunge: "Bar lunge",
+    rondDeJambe: "Rond de jambe",
+};
 const MODEL = {
     flag: "flag6",
     rifle: "rifle",
@@ -214,19 +225,18 @@ function frameAt(plan: ScrubPlan, s: ScrubState, t: number): StageFrame {
 const playOf = (plan: ScrubPlan, bodies: MarcherBodies, at: number) =>
     hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows);
 
-/** What the Feet play at count `at`: the clip chosen, and standing still, the plan's body work. */
+/** What the Feet play at count `at`: the clip chosen, and standing still, what the plan has the legs do. */
 const feetOf = (
     plan: ScrubPlan,
     bodies: MarcherBodies,
     feet: Feet,
     at: number,
 ) => {
-    const work =
-        feet === "stand" ? bodyWorkAt(plan.legs, BASE_COUNT + at) : null;
+    const pose =
+        plan.legs && legPoseAt(plan.legs, STANDS, 0, BASE_COUNT + at, 0);
     const { rows } = bodies.bake;
-    return !work || work.at === 0
-        ? { row: rows[FEET_ROW[feet]] }
-        : bodyWorkPlay(rows[work.kind], work.at);
+    const row = pose && rows[pose.row];
+    return row ? bodyWorkPlay(row, pose.at) : { row: rows[FEET_ROW[feet]] };
 };
 
 const viewsOf = (view: View): StageView[] =>
@@ -313,6 +323,9 @@ export function ScrubPage() {
         then,
         bpm,
         feet,
+        legs,
+        legsSet,
+        legsAt,
         view,
         step,
         zoom,
@@ -331,8 +344,32 @@ export function ScrubPage() {
                 then,
                 bpm,
                 feet,
+                legs,
+                legsSet,
+                legsAt,
             }),
-        [piece, move, from, to, length, turns, again, then, bpm, feet],
+        [
+            piece,
+            move,
+            from,
+            to,
+            length,
+            turns,
+            again,
+            then,
+            bpm,
+            feet,
+            legs,
+            legsSet,
+            legsAt,
+        ],
+    );
+    const clips = useMemo(
+        () => [
+            ...Object.values(FEET_ROW),
+            ...(plan.legs ? legRowsOf(plan.legs) : []),
+        ],
+        [plan],
     );
     const hornRows = useMemo(() => hornRowsOf(plan.events, plan.piece), [plan]);
     const looks = useMemo<MarcherSlotLook[]>(
@@ -356,7 +393,7 @@ export function ScrubPage() {
     const assets = useMarcherAssets(HEIGHT_CLASSES);
     const { bodies } = useMarcherBodies(
         assets,
-        CLIPS,
+        clips,
         looks,
         "high",
         "left",
@@ -399,6 +436,11 @@ export function ScrubPage() {
                 ? (count) =>
                       feetOf(plan, bodies, state.feet, count - BASE_COUNT)
                 : undefined,
+            bodyAt: (count) => {
+                const pose =
+                    plan.legs && legPoseAt(plan.legs, STANDS, 0, count, 0);
+                return pose && bodyOfLegs(pose);
+            },
             inPlaneAt: (count) =>
                 silkInPlaneAt(
                     plan.events,
@@ -455,7 +497,8 @@ export function ScrubPage() {
     }, [playing, set]);
 
     const ready =
-        !!bodies && hornRows.every((r) => bodies.bake.rows[r] !== undefined);
+        !!bodies &&
+        [...hornRows, ...clips].every((r) => bodies.bake.rows[r] !== undefined);
     useEffect(() => {
         window.scrub = {
             ready,
@@ -686,6 +729,24 @@ export function ScrubPage() {
                         selected={feet}
                         setSelected={(v) => set({ feet: v as Feet })}
                     />
+                </Field>
+                <Field label="Lower body">
+                    <Select
+                        value={legs}
+                        onValueChange={(v) => set({ legs: v as Legs })}
+                    >
+                        <SelectTriggerButton
+                            label="Lower body"
+                            className="w-full px-12"
+                        />
+                        <SelectContent>
+                            {LEGS.map((p) => (
+                                <SelectItem key={p} value={p}>
+                                    {LEGS_LABEL[p]}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </Field>
                 <Field label="View">
                     <SegmentedTextSwitch

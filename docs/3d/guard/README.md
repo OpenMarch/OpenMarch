@@ -24,21 +24,22 @@ their circle, reverse circle, low sweep and over the top, and their toss
 
 ## What lives where
 
-| What                     | Where                                                                                          |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| A position's hold        | `apps/desktop/src/view3d/core/guard/<family>.ts`, in `positions`                               |
-| A move                   | the same file, in `moves`                                                                      |
-| The cue value for either | `packages/core/src/cues/library/guard<Family>.ts` (`position(...)` or `toss(...)`)             |
-| The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the family files                                 |
-| The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts` |
-| A toss's number and arc  | `core/guard/arc.ts` (`TOSS_PEAK`, `tossCounts`, `riseFor`)                                     |
-| The legs' part           | `core/guard/bodyWork.ts` (`bodyWorkOf`, `bodyWorkAt`)                                          |
-| Everything the legs do   | `core/marchers/lowerBody.ts` (`planLowerBody`, `legPoseAt`), apart from the drill's steps      |
-| A piece's cross-section  | `core/guard/section.ts`: which face of the piece a hand is on                                  |
-| The format's types       | `core/guard/move.ts` (`GuardMove`, `MoveKey`, `HandKey`)                                       |
-| The checks               | `core/guard/__test__/checkMove.ts` (`checkMove`, `checkChange`)                                |
-| The piece's model        | `core/instruments/guard.ts`: where its origin, ends and landmarks are                          |
-| A family's pinned ids    | `packages/core/src/cues/__test__/guard<Family>.test.ts`                                        |
+| What                     | Where                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| A position's hold        | `apps/desktop/src/view3d/core/guard/<family>.ts`, in `positions`                                       |
+| A move                   | the same file, in `moves`                                                                              |
+| The cue value for either | `packages/core/src/cues/library/guard<Family>.ts` (`position(...)` or `toss(...)`)                     |
+| The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the family files                                         |
+| The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts`         |
+| A toss's number and arc  | `core/guard/arc.ts` (`TOSS_PEAK`, `tossCounts`, `riseFor`)                                             |
+| The legs' part           | `core/guard/bodyWork.ts` (`bodyWorkOf`, `bodyWorkAt`)                                                  |
+| Everything the legs do   | `core/marchers/lowerBody.ts` (`planLowerBody`, `legPoseAt`), apart from the drill's steps              |
+| Lunges, kneels and pliés | `core/marchers/postures.ts` (the shapes), `posturePlan.ts` (when), `core/guard/lowered.ts` (the piece) |
+| A piece's cross-section  | `core/guard/section.ts`: which face of the piece a hand is on                                          |
+| The format's types       | `core/guard/move.ts` (`GuardMove`, `MoveKey`, `HandKey`)                                               |
+| The checks               | `core/guard/__test__/checkMove.ts` (`checkMove`, `checkChange`)                                        |
+| The piece's model        | `core/instruments/guard.ts`: where its origin, ends and landmarks are                                  |
+| A family's pinned ids    | `packages/core/src/cues/__test__/guard<Family>.test.ts`                                                |
 
 Everything is pure data and pure functions: no three.js in `core/guard/`.
 
@@ -446,6 +447,9 @@ A performer who stands still also works with their legs
   catch there is less give, and none on the catch itself.
 - **A swing flag's figure** takes the weight from foot to foot with the
   flag: the hips go up to 7.5 cm toward its side, the knees soft.
+- **In a lunge, a plié or a dance position** the give works from there. In a
+  kneel and a grand plié the legs have nowhere to go, and nobody shifts their
+  weight in any of them.
 - **Marching, on a podium or stepping off** there is none of it: the feet
   are the drill's. It fades over the half count at either end of a hold.
 
@@ -455,6 +459,24 @@ Both are Feet rows made at the bake from the standing clip
 asks something of the legs goes through it too.
 What plays is a place in the row, a function of the count like the rest, and
 the silk reads the same past.
+
+### In a lunge or a kneel
+
+A Lower body cue (`core/marchers/postures.ts`) takes the chest down with it,
+and the hands and the piece go with the chest. A pole or a blade that would
+then go into the ground is raised, both hands with it, just as far as it
+needs (`core/guard/lowered.ts`), so no move needs keys for a posture:
+
+- a held position goes up by what clears the turf, easing in as the body
+  goes down;
+- a move goes up over the part of it that would hit, and stays its own
+  elsewhere. One cut short by the next ends where that one starts;
+- a toss keeps its arc over the ground. Thrown standing and caught in a
+  kneel, it falls farther, into the lower hands;
+- nobody throws leaning over: a bar lunge straightens to a lunge for the
+  release and tips again after the catch.
+
+Look at any move in one with `view3d-scrub:sheet --legs kneel`.
 
 ## Timing
 

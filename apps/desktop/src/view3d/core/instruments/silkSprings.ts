@@ -23,6 +23,15 @@
  * so a performer who turns carries the pole through still air. Pure: no
  * three.js.
  */
+import {
+    carryBack,
+    SILK_CARRY_FLOATS,
+    silkCarry,
+    silkCarryAt,
+    turnWith,
+    standUp,
+    type SilkCarry,
+} from "./silkCarry";
 import { SILK_BODY } from "./silkSheet";
 
 /** How a silk moves. First takes, tuned by eye against real guard work, not measured cloth. */
@@ -238,9 +247,12 @@ const ARM = 12;
  * ground (x, z), m/s; how far the pole's move holds the silk in the plane
  * it turns in, 0 to 1 (`GuardMove.silkInPlane`), and to 2 where it opens
  * out there too (`GuardMove.silkOpens`); then each arm's shoulder, elbow, wrist and hand (3
- * each), the left's first. All in the performer's space as they faced then.
+ * each), the left's first; then where their legs have the rest of them
+ * (`silkCarry.ts`). All in the performer's space as they faced then.
  */
-export const SILK_READ_FLOATS = ARMS + 2 * ARM;
+export const SILK_READ_FLOATS = ARMS + 2 * ARM + SILK_CARRY_FLOATS;
+/** Where that last part starts. */
+export const SILK_READ_CARRY = ARMS + 2 * ARM;
 
 /** Writes the pole as it was at show time `seconds` into `out` from `o` ({@link SILK_READ_FLOATS}). */
 export type SilkReader = (
@@ -338,6 +350,32 @@ function offBody(h: number, skin: number): void {
         if (A > 1e-4) pushOut(t, A, D);
     }
     offHead(h, skin);
+}
+
+/** A point of the body's, looked at once. */
+const AT = { x: 0, y: 0, z: 0 };
+
+/** {@link offBody} for a body its legs have carried off its dot: worked out as it stands, and carried back. */
+function offCarried(carry: SilkCarry, h: number, skin: number): void {
+    standUp(carry, FROM);
+    standUp(carry, WAS);
+    standUp(carry, OFF);
+    const by = OFF.by;
+    OFF.by = 0;
+    offBody(h, skin);
+    carryBack(carry, FROM);
+    carryBack(carry, OFF);
+    if (OFF.by > 0) {
+        // the way it was pushed, turned with the body
+        AT.x = OFF.nx;
+        AT.y = OFF.ny;
+        AT.z = OFF.nz;
+        turnWith(carry, AT);
+        OFF.nx = AT.x;
+        OFF.ny = AT.y;
+        OFF.nz = AT.z;
+    }
+    OFF.by = Math.max(OFF.by, by);
 }
 
 /** {@link offBody}'s push off the head, a ball as high up it as the segment passes it. */
@@ -720,6 +758,8 @@ export class SilkSprings {
     /** The arms' limbs for a step ({@link limbsOf}), and whether they are this step's yet. */
     private readonly limbs = new Float64Array(6 * LIMB);
     private limbsRead = false;
+    /** Where the performer's legs have the rest of them, at the read being solved for. */
+    private readonly carry = silkCarry();
     /** A ball around each arm for a step, the way the field is turned: its middle (3) and the square of how near it a segment's middle is before the arm can matter to it. */
     private readonly balls = new Float64Array(8);
     /** Each strip's own share of a step's pull, {@link WIND} floats a strip: the same for all of its segments. */
@@ -1342,6 +1382,21 @@ export class SilkSprings {
         const Xz = Xz0 * xl;
         const vx = to[oB + 11];
         const vz = to[oB + 12];
+        // the body off its dot or tipped, in a lunge or a kneel
+        const { carry } = this;
+        carry.on = false;
+        if (tall > 0) silkCarryAt(to, oB + SILK_READ_CARRY, carry);
+        const carried = carry.on;
+        let trunkX = 0;
+        let trunkZ = 0;
+        if (carried) {
+            // its chest, over the ground
+            AT.x = AT.z = 0;
+            AT.y = SILK_BODY.shoulders * tall;
+            carryBack(carry, AT);
+            trunkX = cB * AT.x + sB * AT.z;
+            trunkZ = -sB * AT.x + cB * AT.z;
+        }
 
         // the cloth's weight, less what the pole's own acceleration takes of
         // it: the acceleration of the pole's middle, which a spin turns about
@@ -1540,8 +1595,8 @@ export class SilkSprings {
         const travels = 1 / (pace + sq(P.ahead) + P.sweep * state[gust]);
         for (let r = 0; r < rows; r++) {
             const down = (r / (rows - 1)) * H;
-            const x = bTx - down * bYx;
-            const z = bTz - down * bYz;
+            const x = bTx - down * bYx - trunkX;
+            const z = bTz - down * bYz - trunkZ;
             let side = cloth.loose
                 ? P.ownSide + (P.looseSide - P.ownSide) * inPlane
                 : P.ownSide;
@@ -1636,12 +1691,25 @@ export class SilkSprings {
                 let nz = 0;
                 if (tall > 0) {
                     const x = state[i + 6];
-                    const y = state[i + 7];
+                    let y = state[i + 7];
                     const z = state[i + 8];
+                    let bx = cB * x - sB * z;
+                    let bz = sB * x + cB * z;
+                    if (carried) {
+                        AT.x = bx;
+                        AT.y = y;
+                        AT.z = bz;
+                        standUp(carry, AT);
+                        bx = AT.x;
+                        y = AT.y;
+                        bz = AT.z;
+                    }
                     // (as wide as it is anywhere, and no nearer)
-                    if (y < tall + 0.1 && x * x + z * z < cushioned) {
-                        const bx = cB * x - sB * z;
-                        const bz = sB * x + cB * z;
+                    if (
+                        y < tall + 0.1 &&
+                        (carried ? bx * bx + bz * bz : x * x + z * z) <
+                            cushioned
+                    ) {
                         const A = SILK_BODY.trunk[0] * tall;
                         const D = SILK_BODY.trunk[1] * tall;
                         const size = Math.sqrt(sq(bx / A) + sq(bz / D));
@@ -2004,7 +2072,7 @@ export class SilkSprings {
                                 (long || nearL ? 1 : 0) +
                                 (long || nearR ? 2 : 0);
                         }
-                        byBody = long || mx * mx + mz * mz < wide;
+                        byBody = long || carried || mx * mx + mz * mz < wide;
                     }
                     if (byArms > 0 || byBody) {
                         FROM.x = cB * ax - sB * az;
@@ -2027,7 +2095,8 @@ export class SilkSprings {
                             WAS.x = cB * state[i + 6] - sB * state[i + 8];
                             WAS.y = wasY;
                             WAS.z = sB * state[i + 6] + cB * state[i + 8];
-                            offBody(tall, P.skin);
+                            if (carried) offCarried(carry, tall, P.skin);
+                            else offBody(tall, P.skin);
                         }
                         if (OFF.by > 0) {
                             touched = true;

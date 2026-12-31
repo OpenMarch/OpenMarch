@@ -250,6 +250,12 @@ export interface HornEvent {
      * (`HornWork.arrives`).
      */
     work?: HornWork;
+    /**
+     * What the body does under it besides standing: a posture, or the changes
+     * between them, as `core/guard/lowered.ts` writes it. The planner never
+     * sets it. A hold with one may have an end: it plays once, along a change.
+     */
+    body?: string;
 }
 
 export interface HornPlanOptions {

@@ -21,37 +21,14 @@ import {
 import { twoBone } from "@/view3d/core/marchers/twoBone";
 import type { ChannelRow } from "@/view3d/render/bakeLayout";
 import type { FeetPlay } from "@/view3d/render/channelState";
+import { aim, at, clipFromStanding, setWorld } from "./legRig";
 
-/** Samples in the row, one a bake sample: a count's (`SAMPLES_PER_COUNT`) and its end. */
-const KEYS = 31;
-
-const SIDES = ["L", "R"] as const;
 /** How far the knees open outward as they go forward. */
 const KNEE_OUT = 0.12;
 /** How far the hips settle back as they drop, a share of the drop. */
 const HIPS_BACK = 0.12;
 
-const at = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
-
-/** Turns `bone` by world rotation `by`, its parents staying as they are. */
-function turnWorld(bone: THREE.Object3D, by: THREE.Quaternion): void {
-    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    bone.quaternion.copy(parent.invert().multiply(by).multiply(world));
-    bone.updateMatrixWorld(true);
-}
-
-/** Aims `bone` so its child `child` is toward `target` (world), with no twist of its own. */
-function aim(
-    bone: THREE.Object3D,
-    child: THREE.Object3D,
-    target: THREE.Vector3,
-) {
-    const o = at(bone.matrixWorld);
-    const now = at(child.matrixWorld).sub(o).normalize();
-    const want = target.clone().sub(o).normalize();
-    turnWorld(bone, new THREE.Quaternion().setFromUnitVectors(now, want));
-}
+const X = new THREE.Vector3(1, 0, 0);
 
 /** `standing`, a still clip, as the body work row named `name`, on a copy of the rig `scene`. */
 export function bodyWorkClip(
@@ -60,69 +37,17 @@ export function bodyWorkClip(
     name: string,
     kind: BodyWorkClip = BODY_WORK_CLIP,
 ): THREE.AnimationClip {
-    const bone = (n: string) => {
-        const b = rig.getObjectByName(n);
-        if (!b) throw new Error(`3D View: no bone ${n} for the body work`);
-        return b;
-    };
-    const root = bone("root");
-    const legs = SIDES.map((s) => ({
-        thigh: bone(`DEF-thigh${s}`),
-        shin: bone(`DEF-shin${s}`),
-        foot: bone(`DEF-foot${s}`),
-        toe: bone(`DEF-toe${s}`),
-        side: s === "L" ? 1 : -1,
-    }));
-    const mixer = new THREE.AnimationMixer(rig);
-    mixer.clipAction(standing).play();
-    mixer.update(0);
-    rig.updateMatrixWorld(true);
-
-    const turning = legs.flatMap((l) => [l.thigh, l.shin, l.foot, l.toe]);
-    const rest = turning.map((b) => b.quaternion.clone());
-    const rootRest = at(root.matrixWorld);
-    const stand = legs.map((l) => {
-        const [hip, knee, ankle, ball] = [l.thigh, l.shin, l.foot, l.toe].map(
-            (b) => at(b.matrixWorld),
-        );
-        return {
-            ankle,
-            ball,
-            thigh: hip.distanceTo(knee),
-            shin: knee.distanceTo(ankle),
-            foot: l.foot.getWorldQuaternion(new THREE.Quaternion()),
-            toe: l.toe.getWorldQuaternion(new THREE.Quaternion()),
-        };
-    });
-    /** Turns bone `b` to world rotation `q`. */
-    const setWorld = (b: THREE.Object3D, q: THREE.Quaternion) => {
-        b.quaternion.copy(
-            b
-                .parent!.getWorldQuaternion(new THREE.Quaternion())
-                .invert()
-                .multiply(q),
-        );
-        b.updateMatrixWorld(true);
-    };
-
-    const times = Array.from(
-        { length: KEYS },
-        (_, i) => (i / (KEYS - 1)) * standing.duration,
-    );
-    const turns = turning.map(() => new Float32Array(KEYS * 4));
-    const roots = new Float32Array(KEYS * 3);
     const tip = new THREE.Quaternion();
-    const X = new THREE.Vector3(1, 0, 0);
-    for (let k = 0; k < KEYS; k++) {
-        const give = (k / (KEYS - 1)) * 2 - 1;
-        turning.forEach((b, i) => b.quaternion.copy(rest[i]));
+    return clipFromStanding(standing, rig, name, false, (place, body) => {
+        const give = place * 2 - 1;
+        const { legs } = body;
         // the knees bend by about the give, so the hips drop by its square
         const sways = kind === SWAY_CLIP;
         const down = sways ? SWAY_DROP : give > 0 ? PLIE_DROP : 0;
         const drop = down * give * give;
         const rise = !sways && give < 0 ? HEEL_RISE * give * give : 0;
         // up on the balls of the feet: each foot tips about its ball, and the body goes with the ankles
-        const ankles = stand.map((s) => {
+        const ankles = legs.map(({ stand: s }) => {
             if (rise === 0) return s.ankle;
             const reach = s.ankle.clone().sub(s.ball);
             const long = Math.hypot(reach.y, reach.z);
@@ -138,16 +63,13 @@ export function bodyWorkClip(
         );
         ankles.forEach((a, i) =>
             move.addScaledVector(
-                a.clone().sub(stand[i].ankle),
+                a.clone().sub(legs[i].stand.ankle),
                 1 / legs.length,
             ),
         );
-        root.position.copy(
-            root.parent!.worldToLocal(rootRest.clone().add(move)),
-        );
-        root.updateMatrixWorld(true);
+        body.move(move);
         legs.forEach((l, i) => {
-            const s = stand[i];
+            const s = l.stand;
             if (give !== 0) {
                 const hip = at(l.thigh.matrixWorld);
                 const { knee } = twoBone(
@@ -168,35 +90,10 @@ export function bodyWorkClip(
             );
             setWorld(l.toe, s.toe);
         });
-        turning.forEach((b, i) => b.quaternion.toArray(turns[i], k * 4));
-        root.position.toArray(roots, k * 3);
-    }
-    mixer.stopAllAction();
-    mixer.uncacheRoot(rig);
-
-    const replaced = new Set([
-        "root.position",
-        ...turning.map((b) => `${b.name}.quaternion`),
-    ]);
-    return new THREE.AnimationClip(name, standing.duration, [
-        ...standing.tracks.filter((t) => !replaced.has(t.name)),
-        new THREE.VectorKeyframeTrack(
-            "root.position",
-            times,
-            Array.from(roots),
-        ),
-        ...turning.map(
-            (b, i) =>
-                new THREE.QuaternionKeyframeTrack(
-                    `${b.name}.quaternion`,
-                    times,
-                    Array.from(turns[i]),
-                ),
-        ),
-    ]);
+    });
 }
 
-/** What the Feet play at give `give` of body work row `row`: that place in it, held. */
+/** What the Feet play at `give`, -1 to 1, of leg row `row` (body work's or a posture's): that place in it, held. */
 export const bodyWorkPlay = (
     row: ChannelRow,
     give: number,

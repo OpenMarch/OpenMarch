@@ -30,6 +30,11 @@ const number = (key: string, fallback = 0): CueSettingField => ({
     default: fallback,
 });
 
+/** The dance positions of the feet. */
+const DANCE_POSITIONS = ["1", "2", "3", "4", "5", "6"];
+/** Which foot a lunge goes onto, or a kneel has in front: the one on the side it goes to, unless the cue says. */
+const LEADING_FOOT = choice("foot", ["auto", "left", "right"]);
+
 /** Every carry: values that fit any performer. */
 export const ALL_CARRIES: readonly PerformerCarry[] = [
     "winds",
@@ -177,13 +182,72 @@ export const CUE_LIBRARY: readonly CueValue[] = [
     facing("point", "Toward a point", "Point", {
         settings: [number("x"), number("y")],
     }),
-    lasting("posture.neutral", "posture", "Neutral", "—", ALL_CARRIES, {
-        defaultTransition: 1,
+    // Lower body, as the type is shown; its id came first and shows keep it
+    lasting("posture.neutral", "posture", "Standing", "Stand", ALL_CARRIES, {
+        defaultTransition: 2,
     }),
+    // a dance position of the feet; `foot` is the one in front, in 3 to 5
+    lasting(
+        "posture.position",
+        "posture",
+        "Dance position",
+        "Pos",
+        ALL_CARRIES,
+        {
+            defaultTransition: 2,
+            standingOnly: true,
+            settings: [
+                choice("position", DANCE_POSITIONS),
+                choice("foot", ["left", "right"]),
+            ],
+        },
+    ),
+    // in a dance position, or as they stand
+    lasting("posture.plie", "posture", "Plié", "Plié", ALL_CARRIES, {
+        defaultTransition: 2,
+        standingOnly: true,
+        settings: [
+            choice("position", ["standing", ...DANCE_POSITIONS]),
+            choice("depth", ["demi", "grand"]),
+            choice("foot", ["left", "right"]),
+        ],
+    }),
+    // `direction`: the way the front foot goes, degrees from the way they face (90 to their left)
     lasting("posture.kneel", "posture", "Kneel", "Kneel", ALL_CARRIES, {
         defaultTransition: 3,
         standingOnly: true,
+        settings: [number("direction"), LEADING_FOOT],
     }),
+    lasting("posture.lunge", "posture", "Lunge", "Lunge", ALL_CARRIES, {
+        defaultTransition: 2,
+        standingOnly: true,
+        settings: [number("direction", 90), LEADING_FOOT],
+    }),
+    // a lunge with the head, the back and the straight leg in one line to the ground
+    lasting("posture.barLunge", "posture", "Bar lunge", "Bar", ALL_CARRIES, {
+        defaultTransition: 3,
+        standingOnly: true,
+        settings: [number("direction", 90), LEADING_FOOT],
+    }),
+    // `foot`: the working leg; outward goes front to back, inward back to front
+    lasting(
+        "posture.rondDeJambe",
+        "posture",
+        "Rond de jambe",
+        "Rond",
+        ALL_CARRIES,
+        {
+            natural: "momentary",
+            locked: true,
+            defaultLength: 4,
+            standingOnly: true,
+            settings: [
+                choice("way", ["outward", "inward"]),
+                choice("height", ["ground", "air"]),
+                choice("foot", ["left", "right"]),
+            ],
+        },
+    ),
     // Visible (fork #1245): on or off the field from a count, at once
     lasting("visible.on", "visible", "Visible", "Visible", ALL_CARRIES),
     lasting("visible.off", "visible", "Hidden", "Hidden", ALL_CARRIES),
