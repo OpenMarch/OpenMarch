@@ -1,8 +1,35 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendFailure } from "../sendFailure";
 import { NOT_SIGNED_IN, ReportSubmitError } from "../reportUpload";
 
+const goOffline = () =>
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
 describe("sendFailure", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("says you're offline, not signed out, when there's no sign-in token", () => {
+        goOffline();
+        expect(
+            sendFailure(401, new ReportSubmitError(NOT_SIGNED_IN, 401)),
+        ).toEqual({ key: "feedback.error.offline" });
+    });
+
+    it("keeps the server's refusal, even if the system says offline", () => {
+        goOffline();
+        expect(sendFailure(401, new Error("Session revoked"))).toEqual({
+            key: "feedback.error.signedOut",
+            detail: "Session revoked",
+        });
+    });
+
+    it("says you're offline, without the raw error, when nothing answered", () => {
+        goOffline();
+        expect(
+            sendFailure(undefined, new TypeError("Failed to fetch")),
+        ).toEqual({ key: "feedback.error.offline" });
+    });
+
     it("names the known cases without technical detail", () => {
         expect(sendFailure(409, new Error("conflict"))).toEqual({
             key: "feedback.error.showChanged",

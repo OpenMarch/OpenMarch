@@ -387,7 +387,8 @@ describe("isSameFile", () => {
         const show = join(dir, "Band", "Show.dots");
         mkdirSync(join(dir, "Band"));
         writeFileSync(show, "x");
-        symlinkSync(join(dir, "Band"), join(dir, "Linked"));
+        // A junction needs no special rights on Windows; the type is ignored elsewhere
+        symlinkSync(join(dir, "Band"), join(dir, "Linked"), "junction");
 
         expect(isSameFile(show, join(dir, "Linked", "Show.dots"))).toBe(true);
         expect(isSameFile(show, join(dir, "Band", ".", "Show.dots"))).toBe(

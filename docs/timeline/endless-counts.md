@@ -22,7 +22,9 @@ for that: the grid just keeps going.
 2. **The tempo after the end is the last measure as stored.** The endless counts repeat the last
    stored measure's count lengths, rit. or uneven counts included, not the last typed tempo mark.
    A tempo or meter change is an edit to stored counts, and the endless counts follow whatever
-   comes last. Changing the last stored measure's timing changes everything after it.
+   comes last. Changing the last stored measure's timing changes everything after it. A fermata
+   isn't tempo, so it isn't repeated: past the end, that count is as long as the nearest count that
+   isn't a fermata.
 3. **Counts are stored when something lands on them.** Placing anything at or past the stored
    end first appends counts up to it, in the same transaction and undo step: **Create page at playhead** (the playhead's menu, or F) or a page flag
    drag, the last page's length, and a timeline move's create, shift or resize. Undoing the edit
@@ -134,7 +136,7 @@ Made by the owner, 2026-10-16:
 8. **Marchers follow moves past the end** and hold where none continues (rule 6).
 9. **Playback stops at the latest of** the show's end, the music's end and the last move's end;
    Play from past that plays on until stopped (rule 6).
-10. **The endless counts repeat the last stored measure** as it sounds, not the last typed tempo
+10. **The endless counts repeat the last stored measure** as it sounds (but for its fermatas: rule 2), not the last typed tempo
     (rule 2).
 11. **Video export ends at the show's end**, not the music's (rule 4).
 12. **Loops and selections can cross the end** and store nothing (rules 3 and 4).

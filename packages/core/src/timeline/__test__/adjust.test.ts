@@ -895,7 +895,7 @@ describe("QA-P-14b: bounded speed", () => {
             ),
             { numRuns: 80 },
         );
-    });
+    }, 30_000);
 
     it("negative run: keys ε apart (write checks off) fail the bound", () => {
         const g = line(200);

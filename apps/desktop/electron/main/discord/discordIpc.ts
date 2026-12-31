@@ -8,7 +8,8 @@
  * socket closes, so quitting OpenMarch needs no clean-up message.
  */
 import { createConnection, type Socket } from "node:net";
-import { join } from "node:path";
+// The paths here are macOS's and Linux's; Windows has named pipes
+import { posix } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const OP_HANDSHAKE = 0;
@@ -96,12 +97,12 @@ export function discordIpcPaths(
         platform === "linux"
             ? [
                   base,
-                  join(base, "app", "com.discordapp.Discord"),
-                  join(base, "snap.discord"),
+                  posix.join(base, "app", "com.discordapp.Discord"),
+                  posix.join(base, "snap.discord"),
               ]
             : [base];
     return folders.flatMap((folder) =>
-        numbers.map((n) => join(folder, `discord-ipc-${n}`)),
+        numbers.map((n) => posix.join(folder, `discord-ipc-${n}`)),
     );
 }
 

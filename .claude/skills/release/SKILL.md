@@ -140,6 +140,19 @@ gh release upload v$V -R $R $WORK/out/*.yml --clobber
 
 Now there are 23 files. Then test the real update before anyone else gets it: install `$PREV` on Windows, point it at a local copy of the draft's files, and press **Update now**. It should restart on `$V` with the show open.
 
+Publishing resets the `website` branch to `$SHA`. List the website changes published early that this release doesn't have, because they merged after `$SHA`:
+
+```sh
+git fetch origin main
+if git fetch origin website; then
+  git log FETCH_HEAD --not $SHA --format=%B |
+    sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p' |
+    while read -r c; do git merge-base --is-ancestor $c $SHA || git log -1 --format='%h %s' $c; done
+fi
+```
+
+Keep the pull request numbers it prints. No `website` branch yet means there are none.
+
 Publish:
 
 ```sh
@@ -159,14 +172,18 @@ curl -s -H 'Snap-Device-Series: 16' \
   'https://api.snapcraft.io/v2/snaps/info/openmarch?fields=version,revision' |
   python3 -c "import json,sys;[print(c['channel']['name'],c['channel']['architecture'],c['version']) for c in json.load(sys.stdin)['channel-map']]"
 gh run list -R $R -w web-editor.yaml -L 1
-git ls-remote origin refs/heads/stable                             # equals $SHA
+gh run list -R $R -w homebrew-tap.yaml -L 1
+gh run list -R OpenMarch/homebrew-tap -w test.yml -L 1
+git ls-remote origin refs/heads/stable refs/heads/website          # both equal $SHA
 gh api "repos/$R/commits/$SHA/check-runs?per_page=100" \
   --jq '.check_runs[]|select(.name|test("Workers Builds|Pages"))|"\(.name) \(.status) \(.conclusion)"'
 ```
 
 - All nine feeds say `$V`.
 - The Snap is `$V` on `stable` for amd64. arm64 has no current Snap and stays on an old version.
+- `homebrew-tap.yaml` synced `OpenMarch/homebrew-tap` to `$V` and the tap's `test.yml` workflow passed on both Apple Silicon and Intel.
 - The web editor deploys from the `stable` branch, which publishing moves. Wait for the `openmarch-editor` build, then open <https://editor.openmarch.com>.
+- openmarch.com and its user guide deploy from the `website` branch, which publishing also moves. Wait for the Cloudflare Pages `openmarch` build, then check that the guide covers this version's changes. Next, publish the changes step 7 listed again, oldest first: `gh workflow run publish-website.yaml -f pull_request=<number>`, each after the last one finishes. `website` is then ahead of `$SHA`. If `apps/website/README.md` still has a "Not switched yet" section, openmarch.com builds from `main`: tell the owner this release makes the switch possible, and give them that section's steps.
 
 ## 9. Finish
 
