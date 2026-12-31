@@ -31,7 +31,7 @@ covers:
   - action:cueMoveLater
   - action:cueCopyToPlayhead
   - action:cuePickAlike
-  - action:cueStepEntry
+  - action:cueAdd
   - action:toggleFacingLane
   - action:toggleFacingArrows
   - i18n:cues.facing
@@ -168,7 +168,7 @@ Select the marchers and open the Facing tab so their row shows, then double-clic
 - Click a bar to pick its facing change. As when you click a move's bar, that also selects its counts: the start flag goes to where the turn starts and the playhead to those marchers' next facing change.
 - Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain />, <Ui k="actions.cues.moveToCount" plain />, <Ui k="actions.cues.copyToPlayhead" plain />, <Ui k="actions.cues.pickAlike" plain /> and <Ui k="actions.cues.delete" plain />. With a facing change picked, <Ui k="toolbar.cues.moreCommands" /> (the three dots) in the toolbar's Facing tab opens the same menu.
 - To make the same turn again on another count, pick the facing change, move the playhead there and press <Kbd action="cueCopyToPlayhead" /> (<Ui k="actions.cues.copyToPlayhead" plain />). The copy turns the same marchers to the same direction over the same number of counts, and is picked afterward ([Make the same change again](/guides/marchers/equipment/#make-the-same-change-again)).
-- To write several turns in a row, turn on <Ui k="toolbar.cues.step" /> in the Facing tab: after each one the playhead moves on, by the turn's counts when you type them ("back 4"), so turns of 4 run one after another ([Write a run of changes](/guides/marchers/equipment/#write-a-run-of-changes)).
+- To add a turn from the keyboard, select <Ui k="toolbar.cues.add" /> in the Facing tab (<Kbd action="cueAdd" />) and type a direction, with the counts the turn takes after it: "back 4" turns the selected marchers to the back over the 4 counts before the playhead's count, and "90 4" turns them to 90°. <Kbd keys="Enter" /> adds it ([Add a change on the timeline](/guides/marchers/equipment/#add-a-change-on-the-timeline)).
 - To change every facing change that turns the same marchers to the same direction at once, pick one and choose <Ui k="actions.cues.pickAlike" plain />. The toolbar then says how many are picked, and a direction, the counts the turn takes, or the trash acts on all of them as one step of undo. Where their turns take different numbers of counts, the counts field is empty until you type a number for all of them ([Change every cue of a kind at once](/guides/marchers/equipment/#change-every-cue-of-a-kind-at-once)).
 - A diamond in the top row that several groups share has a shorter menu instead: <Ui k="cues.lane.keySelectAll" plain />, then one entry per group to select only that group, and <Ui k="actions.cues.moveToCount" plain />.
 - Click a row's name to select its marchers, and only their row stays.

@@ -3,9 +3,11 @@
  * library gives it, read from the library, so a value that gains a setting shows it here with no
  * change. Today that is Horns up's angle: Box or +10°.
  *
- * It shows while such a value is what a choice in the tab would change: the value of the cue being
- * changed, or with none, the value everyone it fits already has (the pressed chip). Changing it
- * then changes that cue, or sets the value that way at the playhead, as choosing a chip does.
+ * It shows for the value of the picked cue, and changing it changes that cue
+ * (`CueCommands.revalue`). With no cue of the tab's kind picked it shows for the value everyone
+ * it fits already has (the pressed chip), and changing it sets the value that way at the
+ * playhead, as choosing a chip does. A toss's rotations aren't listed here: they have their own
+ * field in the cue's settings line (UI-40).
  */
 import { useTranslate } from "@tolgee/react";
 import {
@@ -19,6 +21,7 @@ import {
     isLibraryKind,
     libraryValueOf,
     libraryValues,
+    ROTATIONS,
     sharedSettingsAt,
     type LibraryKind,
 } from "@/cues/libraryCues";
@@ -27,21 +30,36 @@ import type { CueCommands } from "@/cues/useCueCommands";
 import ToolbarSection from "../ToolbarSection";
 import { useSay } from "./useCueWords";
 
-/** The value the tab's settings are about, and how it is set now (null: not all the same way) */
+/** A value's settings that are set here: every one but a toss's rotations */
+const fieldsOf = (value: CueValue): readonly CueSettingField[] =>
+    (value.settings ?? []).filter((field) => field.key !== ROTATIONS);
+
+/**
+ * The value the tab's settings are about, how it is set now (null: not all the same way), and
+ * whether it is the picked cue's
+ */
 function valueInHand(
     kind: LibraryKind,
     commands: CueCommands,
-): { value: CueValue; current: Record<string, unknown> | null } | null {
-    const { show, count, editing } = commands;
+): {
+    value: CueValue;
+    current: Record<string, unknown> | null;
+    picked: boolean;
+} | null {
+    const { show, count, cue } = commands;
     if (!show || count === null) return null;
-    if (editing?.type === kind) {
-        const value = libraryValueOf(kind, editing.value);
-        return value?.settings?.length
-            ? { value, current: cueSettings(value, editing.settings) }
+    if (cue?.type === kind) {
+        const value = libraryValueOf(kind, cue.value);
+        return value && fieldsOf(value).length > 0
+            ? {
+                  value,
+                  current: cueSettings(value, cue.settings),
+                  picked: true,
+              }
             : null;
     }
     for (const value of libraryValues(kind)) {
-        if (!value.settings?.length) continue;
+        if (fieldsOf(value).length === 0) continue;
         const choice: CueChoice = { kind, value: value.id };
         if (!commands.chosen(choice)) continue;
         return {
@@ -52,6 +70,7 @@ function valueInHand(
                 marcherIds: commands.reaches(choice),
                 count,
             }),
+            picked: false,
         };
     }
     return null;
@@ -72,11 +91,11 @@ export default function CueValueSettings({
     if (!isLibraryKind(kind)) return null;
     const hand = valueInHand(kind, commands);
     if (!hand) return null;
-    const { value, current } = hand;
+    const { value, current, picked } = hand;
     const defaults = cueSettings(value);
     const set = (field: CueSettingField, to: unknown) => {
         const next = { ...(current ?? defaults), [field.key]: to };
-        commands.choose({
+        (picked ? commands.revalue : commands.choose)({
             kind,
             value: value.id,
             // A cue stores only what isn't the value's own
@@ -94,7 +113,7 @@ export default function CueValueSettings({
             data-value={value.id}
             className="shrink-0 gap-12 px-12"
         >
-            {(value.settings ?? []).map((field) => {
+            {fieldsOf(value).map((field) => {
                 const name = settingName(field.key, say);
                 const now = current?.[field.key];
                 return (

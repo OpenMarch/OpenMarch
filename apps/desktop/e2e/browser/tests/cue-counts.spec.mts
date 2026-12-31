@@ -426,11 +426,12 @@ test.describe("in a show with a few cues", () => {
         await expect(count(page, "flag")).toBeVisible();
     });
 
-    test("at 1100 px the guard's own chips stay in the row while nobody differs", async ({
+    test("at 960 px the guard's own chips stay in the row while nobody differs", async ({
         show,
     }) => {
         const { page } = show;
-        await page.setViewportSize({ width: 1100, height: 900 });
+        // (At 1100 px the numbers fit too, now that the row has no Type box: UI-40)
+        await page.setViewportSize({ width: 960, height: 900 });
         const inRow = () =>
             page
                 .getByTestId("cue-tab-equipment")

@@ -10,20 +10,15 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
-import {
-    ROW,
-    blockTexts,
-    blocks,
-    cueBlock,
-    row as laneRow,
-} from "../cueRows.mjs";
+import { ROW, blockTexts, blocks, cueBlock } from "../cueRows.mjs";
+import { addFilter, addLines, addMenu, countPoint } from "../cueAdd.mjs";
 
-// The Toss tool, in Animate's Position tab (docs/timeline/ui.md, UI-38): while it is on, Enter
-// or Toss here writes a toss on the playhead's count for everyone selected who holds a flag, a
-// rifle or a sabre, each group its own toss, in one undo step. The lanes take no toss drag and
-// draw no arcs (UI-39): a toss is a block like any other move. Also the two fixes that came
-// with the tool: Add selected reaches only who a Position cue fits, and a typed lead-in stops
-// where the cue before it ends.
+// Tosses in Animate's Position tab (docs/timeline/ui.md, UI-40): one Toss per thing held,
+// written by its chip, or from the add menu for everyone who holds a flag, a rifle or a sabre,
+// each group its own toss, in one undo step. A toss is a block like any other move: the lanes
+// draw no arcs, and the tab has no Toss tool, Step switch or Type box (the menu's filter box
+// reads what was typed there). Also: Add selected reaches only who a Position cue fits, and a
+// lead-in stops where the cue before it ends. Marking counts on a row is `cue-add.spec.mts`.
 //
 // 48 performers in five sections and four pages of 16 counts (`bandSeed`). A cue on beat n
 // starts on count n - 1, and measure m starts on beat 4m - 3. The guard hold flags, with sabres
@@ -71,16 +66,8 @@ const chipKeys = (page: Page) =>
                 el.getAttribute("data-testid")!.replace(/^cue-/, ""),
             ),
         );
-const step = (page: Page) => page.getByTestId("cue-step-toggle");
-const toss = (page: Page) => page.getByTestId("cue-toss-toggle");
-const tossLine = (page: Page) => page.getByTestId("cue-toss-settings");
-const rotations = (page: Page) => page.getByTestId("cue-toss-rotations");
-const typed = (page: Page) => page.getByTestId("cue-typed-box");
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
-/** What the lane had for the tool's drag before UI-39: its row, and the arc being dragged */
-const row = (page: Page) => page.getByTestId("position-lane-toss-row");
-const preview = (page: Page) => page.getByTestId("position-lane-toss-preview");
 /** A cue's block: on the first row that draws it as a block of its own */
 const bar = (page: Page, cueId: number) => cueBlock(page, "position", cueId);
 /** The guard's own row in the Position lane */
@@ -119,17 +106,11 @@ async function toMeasure(page: Page, measure: number, countInPage: number) {
     await goTo(page, `m${measure}`);
     await expect(readout(page)).toContainText(`ct ${countInPage}/16`);
 }
-const playheadX = async (page: Page) => {
-    const box = (await page.getByTestId("timeline-playhead").boundingBox())!;
-    return box.x + box.width / 2;
-};
-/** How wide a count is in the lane: a measure is four of them */
-async function countWidth(page: Page) {
-    await toMeasure(page, 10, 4);
-    const from = await playheadX(page);
-    await goTo(page, "m11");
-    await expect(readout(page)).toContainText("ct 8/16");
-    return ((await playheadX(page)) - from) / 4;
+/** The add menu at the playhead for the selection, ready to type in */
+async function openAdd(page: Page) {
+    await page.getByTestId("cue-add-button").click();
+    await expect(addMenu(page)).toBeVisible();
+    await addFilter(page).focus();
 }
 /** Selects G1 to G4 by the number on the Sabre chip, on count 24 where only they hold one */
 async function selectFour(page: Page) {
@@ -144,95 +125,35 @@ test.beforeEach(async ({ show }) => {
     await waitForIdle(show.page);
 });
 
-test("the Toss chip shows for who holds a flag, rifle or sabre, and is a mode like Step", async ({
+test("each thing held has one Toss chip that writes its toss, and the tab has no Toss tool, Step or Type box", async ({
     show,
 }) => {
     const { page } = show;
-    // The brass hold horns: no tool
+    // The brass hold horns: nothing to toss
     await pickWho(page, "Brass", BRASS.length);
     await toMeasure(page, 10, 4);
-    await expect(step(page)).toBeVisible();
-    await expect(toss(page)).toHaveCount(0);
+    await expect(chip(page, "hornUp")).toBeVisible();
+    await expect(chip(page, "rifleToss1")).toHaveCount(0);
+    for (const gone of ["cue-toss-toggle", "cue-step-toggle", "cue-typed-box"])
+        await expect(page.getByTestId(gone)).toHaveCount(0);
 
-    // The guard hold rifles here: the chip is beside Step, off
+    // The guard hold rifles here: one Toss, no double beside it
     await pickWho(page, "Color Guard", 16);
-    await expect(toss(page)).toHaveText("Toss");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-    const stepBox = (await step(page).boundingBox())!;
-    const tossBox = (await toss(page).boundingBox())!;
-    expect(tossBox.x).toBeGreaterThanOrEqual(stepBox.x + stepBox.width);
-    expect(Math.abs(tossBox.y - stepBox.y)).toBeLessThan(2);
-
-    // On: pressed, and the settings line has the tool's own, Toss here among them. The lane
-    // gets no row to drag on (UI-39)
-    await toss(page).hover();
-    await expect(
-        page.getByRole("tooltip").filter({ hasText: "Toss here" }),
-    ).toContainText(
-        "While it's on, Enter or Toss here writes a toss at the playhead for everyone selected who can toss.",
-    );
-    await toss(page).click();
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(row(page)).toHaveCount(0);
-    await expect(tossLine(page)).toBeVisible();
-    await expect(page.getByTestId("cue-toss-here")).toHaveText("Toss here");
-    // Rifles have a double, so Rotations shows, on 1×
-    await expect(rotations(page)).toBeVisible();
-    await expect(page.getByTestId("cue-toss-rotations-1")).toHaveAttribute(
-        "aria-checked",
-        "true",
-    );
-    await page.screenshot({ path: test.info().outputPath("on.png") });
-    // Pressed again it is off
-    await toss(page).click();
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(tossLine(page)).toHaveCount(0);
-
-    // Its key turns it on, and Escape leaves it
-    await page.mouse.click(700, 450);
-    await pickWho(page, "Color Guard", 16);
-    await page.keyboard.press("t");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("Escape");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-
-    // Where they hold flags there is one toss, so no Rotations
-    await toMeasure(page, 4, 12);
-    await toss(page).click();
-    await expect(tossLine(page)).toBeVisible();
-    await expect(rotations(page)).toHaveCount(0);
-    // The palette has the tool under its name
-    await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("combobox").fill("toss tool");
-    await expect(
-        page.getByRole("option", { name: /Turn the Toss tool off/ }),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
-});
-
-test("the lane takes no toss drag: a drag along it scrubs as anywhere, and a toss is a block like any other move", async ({
-    show,
-}) => {
-    const { page } = show;
-    await pickWho(page, "Color Guard", 16);
-    const perCount = await countWidth(page);
-    await toMeasure(page, 10, 4);
-    await toss(page).click();
-    // Enter writes a toss of the library's two counts on the playhead's count (count 4 of the
-    // page), and the tool stays on
-    await page.keyboard.press("Enter");
+    await expect(chip(page, "rifleToss1")).toHaveText("Toss");
+    await expect(chip(page, "rifleToss2")).toHaveCount(0);
+    await chip(page, "rifleToss1").click();
     await waitForIdle(page);
+    // The library's two counts on the playhead's count (count 4 of the page)
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "rifle.toss1", 2, null, GUARD]]);
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(16);
-    // The toss is the picked cue: a block on the guard's row that says what it is, with an
-    // end to drag. No arc
+    // The toss is the picked cue: a block on the guard's row that says what it is by its
+    // rotations, with an end to drag. No arc
     const [first] = await positionCues(show);
     await expect(bar(page, first!.id)).toHaveAttribute("data-picked", "true");
     await expect(bar(page, first!.id)).toHaveAccessibleName(
-        "Color Guard 16: Rifle single toss. Page 3, counts 4–5",
+        "Color Guard 16: Toss 2×. Page 3, counts 4–5",
     );
     await expect(
         bar(page, first!.id).getByTestId("position-lane-cue-end"),
@@ -240,24 +161,9 @@ test("the lane takes no toss drag: a drag along it scrubs as anywhere, and a tos
     await expect(bar(page, first!.id).locator("svg")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("toss.png") });
 
-    // With the tool on, a drag along the guard's row writes nothing and shows no arc: it is
-    // the timeline's, and moves the playhead as a drag on any lane does
-    await expect(row(page)).toHaveCount(0);
-    const at = await playheadX(page);
-    const lane = (await laneRow(page, "position", GUARD_ROW).boundingBox())!;
-    const y = lane.y + lane.height / 2;
-    await page.mouse.move(at + 6 * perCount + 2, y);
-    await page.mouse.down();
-    await page.mouse.move(at + 9 * perCount + 2, y, { steps: 10 });
-    await expect(preview(page)).toHaveCount(0);
-    await page.mouse.up();
-    await waitForIdle(page);
-    expect(await cues(show)).toHaveLength(1);
-    await expect(readout(page)).not.toContainText("ct 4/16");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-
-    // Each toss is one undo step
-    await page.keyboard.press("Enter");
+    // The chip adds every time: a second toss right after, each its own undo step
+    await toMeasure(page, 11, 8);
+    await chip(page, "rifleToss1").click();
     await waitForIdle(page);
     await expect.poll(async () => (await cues(show)).length).toBe(2);
     await done(page);
@@ -265,64 +171,22 @@ test("the lane takes no toss drag: a drag along it scrubs as anywhere, and a tos
     await expect.poll(async () => (await cues(show)).length).toBe(1);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => (await cues(show)).length).toBe(0);
-});
 
-test("Enter or Toss here tosses at the playhead, and with Step on it moves to the catch", async ({
-    show,
-}) => {
-    const { page } = show;
+    // T is no tool's key now, and the palette has no Toss tool
+    await page.mouse.click(700, 450);
     await pickWho(page, "Color Guard", 16);
-    await toMeasure(page, 10, 4);
-    await toss(page).click();
-    // Rotations on 2×: the rifles' double toss, never read from how long it is
-    await page.getByTestId("cue-toss-rotations-2").click();
-    await expect(page.getByTestId("cue-toss-rotations-2")).toHaveAttribute(
-        "aria-checked",
-        "true",
+    await page.keyboard.press("t");
+    await waitForIdle(page);
+    expect(await cues(show)).toEqual([]);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox").fill("toss tool");
+    await expect(page.getByRole("option", { name: /Toss tool/ })).toHaveCount(
+        0,
     );
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([[37, "rifle.toss2", 2, null, GUARD]]);
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-    const [double] = await positionCues(show);
-    await expect(bar(page, double!.id)).toHaveAccessibleName(
-        "Color Guard 16: Rifle double toss. Page 3, counts 4–5",
-    );
-    await done(page);
-
-    // The button says the same, for a tablet with no Enter
-    await toMeasure(page, 12, 12);
-    await page.getByTestId("cue-toss-here").click();
-    await waitForIdle(page);
-    await expect
-        .poll(async () => (await cues(show)).at(-1))
-        .toEqual([45, "rifle.toss2", 2, null, GUARD]);
-    await done(page);
-
-    // With Step on, a toss leaves the playhead on its catch and nothing picked
-    await page.getByTestId("cue-toss-rotations-1").click();
-    await step(page).click();
-    await expect(step(page)).toHaveAttribute("aria-pressed", "true");
-    await toMeasure(page, 13, 16);
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    await expect
-        .poll(async () => (await cues(show)).at(-1))
-        .toEqual([49, "rifle.toss1", 2, null, GUARD]);
-    await expect(readout(page)).toContainText("ct 2/16");
-    await expect(settings(page)).toHaveCount(0);
-    // So the next toss starts where this one was caught
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    await expect
-        .poll(async () => (await cues(show)).at(-1))
-        .toEqual([51, "rifle.toss1", 2, null, GUARD]);
-    await expect(readout(page)).toContainText("ct 4/16");
+    await page.keyboard.press("Escape");
 });
 
-test("a selection holding flags and rifles gets a toss each, in one undo step, typed too", async ({
+test("a selection holding flags and rifles gets one Toss that writes each group its own, in one undo step", async ({
     show,
 }) => {
     const { page } = show;
@@ -337,103 +201,55 @@ test("a selection holding flags and rifles gets a toss each, in one undo step, t
     await toMeasure(page, 4, 12);
     expect(await chipKeys(page)).toEqual(["family-flag", "family-rifle"]);
 
-    await toss(page).click();
-    await expect(rotations(page)).toBeVisible();
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    // The flags their one toss, the rifles their single
-    await expect
-        .poll(() => cues(show))
-        .toEqual([
-            [13, "flag.toss1", 2, null, TWELVE],
-            [13, "rifle.toss1", 2, null, FOUR],
-        ]);
-    // The guard's row draws the two as two bands of one block, each saying whose it is
-    await expect
-        .poll(() => blockTexts(page, "position", GUARD_ROW))
-        .toEqual([
-            "Color Guard 16: G1–4: Rifle single toss. Page 1, counts 12–13",
-            "Color Guard 16: G5–16: Flag single toss. Page 1, counts 12–13",
-        ]);
-    await page.screenshot({ path: test.info().outputPath("mixed.png") });
-    // Both are picked, so what comes next (a length, Repeat, the trash) is for the whole toss
-    const both = (await positionCues(show)).map((cue) => cue.id);
-    await expect
-        .poll(async () => (await pickedBars(page)).sort((a, b) => a - b))
-        .toEqual([...both].sort((a, b) => a - b));
-    await page.getByTestId("cue-settings-times").fill("2");
-    await page.getByTestId("cue-settings-repeat-run").click();
-    await waitForIdle(page);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([
-            [13, "flag.toss1", 2, null, TWELVE],
-            [13, "rifle.toss1", 2, null, FOUR],
-            [15, "flag.toss1", 2, null, TWELVE],
-            [15, "rifle.toss1", 2, null, FOUR],
-        ]);
-    // Twice back to back, the two groups together are one block that says how many times,
-    // and it holds the picked cues
-    const again = blocks(page, "position", GUARD_ROW);
-    await expect(again).toHaveCount(1);
-    await expect(again).toHaveAttribute("data-kind", "repeat");
-    await expect(again).toHaveAttribute("data-picked", "within");
-    await page.screenshot({ path: test.info().outputPath("mixed-twice.png") });
-    // The repeat is one undo step, and so is the toss for both groups
-    await done(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await cues(show)).length).toBe(2);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await cues(show)).length).toBe(0);
-
-    // On 2× the rifles toss a double and the flags, who have none, their single
-    await page.getByTestId("cue-toss-rotations-2").click();
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([
-            [13, "flag.toss1", 2, null, TWELVE],
-            [13, "rifle.toss2", 2, null, FOUR],
-        ]);
-    await done(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await cues(show)).length).toBe(0);
-    await page.keyboard.press("Escape");
-    await expect(toss(page)).toHaveAttribute("aria-pressed", "false");
-
-    // Typed, "toss" is every group's toss, and the box says both
-    await typed(page).click();
+    // The add menu has one Toss for both, first; the rest is each group's own under its name
+    await openAdd(page);
+    expect((await addLines(page))[0]).toEqual(["toss", "Toss · 1 count"]);
     await page.keyboard.type("toss 3");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Flag single toss and Rifle single toss for 3 counts",
-    );
+    expect(await addLines(page)).toEqual([["toss", "Toss 3× · 3 counts"]]);
     await page.keyboard.press("Enter");
     await waitForIdle(page);
+    // The flags their toss, the rifles theirs
     await expect
         .poll(() => cues(show))
         .toEqual([
             [13, "flag.toss1", 3, null, TWELVE],
             [13, "rifle.toss1", 3, null, FOUR],
         ]);
-    // A full name is still one group's
-    await page.keyboard.press("Escape");
-    if (await settings(page).count()) await done(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await cues(show)).length).toBe(0);
-    await typed(page).click();
-    await page.keyboard.type("rifle double toss");
-    await page.keyboard.press("Enter");
-    await waitForIdle(page);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([[13, "rifle.toss2", 2, null, FOUR]]);
-    // On the guard's row it is a block of its own that says whose it is
+    // The guard's row draws the two as two bands of one block, each saying whose it is
     await expect
         .poll(() => blockTexts(page, "position", GUARD_ROW))
         .toEqual([
-            "Color Guard 16: G1–4: Rifle double toss. Page 1, counts 12–13",
+            "Color Guard 16: G1–4: Toss 3×. Page 1, counts 12–14",
+            "Color Guard 16: G5–16: Toss 3×. Page 1, counts 12–14",
         ]);
+    await page.screenshot({ path: test.info().outputPath("mixed.png") });
+    // Both are picked, so what comes next (a length, Same again, the trash) is for the whole
+    // toss
+    const both = (await positionCues(show)).map((cue) => cue.id);
+    await expect
+        .poll(async () => (await pickedBars(page)).sort((a, b) => a - b))
+        .toEqual([...both].sort((a, b) => a - b));
+    await page.keyboard.press("ControlOrMeta+Shift+d");
+    await waitForIdle(page);
+    await expect
+        .poll(() => cues(show))
+        .toEqual([
+            [13, "flag.toss1", 3, null, TWELVE],
+            [13, "rifle.toss1", 3, null, FOUR],
+            [16, "flag.toss1", 3, null, TWELVE],
+            [16, "rifle.toss1", 3, null, FOUR],
+        ]);
+    // Twice back to back, the two groups together are one block that says how many times
+    const again = blocks(page, "position", GUARD_ROW);
+    await expect(again).toHaveCount(1);
+    await expect(again).toHaveAttribute("data-kind", "repeat");
+    await page.screenshot({ path: test.info().outputPath("mixed-twice.png") });
+    // Same again is one undo step, and so is the toss for both groups
+    await done(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => (await cues(show)).length).toBe(2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => (await cues(show)).length).toBe(0);
 });
 
 test("Add selected on a Position cue reaches only who its value fits, and says so when nobody does", async ({
@@ -486,7 +302,7 @@ test("Add selected on a Position cue reaches only who its value fits, and says s
     await page.keyboard.press("Escape");
 });
 
-test("a typed lead-in stops where the cue before it ends, and says it was shortened", async ({
+test("a lead-in typed in the add menu stops where the cue before it ends, and says it was shortened", async ({
     show,
 }) => {
     const { page } = show;
@@ -499,14 +315,12 @@ test("a typed lead-in stops where the cue before it ends, and says it was shorte
 
     // Present arms on count 40, asked to change over four counts: only two are free
     await toMeasure(page, 11, 8);
-    await typed(page).click();
+    await openAdd(page);
     await page.keyboard.type("present 4");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Present over 2 counts",
-    );
-    await expect(page.getByTestId("cue-typed-cut")).toHaveText(
-        "Shortened from 4 counts: it can't start before the cue before it ends",
-    );
+    expect(await addLines(page)).toEqual([
+        ["riflePresent", "Present · over 2 counts · shortened from 4"],
+    ]);
+    await page.screenshot({ path: test.info().outputPath("typed.png") });
     await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
@@ -575,22 +389,27 @@ test("a typed lead-in stops where the cue before it ends, and says it was shorte
         .poll(async () => (await cues(show)).at(-1))
         .toEqual([41, "rifle.present", null, 3, GUARD]);
 
-    // Right on a catch count nothing is free: it is written as a snap, and the box says so.
-    // Step leaves the playhead on the catch of the toss typed
+    // Right on a catch count nothing is free: it is written as a snap, and the line says so.
+    // A toss on counts 44 and 45, then the menu on the row's count 46
     await done(page);
     await toMeasure(page, 12, 12);
-    await step(page).click();
-    await typed(page).click();
-    await page.keyboard.type("toss");
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 14/16");
+    await chip(page, "rifleToss1").click();
+    await waitForIdle(page);
+    await done(page);
+    // (Present arms covers the row there: a click picks it, and a click on it picked marks
+    // the count)
+    const at = await countPoint(page, "position", GUARD_ROW, 46);
+    await page.mouse.click(at.x, at.y);
+    await expect(settings(page)).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.mouse.click(at.x, at.y);
+    await expect(addMenu(page)).toBeVisible();
+    await addFilter(page).focus();
     await page.keyboard.type("port 4");
     // (No "over": no count is free before it)
-    await expect(page.getByTestId("cue-typed-says")).toContainText("Port arms");
-    await expect(page.getByTestId("cue-typed-says")).not.toContainText("over");
-    await expect(page.getByTestId("cue-typed-cut")).toHaveText(
-        "Shortened from 4 counts: it can't start before the cue before it ends",
-    );
+    expect(await addLines(page)).toEqual([
+        ["riflePortArms", "Port arms · shortened from 4"],
+    ]);
     await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect
@@ -601,7 +420,7 @@ test("a typed lead-in stops where the cue before it ends, and says it was shorte
         ]);
 });
 
-test("a chip's own change is cut to the room it has, and a word typed alone says so", async ({
+test("a chip's own change is cut to the room it has, and the add menu's line says so", async ({
     show,
 }) => {
     const { page } = show;
@@ -616,28 +435,31 @@ test("a chip's own change is cut to the room it has, and a word typed alone says
             cue.value.replace("builtin:", ""),
             cue.transition,
         ]);
+    /** The next count, with nothing picked: where the next chip adds */
+    const nextCount = async (countInPage: number) => {
+        await done(page);
+        await page.keyboard.press("Shift+E");
+        await expect(readout(page)).toContainText(`ct ${countInPage}/16`);
+    };
     await pickWho(page, "Color Guard", 16);
     await tab(page, "Posture").click();
     await toMeasure(page, 10, 4);
-    // With Step on each entry lands a count after the last: a kneel on count 36, which has
-    // its own two counts to change over, up again on 37, and a kneel on 38 with one count free
-    await step(page).click();
+    // A kneel on count 36, which has its own two counts to change over, up again on 37, and a
+    // kneel on 38 with one count free
     await chip(page, "postureKneel").click();
-    await expect(readout(page)).toContainText("ct 5/16");
+    await waitForIdle(page);
+    await nextCount(5);
     await chip(page, "postureNeutral").click();
-    await expect(readout(page)).toContainText("ct 6/16");
-    await typed(page).click();
+    await waitForIdle(page);
+    await nextCount(6);
+    await openAdd(page);
     await page.keyboard.type("kneel");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Kneel over 1 count",
-    );
-    await expect(page.getByTestId("cue-typed-cut")).toHaveText(
-        "Shortened from 2 counts: it can't start before the cue before it ends",
-    );
+    expect(await addLines(page)).toEqual([
+        ["postureKneel", "Kneel · over 1 count · shortened from 2"],
+    ]);
     await page.keyboard.press("Escape");
+    await expect(addMenu(page)).toHaveCount(0);
     await chip(page, "postureKneel").click();
-    // A chip still steps one count
-    await expect(readout(page)).toContainText("ct 7/16");
     await waitForIdle(page);
     // The first kneel keeps the value's own change (nothing stored); the second is over one count
     await expect.poll(postureCues).toEqual([
@@ -655,7 +477,7 @@ test.describe("on a tablet", () => {
     // A touch screen, with the interface on Automatic: it lays out for touch
     test.use({ touchScreen: true });
 
-    test("the chip is a finger's size in the Position panel, Toss here tosses, and a tap on the toss picks it", async ({
+    test("the Toss chip is a finger's size in the Position panel, a finger's drag on a row marks nothing, and a tap on the toss picks it", async ({
         show,
     }) => {
         const { page } = show;
@@ -667,22 +489,16 @@ test.describe("on a tablet", () => {
             .click();
         await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(16);
         await tab(page, "Position").click();
-        const perCount = await countWidth(page);
         await toMeasure(page, 10, 4);
 
-        // Beside Step in the panel, both a finger's size
+        // In the panel, a finger's size; a tap adds the toss on the playhead's count
         const panel = page.getByTestId("toolbar-panel");
-        await expect(panel.getByTestId("cue-toss-toggle")).toBeVisible();
-        const box = (await toss(page).boundingBox())!;
+        const toss = panel.getByTestId("cue-chip-rifleToss1");
+        await expect(toss).toBeVisible();
+        const box = (await toss.boundingBox())!;
         expect(box.width).toBeGreaterThanOrEqual(44);
         expect(box.height).toBeGreaterThanOrEqual(44);
-        await toss(page).click();
-        await expect(toss(page)).toHaveAttribute("aria-pressed", "true");
-        const here = (await page.getByTestId("cue-toss-here").boundingBox())!;
-        expect(here.height).toBeGreaterThanOrEqual(44);
-
-        // Toss here does what Enter does, on the playhead's count
-        await page.getByTestId("cue-toss-here").click();
+        await toss.click();
         await waitForIdle(page);
         await expect
             .poll(() => cues(show))
@@ -694,22 +510,13 @@ test.describe("on a tablet", () => {
         );
         await page.screenshot({ path: test.info().outputPath("touch.png") });
 
-        // A finger's drag along the guard's row writes no toss (UI-39): the lane has no row
-        // for the tool
-        await expect(row(page)).toHaveCount(0);
-        const at = await playheadX(page);
-        const lane = (await laneRow(
-            page,
-            "position",
-            GUARD_ROW,
-        ).boundingBox())!;
-        const y = lane.y + lane.height / 2;
-        await touchDrag(
-            page,
-            { x: at + 6 * perCount + 1, y },
-            { x: at + 9 * perCount + 1, y },
-        );
+        // A finger's drag along the guard's row is the timeline's (it pans): it marks no
+        // counts, opens no menu and writes nothing. A long press is what adds (`cue-add`)
+        const from = await countPoint(page, "position", GUARD_ROW, 46);
+        await touchDrag(page, from, { x: from.x + 60, y: from.y });
         await waitForIdle(page);
+        await expect(addMenu(page)).toHaveCount(0);
+        await expect(page.getByTestId("position-lane-mark")).toHaveCount(0);
         expect(await cues(show)).toHaveLength(1);
 
         // Done, then a tap on the toss picks it again: its settings are back in the panel

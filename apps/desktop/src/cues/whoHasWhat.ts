@@ -22,6 +22,7 @@
  * moving the playhead through a show with a cue on every count stays cheap. Pure.
  */
 import {
+    cueLibraryValue,
     EQUIPMENT_NONE,
     EQUIPMENT_USUAL,
     VISIBLE_OFF,
@@ -32,7 +33,18 @@ import type { CueChoice, CueKind } from "./cueChoice";
 import { equipmentValueOfChoice } from "./equipment";
 import { DIRECTION_DEGREES, directionOf } from "./facing";
 import { equipmentToneOf, type LaneTone } from "./kindRows";
-import { isLibraryKind, poseToneOf, type LibraryKind } from "./libraryCues";
+import {
+    isLibraryKind,
+    offeredToss,
+    poseToneOf,
+    type LibraryKind,
+} from "./libraryCues";
+
+/** A Position or Posture value as its chip names it: an old double is its thing's one toss */
+const writtenValueId = (id: string): string => {
+    const value = cueLibraryValue(id);
+    return value ? offeredToss(value).id : id;
+};
 
 /** The key of everyone on their own instrument: no Equipment cue in effect for them */
 export const OWN = "usual";
@@ -208,7 +220,8 @@ export function whoHasWhat({
             put(facingKey(at), id, turned(at));
         } else if (isLibraryKind(kind)) {
             const seg = segmentOn(compiled.segments(id, kind), count);
-            put(seg?.value ?? NO_POSE, id);
+            // An old double is the one toss its thing has (`offeredToss`), as its chip is
+            put(seg?.value ? writtenValueId(seg.value) : NO_POSE, id);
         } else {
             const seg = segmentOn(compiled.segments(id, "visible"), count);
             put(seg?.value === VISIBLE_OFF ? "off" : "on", id);

@@ -4,9 +4,8 @@
  * without a sign. When the choice in effect is in there, "More" shows its name instead. While
  * the chips count who has what (UI-35), "More" says how many have something folded into it.
  *
- * While a choice changes the picked cue instead of adding one (docs/timeline/ui.md, UI-30) the row
- * is outlined in the accent color and starts with `lead` ("Change to"), which takes its room
- * before the chips do.
+ * A chip always adds a cue at the playhead (docs/timeline/ui.md, UI-40): the picked cue is
+ * changed from its own settings line.
  */
 import {
     Fragment,
@@ -40,20 +39,12 @@ export interface ChipRowItem {
 export const CHIP_CLASS =
     "text-body focus-visible:ring-accent flex h-26 shrink-0 items-center gap-6 rounded-full px-10 whitespace-nowrap outline-hidden duration-150 ease-out focus-visible:ring-2";
 
-/** The words before the chips (`lead`): the same in the row and in the ruler that measures it */
-const LEAD_CLASS = "text-sub flex shrink-0 items-center px-4 whitespace-nowrap";
-/** Between the lead and the first chip, in pixels (`gap-2`) */
-const LEAD_GAP = 2;
-
 export default function ChipRow({
     items,
     onMoreClosed,
-    lead,
 }: {
     items: readonly ChipRowItem[];
     onMoreClosed: () => void;
-    /** Words before the chips while they change the picked cue ("Change to"), or undefined */
-    lead?: string;
 }) {
     const { t } = useTranslate();
     const outer = useRef<HTMLDivElement>(null);
@@ -64,20 +55,10 @@ export default function ChipRow({
         const measure = () => {
             if (!outer.current || !ruler.current) return;
             const marks = [...ruler.current.children] as HTMLElement[];
-            const leadWidth = marks
-                .filter((el) => el.dataset.lead !== undefined)
-                .reduce(
-                    (sum, el) =>
-                        sum + el.getBoundingClientRect().width + LEAD_GAP,
-                    0,
-                );
-            const room = outer.current.clientWidth;
             const next = chipsThatFit(
-                marks
-                    .filter((el) => el.dataset.lead === undefined)
-                    .map((el) => el.getBoundingClientRect().width),
+                marks.map((el) => el.getBoundingClientRect().width),
                 // Not laid out yet stays 0 (`chipsThatFit` then shows them all)
-                room === 0 ? 0 : Math.max(1, room - leadWidth),
+                outer.current.clientWidth,
             );
             // The same answer again draws nothing again
             setFit((last) => (last.join() === next.join() ? last : next));
@@ -87,7 +68,7 @@ export default function ChipRow({
         const observer = new ResizeObserver(measure);
         if (outer.current) observer.observe(outer.current);
         return () => observer.disconnect();
-    }, [items, lead]);
+    }, [items]);
     const inRow = items.filter((_, i) => fit[i] !== false);
     const rest = items.filter((_, i) => fit[i] === false);
     const on = rest.find((item) => item.on !== null)?.on ?? null;
@@ -97,21 +78,9 @@ export default function ChipRow({
         <div ref={outer} className="min-w-0">
             <ToolbarSection
                 aria-label={t("toolbar.cues.choicesLabel")}
-                data-changing={lead !== undefined || undefined}
                 // Touch: the same gaps and one line, as the ruler below measures
-                className={clsx(
-                    "touch:flex-nowrap touch:gap-2 gap-2 px-6",
-                    lead !== undefined && "border-accent",
-                )}
+                className="touch:flex-nowrap touch:gap-2 gap-2 px-6"
             >
-                {lead !== undefined && (
-                    <span
-                        data-testid="cue-change-to"
-                        className={clsx(LEAD_CLASS, "text-accent")}
-                    >
-                        {lead}
-                    </span>
-                )}
                 {inRow.map((item) => (
                     <Fragment key={item.key}>{item.chip}</Fragment>
                 ))}
@@ -194,11 +163,6 @@ export default function ChipRow({
                 aria-hidden
                 className="pointer-events-none invisible flex h-0 gap-2 overflow-hidden border-x px-6"
             >
-                {lead !== undefined && (
-                    <span data-lead className={LEAD_CLASS}>
-                        {lead}
-                    </span>
-                )}
                 {items.map((item) => (
                     <span key={item.key} className={CHIP_CLASS}>
                         {item.label}

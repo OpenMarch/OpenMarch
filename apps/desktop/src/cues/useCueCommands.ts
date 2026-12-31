@@ -15,13 +15,10 @@ import {
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { isPerformer } from "@/global/classes/Marcher";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
-import { useIsPlayingStore } from "@/stores/IsPlayingStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { setLaneShown, type TimelineLaneId } from "@/timeline/timelineLanes";
 import { requestLaneReveal } from "@/timeline/laneReveal";
-import { requestPlayheadInView } from "@/timeline/playheadReveal";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { takesFacing, useShowCues, type EditorCues } from "./useShowCues";
 import {
@@ -30,7 +27,7 @@ import {
     useCueSelectionStore,
     type CueScope,
 } from "./cueSelectionStore";
-import { alikeCues, planEach, planInTurn } from "./cueAlike";
+import { alikeCues, planEach } from "./cueAlike";
 import { copiedCueIn, copyCovers, planCueCopy } from "./cueCopy";
 import {
     describePerformers,
@@ -63,7 +60,6 @@ import {
 import {
     choiceInEffect,
     choiceSetting,
-    choiceTarget,
     cueSpan,
     editableCue,
     isLibraryChoice,
@@ -79,25 +75,29 @@ import {
     fitsAt,
     isLibraryKind,
     isMomentaryValue,
+    isTossValue,
     leadCounts,
     leadRoom,
     storedTransition,
-    tossCounts,
+    tossWrite,
     transitionForLead,
 } from "./libraryCues";
 import { laneOfCueType } from "@/timeline/timelineLanes";
-import { entryStep, type EntryStep } from "./cueStep";
-import { useCueStepStore } from "./cueStepStore";
 import {
     copyWho,
     cueRepeatRoom,
     planCuesRepeat,
-    repeatRoom,
+    repeatTail,
     type RepeatRoom,
+    type RepeatTail,
 } from "./cueRepeat";
-import { planToss, tossGroupsAt, tossLength, type TossGroup } from "./cueToss";
-import { useCueTossStore } from "./cueTossStore";
-import { countToSpecBeat } from "./kindRows";
+import {
+    planAdd,
+    writtenValue,
+    type AddPlan,
+    type AddSpot,
+    type AddWrite,
+} from "./cueAdd";
 
 export { playheadCueBeat, playheadCueCount };
 
@@ -115,37 +115,13 @@ function rememberChoice(choice: EquipmentChoice) {
         setUiSettings({ ...uiSettings, recentEquipment: recent });
 }
 
-/**
- * What the typed box enters (docs/timeline/ui.md, UI-36 to UI-38): one choice, the same toss or
- * spin for the other groups whose word it is, and how many times it is written back to back.
- */
-export interface CueEntry {
-    readonly choice: CueChoice;
-    /** The other groups' toss or spin ("toss" with flags and rifles selected); none otherwise */
-    readonly also?: readonly CueChoice[];
-    /** How many times it is written ("x4"); 1 unless typed */
-    readonly times?: number;
-}
-
-/** What entering a `CueEntry` now would do */
-export interface EntryPlan {
-    /** The one write; null when it changes nothing */
-    readonly edit: CueEdit | null;
-    /** Everyone it reaches, each of its choices' performers */
-    readonly ids: readonly number[];
-    /** How many times it is written: fewer than asked where they don't all fit */
-    readonly times: number;
-    /** What stops the rest, when fewer fit than were asked for; null when they all fit */
-    readonly stoppedBy: RepeatRoom["stoppedBy"] | null;
-    /**
-     * The counts a typed change was shortened to, when it would have started before the cue
-     * before it (`leadRoom`); null when it is as typed
-     */
-    readonly lead: number | null;
-    /** The counts the change would have taken, where it was shortened (`lead`); else null */
-    readonly leadFrom: number | null;
-    /** Where the playhead goes afterwards (Step entry), or null */
-    readonly step: EntryStep | null;
+/** Counts marked for adding a cue, before they are a spot of the show (`cueAddStore`) */
+export interface AddMarked {
+    /** A row's people; null for the selection */
+    readonly ids: readonly number[] | null;
+    /** The first count marked; null for the playhead's own */
+    readonly count: number | null;
+    readonly length: number;
 }
 
 export interface CueCommands {
@@ -170,11 +146,7 @@ export interface CueCommands {
     readonly holdsAlready: (choice: EquipmentChoice) => boolean;
     /** Whether `choice` can be set now: a selection, and a count at the playhead. */
     readonly canSet: (choice: EquipmentChoice) => boolean;
-    /**
-     * Sets `choice` for the selection at the playhead, as one undo step, and remembers it. While
-     * Step entry is on the playhead then moves on (`stepAfter`), as after `setFacing` and
-     * `setVisible`.
-     */
+    /** Sets `choice` for the selection at the playhead, as one undo step, and remembers it */
     readonly setEquipment: (choice: EquipmentChoice) => void;
     /** Who holds any of the Equipment `values` at the playhead. */
     readonly holders: (values: readonly string[]) => readonly number[];
@@ -303,8 +275,9 @@ export interface CueCommands {
     /** Deletes the cue, or every picked cue, as one undo step */
     readonly deleteCue: () => void;
     /**
-     * The cue a choice in a cue tab changes, or null when it adds one for the selection at the
-     * playhead (`editableCue`).
+     * The picked cue while the selection is of it and the playhead rests on it (`editableCue`):
+     * its settings line then says who a change is for (`part`, `scope`). A cue tab's chips never
+     * change it: they always add (docs/timeline/ui.md, UI-40).
      */
     readonly editing: DatabaseCue | null;
     /**
@@ -319,12 +292,12 @@ export interface CueCommands {
      */
     readonly scope: CueScope;
     readonly setScope: (scope: CueScope) => void;
-    /** Whether a choice of `kind` can be made now: someone it reaches, at a count. */
+    /** Whether a choice of `kind` can be made now: someone selected it reaches, at a count. */
     readonly canChoose: (kind: CueKind) => boolean;
     /**
-     * Who `choice` would be written for now: the selected, or the performers of the cue being
-     * changed. A Position value reaches only those it fits on that count (who hold the thing it
-     * names, UI-36), so this can be nobody while `canChoose` holds.
+     * Who `choice` would be written for now: the selected. A Position value reaches only those
+     * it fits on that count (who hold the thing it names, UI-36), so this can be nobody while
+     * `canChoose` holds.
      */
     readonly reaches: (choice: CueChoice) => readonly number[];
     /**
@@ -345,51 +318,61 @@ export interface CueCommands {
     /** What the choice would write, for the field's preview; null when it changes nothing. */
     readonly planChoice: (choice: CueChoice) => CueEdit | null;
     /**
-     * Makes the choice, as one undo step: changes the cue being edited, or sets the selection at
-     * the playhead. The cue it makes is picked, so its settings are at hand: a new cue, or the
-     * one the selected part of a wider cue splits off into. With several cues picked, every one
-     * changes while the playhead rests on the picked cue, in one undo step.
-     *
-     * While Step entry is on (`stepAfter`), a choice that sets the selection at the playhead
-     * leaves no cue picked and the playhead moves on.
+     * Makes the choice, as one undo step: sets the selection at the playhead. It always adds
+     * (UI-40): the picked cue is changed from its own settings line (`revalue`). The cue it
+     * makes is picked, so its settings are at hand.
      */
     readonly choose: (choice: CueChoice) => void;
     /**
-     * Step entry (docs/timeline/ui.md, UI-34): where the playhead goes after `choice` is entered
-     * now (`entryStep`), or null when the entry is as it always was: the switch is off, Animate
-     * isn't on screen, the show plays, or the choice changes the picked cue.
+     * Changes what the picked cue is, as one undo step: another value of its kind, for everyone
+     * in it or, on Only, the selected part of it, who split off into a cue of their own that is
+     * then picked. With several cues picked, every one changes. A Position value changes only
+     * the performers it fits.
      */
-    readonly stepAfter: (choice: CueChoice) => EntryStep | null;
-    /** What entering `entry` from the typed box would do now (`enterTyped`) */
-    readonly planEntry: (entry: CueEntry) => EntryPlan;
+    readonly revalue: (choice: CueChoice) => void;
     /**
-     * Enters what was typed, as one undo step. A plain entry is `choose`, its change shortened
-     * to the room it has (`EntryPlan.lead`). One for several groups or written several times
-     * (UI-37, UI-38) always sets the selection at the playhead: each group's toss or spin, each
-     * as many times as fit, and with Step entry on the playhead ends after the last.
+     * Sets how many times the picked toss turns in the air, as one undo step, within what its
+     * thing takes; every picked toss with several picked. Set by hand they stay as set when the
+     * toss is made longer or shorter, unless they are what its counts give (UI-40).
      */
-    readonly enterTyped: (entry: CueEntry) => void;
+    readonly setRotations: (rotations: number) => void;
     /**
-     * Repeat (UI-37): the room after the picked cue, or the most any picked cue has, for the
-     * performers a copy is for (`copyFor`'s rule). Null when no picked cue has a length.
+     * The counts marked for adding a cue of `kind` (UI-40), as a spot of the show: who it is for
+     * (the selection, where no row's people are given) and the count it starts on (the
+     * playhead's, where none is given). Null without a show or a count.
+     */
+    readonly spotFor: (kind: CueKind, marked: AddMarked) => AddSpot | null;
+    /** What adding `writes` on `spot` would do (`planAdd`); null without a show */
+    readonly addPlan: (
+        spot: AddSpot,
+        writes: readonly AddWrite[],
+        times?: number,
+    ) => AddPlan | null;
+    /**
+     * Adds `writes` on `spot`, as one undo step, and picks the cues it makes (several for the
+     * one Toss of people holding different things), so their settings and the + are at hand.
+     */
+    readonly add: (
+        spot: AddSpot,
+        writes: readonly AddWrite[],
+        times?: number,
+    ) => void;
+    /**
+     * Where the picked tosses and spins end, and which of them "Same again" writes once more
+     * (`repeatTail`): the last of a run. Null when no picked cue has a length.
+     */
+    readonly tail: RepeatTail | null;
+    /**
+     * Same again (UI-40): the room after the picked toss or spin (the last of a picked run), or
+     * the most any of them has, for the performers a copy is for (`copyFor`'s rule). Null when
+     * no picked cue has a length.
      */
     readonly repeatRoom: () => RepeatRoom | null;
     /**
-     * Writes every picked toss or spin `times` times in all, back to back, as one undo step: the
-     * cue and `times - 1` copies, each cue as far as it has room.
+     * Writes the picked toss or spin `times` times in all, back to back, as one undo step: the
+     * cue and `times - 1` copies, each as far as it has room. The run stays picked as one.
      */
     readonly repeat: (times: number) => void;
-    /**
-     * The Toss tool (UI-38): who of the selection can toss on `count` (the playhead's, left
-     * out), in groups by what they hold there, each with its toss for the Rotations chosen.
-     */
-    readonly tossGroups: (count?: number | null) => readonly TossGroup[];
-    /**
-     * Writes a toss from `count` for `length` counts (null: its own) for everyone selected who
-     * can toss there, as one undo step, and picks it. With Step entry on nothing stays picked
-     * and the playhead moves to the catch.
-     */
-    readonly tossAt: (count: number, length: number | null) => void;
 }
 
 /** A cue's name for these performers, after its performers change: who they are. */
@@ -446,16 +429,6 @@ export function useCueCommands(): CueCommands {
     const pickedAt = useCueSelectionStore((s) => s.createdAt);
     const scope = useCueSelectionStore((s) => s.scope);
     const pickedAlike = useCueSelectionStore((s) => s.alike);
-    // Step entry (UI-34): the switch, where it works, and the end it never steps past (where
-    // playing on stops; the last page's end until that is known)
-    const stepOn = useCueStepStore((s) => s.on);
-    // The Toss tool's Rotations (UI-38)
-    const rotations = useCueTossStore((s) => s.rotations);
-    const animate = useIsAnimateMode();
-    const playing = useIsPlayingStore((s) => s.isPlaying);
-    const showEnd = useTimelineSelectionStore(
-        (s) => s.showEndBeat ?? s.pageBoxes.at(-1)?.end ?? null,
-    );
     const { mutate: edit } = useMutation(editCuesMutationOptions(queryClient));
     // A pick that names no cue here (deleted, undone, or from another file: ids are per file) is
     // dropped, so a command never acts on a cue nobody picked
@@ -623,8 +596,6 @@ export function useCueCommands(): CueCommands {
         const editing = show
             ? editableCue({ show, cue: picked, selectedIds: facingIds, count })
             : null;
-        const editingOf = (kind: CueKind) =>
-            editing?.type === kind ? editing : null;
         // Who "Only" means: the selected part of the cue being changed, when it has others too
         const part = editing ? partOf(editing, idsFor(editing)) : null;
         /**
@@ -711,6 +682,14 @@ export function useCueCommands(): CueCommands {
         const reachedBy = (kind: CueKind) =>
             performersOnly(kind) ? selectedIds : facingIds;
         /**
+         * Whether a change to the picked cue is for only the selected part of it: its settings
+         * line shows the Only/All switch (`editing`), and it is on Only
+         */
+        const narrows = editing !== null && scope !== "all";
+        /** Who of `target` a change is for when that isn't everyone in it (`narrows`) */
+        const splitOf = (target: DatabaseCue): readonly number[] | null =>
+            narrows ? partOf(target, idsFor(target)) : null;
+        /**
          * Who `choice` is written for: the selected at the playhead, or with `target` those of
          * its performers a change is for (the selected part, or all of them). A Position value
          * only those it fits there
@@ -720,10 +699,11 @@ export function useCueCommands(): CueCommands {
             target: DatabaseCue | null,
         ): readonly number[] => {
             if (!target) return fitting(choice, reachedBy(choice.kind), count);
-            const whom = whole(target)
-                ? target.marcherIds
-                : (partOf(target, reachedBy(choice.kind)) ?? target.marcherIds);
-            return fitting(choice, whom, show?.countOfBeat.get(target.beatId));
+            return fitting(
+                choice,
+                splitOf(target) ?? target.marcherIds,
+                show?.countOfBeat.get(target.beatId),
+            );
         };
         /** The ids a plan takes for `choice`: with `target`, none for the whole cue (`partOf`) */
         const plannedFor = (
@@ -731,7 +711,7 @@ export function useCueCommands(): CueCommands {
             target: DatabaseCue | null,
         ): readonly number[] | null => {
             if (choice.kind !== "position")
-                return target && whole(target) ? [] : reachedBy(choice.kind);
+                return target && !narrows ? [] : reachedBy(choice.kind);
             const fit = reaches(choice, target);
             if (fit.length === 0) return null;
             return target && fit.length === target.marcherIds.length ? [] : fit;
@@ -804,8 +784,12 @@ export function useCueCommands(): CueCommands {
             ids: readonly number[],
             beatId: number | undefined,
         ): DatabaseCue | null => {
-            const { value, settings } = choiceSetting(choice);
-            const wanted = JSON.stringify(settings);
+            // As it is stored: a toss as the one toss, with the rotations its counts gave it
+            const value = writtenValue(choice) ?? choiceSetting(choice).value;
+            // A lasting value and a toss or spin can share a count
+            const momentary = isLibraryChoice(choice)
+                ? isMomentaryValue(cueLibraryValue(choice.value))
+                : null;
             return (
                 queryClient
                     .getQueryData<DatabaseCue[]>(cueKeys.all())
@@ -813,7 +797,8 @@ export function useCueCommands(): CueCommands {
                         (c) =>
                             c.type === choice.kind &&
                             c.value === value &&
-                            JSON.stringify(c.settings) === wanted &&
+                            (momentary === null ||
+                                (c.length !== null) === momentary) &&
                             ids.every((id) => c.marcherIds.includes(id)) &&
                             // Past the stored counts the beat is stored under a new id
                             (c.beatId === beatId ||
@@ -836,17 +821,17 @@ export function useCueCommands(): CueCommands {
             if (made) useCueSelectionStore.getState().pick(made);
         };
         /**
-         * Picks the cues several choices just made on one count, as one pick: the first leads
-         * and the rest are picked with it, so a change reaches them all (a mixed toss, UI-38)
+         * Picks the cues several choices just made, as one pick: the first leads and the rest
+         * are picked with it, so a change reaches them all (the one Toss of a mixed row, UI-40)
          */
         const pickAllMade = (
             made: readonly {
                 choice: CueChoice;
                 ids: readonly number[];
+                beatId: number | undefined;
             }[],
-            beatId: number | undefined,
         ) => {
-            const cues = made.flatMap(({ choice, ids }) => {
+            const cues = made.flatMap(({ choice, ids, beatId }) => {
                 const one = madeBy(choice, ids, beatId);
                 return one ? [one] : [];
             });
@@ -856,59 +841,17 @@ export function useCueCommands(): CueCommands {
                     .pickAlike(cues[0], cues.slice(1));
         };
 
-        const stepAfter = (choice: CueChoice, times = 1): EntryStep | null =>
-            show && beats && beat
-                ? entryStep({
-                      on: stepOn,
-                      animate,
-                      playing,
-                      // Something written several times always sets the selection (UI-37)
-                      changesPicked:
-                          times === 1 && editingOf(choice.kind) !== null,
-                      choice,
-                      times,
-                      count,
-                      from: beat.index,
-                      end: showEnd,
-                      beatIds: show.beatIds,
-                      specOf: new Map(beats.map((b, index) => [b.id, index])),
-                  })
-                : null;
-        /** Moves the playhead on after an entry (Step entry): no cue stays picked */
-        const moveOn = (step: EntryStep) => {
-            useCueSelectionStore.getState().pick(null);
-            if (step.to === null) return;
-            // The view keeps the playhead in sight, wherever the start flag is
-            requestPlayheadInView();
-            useTimelineSelectionStore.getState().seek(step.to);
-        };
         /**
-         * An entry at the playhead: sets the selection there, with no cue to change. `pick` picks
-         * the cue it makes. While Step entry is on (UI-34) no cue is left picked, since a picked
-         * one would be changed instead once the playhead came to rest on it, and the playhead
-         * moves on at once (not when the write has saved: the next entry of a typed run may come
-         * first). It moves on after an entry already in effect too, which writes nothing, so a
-         * run keeps its counts.
+         * An entry at the playhead: sets the selection there, with no cue to change. `pick`
+         * picks the cue it makes
          */
-        const enter = (
-            choice: CueChoice,
-            pick: boolean,
-            /** What Step entry steps by, where it isn't `choice` (`stepsBy`) */
-            stepBy: CueChoice = choice,
-        ) => {
+        const enter = (choice: CueChoice, pick: boolean) => {
             const ids = reaches(choice, null);
-            const step = stepAfter(stepBy);
-            if (!step) {
-                write(
-                    choice,
-                    null,
-                    pick ? () => pickMade(choice, ids, beat?.id) : undefined,
-                );
-                return;
-            }
-            if (ids.length === 0) return;
-            write(choice, null);
-            moveOn(step);
+            write(
+                choice,
+                null,
+                pick ? () => pickMade(choice, ids, beat?.id) : undefined,
+            );
         };
 
         const countOf = (beatId: number) => show?.countOfBeat.get(beatId);
@@ -923,7 +866,7 @@ export function useCueCommands(): CueCommands {
         const fitLead = (
             choice: CueChoice,
             /** The cue it changes; null sets the selection at the playhead */
-            target: DatabaseCue | null = editingOf(choice.kind),
+            target: DatabaseCue | null,
         ): { choice: CueChoice; cut: number | null; from: number | null } => {
             const asIs = { choice, cut: null, from: null };
             if (!show || !isLibraryChoice(choice)) return asIs;
@@ -963,15 +906,6 @@ export function useCueCommands(): CueCommands {
                 : asIs;
         };
         /**
-         * What Step entry steps by for a choice written as `fitted` (`fitLead`): a chip or a
-         * word alone steps one count whether or not its own change was shortened, and counts
-         * asked for step by the counts written
-         */
-        const stepsBy = (asked: CueChoice, fitted: CueChoice): CueChoice =>
-            isLibraryChoice(asked) && asked.transition === undefined
-                ? asked
-                : fitted;
-        /**
          * The most counts the picked lasting Position or Posture cues' change can take
          * (`CueCommands.leadRoom`): for each, back to the cue before it of whoever the change
          * is for (the selected part of it on Only), and the least of them
@@ -997,106 +931,18 @@ export function useCueCommands(): CueCommands {
             }
             return least;
         };
-        /**
-         * An entry for several groups or written several times (UI-37, UI-38), which always
-         * sets the selection at the playhead: each choice with who it reaches there and how
-         * many times it fits, back to back, before their next cue or the show's end
-         */
-        const runsOf = (entry: CueEntry) => {
-            const asked = Math.max(1, Math.floor(entry.times ?? 1));
-            return [entry.choice, ...(entry.also ?? [])].flatMap((choice) => {
-                const ids = fitting(choice, reachedBy(choice.kind), count);
-                if (!show || count === null || ids.length === 0) return [];
-                const length = isLibraryChoice(choice)
-                    ? tossCounts(cueLibraryValue(choice.value), choice.length)
-                    : 1;
-                const room = repeatRoom({
-                    cues: show.cues,
-                    type: choice.kind,
-                    marcherIds: ids,
-                    start: count,
-                    length,
-                    countOf,
-                    showEnd: show.beatIds.length,
-                });
-                const times = Math.min(asked, room.copies + 1);
-                return [{ choice, ids, length, times, room }];
-            });
-        };
-        const isRun = (entry: CueEntry) =>
-            (entry.also?.length ?? 0) > 0 || (entry.times ?? 1) > 1;
-        const planEntry = (entry: CueEntry): EntryPlan => {
-            if (!isRun(entry)) {
-                const { choice, cut, from } = fitLead(entry.choice);
-                const target = editingOf(choice.kind);
-                return {
-                    edit: planOf(choice, target),
-                    ids: reaches(choice, target),
-                    times: 1,
-                    stoppedBy: null,
-                    lead: cut,
-                    leadFrom: from,
-                    step: stepAfter(stepsBy(entry.choice, choice)),
-                };
-            }
-            const runs = runsOf(entry);
-            const asked = Math.max(1, Math.floor(entry.times ?? 1));
-            const times = Math.max(1, ...runs.map((run) => run.times));
-            const short = runs.find((run) => run.times < asked);
-            const edit =
-                show && beat
-                    ? planInTurn(
-                          show.cues,
-                          runs.flatMap((run) =>
-                              Array.from({ length: run.times }, (_, k) => {
-                                  // The first on the playhead's own beat, which may be past
-                                  // the stored counts; the rest on the counts after it
-                                  const beatId =
-                                      k === 0
-                                          ? beat.id
-                                          : show.beatIds[
-                                                count! + k * run.length
-                                            ];
-                                  return (now: readonly DatabaseCue[]) =>
-                                      beatId === undefined
-                                          ? null
-                                          : planCueChoice({
-                                                cues: now,
-                                                choice: run.choice,
-                                                ids: run.ids,
-                                                beatId,
-                                                editing: null,
-                                                labelFor: labelFor(
-                                                    run.choice.kind,
-                                                ),
-                                                relabelFor: relabelIn(
-                                                    show,
-                                                    words,
-                                                ),
-                                            });
-                              }),
-                          ),
-                      )
-                    : null;
-            return {
-                edit,
-                ids: [...new Set(runs.flatMap((run) => run.ids))],
-                times,
-                stoppedBy: short && times < asked ? short.room.stoppedBy : null,
-                lead: null,
-                leadFrom: null,
-                step: runs[0] ? stepAfter(runs[0].choice, times) : null,
-            };
-        };
-
         /** Who a repeat of `one` is for: the selected part of it on Only, else all */
         const repeatWho = (one: DatabaseCue) =>
             copyWho(one, idsFor(one), scope);
-        // Repeat (UI-37) reaches every picked toss or spin: a cue of the library's kinds with a
-        // length. Equipment for some counts is not one
-        const repeated = reached.filter(
-            (one) => isLibraryKind(one.type) && one.length !== null,
+        // Same again (UI-40) writes the picked toss or spin once more: a cue of the library's
+        // kinds with a length (Equipment for some counts is not one). Of a picked run, the last
+        const tail = repeatTail(
+            reached.filter(
+                (one) => isLibraryKind(one.type) && one.length !== null,
+            ),
+            countOf,
         );
+        const repeated = tail?.cues ?? [];
         const roomOf = (
             now: readonly DatabaseCue[],
             one: DatabaseCue,
@@ -1110,11 +956,6 @@ export function useCueCommands(): CueCommands {
                       showEnd: show.beatIds.length,
                   })
                 : null;
-
-        const tossGroups = (at: number | null = count): readonly TossGroup[] =>
-            show && at !== null
-                ? tossGroupsAt(show.compiled, selectedIds, at, rotations)
-                : [];
 
         // Who a copy is for: the selected part of a cue made for more, as every change to such a
         // cue is, unless its switch was set to All. The playhead has left the cue by the time it
@@ -1222,14 +1063,16 @@ export function useCueCommands(): CueCommands {
         const choose = (asked: CueChoice) => {
             // A change that would start before the cue before it ends is shortened to the
             // room it has, a chip's own counts as typed ones are (UI-36)
-            const { choice } = fitLead(asked);
-            const target = editingOf(choice.kind);
-            if (target && several) {
+            enter(fitLead(asked, null).choice, true);
+        };
+        const revalue = (asked: CueChoice) => {
+            const target = picked?.type === asked.kind ? picked : null;
+            if (!target) return;
+            const { choice } = fitLead(asked, target);
+            if (several) {
                 // Every picked cue changes; on Only, the selected split off each of them
                 // and theirs are the picked cues then
-                const split = whole(target)
-                    ? null
-                    : partOf(target, reaches(choice, target));
+                const split = splitOf(target);
                 write(
                     choice,
                     target,
@@ -1237,7 +1080,7 @@ export function useCueCommands(): CueCommands {
                 );
                 return;
             }
-            if (target && choice.kind === "facing") {
+            if (choice.kind === "facing") {
                 facingEdit(
                     target,
                     choice.transition !== undefined
@@ -1246,10 +1089,6 @@ export function useCueCommands(): CueCommands {
                     choiceSetting(choice),
                     false,
                 );
-                return;
-            }
-            if (!target) {
-                enter(choice, true, stepsBy(asked, choice));
                 return;
             }
             // Only the selected part of a wider cue: they split off into a cue of their own
@@ -1264,6 +1103,33 @@ export function useCueCommands(): CueCommands {
                     : undefined,
             );
         };
+
+        const spotFor = (kind: CueKind, marked: AddMarked): AddSpot | null => {
+            const at = marked.count ?? count;
+            if (!show || at === null) return null;
+            return {
+                ids: marked.ids ?? reachedBy(kind),
+                count: at,
+                length: Math.max(1, Math.round(marked.length)),
+                // The playhead's own beat, which may be past the stored counts
+                ...(marked.count === null && beat && { beatId: beat.id }),
+            };
+        };
+        const addPlan = (
+            spot: AddSpot,
+            writes: readonly AddWrite[],
+            times = 1,
+        ): AddPlan | null =>
+            show
+                ? planAdd({
+                      show,
+                      spot,
+                      writes,
+                      times,
+                      labelFor,
+                      relabelFor: relabelIn(show, words),
+                  })
+                : null;
 
         return {
             show,
@@ -1478,8 +1344,7 @@ export function useCueCommands(): CueCommands {
             },
             setPose: (asked) => {
                 // Shortened to the room it has, as the chip's choice is (UI-36)
-                const { choice } = fitLead(asked, null);
-                enter(choice, false, stepsBy(asked, choice));
+                enter(fitLead(asked, null).choice, false);
             },
             editTurn: ({ choice, transition, popover = false }) => {
                 if (!cue || !show || cue.type !== "facing") return;
@@ -1522,54 +1387,91 @@ export function useCueCommands(): CueCommands {
             scope,
             setScope: (next) => useCueSelectionStore.getState().setScope(next),
             canChoose: (kind) =>
-                beat !== null &&
-                count !== null &&
-                (editingOf(kind) !== null || reachedBy(kind).length > 0),
-            reaches: (choice) => reaches(choice, editingOf(choice.kind)),
-            chosen: (choice) => {
-                if (!show) return false;
-                const target = choiceTarget({
-                    show,
-                    editing: editingOf(choice.kind),
-                    ids:
-                        editing && whole(editing) ? [] : reachedBy(choice.kind),
-                    count,
-                });
-                return choiceInEffect({
+                beat !== null && count !== null && reachedBy(kind).length > 0,
+            reaches: (choice) => reaches(choice, null),
+            chosen: (choice) =>
+                show !== null &&
+                choiceInEffect({
                     show,
                     choice,
                     usualValue: show.usualValue,
-                    count: target.count,
+                    count,
                     // A Position value is in effect when everyone it fits has it
-                    ids: fitting(choice, target.ids, target.count),
-                });
-            },
-            planChoice: (choice) => planOf(choice, editingOf(choice.kind)),
+                    ids: fitting(choice, reachedBy(choice.kind), count),
+                }),
+            planChoice: (choice) => planOf(choice, null),
             choose,
-            stepAfter,
-            planEntry,
-            enterTyped: (entry) => {
-                if (!isRun(entry)) {
-                    // As a chip's choice: changes the picked cue, or sets the selection
-                    choose(entry.choice);
-                    return;
-                }
-                const plan = planEntry(entry);
-                const runs = runsOf(entry);
-                if (!show || runs.length === 0) return;
-                const kind = entry.choice.kind;
+            revalue,
+            setRotations: (rotations) => {
+                if (!show || !cue) return;
+                const tosses = reached.filter((one) =>
+                    isTossValue(cueLibraryValue(one.value)),
+                );
+                if (tosses.length === 0) return;
+                const relabelFor = relabelIn(show, words);
+                const split = splitOf(cue);
+                const plan = planEach(
+                    show.cues,
+                    tosses.map((one) => one.id),
+                    (now, one) => {
+                        const value = cueLibraryValue(one.value);
+                        return value
+                            ? planFacingEdit({
+                                  cues: now,
+                                  cueId: one.id,
+                                  part: split,
+                                  set: tossWrite(
+                                      value,
+                                      rotations,
+                                      one.settings,
+                                  ),
+                                  relabelFor,
+                              })
+                            : null;
+                    },
+                );
+                if (plan)
+                    edit(
+                        plan,
+                        split
+                            ? { onSuccess: () => pickLanded(tosses, split) }
+                            : undefined,
+                    );
+            },
+            spotFor,
+            addPlan,
+            add: (spot, writes, times = 1) => {
+                const plan = addPlan(spot, writes, times);
+                const first = plan?.made[0];
+                if (!plan || !show || !first) return;
+                const { kind } = first.choice;
+                for (const { choice } of plan.made)
+                    if (choice.kind === "equipment")
+                        rememberChoice(choice.choice);
+                // A kind's first cue makes its lane appear, even one hidden before (#992)
                 if (!show.cues.some((c) => c.type === kind)) revealLane(kind);
-                const made = runs.map(({ choice, ids }) => ({ choice, ids }));
+                const pickThem = () =>
+                    pickAllMade(
+                        plan.made.map((landing) => ({
+                            choice: landing.choice,
+                            ids: landing.ids,
+                            beatId:
+                                landing.count === spot.count &&
+                                spot.beatId !== undefined
+                                    ? spot.beatId
+                                    : show.beatIds[landing.count],
+                        })),
+                    );
                 if (plan.edit)
                     edit(plan.edit, {
                         onSuccess: () => {
                             requestLaneReveal(kind);
-                            if (!plan.step) pickAllMade(made, beat?.id);
+                            pickThem();
                         },
                     });
-                else if (!plan.step) pickAllMade(made, beat?.id);
-                if (plan.step) moveOn(plan.step);
+                else pickThem();
             },
+            tail,
             repeatRoom: () =>
                 show
                     ? repeated.reduce<RepeatRoom | null>((most, one) => {
@@ -1596,63 +1498,43 @@ export function useCueCommands(): CueCommands {
                 });
                 if (!plan) return;
                 const lane = laneOfCueType(repeated[0]!.type);
-                edit(plan, {
-                    onSuccess: () => lane && requestLaneReveal(lane.id),
-                });
-            },
-            tossGroups,
-            tossAt: (at, length) => {
-                const groups = tossGroups(at);
-                const beatId = show?.beatIds[at];
-                if (
-                    !show ||
-                    !beats ||
-                    beatId === undefined ||
-                    groups.length === 0
-                )
-                    return;
-                // Never past the show's end: the catch is on a count
-                const counts = Math.max(
-                    1,
-                    Math.min(
-                        Math.round(length ?? tossLength(groups)),
-                        show.beatIds.length - at,
-                    ),
-                );
-                const plan = planToss({
-                    cues: show.cues,
-                    groups,
-                    beatId,
-                    length: counts,
-                    labelFor: labelFor("position"),
-                    relabelFor: relabelIn(show, words),
-                });
-                const stepping = stepOn && animate && !playing;
-                const made = groups.map((group) => ({
-                    choice: {
-                        kind: "position" as const,
-                        value: group.value.id,
-                        length: counts,
-                    },
-                    ids: group.marcherIds,
+                const wrote = repeated.map((one) => ({
+                    one,
+                    who: repeatWho(one),
+                    start: countOf(one.beatId) ?? 0,
                 }));
-                if (!show.cues.some((c) => c.type === "position"))
-                    revealLane("position");
-                if (plan)
-                    edit(plan, {
-                        onSuccess: () => {
-                            requestLaneReveal("position");
-                            if (!stepping) pickAllMade(made, beatId);
-                        },
-                    });
-                else if (!stepping) pickAllMade(made, beatId);
-                if (!stepping) return;
-                // Step entry: the next toss starts on this one's catch
-                const specOf = new Map(beats.map((b, index) => [b.id, index]));
-                const to = countToSpecBeat(at + counts, show.beatIds, specOf);
-                moveOn({
-                    to: showEnd === null ? to : Math.min(to, showEnd),
-                    counts,
+                edit(plan, {
+                    onSuccess: () => {
+                        if (lane) requestLaneReveal(lane.id);
+                        // The run stays picked as one: what was picked, and its copies, so the
+                        // next "Same again" goes on from the last of them
+                        const now =
+                            queryClient.getQueryData<DatabaseCue[]>(
+                                cueKeys.all(),
+                            ) ?? [];
+                        const made = wrote.flatMap(({ one, who, start }) =>
+                            Array.from({ length: copies }, (_, k) =>
+                                copiedCueIn(
+                                    now,
+                                    one,
+                                    who,
+                                    (other) =>
+                                        other.beatId ===
+                                        show.beatIds[
+                                            start + (k + 1) * (one.length ?? 0)
+                                        ],
+                                ),
+                            ).flatMap((copy) => (copy ? [copy] : [])),
+                        );
+                        const lead = reached[0];
+                        if (lead && made.length > 0)
+                            useCueSelectionStore
+                                .getState()
+                                .pickAlike(lead, [
+                                    ...reached.slice(1),
+                                    ...made,
+                                ]);
+                    },
                 });
             },
             deleteCue: () => {
@@ -1675,11 +1557,6 @@ export function useCueCommands(): CueCommands {
         pickedAt,
         pickedAlike,
         scope,
-        stepOn,
-        rotations,
-        animate,
-        playing,
-        showEnd,
         edit,
         t,
         queryClient,

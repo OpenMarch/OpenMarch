@@ -6,10 +6,19 @@
  * Pure, with the translator passed in.
  */
 import { cueLibraryValue, type CueValue } from "@openmarch/core";
-import { valueKey, type LibraryGroupKey } from "./libraryCues";
+import {
+    isTossValue,
+    tossRotations,
+    valueKey,
+    type LibraryGroupKey,
+} from "./libraryCues";
 
 /** A translator that gives `fallback` where the translations have no `key` */
-export type Say = (key: string, fallback: string) => string;
+export type Say = (
+    key: string,
+    fallback: string,
+    params?: Record<string, string | number>,
+) => string;
 
 /** Translated text, or null where there is none: a missing key comes back as itself */
 const said = (say: Say, key: string, fallback: string): string | null => {
@@ -22,6 +31,30 @@ export function libraryValueName(id: string | null, say: Say): string {
     if (id === null) return "";
     const name = cueLibraryValue(id)?.name ?? id;
     return said(say, `cues.pose.${valueKey(id)}`, name) ?? name;
+}
+
+/**
+ * A toss by its rotations (UI-40): "Toss" for one, "Toss 6×" for more. Whose toss it is (a
+ * flag's, a rifle's) is said by the row or the group it is in.
+ */
+export const tossName = (rotations: number, say: Say): string =>
+    rotations <= 1
+        ? say("cues.toss.name", "Toss")
+        : say("cues.toss.times", `Toss ${rotations}×`, { count: rotations });
+
+/**
+ * What a cue of a value is called, as it is set: a toss by its rotations (`tossName`, an old
+ * double as the 2× it is), anything else by its value's name.
+ */
+export function libraryCueName(
+    id: string | null,
+    settings: Readonly<Record<string, unknown>> | null | undefined,
+    say: Say,
+): string {
+    const value = id === null ? undefined : cueLibraryValue(id);
+    return isTossValue(value)
+        ? tossName(tossRotations(value, settings) ?? 1, say)
+        : libraryValueName(id, say);
 }
 
 /**

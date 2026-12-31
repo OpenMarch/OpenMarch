@@ -46,7 +46,7 @@ const CUE_MENU_ACTIONS: readonly ActionId[] = [
     "cueMoveToPlayhead",
     "cueMoveToCount",
     "cueCopyToPlayhead",
-    "cueRepeat",
+    "cueSameAgain",
     "cueEndAtPlayhead",
     "cueMakeLasting",
     "cueMakeMomentary",
@@ -175,10 +175,10 @@ export function CueMenuContent({
                     {item("cueMoveToPlayhead")}
                     {facing && item("cueMoveToCount")}
                     {item("cueCopyToPlayhead", { live: true })}
-                    {/* A toss or spin, again and again (UI-37): asks how many times */}
+                    {/* A toss or spin once more, right after it (UI-40) */}
                     {cue?.length != null &&
                         isLibraryKind(kind) &&
-                        item("cueRepeat", { live: true })}
+                        item("cueSameAgain", { live: true })}
                     {(facing || lengths) && item("cueEndAtPlayhead")}
                     {lengths && item("cueMakeLasting")}
                     {lengths && (

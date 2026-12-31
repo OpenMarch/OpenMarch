@@ -62,8 +62,6 @@ const chipKeys = (page: Page) =>
                 el.getAttribute("data-testid")!.replace(/^cue-/, ""),
             ),
         );
-const step = (page: Page) => page.getByTestId("cue-step-toggle");
-const typed = (page: Page) => page.getByTestId("cue-typed-box");
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
@@ -145,15 +143,16 @@ test("Animate opens on Position, the first cue tab, and lists what fits who is s
     // Each value the lane draws has its color on its chip
     await expect(page.getByTestId("cue-dot-hornDown")).toBeVisible();
 
-    // The guard alone, holding rifles: the rifle's positions, tosses and spin
+    // The guard alone, holding rifles: the rifle's positions, its spin and its toss
     await pickWho(page, "Color Guard", 16);
     expect(await chipKeys(page)).toEqual([
         "chip-riflePortArms",
         "chip-riflePresent",
         "chip-rifleDropSpin",
         "chip-rifleToss1",
-        "chip-rifleToss2",
     ]);
+    // One Toss for the rifle: how many rotations is the toss's own setting
+    await expect(chip(page, "rifleToss1")).toHaveText("Toss");
     await expect(chip(page, "riflePortArms")).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -234,7 +233,7 @@ test("a mixed selection has a chip per thing held, and a choice is written only 
     await expect(
         cueBlock(page, "position", toss!.id, ROW.section("Color Guard")),
     ).toHaveAccessibleName(
-        "Color Guard 16: G5–16: Flag single toss. Page 2, counts 8–9",
+        "Color Guard 16: G5–16: Toss 2×. Page 2, counts 8–9",
     );
     await expect(
         cueBlock(page, "position", down!.id, ROW.family("Brass")),
@@ -301,13 +300,15 @@ test("a lasting position changes over the counts set, and its lane bar shows the
         bar(page, cue!.id).getByTestId("position-lane-cue-end"),
     ).toHaveCount(0);
 
-    // Typed over the picked cue, a name and counts change it in place
-    await typed(page).click();
-    await page.keyboard.type("trail 4");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Trail over 4 counts",
-    );
-    await page.keyboard.press("Enter");
+    // What the picked cue is changes in place, from its name in the settings line, and its
+    // counts stay; then four counts by the number
+    await page.getByTestId("cue-settings-what").click();
+    await page.getByTestId("cue-what-hornTrail").click();
+    await expect
+        .poll(() => cues(show))
+        .toEqual([[37, "horn.trail", null, 3, ids(BRASS)]]);
+    await poseCounts(page).fill("4");
+    await poseCounts(page).press("Enter");
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "horn.trail", null, 5, ids(BRASS)]]);
@@ -323,7 +324,7 @@ test("a lasting position changes over the counts set, and its lane bar shows the
     await expect(lead).toHaveCount(0);
 });
 
-test("a toss takes its own counts, typed or stepped, and never a lead-in", async ({
+test("a toss takes its own counts, by the number or stepped, and never a lead-in", async ({
     show,
 }) => {
     const { page } = show;
@@ -347,16 +348,15 @@ test("a toss takes its own counts, typed or stepped, and never a lead-in", async
     await poseCounts(page).press("Enter");
     await expect(poseCounts(page)).toHaveValue("3");
 
-    // Another toss typed over it keeps it a toss, for the counts typed
-    await typed(page).click();
-    await page.keyboard.type("double toss 4");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Rifle double toss for 4 counts",
-    );
-    await page.keyboard.press("Enter");
+    // Four counts by the number: still a toss, with a rotation for each count
+    await poseCounts(page).fill("4");
+    await poseCounts(page).press("Enter");
     await expect
         .poll(() => cues(show))
-        .toEqual([[37, "rifle.toss2", 4, null, ids(BAND.guard)]]);
+        .toEqual([[37, "rifle.toss1", 4, null, ids(BAND.guard)]]);
+    await expect(page.getByTestId("cue-settings-rotations-count")).toHaveValue(
+        "4",
+    );
     const [cue] = await positionCues(show);
     // In the lane it is a bar of its counts with an end to drag, and no lead-in handle
     await expect(
@@ -366,7 +366,7 @@ test("a toss takes its own counts, typed or stepped, and never a lead-in", async
         0,
     );
     // While it is in the air the readout names it; port arms shows again after it
-    await expect(does(page)).toHaveText("Rifle double toss");
+    await expect(does(page)).toHaveText("Rifle toss");
     await done(page);
     await toMeasure(page, 11, 8);
     await expect(does(page)).toHaveCount(0);
@@ -374,55 +374,6 @@ test("a toss takes its own counts, typed or stepped, and never a lead-in", async
         "aria-pressed",
         "true",
     );
-});
-
-test("with Step on, a toss steps by its own counts and a lasting position by one", async ({
-    show,
-}) => {
-    const { page } = show;
-    await pickWho(page, "Color Guard", 16);
-    await toMeasure(page, 10, 4);
-    await step(page).click();
-    await expect(step(page)).toHaveAttribute("aria-pressed", "true");
-
-    // A chip's toss steps its two counts
-    await chip(page, "rifleDropSpin").click();
-    await expect(readout(page)).toContainText("ct 6/16");
-    // Typed: what it will step shows under the box
-    await typed(page).click();
-    await page.keyboard.type("toss 4");
-    await expect(page.getByTestId("cue-typed-steps")).toHaveText(
-        "Then steps 4 counts",
-    );
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 10/16");
-    await page.keyboard.type("present");
-    await expect(page.getByTestId("cue-typed-steps")).toHaveText(
-        "Then steps 1 count",
-    );
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 11/16");
-    await page.keyboard.type("port 2");
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 13/16");
-    const guard = ids(BAND.guard);
-    await expect
-        .poll(() => cues(show))
-        .toEqual([
-            [37, "rifle.dropSpin", 2, null, guard],
-            [39, "rifle.toss1", 4, null, guard],
-            [43, "rifle.present", null, null, guard],
-            // Two counts of change land on the third
-            [44, "rifle.portArms", null, 3, guard],
-        ]);
-    // Nothing is left picked, so the next entry adds
-    await expect(settings(page)).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath("run.png") });
-
-    await page.keyboard.press("Escape");
-    await waitForIdle(page);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(async () => (await cues(show)).length).toBe(3);
 });
 
 test("Horns up has an angle, set for who is selected from the playhead", async ({

@@ -9,6 +9,7 @@ import {
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import { cueBlock } from "../cueRows.mjs";
+import { addFilter, addLines, addMenu } from "../cueAdd.mjs";
 
 // The Posture tab, in Animate (docs/timeline/ui.md, UI-36): the body's posture, which every
 // performer can take whatever they hold. Kneel changes over its own two counts unless told
@@ -48,8 +49,6 @@ const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
 const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
 const count = (page: Page, key: string) => page.getByTestId(`cue-count-${key}`);
-const step = (page: Page) => page.getByTestId("cue-step-toggle");
-const typed = (page: Page) => page.getByTestId("cue-typed-box");
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
@@ -167,40 +166,46 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
     await expect.poll(() => pipTally(page)).toEqual({});
 });
 
-test("typed: kneel with counts, then stand, and with Step on each steps", async ({
+test("typed in the add menu: kneel with counts, then stand, each on the playhead's count", async ({
     show,
 }) => {
     const { page } = show;
+    /** Types into the add menu, opened at the playhead for the selection, and takes the line */
+    const add = async (text: string) => {
+        await page.getByTestId("cue-add-button").click();
+        await expect(addMenu(page)).toBeVisible();
+        await addFilter(page).focus();
+        await page.keyboard.type(text);
+        const lines = await addLines(page);
+        await page.keyboard.press("Enter");
+        await waitForIdle(page);
+        await done(page);
+        return lines;
+    };
     await pickWho(page, "Color Guard", 16);
     await toMeasure(page, 10, 4);
-    await step(page).click();
-    await typed(page).click();
-    await page.keyboard.type("kneel 4");
-    await expect(page.getByTestId("cue-typed-says")).toContainText(
-        "Kneel over 4 counts",
-    );
-    await expect(page.getByTestId("cue-typed-steps")).toHaveText(
-        "Then steps 4 counts",
-    );
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 8/16");
-    await page.keyboard.type("stand");
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 9/16");
-    await page.keyboard.type("kneel");
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 10/16");
-    await page.keyboard.type("neutral 2");
-    await page.keyboard.press("Enter");
-    await expect(readout(page)).toContainText("ct 12/16");
+    expect(await add("kneel 4")).toEqual([
+        ["postureKneel", "Kneel · over 4 counts"],
+    ]);
+    // "stand" is Neutral's other name
+    await toMeasure(page, 11, 8);
+    expect((await add("stand")).map((line) => line[0])).toEqual([
+        "postureNeutral",
+    ]);
+    await toMeasure(page, 12, 12);
+    await add("kneel");
+    await toMeasure(page, 13, 16);
+    expect(await add("neutral 2")).toEqual([
+        ["postureNeutral", "Neutral · over 2 counts"],
+    ]);
     const guard = ids(BAND.guard);
     await expect
         .poll(() => cues(show))
         .toEqual([
             [37, "kneel", null, 5, guard],
             [41, "neutral", null, null, guard],
-            [42, "kneel", null, null, guard],
-            [43, "neutral", null, 3, guard],
+            [45, "kneel", null, null, guard],
+            [49, "neutral", null, 3, guard],
         ]);
     await expect(settings(page)).toHaveCount(0);
 });

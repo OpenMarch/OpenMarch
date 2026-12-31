@@ -667,13 +667,26 @@
         "category": "batchEdit",
         "bindings": []
     },
-    "cueStepEntry": {
-        "label": "Step entry",
+    "cueAdd": {
+        "label": "Add cue…",
         "category": "batchEdit",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "A"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "A"
+                    ]
+                }
+            }
+        ]
     },
-    "cueRepeat": {
-        "label": "Repeat cue…",
+    "cueSameAgain": {
+        "label": "Same again",
         "category": "batchEdit",
         "bindings": [
             {
@@ -693,34 +706,6 @@
                 }
             }
         ]
-    },
-    "cueTossTool": {
-        "label": "Toss tool",
-        "category": "batchEdit",
-        "bindings": [
-            {
-                "mac": {
-                    "keys": [
-                        "T"
-                    ]
-                },
-                "other": {
-                    "keys": [
-                        "T"
-                    ]
-                }
-            }
-        ]
-    },
-    "cueTossAtPlayhead": {
-        "label": "Toss at playhead",
-        "category": "batchEdit",
-        "bindings": []
-    },
-    "cueTossDouble": {
-        "label": "Toss tool: Double tosses",
-        "category": "batchEdit",
-        "bindings": []
     },
     "hideFromPlayhead": {
         "label": "Hide from playhead",
@@ -4103,7 +4088,7 @@
         "bindings": []
     },
     "positionFlagToss1": {
-        "label": "Position: Flag single toss",
+        "label": "Position: Flag toss",
         "category": "batchEdit",
         "bindings": []
     },
@@ -4123,12 +4108,7 @@
         "bindings": []
     },
     "positionRifleToss1": {
-        "label": "Position: Rifle single toss",
-        "category": "batchEdit",
-        "bindings": []
-    },
-    "positionRifleToss2": {
-        "label": "Position: Rifle double toss",
+        "label": "Position: Rifle toss",
         "category": "batchEdit",
         "bindings": []
     },
@@ -4138,7 +4118,7 @@
         "bindings": []
     },
     "positionSabreToss1": {
-        "label": "Position: Sabre single toss",
+        "label": "Position: Sabre toss",
         "category": "batchEdit",
         "bindings": []
     },

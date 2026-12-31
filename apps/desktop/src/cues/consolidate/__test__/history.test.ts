@@ -138,8 +138,9 @@ describe("history from the compile", () => {
             [0, 8, DEFAULT_KEY, 0],
             [8, 64, "builtin:flag.port", 0, port.id],
         ]);
+        // A toss's key carries its rotations, so a 2× is told from a 1× on a row
         expect(moves(history, 7)).toEqual([
-            [20, 22, "builtin:flag.toss1", 0, toss.id],
+            [20, 22, 'builtin:flag.toss1|[["rotations",1]]', 0, toss.id],
         ]);
     });
 

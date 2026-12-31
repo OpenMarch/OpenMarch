@@ -148,7 +148,7 @@ test.describe("with T2 off the field from measure 3", () => {
         expect((await around("T2")).equals(before.t2)).toBe(true);
     });
 
-    test("the Visible lane shows T2 off the field, and its bar drags to another count", async ({
+    test("the Visible lane shows T2 off the field, and its bar, picked, drags to another count", async ({
         show,
     }) => {
         const { page } = show;
@@ -177,6 +177,10 @@ test.describe("with T2 off the field from measure 3", () => {
         const perCount = box.width / 8;
         expect(perCount).toBeGreaterThan(4);
         const from = { x: box.x + perCount / 2, y: box.y + box.height / 2 };
+        // What a row holds is picked by a click, and picked it drags: a drag across it not
+        // picked marks counts to add on (UI-40)
+        await page.mouse.click(from.x, from.y);
+        await expect(bar).toHaveAttribute("data-picked", "true");
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
         await page.mouse.move(from.x + perCount * 2, from.y, { steps: 12 });

@@ -41,9 +41,6 @@ import {
     useFieldPanelActions,
 } from "@/field/editMode/useFieldEditModeActions";
 import { useFieldEditModeStore } from "@/field/editMode/fieldEditModeStore";
-import { TossToolKeys } from "@/cues/TossToolKeys";
-import { useCueTossStore } from "@/cues/cueTossStore";
-import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 
 /** Handlers available before a show is open (launch page). */
 export function FileActionHandlers() {
@@ -94,9 +91,6 @@ export function EditorActionHandlers() {
     );
     // Set order (pathways step 4g) takes Enter and Escape over a path while it's on
     const sweeping = useMarcherOrderStore((s) => s.sweep !== null);
-    // The Toss tool (UI-38) takes Enter and Escape while it's on in Animate, under the tools above
-    const tossing = useCueTossStore((s) => s.on);
-    const animate = useIsAnimateMode();
     if (fieldPanelOpen) return <FieldPanelKeys />;
     if (sweeping) return <OrderSweepKeys />;
     if (pathOpen) return <PathPenKeys />;
@@ -109,7 +103,6 @@ export function EditorActionHandlers() {
             {boxSelected && picking && <PlacedPickKeys />}
             {/* Undo right after Escape brings the shape back, over a placed box's keys too */}
             {shapeDiscarded && <DiscardedShapeKeys />}
-            {tossing && animate && <TossToolKeys />}
         </>
     );
 }

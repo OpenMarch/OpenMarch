@@ -1,21 +1,31 @@
 /**
- * The cue tabs' typed box: "back 4", "rifle", "side 1 8", "90° 4", "hide", "down 4", "toss 4". A
- * name, then how many counts: the turn's length for a facing, how long it lasts for equipment,
- * the counts a position or posture changes over, or the counts a toss or spin takes. Any kind
- * can be typed from any tab; where a name fits more than one, the open tab's wins. Pure, with
- * the names passed in.
+ * What can be typed to add a cue (docs/timeline/ui.md, UI-40): "back 4", "rifle", "side 1 8",
+ * "90° 4", "hide", "down 4", "toss 6". A name, then how many counts: the turn's length for a
+ * facing, how long it lasts for equipment, the counts a position or posture changes over, or
+ * the counts a toss or spin takes. Any kind can be typed from any tab; where a name fits more
+ * than one, the open tab's wins. Pure, with the names passed in.
  *
- * Two things only a toss or spin does (docs/timeline/ui.md, UI-37, UI-38):
+ * Three things only a toss or spin does:
  *
- * - "x4" (or "×4") after it repeats it: "drop 2 x4" is four 2-count drop spins back to back.
- * - Its word is every group's that has one. "toss" with flags and rifles selected chooses the
- *   flags' toss and the rifles' (`also`), where any other shared word ("set", "port") chooses the
+ * - **Rotations** (a toss only): a number with "x" on its end. "toss 6" is a 6-count toss, which
+ *   turns once a count, so it is a 6×; "toss 6x 8" and "6x toss 8" are 6× over 8 counts; "toss
+ *   6x" is 6×, for the counts it is added over.
+ * - **Times**: "x4" (or "×4"), the number after the "x" and a space before it, repeats it:
+ *   "drop 2 x4" is four 2-count drop spins back to back. The two read as they are shown: a
+ *   block says "Toss 6×", and a repeat "×4".
+ * - Its word is every group's that has one. "toss" with flags and rifles chooses the flags'
+ *   toss and the rifles' (`also`), where any other shared word ("set", "port") chooses the
  *   first group's in the tab's order.
  */
 import { cueLibraryValue } from "@openmarch/core";
 import type { CueChoice, CueKind } from "./cueChoice";
 import { transitionForTurn } from "./cueEdges";
-import { isMomentaryValue, transitionForLead } from "./libraryCues";
+import {
+    isMomentaryValue,
+    isTossValue,
+    ROTATIONS,
+    transitionForLead,
+} from "./libraryCues";
 
 /** One thing that can be typed: a name (in the user's language) and what it chooses */
 export interface CueWord {
@@ -45,9 +55,16 @@ export type ParsedCueText =
           }[];
           /** How many times it is written, back to back ("x4"); 1 unless typed */
           readonly times: number;
+          /** A toss's rotations, where typed ("6x"); null: one a count */
+          readonly rotations: number | null;
       }
-    /** `noRepeat`: "x4" after something with no length of its own to repeat */
-    | { readonly error: "unknown" | "noCounts" | "noRepeat" };
+    /**
+     * `noRepeat`: "x4" after something with no length of its own to repeat. `noRotations`: "6x"
+     * with something that isn't a toss
+     */
+    | {
+          readonly error: "unknown" | "noCounts" | "noRepeat" | "noRotations";
+      };
 
 const normal = (text: string) =>
     text
@@ -65,10 +82,51 @@ export const MAX_REPEAT = 64;
 /** "x4" or "×4" at the end, after a space: how many times what is before it is written */
 const REPEAT = /^(.+) [x×] ?(\d+)$/;
 
+/**
+ * "6x" or "6×": a number with the "x" on its end, first or after the name. A toss's rotations.
+ * ("x4", the other way round, is how many times: `REPEAT`.)
+ */
+const ROTATIONS_TYPED = /(?:^| )(\d+)[x×](?= |$)/;
+/** Most rotations read, so a slip isn't; each toss then has its own limit */
+const MAX_ROTATIONS = 99;
+
+/** Whether a choice is a toss: the one thing with rotations */
+export const isTossChoice = (choice: CueChoice): boolean =>
+    choice.kind === "position" && isTossValue(cueLibraryValue(choice.value));
+
+/** A toss with its rotations set */
+export const withRotations = (
+    choice: CueChoice,
+    rotations: number,
+): CueChoice =>
+    choice.kind === "position"
+        ? {
+              ...choice,
+              settings: { ...choice.settings, [ROTATIONS]: rotations },
+          }
+        : choice;
+
 /** Whether a choice is a toss or a spin: the one sort with a length of its own */
-const isMomentaryChoice = (choice: CueChoice): boolean =>
+export const isMomentaryChoice = (choice: CueChoice): boolean =>
     (choice.kind === "position" || choice.kind === "posture") &&
     isMomentaryValue(cueLibraryValue(choice.value));
+
+/**
+ * How well a typed name fits a word: exactly (4), as its start (2), as the start of one of its
+ * parts (0), or not at all (null). Both as typed: this lowers their case and trims them.
+ */
+export function wordFit(name: string, word: string): number | null {
+    const typed = normal(name);
+    const text = normal(word);
+    if (typed === "") return null;
+    return text === typed
+        ? 4
+        : text.startsWith(typed)
+          ? 2
+          : text.split(" ").some((part) => part.startsWith(typed))
+            ? 0
+            : null;
+}
 
 /** The best match for a name: exact, then a word starting with it; the open tab's kind first */
 function matchWord(
@@ -79,15 +137,7 @@ function matchWord(
     if (name === "") return null;
     let best: { word: CueWord; score: number } | null = null;
     for (const word of words) {
-        const text = normal(word.text);
-        const fit =
-            text === name
-                ? 4
-                : text.startsWith(name)
-                  ? 2
-                  : text.split(" ").some((part) => part.startsWith(name))
-                    ? 0
-                    : null;
+        const fit = wordFit(name, word.text);
         if (fit === null) continue;
         const score = fit + (word.choice.kind === tab ? 1 : 0);
         if (!best || score > best.score) best = { word, score };
@@ -108,7 +158,10 @@ function angleOf(name: string, tab: CueKind): CueChoice | null {
 }
 
 /** `choice` over `counts`; null when that kind takes no counts */
-function withCounts(choice: CueChoice, counts: number): CueChoice | null {
+export function withCounts(
+    choice: CueChoice,
+    counts: number,
+): CueChoice | null {
     switch (choice.kind) {
         case "equipment":
             return { ...choice, length: counts === 0 ? null : counts };
@@ -196,28 +249,76 @@ function sharedBy(
     return also;
 }
 
+/** What was typed, taken apart, before any name is looked up */
+export interface TypedParts {
+    /** The name and any counts after it, as typed: "side 1", "toss 8" */
+    readonly whole: string;
+    /** The name alone, where a number follows it; else all of `whole` */
+    readonly name: string;
+    /** The number after the name, or null: the counts, unless `whole` is itself a name */
+    readonly counts: number | null;
+    /** A toss's rotations ("6x"), or null */
+    readonly rotations: number | null;
+    /** How many times it is written ("x4"), or null */
+    readonly times: number | null;
+}
+
+/**
+ * `text` taken apart: its name, the counts after it, a toss's rotations and how many times. Null
+ * while there is no name. A menu's filter box reads it to find the lines it means (UI-40).
+ */
+export function readCueText(text: string): TypedParts | null {
+    const all = normal(text);
+    if (all === "") return null;
+    const repeat = REPEAT.exec(all);
+    const once = repeat ? repeat[1]! : all;
+    const turns = ROTATIONS_TYPED.exec(once);
+    const whole = (turns ? once.replace(ROTATIONS_TYPED, "") : once)
+        .trim()
+        .replace(/ ?(counts?|cts?)$/, "");
+    if (whole === "") return null;
+    const split = /^(.+) (\d+)$/.exec(whole);
+    return {
+        whole,
+        name: split ? split[1]! : whole,
+        counts: split ? Math.min(Number(split[2]), MAX_COUNTS) : null,
+        rotations: turns
+            ? Math.min(Math.max(1, Number(turns[1])), MAX_ROTATIONS)
+            : null,
+        times: repeat
+            ? Math.min(Math.max(1, Number(repeat[2])), MAX_REPEAT)
+            : null,
+    };
+}
+
 /** What `text` chooses, or why nothing; null while it's empty */
 export function parseCueText(
     text: string,
     words: readonly CueWord[],
     tab: CueKind,
 ): ParsedCueText | null {
-    const all = normal(text);
-    if (all === "") return null;
-    const repeat = REPEAT.exec(all);
-    const typed = (repeat ? repeat[1]! : all).replace(/ ?(counts?|cts?)$/, "");
-    if (typed === "") return null;
-    const read = readEntry(typed, words, tab);
+    const parts = readCueText(text);
+    if (!parts) return null;
+    const repeat = parts.times !== null;
+    const read = readEntry(parts.whole, words, tab);
     if ("error" in read) return read;
     // Only something with a length of its own repeats: a lasting value holds until the next cue
     if (repeat && !isMomentaryChoice(read.choice)) return { error: "noRepeat" };
+    // Only a toss has rotations
+    if (parts.rotations !== null && !isTossChoice(read.choice))
+        return { error: "noRotations" };
+    const { rotations } = parts;
+    const turned = (choice: CueChoice) =>
+        rotations === null ? choice : withRotations(choice, rotations);
     return {
-        choice: read.choice,
+        choice: turned(read.choice),
         word: read.matched ? saidOf(read.matched) : null,
         counts: read.counts,
-        also: sharedBy(read.matched, read.counts, words),
-        times: repeat
-            ? Math.min(Math.max(1, Number(repeat[2])), MAX_REPEAT)
-            : 1,
+        also: sharedBy(read.matched, read.counts, words).map((other) => ({
+            ...other,
+            choice: turned(other.choice),
+        })),
+        times: parts.times ?? 1,
+        rotations,
     };
 }

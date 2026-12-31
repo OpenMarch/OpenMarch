@@ -341,9 +341,11 @@ test("Pick all like this picks every cue that does the same for the same perform
     );
     await page.screenshot({ path: test.info().outputPath("several.png") });
 
-    // One chip changes all three, as one undo step
-    await expect(page.getByTestId("cue-change-to")).toBeVisible();
-    await page.getByTestId("cue-chip-rifle").click();
+    // One change of what they are reaches all three, as one undo step (the chips only add:
+    // UI-40)
+    await expect(page.getByTestId("cue-change-to")).toHaveCount(0);
+    await page.getByTestId("cue-settings-what").click();
+    await page.getByTestId("cue-what-rifle").click();
     await expect
         .poll(async () =>
             (await cuesOf(show, "equipment"))

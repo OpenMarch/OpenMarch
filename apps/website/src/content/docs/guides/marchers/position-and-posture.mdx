@@ -1,12 +1,14 @@
 ---
 title: Set positions and posture
-description: Bring horns up or down, put sticks in, set a flag to port, write a toss or a run of drop spins, or have performers kneel from a count on (position and posture cues), and see and edit them on the timeline.
+description: Bring horns up or down, put sticks in, set a flag to port, add a toss of up to ten rotations or a run of drop spins, or have performers kneel from a count on (position and posture cues), and see and edit them on the timeline.
 type: how-to
 covers:
   - apps/desktop/src/cues/libraryCues.ts
   - apps/desktop/src/cues/libraryValueName.ts
   - apps/desktop/src/cues/cueChoice.ts
-  - apps/desktop/src/cues/cueStep.ts
+  - apps/desktop/src/cues/cueAdd.ts
+  - apps/desktop/src/cues/cueMark.ts
+  - apps/desktop/src/cues/tossRotations.ts
   - apps/desktop/src/cues/cueText.ts
   - apps/desktop/src/cues/cueRepeat.ts
   - apps/desktop/src/cues/cueToss.ts
@@ -14,7 +16,8 @@ covers:
   - apps/desktop/src/components/toolbar/cues/CueTab.tsx
   - apps/desktop/src/components/toolbar/cues/CueSettings.tsx
   - apps/desktop/src/components/toolbar/cues/CueValueSettings.tsx
-  - apps/desktop/src/components/timeline/cues/EquipmentLane.tsx
+  - apps/desktop/src/components/toolbar/cues/CueAddMenu.tsx
+  - apps/desktop/src/components/timeline/cues/CueLanes.tsx
   - apps/desktop/src/stores/ToolbarTabStore.ts
   - packages/core/src/cues/library.ts
   - action:positionHornUp
@@ -24,19 +27,18 @@ covers:
   - action:postureNeutral
   - action:togglePositionLane
   - action:togglePostureLane
-  - action:cueStepEntry
+  - action:cueAdd
+  - action:cueSameAgain
   - action:cueCopyToPlayhead
   - action:cuePickAlike
-  - action:cueRepeat
-  - action:cueTossTool
-  - action:cueTossAtPlayhead
-  - action:cueTossDouble
   - i18n:cues.pose
   - i18n:cues.poseWords
   - i18n:cues.poseGroup
   - i18n:cues.poseSetting
   - i18n:cues.poseOption
   - i18n:cues.lane
+  - i18n:cues.add
+  - i18n:cues.toss
   - i18n:toolbar.cues
 sidebar:
   order: 7
@@ -47,7 +49,7 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>In <Ui k="workspace.animate" />, move the playhead to the count, select the performers and choose in the <Ui k="cues.lane.position" /> tab, such as <Ui k="cues.pose.hornDown" />, or in the <Ui k="cues.lane.posture" /> tab, such as <Ui k="cues.pose.postureKneel" />. Or type it in the tab's box: "down 4" brings the horns down over 4 counts.</InShort>
+<InShort>In <Ui k="workspace.animate" />, move the playhead to the count, select the performers and choose in the <Ui k="cues.lane.position" /> tab, such as <Ui k="cues.pose.hornDown" />, or in the <Ui k="cues.lane.posture" /> tab, such as <Ui k="cues.pose.postureKneel" />. For a toss or anything else that takes counts, drag across those counts on the performers' row in the <Ui k="cues.lane.position" plain /> lane and pick what happens there: 10 counts on the rifles' row and <Ui k="cues.toss.name" /> is a rifle toss of 10 rotations.</InShort>
 
 A position is how performers hold what's in their hands: horns up or down, sticks in, a flag at port, a rifle toss. A posture is what their body does: standing, or a kneel. Both are set from a count on, as [what performers hold](/guides/marchers/equipment/) is, and each has a tab in the toolbar and a lane on the timeline.
 
@@ -77,7 +79,7 @@ A position belongs to what's in the hands, so the tab shows the positions for wh
 | A horn (brass and woodwinds) | <Ui k="cues.pose.hornUp" plain />, <Ui k="cues.pose.hornDown" plain />, <Ui k="cues.pose.hornTrail" plain /> |
 | A drum | <Ui k="cues.pose.batteryPlaying" plain />, <Ui k="cues.pose.batterySticksIn" plain />, <Ui k="cues.pose.batterySticksDown" plain /> |
 | A flag | <Ui k="cues.pose.flagSet" plain />, <Ui k="cues.pose.flagPort" plain />, <Ui k="cues.pose.flagDropSpin" plain />, <Ui k="cues.pose.flagToss1" plain /> |
-| A rifle | <Ui k="cues.pose.riflePortArms" plain />, <Ui k="cues.pose.riflePresent" plain />, <Ui k="cues.pose.rifleDropSpin" plain />, <Ui k="cues.pose.rifleToss1" plain />, <Ui k="cues.pose.rifleToss2" plain /> |
+| A rifle | <Ui k="cues.pose.riflePortArms" plain />, <Ui k="cues.pose.riflePresent" plain />, <Ui k="cues.pose.rifleDropSpin" plain />, <Ui k="cues.pose.rifleToss1" plain /> |
 | A sabre | <Ui k="cues.pose.sabreSet" plain />, <Ui k="cues.pose.sabreToss1" plain /> |
 
 - When everyone selected holds the same kind of thing, its positions are in the row, one choice each.
@@ -107,75 +109,87 @@ The performers start moving that many counts before the change's count and are i
 
 ## Tosses and drop spins
 
-A toss or a drop spin takes a few counts, and then the performers are back in the position they were in before it. Choosing one writes it for 2 counts from the playhead.
-
-- To change how many counts it takes, pick it in the lane and use the counts after <Ui k="toolbar.cues.tossFor" /> in the toolbar ("For 4 counts"), or drag its end in the lane.
-- A toss can't be made to last, so <Ui k="actions.cues.makeLasting" plain /> is grayed out for it.
-- A toss has no change over counts in front of it.
-- In the lane a drop spin is a short rounded bar. A toss is an arc: a dot on the count it's released, a curve, and a ring on the count it's caught, with "1×" or "2×" under it for a single or a double when there's room.
-
-### Write a toss
-
-The <Ui k="toolbar.cues.toss" /> tool writes a toss by dragging in the lane from the count it leaves the hands to the count it's caught. It's beside <Ui k="toolbar.cues.step" /> in the <Ui k="cues.lane.position" plain /> tab whenever someone selected holds a flag, a rifle or a sabre on the playhead's count.
+A toss or a drop spin takes a few counts, and then the performers are back in the position they were in before it. You add one by marking its counts on the timeline, then picking it.
 
 <Steps>
 
-1. Select the performers, and pause the show.
-2. Select <Ui k="toolbar.cues.toss" /> (<Kbd action="cueTossTool" />). It stays pressed while the tool is on, and the <Ui k="cues.lane.position" plain /> lane shows even if the show has no position changes yet.
-3. In the <Ui k="cues.lane.position" plain /> lane, press on the selection's row at the release count, drag to the catch count and let go. A dashed arc and a label, such as "Release 5 · catch 7 · 2 counts", show what you'll get.
+1. In <Ui k="workspace.animate" />, select the <Ui k="cues.lane.position" /> tab, and pause the show. The <Ui k="cues.lane.position" plain /> lane on the timeline shows a row for each family or section, the saved groups under <Ui k="cues.rows.groups" plain />, and the performers you have selected.
+2. On the row of the performers who toss, press on the count where it leaves their hands and drag to its last count. The counts are outlined and named as you drag, such as "Counts 9–18 · 10 counts".
+3. Let go. A menu opens at those counts and lists what those performers can do there.
+4. Choose <Ui k="cues.toss.name" />. The menu names it with the rotations it will have, such as "Toss 10×".
 
 </Steps>
 
-Everyone selected who holds something to toss on the release count gets a toss for those counts, as one step of undo. With flags and rifles selected together, the flags get a flag toss and the rifles a rifle toss. The new toss is picked, so you can change its counts or repeat it, and the tool stays on for the next one.
+The toss is written for those counts and those performers as one step of undo (<Kbd action="performUndo" />), and it's picked, so its settings are in the toolbar. The playhead moves to its first count.
 
-- Click the row without dragging for a toss of 2 counts.
-- Press <Kbd keys="Enter" />, or select <Ui k="toolbar.cues.tossHere" /> in the toolbar, for a toss of 2 counts on the playhead's count.
-- For rifles, the toolbar has <Ui k="toolbar.cues.tossRotations" /> while the tool is on: 1× for a single and 2× for a double. Performers with no double toss get their single.
-- With <Ui k="toolbar.cues.step" /> on, the playhead moves to the catch after each toss, so the next one starts there.
-- The drag doesn't move the playhead. <Kbd keys="Escape" /> during a drag gives it up, and <Kbd keys="Escape" /> again, or <Ui k="toolbar.cues.toss" plain />, turns the tool off.
-- The command palette has <Ui k="actions.cues.tossTool" /> and <Ui k="actions.cues.tossAtPlayhead" />.
+- A new toss turns once a count, up to the most its equipment takes: 10 for a rifle, 6 for a sabre and 4 for a flag. Ten counts on a rifle row is a toss of 10 rotations; on a flag row it's 4 rotations over the 10 counts. Its bar says "Toss" for one rotation and "Toss 6×" for more.
+- To set the rotations yourself, pick the toss and use the minus and plus buttons after <Ui k="toolbar.cues.rotations" /> in the toolbar, or type a number. The plus button stops at the most that equipment takes and says so.
+- To change its counts, use the counts after <Ui k="toolbar.cues.tossFor" /> in the toolbar ("For 4 counts"), or drag its end in the lane. While the rotations are what the counts give (6 rotations over 6 counts), they follow the counts. Once you set them to something else, they stay as you set them.
+- To mark one count, click the row without dragging. The minus and plus buttons at the top of the menu mark fewer or more counts.
+- A row whose performers hold different things, such as Color Guard with flags, rifles and sabres, gets one <Ui k="cues.toss.name" plain /> at the top of the menu. It gives the flags a flag toss, the rifles a rifle toss and the sabres a sabre toss, each with the rotations its equipment takes, as one step of undo. Under it are each group's own positions, with a heading for what they hold.
+- Press on the row's empty space, or on a pale bar (a position they hold) that isn't picked: dragging from either marks counts, and clicking the pale bar still picks it. A solid bar (a toss or a drop spin) and a picked bar move when you drag them.
+- To mark one count where a pale bar covers the row, click the bar to pick it, wait a moment, then click it again on that count. (A double-click opens the list instead.)
+- A drop spin is added the same way and lasts the counts you marked. A position that lasts (<Ui k="cues.pose.flagPort" plain />, <Ui k="cues.pose.hornDown" plain />) changes over the counts you marked and is reached on the count after them; with one count marked it's reached on that count.
+- <Kbd keys="Escape" /> closes the menu without adding anything.
+- A toss can't be made to last, so <Ui k="actions.cues.makeLasting" plain /> is grayed out for it, and it has no change over counts in front of it.
 
-### Repeat a toss or spin
+Choosing <Ui k="cues.toss.name" plain /> or a drop spin in the tab's row instead writes it for 2 counts on the playhead's count, for the selected performers.
 
-To write the same toss or drop spin several times back to back, such as drop spins for 8 counts, write the first one and repeat it.
+### Add from the keyboard
+
+<Ui k="toolbar.cues.add" /> at the start of the tab's choices (<Kbd action="cueAdd" />) opens the same menu on the playhead's count for the selected performers, with one count marked. The command palette has it as <Ui k="actions.cues.add" />.
+
+The box at the top of the menu narrows the list as you type, and reads counts with a name. The arrow keys move through the list and <Kbd keys="Enter" /> picks.
+
+| Type | To add |
+| --- | --- |
+| toss 6 | A toss for 6 counts, with 6 rotations |
+| toss 6x | A toss of 6 rotations |
+| toss 6x 8 | A toss of 6 rotations over 8 counts |
+| spin 2 | A drop spin for 2 counts |
+| spin 2 x4 | Four drop spins of 2 counts, back to back |
+| down 4 | <Ui k="cues.pose.hornDown" plain /> over the 4 counts before |
+| kneel 4 | In the <Ui k="cues.lane.posture" plain /> tab, a kneel over 4 counts |
+
+- Counts you type are used in place of the counts you marked.
+- Each line says what it will add, such as "6 counts" or "over 4 counts". When a change over counts would start before the performers' previous change, or before the catch of a toss, it's written for the counts there are and the line says what it was shortened from.
+- Short words work: "up", "down", "trail", "in", "sticks down", "port", "present", "set", "spin", "toss".
+- When fewer repeats fit before their next change or the end of the show, the line says how many will be written.
+
+### Do it again
+
+A toss or drop spin you added a moment ago, or one you pick in the lane, has a small round plus button after its end.
 
 <Steps>
 
-1. Pick the toss or drop spin in the <Ui k="cues.lane.position" plain /> lane. One you wrote a moment ago is still picked.
-2. Drag the small round handle past its right end to the right. Each copy shows as a dashed outline, and a label says how many there will be in all and where they end, such as "×4 · to Page 3 count 12".
-3. Let go.
+1. Select the plus button. The menu opens for the same performers on the next counts, as many as the one before. On a tablet the button stands a little farther from the bar, clear of the handle on its end.
+2. Choose <Ui k="cues.add.sameAgain" />, the first line, or anything else in the list.
 
 </Steps>
 
-The copies follow one another with no gap, each as long as the first, and they're all one step of undo. Afterward each is a change of its own that you can move, change or delete.
+To write several at once, drag the plus button along the row, away from the bar, instead. Each copy shows as an outline, and a label says how many there will be in all, such as "×4". Let go to write them as one step of undo.
 
-- Without dragging: in the toolbar, type how many you want in all after <Ui k="toolbar.cues.repeatTimes" /> (the first one counts) and select <Ui k="toolbar.cues.repeat" />. <Ui k="actions.cues.repeat" /> is also in the menu you get by right-clicking it, and in the command palette (<Kbd action="cueRepeat" />).
-- Copies stop before those performers' next position change, and at the end of the show. The number after <Ui k="toolbar.cues.repeatTimes" plain /> never goes higher than what fits, and when nothing more fits the handle is gone and <Ui k="toolbar.cues.repeat" plain /> is grayed out and says why.
+- <Ui k="actions.cues.sameAgain" /> is also a shortcut (<Kbd action="cueSameAgain" />), and it's in the menu you get by right-clicking the bar and in the command palette.
+- The copies follow one another with no gap, each as long as the first. Afterward each is a change of its own that you can move, change or delete, and the run stays picked with the plus button after its end.
+- Copies stop before those performers' next position change, and at the end of the show. When nothing more fits, <Ui k="cues.add.sameAgain" plain /> is grayed out and says why.
 - When the toss or spin was made for more performers than you have selected, the copies are for the selected ones only, or for everyone in it with the switch on All ([Change a cue for only some of its performers](/guides/marchers/equipment/#change-a-cue-for-only-some-of-its-performers)).
 - A toss written for flags and rifles together is picked as one, and repeats for both.
-- Only a toss or a drop spin repeats. A position that lasts has no handle.
-- <Kbd keys="Escape" /> during the drag gives it up.
+- Only a toss or a drop spin has the plus button. A position that lasts holds until their next change.
+
+### Change a toss, or anything picked
+
+Pick a bar in the lane and its settings are in the toolbar, in this order:
+
+- The button that names it, such as <Ui k="cues.toss.name" plain />. Select it to change the cue to another position those performers can take.
+- Its counts, with minus and plus buttons.
+- For a toss, <Ui k="toolbar.cues.rotations" plain />.
+- The Only / All switch when it was made for more performers than you have selected, the three dots for its menu, and the trash.
+
+The choices in the tab's row never change a picked cue: they always add a new one on the playhead's count for the selected performers.
 
 ## Set the Horns up angle
 
-The <Ui k="cues.pose.hornUp" plain /> position has a setting, <Ui k="cues.poseSetting.angle" />: <Ui k="cues.poseOption.angle.box" />, for bells aimed at the press box, or <Ui k="cues.poseOption.angle.plus10" />, for ten degrees above that. While <Ui k="cues.pose.hornUp" plain /> is what the selected performers do at the playhead, or a <Ui k="cues.pose.hornUp" plain /> change is picked, the switch is in the toolbar after the choices. Choosing an angle sets it for the selected performers from the playhead's count, or changes the picked cue.
-
-## Type positions, and write a run of them
-
-Each cue tab has a box to type in, and <Kbd keys="Enter" /> sets what you typed at the playhead. In the <Ui k="cues.lane.position" plain /> tab:
-
-- A position's name, or its short word: "up", "down", "trail", "in", "sticks down", "port", "present", "set", "spin", "toss", "double toss". A line under the box says what it chose, by its full name.
-- A position and a number of counts changes over those counts: "down 4" is <Ui k="cues.pose.hornDown" plain /> over 4 counts.
-- A toss or a drop spin and a number lasts those counts: "toss 4", "drop spin 2".
-- "x" and a number after a toss or a drop spin writes that many back to back: "drop 2 x4" is four drop spins of 2 counts each. When fewer fit before their next change or the end of the show, the line under the box says how many will be written.
-- A change over counts can't start before the performers' previous change, or before the catch of a toss. When what you typed is longer than that, it's written for the counts there are, and the line under the box says it was shortened. A word with no number is shortened the same way when the position's own counts don't fit, and so is a choice from the row.
-- When the selected performers hold different things, "toss" and "spin" are written for everyone who has one: with flags and rifles selected, "toss" is a flag toss for the flags and a rifle toss for the rifles. A word for a position that lasts ("set", "port", "down") goes to the first kind that has it, in the order of the row. Type the full name, such as "rifle port arms", or select the performers of one kind first.
-
-To write several in a row, turn on <Ui k="toolbar.cues.step" /> beside the box ([Write a run of changes](/guides/marchers/equipment/#write-a-run-of-changes)). After each one the playhead moves on:
-
-- By 1 count after a lasting position, or by the counts you typed for its change ("down 4" moves on 4).
-- By its own counts after a toss or a drop spin, from a choice in the row too, so tosses land one after another: "toss", <Kbd keys="Enter" />, "toss", <Kbd keys="Enter" /> writes two tosses back to back.
-- Past the last one after "x" and a number: "drop 2 x4" moves on 8 counts.
+The <Ui k="cues.pose.hornUp" plain /> position has a setting, <Ui k="cues.poseSetting.angle" />: <Ui k="cues.poseOption.angle.box" />, for bells aimed at the press box, or <Ui k="cues.poseOption.angle.plus10" />, for ten degrees above that. While <Ui k="cues.pose.hornUp" plain /> is what the selected performers do at the playhead, or a <Ui k="cues.pose.hornUp" plain /> change is picked, the switch is in the toolbar after the choices. With a change picked, choosing an angle changes that cue; otherwise it sets the angle for the selected performers from the playhead's count.
 
 ## The Position and Posture lanes
 
@@ -184,9 +198,9 @@ The <Ui k="cues.lane.position" plain /> and <Ui k="cues.lane.posture" plain /> l
 They work as the Equipment lane does ([The Equipment lane](/guides/marchers/equipment/#the-equipment-lane)):
 
 - Each is one row about the performers you have selected, and its name says who: "Position · Trumpet 12". Select the name to open its tab, and the lane then adds a row for each part of the selection with a change of its own.
-- A row for performers who aren't a whole section or a saved group is named by what they hold and how many they are, such as "Flag 12" or "Rifle 4". A toss for flags and rifles together has a row for each. Select the row's name to select those performers. When the performers of a change hold different things, its row is named <Ui k="cues.lane.handPicked" plain />.
-- A lasting change is a bar up to their next change, a drop spin is a short rounded bar, and a toss is an arc from its release to its catch. Where they're in the position they started in, the row is empty.
-- Drag a bar or an arc sideways to move its change. Right-click it, or press and hold it on a tablet, for its menu, with <Ui k="actions.cues.copyToPlayhead" plain />, <Ui k="actions.cues.repeat" plain /> for a toss or spin, <Ui k="actions.cues.pickAlike" plain /> and <Ui k="actions.cues.delete" plain /> ([Make the same change again](/guides/marchers/equipment/#make-the-same-change-again), [Change every cue of a kind at once](/guides/marchers/equipment/#change-every-cue-of-a-kind-at-once)).
+- While its tab is open, a lane has a row for each family or section, the saved groups under <Ui k="cues.rows.groups" plain />, and a <Ui k="cues.rows.selected" plain /> row for the performers you have selected. A lane with no change yet shows the same rows, so you can add the first one there.
+- A position that lasts is a pale bar up to their next change. A toss or a drop spin is a solid bar on top of it, named with its rotations, such as "Toss 6×". Where they're in the position they started in, the row is empty.
+- Drag a solid bar, or a picked pale one, sideways to move its change. Right-click a bar, or press and hold it on a tablet, for its menu, with <Ui k="actions.cues.copyToPlayhead" plain />, <Ui k="actions.cues.sameAgain" plain /> for a toss or spin, <Ui k="actions.cues.pickAlike" plain /> and <Ui k="actions.cues.delete" plain /> ([Make the same change again](/guides/marchers/equipment/#make-the-same-change-again), [Change every cue of a kind at once](/guides/marchers/equipment/#change-every-cue-of-a-kind-at-once)).
 - <Ui k="actions.cues.addSelected" plain /> in a position change's menu adds only the selected performers it fits: for a rifle toss, the ones holding a rifle on that count. When none of them do, it's grayed out and says why ([Change who a cue applies to](/guides/marchers/equipment/#change-who-a-cue-applies-to)).
 - A change made for more performers than you selected has the Only / All switch in the toolbar ([Change a cue for only some of its performers](/guides/marchers/equipment/#change-a-cue-for-only-some-of-its-performers)).
 - Where changes are too close together to draw, that stretch is a gray band you select to zoom in ([When a lane has more changes than fit](/guides/marchers/equipment/#when-a-lane-has-more-changes-than-fit)).
@@ -209,7 +223,7 @@ A bar that's paler than the others has a change the show can't play as you wrote
 
 </Steps>
 
-They go down over the 2 counts before that count, and stay down until you choose <Ui k="cues.pose.postureNeutral" /> on a later count. When their previous posture change is 1 count before, they go down over that 1 count. To change how many counts either takes, pick its bar in the <Ui k="cues.lane.posture" plain /> lane and set the counts in the toolbar, or drag the handle in front of the bar, as for a position. You can type it too: "kneel 4", then "stand" or "neutral".
+They go down over the 2 counts before that count, and stay down until you choose <Ui k="cues.pose.postureNeutral" /> on a later count. When their previous posture change is 1 count before, they go down over that 1 count. To change how many counts either takes, pick its bar in the <Ui k="cues.lane.posture" plain /> lane and set the counts in the toolbar, or drag the handle in front of the bar, as for a position. You can type it too: select <Ui k="toolbar.cues.add" /> (<Kbd action="cueAdd" />) and type "kneel 4", then "stand" or "neutral" on a later count.
 
 A kneel counts only on the counts where those performers hold. While they travel they stand, whatever the lane says, and the tab reminds you while <Ui k="cues.pose.postureKneel" plain /> is what they do. Posture is for marchers, not props.
 
@@ -224,9 +238,14 @@ The choices in both tabs count and select the way the Equipment tab's do ([See w
 
 ## On a tablet
 
-The <Ui k="cues.lane.position" plain /> and <Ui k="cues.lane.posture" plain /> tabs are in the title bar with the other tabs; tap one to open its choices in the panel ([The tablet layout](/guides/workspace/on-a-tablet/#the-tablet-layout)). The counts, the angle switch and the box to type in are in the same panel, and so are <Ui k="toolbar.cues.toss" /> and, for a picked toss or spin, <Ui k="toolbar.cues.repeatTimes" plain /> and <Ui k="toolbar.cues.repeat" />. In the lane, tap a bar to pick it, and its handles, the repeat handle included, are then large enough to drag with a finger.
+The <Ui k="cues.lane.position" plain /> and <Ui k="cues.lane.posture" plain /> tabs are in the title bar with the other tabs; tap one to open its choices in the panel ([The tablet layout](/guides/workspace/on-a-tablet/#the-tablet-layout)). <Ui k="toolbar.cues.add" />, the counts, <Ui k="toolbar.cues.rotations" plain /> and the angle switch are in the same panel.
 
-With <Ui k="toolbar.cues.toss" plain /> on, drag a finger along the selection's row in the <Ui k="cues.lane.position" plain /> lane to write a toss, or tap <Ui k="toolbar.cues.tossHere" /> for one on the playhead's count. Start the drag beside the playhead's line, not on it: a finger on the line moves the playhead. The row is thin, so a finger a little above or below it still draws the toss, unless it lands on a bar or a button there.
+A finger dragged along a row scrolls the timeline, so counts aren't marked by dragging there:
+
+- Press and hold a row's empty space to open the menu for that count, then tap the plus button at the top of the menu to mark more counts.
+- Or move the playhead to the count, select the performers and tap <Ui k="toolbar.cues.add" /> in the panel.
+
+Tap a bar to pick it. Its handles and the plus button after a toss or spin are then large enough to use with a finger. The box at the top of the menu takes the keyboard only when you tap it.
 
 ## In the 3D View
 

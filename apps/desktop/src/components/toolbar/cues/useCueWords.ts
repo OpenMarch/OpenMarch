@@ -2,6 +2,8 @@ import { useCallback, useMemo } from "react";
 import { useTranslate } from "@tolgee/react";
 import { equipmentCatalog } from "@openmarch/core";
 import {
+    isOffered,
+    isTossValue,
     libraryGroups,
     valueKey,
     type LibraryGroupKey,
@@ -11,11 +13,13 @@ import {
     libraryGroupName,
     libraryValueName,
     libraryValueWords,
+    tossName,
     type Say,
 } from "@/cues/libraryValueName";
 import { itemKeyOf } from "@/cues/equipmentItems";
 import type { CueWord } from "@/cues/cueText";
-import type { CueChoice } from "@/cues/cueChoice";
+import type { AddCandidate } from "@/cues/cueAdd";
+import type { CueChoice, CueKind } from "@/cues/cueChoice";
 import type { FacingPick } from "@/cues/facing";
 import { useSideNamesStore } from "@/cues/turnPopoverStore";
 import type { ShowFlag } from "@/showAssets/flags";
@@ -52,7 +56,8 @@ export interface LibraryGroupOptions extends EquipmentFamilyOptions {
 export function useSay(): Say {
     const { t } = useTranslate();
     return useCallback(
-        (key, fallback) => t(key as never, fallback as never),
+        (key, fallback, params) =>
+            t(key as never, fallback as never, params as never),
         [t],
     );
 }
@@ -63,7 +68,7 @@ const equipment = (key: string, label: string, choice: string): CueOption => ({
     choice: { kind: "equipment", choice },
 });
 
-/** Everything the cue tabs offer, by kind, and the names the typed box knows them by */
+/** Everything the cue tabs offer, by kind, and the names the add menu's box knows them by */
 export function useCueWords(flags: readonly ShowFlag[] | undefined) {
     const { t } = useTranslate();
     const say = useSay();
@@ -71,13 +76,20 @@ export function useCueWords(flags: readonly ShowFlag[] | undefined) {
     const side2 = useSideNamesStore((s) => s.side2);
     return useMemo(() => {
         // Position and Posture: every group the library holds (UI-36). A tab shows the groups
-        // that fit who it is about, and the typed box knows only those groups' names
+        // that fit who it is about, and the add menu knows only those groups' names. Each
+        // thing held has one toss (UI-40), called "Toss": its group says whose it is
         const poseOf = (kind: LibraryKind): LibraryGroupOptions[] =>
-            libraryGroups(kind).map((group) => {
+            libraryGroups(kind).map((source) => {
+                const group = {
+                    ...source,
+                    values: source.values.filter(isOffered),
+                };
                 const options = group.values.map(
                     (value): CueOption => ({
                         key: valueKey(value.id),
-                        label: libraryValueName(value.id, say),
+                        label: isTossValue(value)
+                            ? tossName(1, say)
+                            : libraryValueName(value.id, say),
                         choice: { kind, value: value.id },
                     }),
                 );
@@ -174,6 +186,51 @@ export function useCueWords(flags: readonly ShowFlag[] | undefined) {
             words,
         };
     }, [t, say, flags, side1, side2]);
+}
+
+export type CueWords = ReturnType<typeof useCueWords>;
+
+/**
+ * Everything a cue tab offers, as the add menu's candidates (`addEntries`), with each one's
+ * option by key: its name, its flag's picture
+ */
+export function cueCandidates(
+    kind: CueKind,
+    words: CueWords,
+): { candidates: AddCandidate[]; options: Map<string, CueOption> } {
+    const options = new Map<string, CueOption>();
+    const candidates: AddCandidate[] = [];
+    const add = (option: CueOption, group: string | null) => {
+        options.set(option.key, option);
+        candidates.push({ key: option.key, group, choice: option.choice });
+    };
+    switch (kind) {
+        case "position":
+            for (const group of words.pose.position)
+                for (const option of group.options) add(option, group.label);
+            break;
+        case "posture":
+            for (const group of words.pose.posture)
+                for (const option of group.options) add(option, null);
+            break;
+        case "equipment":
+            for (const option of [
+                words.usual,
+                words.nothing,
+                ...words.showFlags,
+            ])
+                add(option, null);
+            for (const family of words.families)
+                for (const option of family.options) add(option, family.label);
+            break;
+        case "facing":
+            for (const option of words.facing) add(option, null);
+            break;
+        case "visible":
+            for (const option of words.visible) add(option, null);
+            break;
+    }
+    return { candidates, options };
 }
 
 /** The picked-cue entries the toolbar shows only while they can run */

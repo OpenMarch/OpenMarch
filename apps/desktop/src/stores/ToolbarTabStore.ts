@@ -39,17 +39,17 @@ export const useToolbarTabStore = create<{
     readonly mounted: boolean;
     /** Opens `tab` in its own mode's toolbar; it doesn't change the mode (`openToolbarTab` does) */
     readonly setTab: (tab: MouseToolbarTab) => void;
-    /** The cue tab's typed box takes the keyboard as soon as it can, then sets this back */
-    readonly typeNext: boolean;
-    readonly setTypeNext: (typeNext: boolean) => void;
+    /** The cue tab's add menu opens as soon as it can (`AddButton`), which sets this back */
+    readonly addNext: boolean;
+    readonly setAddNext: (addNext: boolean) => void;
     readonly setMounted: (mounted: boolean) => void;
 }>((set) => ({
     writeTab: "alignment",
     cueTab: "position",
     mounted: false,
     setTab: (tab) => set(isCueTab(tab) ? { cueTab: tab } : { writeTab: tab }),
-    typeNext: false,
-    setTypeNext: (typeNext) => set({ typeNext }),
+    addNext: false,
+    setAddNext: (addNext) => set({ addNext }),
     setMounted: (mounted) => set({ mounted }),
 }));
 

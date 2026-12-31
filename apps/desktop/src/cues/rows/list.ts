@@ -287,6 +287,44 @@ export function listItems<K extends string>(
     return out;
 }
 
+/**
+ * The headings pinned over the top of a scrolled list, and how far up the next heading has
+ * pushed them (`y`, zero or below).
+ *
+ * They are the headings of the first item still showing at `top`: its page, and with it the
+ * rehearsal mark that page is the first of. The next heading down does not slide under them:
+ * as it reaches their lower edge it pushes them up and out, and is pinned itself once it is
+ * at the top. So what is pinned is always the heading of the line right under it.
+ *
+ * `shown` is the items laid out around the view, in order, and `height` a heading's height.
+ */
+export function pinnedHeadings<K extends string>(
+    items: readonly ListItem<K>[],
+    shown: readonly { index: number; start: number; end: number }[],
+    top: number,
+    height: number,
+): { headings: ListItem<K>[]; y: number } {
+    const first = shown.find((item) => item.end > top) ?? shown[0];
+    if (!first || !items[first.index]) return { headings: [], y: 0 };
+    let page = first.index;
+    // A mark at the top is pinned with its page, the heading right under it
+    if (items[page]!.type === "mark" && items[page + 1]?.type === "page")
+        page++;
+    else while (page >= 0 && items[page]!.type === "line") page--;
+    if (page < 0) return { headings: [], y: 0 };
+    const headings =
+        items[page - 1]?.type === "mark" && items[page]!.type === "page"
+            ? [items[page - 1]!, items[page]!]
+            : [items[page]!];
+    const next = shown.find(
+        (item) => item.index > page && items[item.index]?.type !== "line",
+    );
+    const y = next
+        ? Math.min(0, next.start - top - headings.length * height)
+        : 0;
+    return { headings, y };
+}
+
 /** The first item at or after `count`: where a list opened from a block scrolls to */
 export function itemAtCount(items: readonly ListItem[], count: number): number {
     let found = -1;

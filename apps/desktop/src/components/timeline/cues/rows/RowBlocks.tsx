@@ -116,6 +116,10 @@ export interface BlockRef {
     /** Whose it is, for the list */
     readonly people: readonly number[];
     readonly text: string;
+    /** What they hold (pale, under the moves) or a move (solid) */
+    readonly layer: "held" | "moves";
+    /** Whether one of its cues is picked */
+    readonly picked: boolean;
 }
 
 /** What a row's blocks do when pressed. The same object for the lane's life */
@@ -577,6 +581,8 @@ function Hit({
         behind: behind ?? pick ?? [],
         people,
         text,
+        layer,
+        picked: isPicked,
     };
     const longPress = useLongPressMenu((x, y) => {
         if (pick) acts.menu(block, x, y);

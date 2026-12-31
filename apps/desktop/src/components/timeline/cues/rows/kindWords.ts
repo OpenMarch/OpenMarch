@@ -13,7 +13,7 @@ import type { What } from "@/cues/consolidate";
 import { equipmentValueName } from "@/cues/equipmentValueName";
 import { equipmentToneOf, type LaneTone } from "@/cues/kindRows";
 import { poseToneOf } from "@/cues/libraryCues";
-import { libraryValueName } from "@/cues/libraryValueName";
+import { libraryCueName } from "@/cues/libraryValueName";
 import type { RowWords, Translate } from "@/cues/rows/words";
 import type { EditorCues } from "@/cues/useShowCues";
 import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
@@ -91,7 +91,8 @@ export function useKindWords(show: EditorCues | null): KindWords {
             }
             return what.value === null
                 ? t("cues.rows.usual")
-                : libraryValueName(what.value, say);
+                : // A toss by its rotations ("Toss 10×", UI-40)
+                  libraryCueName(what.value, what.settings, say);
         };
         const made = new Map<CueKind, RowWords>();
         return {

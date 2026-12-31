@@ -43,7 +43,7 @@ covers:
   - action:cueDelete
   - action:cueCopyToPlayhead
   - action:cuePickAlike
-  - action:cueStepEntry
+  - action:cueAdd
   - action:toggleEquipmentLane
   - i18n:cues
   - i18n:field.menu
@@ -190,7 +190,7 @@ The lane is one row about the performers you have selected, and its name says wh
 While the Equipment tab is open in the toolbar, the lane has more rows under the first, one for each part of the selection that has a change of its own. Click the lane's name to open the tab. A number after the name, such as "+3", says how many rows it has to show.
 
 - A section or a saved group ([tags](/guides/marchers/appearance/)) with a change made for exactly its members gets a row, named for it with how many they are: "Soloists 2", or "Soloists 1 of 12" when one of your 12 selected performers is in it. Click the name to select them.
-- Changes made for performers you picked by hand share rows named <Ui k="cues.lane.handPicked" />, and each bar says whose it is ("G1–G4"). A row whose changes are all for the same performers is named for them instead, such as "G1–G4"; click the name to select them.
+- While performers are selected, a <Ui k="cues.rows.selected" /> row above the others is about exactly them, and a bar there that only some of them have says whose it is ("G1–G4").
 - The bars in these rows are the changes themselves: pick, drag and right-click them as in the first row.
 - The lane shows eight of these rows at most ([When a lane has more changes than fit](#when-a-lane-has-more-changes-than-fit)).
 
@@ -212,7 +212,7 @@ Changes need a little more room on a tablet, where a finger has to land on them,
 
 ## Move a change, or change how long it lasts
 
-- **Move it:** drag its bar sideways. It moves in whole counts, as far as you drag it. Close to a page's flag or the playhead it lands on it, and very close to the start of a measure it lands there; hold <Kbd keys="Alt" gesture="drag" /> to turn that off (it still moves in whole counts). A change that shows in the lane's first row and in a part's row is one cue, so moving it in one moves it in both. On its new count it replaces any other change made the same way for those performers, and a change to the same item there becomes part of it.
+- **Move it:** drag its bar sideways. While the Equipment tab is open, click the bar to pick it first, since dragging from a bar that isn't picked marks counts for a new change ([Add a change on the timeline](#add-a-change-on-the-timeline)). It moves in whole counts, as far as you drag it. Close to a page's flag or the playhead it lands on it, and very close to the start of a measure it lands there; hold <Kbd keys="Alt" gesture="drag" /> to turn that off (it still moves in whole counts). A change that shows in the lane's first row and in a part's row is one cue, so moving it in one moves it in both. On its new count it replaces any other change made the same way for those performers, and a change to the same item there becomes part of it.
 - **Change where it ends:** drag the bar's right edge, as you would a move's. On a change for a few counts (a rounded bar), that changes how many. On a change that lasts until the next one, it makes it a change for that many counts, after which the performers go back to what they held before; drag it back to the next change for them and it lasts again. It ends at least a count after it starts. The edge lands where you let go, and on page flags, the playhead and measures as when moving it, as a move's edges do. Where the playhead or the start flag crosses a bar, the bar's edge still takes your press.
 - **Change where it starts:** drag the bar's left edge. Where it ends stays put.
 - **Without dragging:** move the playhead to the new count, then right-click the bar and choose <Ui k="actions.cues.moveToPlayhead" /> or <Ui k="actions.cues.endAtPlayhead" />. Right-clicking leaves the playhead where it is; clicking the bar would move it to the bar's end. With the bar already picked, the command palette has them too. They replace and join changes on that count the same way.
@@ -247,7 +247,7 @@ Performers you add hold the cue's item from its count, and leave their own cue o
 The Equipment tab in the toolbar (in <Ui k="workspace.animate" />) lists what the selected performers can hold. It says what choosing one will do:
 
 - With no cue picked, a line after the choices says who gets a new change and where, such as "<Ui k="toolbar.cues.addsTo" values={{ who: "Trumpet 12", where: "Page 4 count 3" }} plain />".
-- With a cue picked, the choices are outlined and start with <Ui k="toolbar.cues.changeTo" />: choosing one changes that cue.
+- The choices always add a new change, even with a cue picked. To change a picked cue, use its own line in the toolbar: the button that names what they hold opens the list of what it can become.
 
 When the picked cue was made for more performers than you have selected, a switch beside it asks who the change is for:
 
@@ -256,11 +256,11 @@ When the picked cue was made for more performers than you have selected, a switc
 1. Select the performers to change, such as the trumpets.
 2. Click the bar of the wider cue in the Equipment lane, such as the paler "Nothing · Brass" bar.
 3. In the toolbar, leave the switch on <Ui k="toolbar.cues.scopeOnly" values={{ who: "Trumpet 12" }} /> to change only them, or choose <Ui k="toolbar.cues.scopeAll" values={{ who: "Brass 26" }} /> to change everyone in the cue.
-4. Choose what they hold, or how long the change lasts.
+4. In the cue's line, select the button that names what they hold and choose another item, or set how long the change lasts.
 
 </Steps>
 
-With <Ui k="toolbar.cues.scopeOnly" values={{ who: "Trumpet 12" }} plain />, the selected performers get a cue of their own on the same count with your change, and the others keep the cue as it was. The new cue is picked, so the next choice changes it too. It's one step of undo (<Kbd action="performUndo" />). The switch starts on Only every time you pick a cue. It's in the command palette as well: <Ui k="actions.cues.changeOnlySelected" /> and <Ui k="actions.cues.changeWholeCue" />.
+With <Ui k="toolbar.cues.scopeOnly" values={{ who: "Trumpet 12" }} plain />, the selected performers get a cue of their own on the same count with your change, and the others keep the cue as it was. The new cue is picked, so the next change you make in its line is for it too. It's one step of undo (<Kbd action="performUndo" />). The switch starts on Only every time you pick a cue. It's in the command palette as well: <Ui k="actions.cues.changeOnlySelected" /> and <Ui k="actions.cues.changeWholeCue" />.
 
 The trash beside the switch follows it too:
 
@@ -294,33 +294,27 @@ The copy gives the same performers the same item for as long, on the playhead's 
 - While the playhead is still on the cue's own counts there's nowhere to copy it to: the command is greyed out and says so. For a cue that lasts, that's from where it starts up to and on where it ends, which is where clicking its bar leaves the playhead. For a cue that takes a set number of counts, it's from its start to before its end, so you can copy it to its end to do it again right after.
 - When the cue was made for more performers than you have selected, the copy is for the selected ones alone, and the command says who: "<Ui k="actions.cues.copyToPlayheadFor" values={{ who: "Trumpet 12" }} plain />". To copy it for everyone in the cue, choose <Ui k="cues.lane.selectPerformers" /> from the same menu first, clear the selection, or set the cue's switch to All before you move the playhead.
 
-## Write a run of changes
+## Add a change on the timeline
 
-When performers go through several items a count or a few counts apart, turn on <Ui k="toolbar.cues.step" /> and set them one after another. After each change the playhead moves on by itself, so you don't go back to the timeline between them.
+You can add a change where it happens on the timeline, without moving the playhead or selecting anyone first.
 
 <Steps>
 
-1. In <Ui k="workspace.animate" />, select the performers and select the Equipment tab.
-2. Move the playhead to the count of the first change.
-3. Select <Ui k="toolbar.cues.step" /> (the arrow pointing at a line) beside the box you type in. It's tinted while it's on, and the line after the choices then says how far the playhead will move, such as "Adds to Color Guard 16 at Page 3 count 4, then steps 1 count".
-4. Click the box, type an item's name, such as "flag", and press <Kbd keys="Enter" />. The change is set, the box empties and the cursor stays in it.
-5. Type the next item and press <Kbd keys="Enter" /> again, and so on: "rifle", "sabre".
+1. In <Ui k="workspace.animate" />, select the Equipment tab. The Equipment lane shows a row for each family or section, the saved groups under <Ui k="cues.rows.groups" plain />, and the performers you have selected.
+2. On the row of the performers who change, press on the first count and drag across the counts they hold the item for. The counts are outlined and named as you drag, such as "Counts 9–16 · 8 counts". Click without dragging to mark one count.
+3. Let go, and choose the item from the menu that opens there.
 
 </Steps>
 
-Each change lands on the playhead's count, and the playhead then moves on:
-
-- By 1 count after a name on its own, and after a choice you click in the row. You can mix typing and clicking in one run.
-- By the counts you type after the name. "rifle 8" gives them the rifle for 8 counts and moves the playhead 8 counts on, to where they put it down. As you type, a line under the box says both: "Rifle for 8 counts", then "Then steps 8 counts".
-- Never past the end of the show. Near the end it stops there, and on the last count a change is still set and the playhead stays.
-
-The timeline scrolls to keep the playhead in view.
-
-- While <Ui k="toolbar.cues.step" plain /> is on, every choice adds a change, and the last one you made isn't left picked. To change a cue, click its bar: with a cue picked, the choices change it and the playhead stays where it is, as when <Ui k="toolbar.cues.step" plain /> is off.
-- Each change is one step of undo (<Kbd action="performUndo" />). Undo takes the change away and leaves the playhead where it is. While the cursor is in the box, undo is for what you typed, so press <Kbd keys="Escape" /> first.
-- To leave a gap, move the playhead yourself. A number typed on its own isn't a rest.
-- <Ui k="toolbar.cues.step" plain /> is off each time you open OpenMarch, and nothing moves on while the show is playing.
-- The other tabs in <Ui k="workspace.animate" plain /> have the same button, and it's on or off in all of them at once. A toss or a drop spin moves the playhead on by its own counts ([Type positions, and write a run of them](/guides/marchers/position-and-posture/#type-positions-and-write-a-run-of-them)). The command palette (<Kbd action="openCommandPalette" />) has it as <Ui k="actions.cues.stepEntry" />. On a tablet it's beside the same box.
+- With several counts marked, they hold the item for those counts and then go back to what they held. With one count marked, they hold it from that count until their next change.
+- The minus and plus buttons at the top of the menu mark fewer or more counts.
+- The box at the top of the menu narrows the list as you type. A number after the name is the counts: "rifle 8" is the rifle for 8 counts. The arrow keys move through the list, <Kbd keys="Enter" /> picks and <Kbd keys="Escape" /> closes the menu without adding anything.
+- <Ui k="toolbar.cues.add" /> at the start of the tab's choices (<Kbd action="cueAdd" />) opens the same menu on the playhead's count for the selected performers. The command palette (<Kbd action="openCommandPalette" />) has it as <Ui k="actions.cues.add" />.
+- Press on the row's empty space, or on a bar that isn't picked: dragging from either marks counts, and clicking the bar still picks it. A picked bar moves when you drag it.
+- To mark one count where a bar covers the row, click the bar to pick it, wait a moment, then click it again on that count. (A double-click opens the list instead.)
+- Each change is one step of undo (<Kbd action="performUndo" />), and the new cue is picked so you can change it in the toolbar.
+- The other tabs in <Ui k="workspace.animate" plain /> add the same way ([Tosses and drop spins](/guides/marchers/position-and-posture/#tosses-and-drop-spins)).
+- On a tablet, press and hold a row's empty space to open the menu for that count, or tap <Ui k="toolbar.cues.add" /> in the tab's panel.
 
 ## Change every cue of a kind at once
 
@@ -330,7 +324,7 @@ When the same performers take the same item several times in a show, pick all of
 
 1. Click one of their bars to pick its cue.
 2. Select <Ui k="toolbar.cues.moreCommands" /> in the toolbar and choose the command that picks them all, such as "Pick all 3 like this". Its name says how many cues that is, counting the one you picked. The bar's menu and the command palette have it too.
-3. Choose what they hold or how long it lasts, or select the trash.
+3. In the toolbar, select the button that names what they hold and choose another item, set how long it lasts, or select the trash.
 
 </Steps>
 
@@ -340,7 +334,7 @@ It picks every cue that gives exactly the same performers the same item, whereve
 - Where their lengths differ, the length reads <Ui k="toolbar.cues.lastsMixed" /> until you choose one for all of them.
 - The trash says how many it deletes: "Delete 3 cues".
 - The Only / All switch works as it does for one cue. On Only, the selected performers get a cue of their own in place of each picked cue, and those new cues are the picked ones afterward.
-- As with one cue, a choice changes the picked cues only while the playhead is where the cue you clicked starts or ends, and nobody outside it is selected. Otherwise the choices add a new change at the playhead. The length and the trash act on every picked cue either way.
+- The choices in the tab's row still add a new change at the playhead; they never change the picked cues.
 - The commands for one cue aren't offered while several are picked: <Ui k="toolbar.cues.moreCommands" plain />, <Ui k="actions.cues.addSelected" plain /> and <Ui k="actions.cues.removeSelected" plain /> leave the toolbar, and <Ui k="actions.cues.copyToPlayhead" plain /> and <Ui k="actions.cues.moveToPlayhead" plain /> are greyed out in the command palette.
 - Click any bar to go back to one picked cue, or select <Ui k="toolbar.cues.done" /> (the ×) for none.
 

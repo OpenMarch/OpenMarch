@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCueText, type CueWord } from "../cueText";
+import { parseCueText, readCueText, type CueWord } from "../cueText";
 
 const WORDS: CueWord[] = [
     {
@@ -29,6 +29,7 @@ describe("parseCueText", () => {
             counts: 4,
             also: [],
             times: 1,
+            rotations: null,
         });
         expect(facing("  Back   4 cts ")).toEqual(facing("back 4"));
     });
@@ -120,6 +121,7 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
             counts: null,
             also: [],
             times: 1,
+            rotations: null,
         });
         expect(posture("kneel")).toMatchObject({
             choice: { kind: "posture", value: KNEEL },
@@ -161,6 +163,7 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
             counts: null,
             also: [],
             times: 1,
+            rotations: null,
         });
         expect(position("double 4")).toMatchObject({
             choice: { value: DOUBLE, length: 4 },
@@ -227,6 +230,81 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
         });
     });
 
+    it("reads a toss's rotations: a number with the x on its end (UI-40)", () => {
+        // "toss 6" is a 6-count toss: nothing is said of its rotations, which are one a count
+        expect(position("toss 6")).toMatchObject({
+            choice: { kind: "position", value: TOSS, length: 6 },
+            counts: 6,
+            rotations: null,
+        });
+        expect(position("toss 6")).not.toHaveProperty("choice.settings");
+        // "toss 6x 8" and "6x toss 8" are six rotations over eight counts
+        const over = {
+            choice: {
+                kind: "position",
+                value: TOSS,
+                length: 8,
+                settings: { rotations: 6 },
+            },
+            counts: 8,
+            rotations: 6,
+            times: 1,
+        };
+        expect(position("toss 6x 8")).toMatchObject(over);
+        expect(position("6x toss 8")).toMatchObject(over);
+        expect(position("toss 6× 8 counts")).toMatchObject(over);
+        // With no counts it is six rotations, for the counts it is added over
+        expect(position("toss 6x")).toMatchObject({
+            choice: { value: TOSS, settings: { rotations: 6 } },
+            counts: null,
+            rotations: 6,
+        });
+        expect(position("toss 6x")).not.toHaveProperty("choice.length");
+        // Rotations and times are told apart by where the x is
+        expect(position("toss 6x 8 x2")).toMatchObject({
+            ...over,
+            times: 2,
+        });
+        expect(position("toss x6")).toMatchObject({
+            rotations: null,
+            times: 6,
+        });
+        // Only a toss turns in the air
+        expect(position("drop spin 2x")).toEqual({ error: "noRotations" });
+        expect(position("down 2x")).toEqual({ error: "noRotations" });
+        expect(posture("kneel 3x 4")).toEqual({ error: "noRotations" });
+    });
+
+    it("takes what is typed apart before any name is looked up (UI-40)", () => {
+        expect(readCueText("")).toBeNull();
+        expect(readCueText("  6x ")).toBeNull();
+        expect(readCueText("Toss")).toEqual({
+            whole: "toss",
+            name: "toss",
+            counts: null,
+            rotations: null,
+            times: null,
+        });
+        expect(readCueText("side 1 8")).toMatchObject({
+            whole: "side 1 8",
+            name: "side 1",
+            counts: 8,
+        });
+        expect(readCueText("6x toss 8 cts x4")).toEqual({
+            whole: "toss 8",
+            name: "toss",
+            counts: 8,
+            rotations: 6,
+            times: 4,
+        });
+        // A slip is held to what can be written
+        expect(readCueText("toss 400x 4000 x400")).toMatchObject({
+            counts: 999,
+            rotations: 99,
+            times: 64,
+        });
+    });
+
     it("gives a toss or spin to every group whose word it is (UI-38)", () => {
         const FLAG_TOSS = "builtin:flag.toss1";
         const SABRE_TOSS = "builtin:sabre.toss1";
@@ -271,6 +349,7 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
                 },
             ],
             times: 1,
+            rotations: null,
         });
         // The counts and the repeat go to each of them
         expect(mixed("toss 4 x2")).toMatchObject({

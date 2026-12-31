@@ -88,6 +88,26 @@ describe("selectionDoes: what the selection does at a count", () => {
         ]);
     });
 
+    it("reads an old double toss and the one toss as the same thing (UI-40)", () => {
+        const rifles = cue("equipment", 2, RIFLE, GUARD);
+        const double = cue("position", 10, "builtin:rifle.toss2", [9, 10], {
+            length: 2,
+        });
+        const six = cue("position", 10, "builtin:rifle.toss1", [11, 12], {
+            length: 6,
+        });
+        const pose = does([rifles, double, six], GUARD, 10).find(
+            (entry) => entry.kind === "position",
+        );
+        // Not mixed: they all toss. No one cue is behind it
+        expect(pose).toEqual({
+            kind: "position",
+            state: "set",
+            value: "builtin:rifle.toss1",
+            cueId: null,
+        });
+    });
+
     it("is quiet again once a momentary cue has ended", () => {
         const rifle = cue("equipment", 8, RIFLE, TRUMPETS, { length: 4 });
         expect(does([rifle], TRUMPETS, 10)).toHaveLength(1);

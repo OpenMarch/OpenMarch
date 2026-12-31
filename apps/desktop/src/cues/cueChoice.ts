@@ -33,6 +33,7 @@ import {
     isLibraryKind,
     isMomentaryValue,
     libraryAlready,
+    libraryWrite,
     planLibrarySet,
     storedTransition,
     tossCounts,
@@ -224,7 +225,7 @@ export function choiceInEffect({
 type Relabel = (ids: readonly number[]) => string | null;
 
 /** What `choice` writes to the picked cue, for all its performers or the selected part of them */
-function planCueRevalue(
+export function planCueRevalue(
     cues: readonly DatabaseCue[],
     cue: DatabaseCue,
     choice: CueChoice,
@@ -237,14 +238,23 @@ function planCueRevalue(
         // into the other changes which the cue is
         const value = cueLibraryValue(choice.value);
         const momentary = value ? isMomentaryValue(value) : cue.length !== null;
+        const length = momentary
+            ? tossCounts(value, choice.length ?? cue.length)
+            : null;
+        // The cue's own settings stay while it keeps its value
+        const keeps = cue.value === choice.value;
+        const settings =
+            choice.settings !== undefined
+                ? { ...choice.settings }
+                : keeps
+                  ? cue.settings
+                  : {};
         return planFacingEdit({
             cues,
             cueId: cue.id,
             part,
             change: {
-                length: momentary
-                    ? tossCounts(value, choice.length ?? cue.length)
-                    : null,
+                length,
                 transition: momentary
                     ? null
                     : storedTransition(
@@ -256,16 +266,12 @@ function planCueRevalue(
                                 : null,
                       ),
             },
-            set: {
-                value: choice.value,
-                // The cue's own settings stay while it keeps its value
-                settings:
-                    choice.settings !== undefined
-                        ? { ...choice.settings }
-                        : cue.value === choice.value
-                          ? cue.settings
-                          : {},
-            },
+            // A cue that becomes a toss turns once a count, as a new toss does (UI-40); one
+            // that stays what it is keeps how it was set
+            set:
+                value && !(keeps && choice.settings === undefined)
+                    ? libraryWrite(value, settings, length)
+                    : { value: choice.value, settings },
             relabelFor,
         });
     }

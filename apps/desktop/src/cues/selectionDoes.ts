@@ -19,6 +19,7 @@
  * it. Read from the same compile the lanes draw (`showCues.ts`). Pure.
  */
 import {
+    cueLibraryValue,
     defaultCueValue,
     heldAt,
     VISIBLE_OFF,
@@ -26,7 +27,7 @@ import {
     type CueSegment,
 } from "@openmarch/core";
 import type { CueKind } from "./cueChoice";
-import { LIBRARY_KINDS, type LibraryKind } from "./libraryCues";
+import { LIBRARY_KINDS, offeredToss, type LibraryKind } from "./libraryCues";
 
 export type DoesEntry =
     | {
@@ -127,7 +128,12 @@ export function selectionDoes({
             const value = seg?.value ?? null;
             const usual = defaultCueValue(kind, heldAt(compiled, id, count));
             if (!seg || value === null || value === usual) return null;
-            return { key: value, cueId: seg.cueId };
+            // An old double is its thing's one toss (`offeredToss`): one name for both
+            const known = cueLibraryValue(value);
+            return {
+                key: known ? offeredToss(known).id : value,
+                cueId: seg.cueId,
+            };
         });
         const pose = together(posed);
         if (pose === "mixed") out.push({ kind, state: "mixed" });

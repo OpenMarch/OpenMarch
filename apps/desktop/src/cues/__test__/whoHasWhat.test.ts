@@ -462,6 +462,22 @@ describe("whoHasWhat: Position and Posture (UI-36)", () => {
         ]);
     });
 
+    it("counts every toss under its thing's one Toss, an old double too (UI-40)", () => {
+        const cues = [
+            cue("equipment", 2, RIFLE, GUARD),
+            cue("position", 10, "builtin:rifle.toss2", [9, 10], { length: 2 }),
+            cue("position", 10, "builtin:rifle.toss1", [11], {
+                length: 6,
+                settings: { rotations: 6 },
+            }),
+        ];
+        const split = has("position", cues, 10, GUARD);
+        // The one chip counts all three: a double and a 6× are both a toss
+        expect(groups(split)[0]).toEqual(["builtin:rifle.toss1", [9, 10, 11]]);
+        expect(idsWith(split, ["builtin:rifle.toss1"])).toEqual([9, 10, 11]);
+        expect(idsWith(split, ["builtin:rifle.toss2"])).toEqual([]);
+    });
+
     it("keeps what was there while a change is still under way", () => {
         // Four counts of change land on count 12
         const cues = [cue("position", 12, DOWN, TRUMPETS, { transition: 5 })];

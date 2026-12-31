@@ -553,8 +553,8 @@ export default function FieldContextMenu({
     const showHints = useShowShortcutHints();
     const sides = useSideNamesStore();
     const open = at !== null;
-    /** Chosen: a cue tab, whose typed box takes the keyboard once the menu has closed */
-    const typeAfterClose = useRef(false);
+    /** Chosen: a cue tab, whose add menu opens once the menu has closed */
+    const addAfterClose = useRef(false);
     useSyncExternalStore(
         subscribeToActionHandlers,
         open ? handlerSnapshot : closedSnapshot,
@@ -935,8 +935,8 @@ export default function FieldContextMenu({
         </SubMenu>
     );
     /**
-     * Opens the toolbar tab in its mode (a cue tab switches to Animate), with a cue tab's typed
-     * box next to take the keyboard
+     * Opens the toolbar tab in its mode (a cue tab switches to Animate), with a cue tab's add
+     * menu next to open, ready to type in
      */
     const tabEntry = (id: TabEntry) => {
         const tab = TAB_ENTRIES[id];
@@ -947,7 +947,7 @@ export default function FieldContextMenu({
                 onSelect={() => {
                     // A cue tab is Animate's and a placing tab Write's: its mode shows first
                     openToolbarTab(tab);
-                    typeAfterClose.current = isCueTab(tab);
+                    addAfterClose.current = isCueTab(tab);
                 }}
                 className={MENU_ITEM_CLASS}
             >
@@ -1032,9 +1032,9 @@ export default function FieldContextMenu({
                     onCloseAutoFocus={(event) => {
                         event.preventDefault();
                         // Now the closed menu no longer holds the focus
-                        if (typeAfterClose.current)
-                            useToolbarTabStore.getState().setTypeNext(true);
-                        typeAfterClose.current = false;
+                        if (addAfterClose.current)
+                            useToolbarTabStore.getState().setAddNext(true);
+                        addAfterClose.current = false;
                     }}
                     {...KEEP_MENU_EVENTS}
                     className={

@@ -13,6 +13,7 @@ import {
     isStartingHome,
     itemAtCount,
     listItems,
+    pinnedHeadings,
     rowLines,
     type KindLine,
 } from "../list";
@@ -406,5 +407,67 @@ describe("the find box", () => {
     it("only finds people the list is about, and nobody when nothing matches", () => {
         expect(findPeople("brass", ROSTER, GUARD)).toEqual([]);
         expect(findPeople("zz9", ROSTER, everyone)).toEqual([]);
+    });
+});
+
+describe("the headings pinned over a scrolled list", () => {
+    const HEADING = 20;
+    const LINE = 24;
+    /** Items by type alone, laid out top to bottom */
+    const laid = (types: readonly ("mark" | "page" | "line")[]) => {
+        const items = types.map(
+            (type, i) =>
+                ({ type, key: `${type}:${i}` }) as ReturnType<
+                    typeof listItems
+                >[number],
+        );
+        let at = 0;
+        const shown = items.map((item, index) => {
+            const start = at;
+            at += item.type === "line" ? LINE : HEADING;
+            return { index, start, end: at };
+        });
+        return { items, shown };
+    };
+    const pinned = (
+        types: readonly ("mark" | "page" | "line")[],
+        top: number,
+    ) => {
+        const { items, shown } = laid(types);
+        const { headings, y } = pinnedHeadings(items, shown, top, HEADING);
+        return { keys: headings.map((item) => item.key), y };
+    };
+    // Page at 0, lines at 20 and 44, the next page at 68, its line at 88
+    const TWO_PAGES = ["page", "line", "line", "page", "line"] as const;
+
+    it("pins the page of the first line in view", () => {
+        expect(pinned(TWO_PAGES, 30)).toEqual({ keys: ["page:0"], y: 0 });
+    });
+
+    it("is pushed up by the next page's heading, never laid over it", () => {
+        // The next heading is 20 below the top: right under the pinned one
+        expect(pinned(TWO_PAGES, 48)).toEqual({ keys: ["page:0"], y: 0 });
+        // 4 px of the last line are left: the next heading has pushed the pinned one up 16
+        expect(pinned(TWO_PAGES, 64)).toEqual({ keys: ["page:0"], y: -16 });
+        // At the top, the next page is the one pinned
+        expect(pinned(TWO_PAGES, 68)).toEqual({ keys: ["page:3"], y: 0 });
+    });
+
+    it("pins a mark with its first page, and only that page", () => {
+        // Mark at 0, its page at 20, a line at 40, the next page at 64, its line at 84
+        const types = ["mark", "page", "line", "page", "line"] as const;
+        expect(pinned(types, 5)).toEqual({ keys: ["mark:0", "page:1"], y: 0 });
+        expect(pinned(types, 30)).toEqual({
+            keys: ["mark:0", "page:1"],
+            y: -6,
+        });
+        expect(pinned(types, 64)).toEqual({ keys: ["page:3"], y: 0 });
+    });
+
+    it("pins nothing for a list with nothing laid out", () => {
+        expect(pinnedHeadings([], [], 10, HEADING)).toEqual({
+            headings: [],
+            y: 0,
+        });
     });
 });

@@ -308,7 +308,7 @@ function buildEquipmentActions(): Record<EquipmentActionId, ActionDefinition> {
 /**
  * The cue library's Position and Posture values (core's `CUE_LIBRARY`; docs/timeline/ui.md,
  * UI-36), by key: `hornUp` is `builtin:horn.up` (`valueKey`). The definitions test checks they
- * match the library, so a value added there gets its command here.
+ * match what the library offers (`offeredValues`), so a value added there gets its command here.
  */
 export const POSITION_VALUE_KEYS = [
     "hornUp",
@@ -325,7 +325,6 @@ export const POSITION_VALUE_KEYS = [
     "riflePresent",
     "rifleDropSpin",
     "rifleToss1",
-    "rifleToss2",
     "sabreSet",
     "sabreToss1",
 ] as const;
@@ -818,73 +817,26 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
-    // Step entry (docs/timeline/ui.md UI-34): a switch in Animate's cue tabs. While it is on, the
-    // playhead moves on after each entry made at it, by the counts typed or one count, so a run of
-    // changes is typed without touching the timeline. Not saved. Unbound: no free key plainly
-    // says "step", and it is one click beside the Type box
-    cueStepEntry: {
-        labelKey: "actions.cues.stepEntry",
-        toggleOnKey: "actions.cues.stepEntryOn",
-        toggleOffKey: "actions.cues.stepEntryOff",
-        keywordsKey: "actions.cues.stepEntryKeywords",
+    // Add a cue (docs/timeline/ui.md, UI-40): opens the open cue tab's menu of what the selection
+    // can do, on the playhead's count, as marking counts on a lane's row opens it there. Its
+    // filter box takes what the Type box took ("toss 6x", "down 4"). A is free on the field
+    cueAdd: {
+        labelKey: "actions.cues.add",
+        keywordsKey: "actions.cues.addKeywords",
         category: "batchEdit",
         scope: "canvas",
-        defaultBindings: [],
+        defaultBindings: ["A"],
         ignoreRepeat: true,
     },
-    // Repeat (docs/timeline/ui.md, UI-37): the picked toss or spin written again and again, back
-    // to back, in one undo step. `times` is the total, the cue itself counted; without it (a key,
-    // a menu) the command bar asks. Beside Copy cue to playhead's key
-    cueRepeat: {
-        labelKey: "actions.cues.repeat",
-        keywordsKey: "actions.cues.repeatKeywords",
+    // Same again (UI-40): the picked toss or spin written once more, right after it (after the
+    // last of a picked run), as one undo step: the + after its block. Beside Copy to playhead's
+    // key
+    cueSameAgain: {
+        labelKey: "actions.cues.sameAgain",
+        keywordsKey: "actions.cues.sameAgainKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["$mod+Shift+D"],
-        ignoreRepeat: true,
-        params: [
-            {
-                key: "times",
-                labelKey: "actions.cues.params.times",
-                unit: "count",
-                default: 4,
-                range: { min: 2 },
-            },
-        ],
-    },
-    // The Toss tool (UI-38), a mode like Step entry in Animate's Position tab: while it's on, the
-    // tab shows its settings and Enter writes a toss on the playhead for everyone selected who can
-    // toss (the lanes take no toss drag, UI-39). T is free on the field (Tap tempo's T is the
-    // tempo editor's)
-    cueTossTool: {
-        labelKey: "actions.cues.tossTool",
-        toggleOnKey: "actions.cues.tossToolOn",
-        toggleOffKey: "actions.cues.tossToolOff",
-        keywordsKey: "actions.cues.tossKeywords",
-        category: "batchEdit",
-        scope: "canvas",
-        defaultBindings: ["T"],
-        ignoreRepeat: true,
-    },
-    // A toss of its own counts on the playhead: Enter while the tool is on
-    // (`TossToolKeys`), and the tool's button on a tablet. Unbound
-    cueTossAtPlayhead: {
-        labelKey: "actions.cues.tossAtPlayhead",
-        keywordsKey: "actions.cues.tossKeywords",
-        category: "batchEdit",
-        scope: "canvas",
-        defaultBindings: [],
-    },
-    // The tool's Rotations: a double for the groups that have one (rifles), or a single. Unbound
-    cueTossDouble: {
-        labelKey: "actions.cues.tossDouble",
-        toggleOnKey: "actions.cues.tossDoubleOn",
-        toggleOffKey: "actions.cues.tossDoubleOff",
-        keywordsKey: "actions.cues.tossKeywords",
-        category: "batchEdit",
-        scope: "canvas",
-        defaultBindings: [],
-        ignoreRepeat: true,
     },
     // Visible (fork #1245): the selection off the field, or back on, from the playhead. Unbound
     hideFromPlayhead: {

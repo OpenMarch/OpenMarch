@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { cuesAfterEdit } from "../cuePreview";
-import { cueRepeatRoom, planCueRepeat, repeatRoom } from "../cueRepeat";
+import {
+    cueRepeatRoom,
+    planCueRepeat,
+    planCuesRepeat,
+    repeatRoom,
+    repeatTail,
+} from "../cueRepeat";
 
 const SPIN = "builtin:flag.dropSpin";
 const PORT = "builtin:flag.port";
@@ -62,7 +68,7 @@ const after = (cues: DatabaseCue[], edit: ReturnType<typeof repeat>["edit"]) =>
         .map((c) => [countOf(c.beatId), c.value, c.length, c.marcherIds.join()])
         .sort((a, b) => (a[0] as number) - (b[0] as number));
 
-describe("Repeat (UI-37)", () => {
+describe("Same again (UI-40)", () => {
     it("writes the cue again back to back: a 2-count spin on count 1, 4 times, reaches count 9", () => {
         const spin = cue({});
         const { edit, copies, end } = repeat([spin], spin, 3);
@@ -208,7 +214,7 @@ describe("Repeat (UI-37)", () => {
         expect(repeat([spin], spin, 2.9).copies).toBe(2);
     });
 
-    it("measures room for something not written yet (the typed box)", () => {
+    it("measures room for something not written yet (the add menu's ×4)", () => {
         const port = cue({ id: 2, beatId: 109, value: PORT, marcherIds: [2] });
         expect(
             repeatRoom({
@@ -221,5 +227,92 @@ describe("Repeat (UI-37)", () => {
                 showEnd: SHOW_END,
             }),
         ).toEqual({ copies: 3, stoppedBy: "next", until: 9 });
+    });
+});
+
+describe("the + after a picked run (repeatTail, UI-40)", () => {
+    it("is after the one picked toss or spin, as long again", () => {
+        const spin = cue({});
+        expect(repeatTail([spin], countOf)).toEqual({
+            cues: [spin],
+            end: 3,
+            length: 2,
+            runs: 1,
+        });
+    });
+
+    it("is after the last of a run written back to back, and counts them", () => {
+        const run = [1, 3, 5, 7].map((count, i) =>
+            cue({ id: i + 1, beatId: 100 + count }),
+        );
+        expect(repeatTail(run, countOf)).toEqual({
+            cues: [run[3]],
+            end: 9,
+            length: 2,
+            runs: 4,
+        });
+    });
+
+    it("takes every picked cue that ends last: flags and rifles tossed as one", () => {
+        const flags = cue({ id: 1, length: 4 });
+        const rifles = cue({
+            id: 2,
+            length: 4,
+            value: "builtin:rifle.toss1",
+            marcherIds: [4, 5],
+        });
+        expect(repeatTail([flags, rifles], countOf)).toEqual({
+            cues: [flags, rifles],
+            end: 5,
+            length: 4,
+            // Two cues on one count are one of the run
+            runs: 1,
+        });
+    });
+
+    it("has none for a held value, or a cue whose count is gone", () => {
+        expect(
+            repeatTail([cue({ value: PORT, length: null })], countOf),
+        ).toBeNull();
+        expect(repeatTail([cue({ beatId: 5 })], countOf)).toBeNull();
+        expect(repeatTail([], countOf)).toBeNull();
+    });
+
+    it("writes the tail again for each group in one edit (Same again)", () => {
+        const flags = cue({ id: 1, length: 4, marcherIds: [1, 2] });
+        const rifles = cue({
+            id: 2,
+            length: 4,
+            value: "builtin:rifle.toss1",
+            settings: { rotations: 4 },
+            marcherIds: [4, 5],
+        });
+        const cues = [flags, rifles];
+        const tail = repeatTail(cues, countOf)!;
+        const edit = planCuesRepeat({
+            cues,
+            repeats: tail.cues.map((one) => ({
+                cue: one,
+                marcherIds: one.marcherIds,
+            })),
+            copies: 3,
+            countOf,
+            beatIdAt,
+            showEnd: SHOW_END,
+            relabelFor: names,
+        });
+        expect(edit?.deletedCueIds).toEqual([]);
+        expect(edit?.newCues).toHaveLength(6);
+        // Each copy is what it copies: the rifles' rotations with it
+        expect(
+            cuesAfterEdit(cues, edit)
+                .filter((c) => c.value === "builtin:rifle.toss1")
+                .map((c) => [countOf(c.beatId), c.length, c.settings]),
+        ).toEqual([
+            [1, 4, { rotations: 4 }],
+            [5, 4, { rotations: 4 }],
+            [9, 4, { rotations: 4 }],
+            [13, 4, { rotations: 4 }],
+        ]);
     });
 });

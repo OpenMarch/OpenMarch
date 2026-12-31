@@ -32,6 +32,28 @@ import {
     type EquipmentSet,
 } from "./equipment";
 import type { LaneTone, PoseTone } from "./kindRows";
+import {
+    isOffered,
+    isTossValue,
+    offeredToss,
+    ROTATIONS,
+    rotationsFor,
+    tossWrite,
+} from "./tossRotations";
+
+export {
+    clampRotations,
+    followRotations,
+    isOffered,
+    isTossValue,
+    offeredToss,
+    ROTATIONS,
+    rotationsFor,
+    tossFor,
+    tossRange,
+    tossRotations,
+    tossWrite,
+} from "./tossRotations";
 
 /** The cue kinds whose values come from the library */
 export const LIBRARY_KINDS = ["position", "posture"] as const;
@@ -100,41 +122,11 @@ export const isMomentaryValue = (value: CueValue | undefined): boolean =>
     value?.natural === "momentary";
 
 /**
- * How many turns a toss takes in the air, read from its id ("builtin:rifle.toss2" is a double);
- * null for anything that isn't a toss, a drop spin included: that stays in the hands.
+ * The values of `kind` a tab, a menu or a command offers: every one but an old double toss,
+ * which is kept only so cues written with it still read (`tossRotations.ts`).
  */
-const TOSS_ID = /\.toss(\d+)$/;
-export const tossRotations = (value: CueValue | undefined): number | null => {
-    if (!value || !isMomentaryValue(value)) return null;
-    const turns = TOSS_ID.exec(value.id);
-    return turns ? Number(turns[1]) : null;
-};
-
-/** Whether a value is a toss (UI-38): the lanes draw it as an arc from release to catch */
-export const isTossValue = (value: CueValue | undefined): boolean =>
-    tossRotations(value) !== null;
-
-/** The tosses a performer holding `held` has, in the library's order; none for a horn or a drum */
-export const tossesFor = (held: PerformerCarry): readonly CueValue[] =>
-    libraryValues("position").filter(
-        (value) => isTossValue(value) && value.fits.includes(held),
-    );
-
-/**
- * The toss someone holding `held` does for `rotations` turns: that toss where they have one, and
- * otherwise their single (flags and sabres have no double). Undefined where they have no toss.
- */
-export function tossValueFor(
-    held: PerformerCarry,
-    rotations = 1,
-): CueValue | undefined {
-    const tosses = tossesFor(held);
-    return (
-        tosses.find((value) => tossRotations(value) === rotations) ??
-        tosses.find((value) => tossRotations(value) === 1) ??
-        tosses[0]
-    );
-}
+export const offeredValues = (kind: LibraryKind): readonly CueValue[] =>
+    libraryValues(kind).filter(isOffered);
 
 /** The counts a toss or spin takes: its cue's, or the value's own */
 export const tossCounts = (
@@ -316,6 +308,18 @@ function landedAt(
     return landed;
 }
 
+/** Whether a segment's value is `value`: itself, or for a toss an old double of the same thing */
+const sameValue = (id: string | null | undefined, value: CueValue): boolean => {
+    if (id == null) return false;
+    if (id === value.id) return true;
+    const other = cueLibraryValue(id);
+    return (
+        other !== undefined &&
+        isTossValue(other) &&
+        offeredToss(other).id === value.id
+    );
+};
+
 /**
  * Whether every one of `marcherIds` already has `value` at `count`; with `settings`, set the
  * same way too (the value's defaults filled in on both sides).
@@ -338,8 +342,8 @@ export function libraryAlready({
     return marcherIds.every((id) => {
         const seg = landedAt(compiled.segments(id, value.type), count);
         return (
-            seg?.value === value.id &&
-            (wanted === null || settingsKey(value, seg.settings) === wanted)
+            sameValue(seg?.value, value) &&
+            (wanted === null || settingsKey(value, seg?.settings) === wanted)
         );
     });
 }
@@ -374,6 +378,32 @@ export function sharedSettingsAt({
     return shared;
 }
 
+/**
+ * The value and settings a new cue of `value` stores. A toss turns once a count unless its
+ * rotations are given (UI-40), and is always written as the one toss, never an old double; any
+ * other value is stored as given.
+ */
+export function libraryWrite(
+    value: CueValue,
+    settings: Readonly<Record<string, unknown>> = {},
+    /** A toss's counts */
+    counts: number | null = null,
+): { value: string; settings: Record<string, unknown> } {
+    if (!isTossValue(value))
+        return { value: value.id, settings: { ...settings } };
+    const given = settings[ROTATIONS];
+    return tossWrite(
+        value,
+        typeof given === "number"
+            ? given
+            : // An old double asked for by name keeps its two
+              isOffered(value)
+              ? rotationsFor(value, tossCounts(value, counts))
+              : (cueSettings(value)[ROTATIONS] as number),
+        settings,
+    );
+}
+
 /** Whether two cues of a library kind are the same sort: both lasting, or both a toss or spin */
 const sameSort = (length: number | null) => (cue: DatabaseCue) =>
     (cue.length === null) === (length === null);
@@ -383,7 +413,8 @@ const sameSort = (length: number | null) => (cue: DatabaseCue) =>
  * value replaces their lasting cue of the kind on that count, and a toss or spin their other toss
  * or spin there, whatever its counts (a cue left with nobody is deleted). Then they join the cue
  * there that sets the same thing the same way (its settings, lead-in and counts), or a new one is
- * made. Who the value fits is the caller's to decide (`fitsAt`): everyone given is written.
+ * made. Who the value fits is the caller's to decide (`fitsAt`): everyone given is written. A
+ * toss is stored with its rotations (`libraryWrite`).
  */
 export function planLibrarySet({
     cues,
@@ -413,16 +444,17 @@ export function planLibrarySet({
     const momentary = isMomentaryValue(value);
     const counts = momentary ? tossCounts(value, length) : null;
     const lead = momentary ? null : storedTransition(value, transition);
-    const wanted = JSON.stringify(settings);
+    const written = libraryWrite(value, settings, counts);
+    const wanted = JSON.stringify(written.settings);
     const target = landOn({
         cues,
         type: value.type,
         beatId,
         length: counts,
         sameKind: sameSort(counts),
-        value: value.id,
+        value: written.value,
         matches: (cue) =>
-            cue.value === value.id &&
+            cue.value === written.value &&
             cue.length === counts &&
             cue.transition === lead &&
             JSON.stringify(cue.settings) === wanted,
@@ -442,8 +474,8 @@ export function planLibrarySet({
         plan.newCues.push({
             type: value.type,
             beatId,
-            value: value.id,
-            settings: { ...settings },
+            value: written.value,
+            settings: written.settings,
             ...(counts === null ? {} : { length: counts }),
             ...(lead === null ? {} : { transition: lead }),
             marcherIds: [...marcherIds],

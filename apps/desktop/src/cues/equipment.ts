@@ -4,6 +4,7 @@
  * field menu, the lane and their tests read the same answers.
  */
 import {
+    cueLibraryValue,
     cueValueAt,
     EQUIPMENT_NONE,
     EQUIPMENT_USUAL,
@@ -16,6 +17,7 @@ import type {
 } from "@/db-functions/cues";
 import { itemValueId } from "./equipmentItems";
 import { SHOW_ASSET_REF_PREFIX } from "@/showAssets/ref";
+import { followRotations } from "./tossRotations";
 
 /**
  * What an Equipment command sets: a catalog item's key ("trumpet", "rifle"), "usual" for the
@@ -323,8 +325,22 @@ export function planCueChange({
     const length = change.length === undefined ? cue.length : change.length;
     const transition =
         change.transition === undefined ? cue.transition : change.transition;
-    const value = change.value ?? cue.value;
-    const settings = change.settings ?? cue.settings;
+    // A toss whose rotations match its counts keeps them matched as its counts change (UI-40)
+    const followed =
+        change.value === undefined &&
+        change.settings === undefined &&
+        cue.length !== null &&
+        length !== null &&
+        length !== cue.length
+            ? followRotations({
+                  value: cueLibraryValue(cue.value),
+                  settings: cue.settings,
+                  from: cue.length,
+                  to: length,
+              })
+            : null;
+    const value = followed?.value ?? change.value ?? cue.value;
+    const settings = followed?.settings ?? change.settings ?? cue.settings;
     const sameSettings =
         JSON.stringify(settings) === JSON.stringify(cue.settings);
     if (

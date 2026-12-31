@@ -217,7 +217,14 @@ export type CueSettingField =
           options: readonly string[];
           default: string;
       }
-    | { key: string; kind: "number"; default: number };
+    | {
+          key: string;
+          kind: "number";
+          default: number;
+          /** The least and the most it can be set to, where it has a limit */
+          min?: number;
+          max?: number;
+      };
 
 /** A value a cue of one type can set, with the rules for where it applies. */
 export interface CueValue {

@@ -31,6 +31,7 @@ import {
     findPeople,
     itemAtCount,
     listItems,
+    pinnedHeadings,
     rowLines,
     type KindLine,
     type ListItem,
@@ -489,16 +490,7 @@ function Lines({
     const virtual = virtualizer.getVirtualItems();
     // The headings of the first line in view, pinned over the top as the list scrolls
     const top = virtualizer.scrollOffset ?? 0;
-    const firstIndex =
-        virtual.find((item) => item.end > top)?.index ?? virtual[0]?.index ?? 0;
-    const pinned: ListItem<CueKind>[] = [];
-    for (let i = firstIndex; i >= 0 && pinned.length < 2; i--) {
-        const item = items[i]!;
-        if (item.type === "line") continue;
-        if (pinned.some((p) => p.type === item.type)) break;
-        pinned.unshift(item);
-        if (item.type === "mark") break;
-    }
+    const pinned = pinnedHeadings(items, virtual, top, HEADING);
     const heading = (item: ListItem<CueKind>) =>
         item.type === "mark" ? (
             <div
@@ -677,16 +669,22 @@ function Lines({
                     })}
                 </div>
             </div>
-            {pinned.length > 0 && top > 0 && (
+            {pinned.headings.length > 0 && top > 0 && (
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0 top-0 z-[1]"
+                    className="pointer-events-none absolute inset-x-0 top-0 z-[1] overflow-hidden"
+                    style={{ height: pinned.headings.length * HEADING }}
                 >
-                    {pinned.map((item) => (
-                        <div key={item.key} style={{ height: HEADING }}>
-                            {heading(item)}
-                        </div>
-                    ))}
+                    <div
+                        data-testid={`${testId}-list-pinned`}
+                        style={{ transform: `translateY(${pinned.y}px)` }}
+                    >
+                        {pinned.headings.map((item) => (
+                            <div key={item.key} style={{ height: HEADING }}>
+                                {heading(item)}
+                            </div>
+                        ))}
+                    </div>
                 </div>
             )}
         </div>

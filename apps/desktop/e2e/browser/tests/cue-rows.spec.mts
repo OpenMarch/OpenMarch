@@ -48,7 +48,11 @@ const RIFLE = "builtin:equipment.rifle";
 
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
-const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
+/** Changes what the picked cue is, from its name in the settings line (UI-40) */
+async function changeTo(page: Page, key: string) {
+    await page.getByTestId("cue-settings-what").click();
+    await page.getByTestId(`cue-what-${key}`).click();
+}
 /** The brass's cue as the trumpets' row draws it */
 const brassOnTrumpets = (page: Page) =>
     cueBlock(page, "equipment", BAND_CUES.brassDown, ROW.section("Trumpet"));
@@ -432,12 +436,12 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
         "aria-checked",
         "true",
     );
-    // And the chips say they change it
-    await expect(page.getByTestId("cue-change-to")).toHaveText("Change to");
-    await expect(page.getByTestId("cue-adds-to")).toHaveCount(0);
+    // The chips never change the picked cue (UI-40): its name in the settings line does
+    await expect(page.getByTestId("cue-change-to")).toHaveCount(0);
+    await expect(page.getByTestId("cue-settings-what")).toHaveText("Nothing");
     await page.screenshot({ path: test.info().outputPath("only-all.png") });
 
-    await chip(page, "rifle").click();
+    await changeTo(page, "rifle");
     const rest = BRASS.filter((id) => !BAND.trumpets.includes(id)).join(",");
     await expect
         .poll(async () =>
@@ -457,7 +461,7 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
         "true",
     );
     await expect(scope).toHaveCount(0);
-    await expect(chip(page, "rifle")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("cue-settings-what")).toHaveText("Rifle");
     const made = (await equipmentCues(show)).find(
         (c) => c.beat_id === 21 && c.value === RIFLE,
     )!;
@@ -493,7 +497,7 @@ test("All changes the cue for everyone it was made for", async ({ show }) => {
         "true",
     );
 
-    await chip(page, "rifle").click();
+    await changeTo(page, "rifle");
     await expect
         .poll(async () =>
             (await equipmentCues(show))
@@ -544,7 +548,7 @@ test("a Facing cue made for more than the selection has the switch too: All turn
         "All 48 performers",
     );
     await page.getByTestId("cue-scope-all").click();
-    await chip(page, "side2").click();
+    await changeTo(page, "side2");
     await expect
         .poll(async () =>
             (await facingCues(show)).map((c) => [c.id, c.value, c.who]),
@@ -563,7 +567,7 @@ test("Only turns the selected alone, as an edit to a partly selected Facing cue 
 }) => {
     const { page } = show;
     await pickBandTurn(page);
-    await chip(page, "side2").click();
+    await changeTo(page, "side2");
     await expect
         .poll(async () => (await facingCues(show)).map((c) => [c.value, c.who]))
         .toEqual([

@@ -17,10 +17,15 @@ const choice = (
     fallback = options[0]!,
 ): CueSettingField => ({ key, kind: "choice", options, default: fallback });
 
-const number = (key: string, fallback = 0): CueSettingField => ({
+const number = (
+    key: string,
+    fallback = 0,
+    range: { min?: number; max?: number } = {},
+): CueSettingField => ({
     key,
     kind: "number",
     default: fallback,
+    ...range,
 });
 
 /** Every carry: values that fit any performer. */
@@ -65,19 +70,37 @@ const position = (
         ...extra,
     });
 
-/** A toss or spin: momentary only, for `length` counts unless its cue says. */
+/**
+ * A toss or spin: momentary only, for `length` counts unless its cue says. A toss also has
+ * `rotations`: how many times the equipment turns in the air unless its cue says, and the most
+ * that thing can be thrown for. A drop spin stays in the hands and has none.
+ */
 const toss = (
     id: string,
     name: string,
     label: string,
     fits: readonly PerformerCarry[],
     length: number,
+    rotations?: { default: number; max: number },
 ): CueValue =>
     lasting(id, "position", name, label, fits, {
         natural: "momentary",
         locked: true,
         defaultLength: length,
+        ...(rotations && {
+            settings: [
+                number("rotations", rotations.default, {
+                    min: 1,
+                    max: rotations.max,
+                }),
+            ],
+        }),
     });
+
+/** The most rotations each thing is tossed for */
+const FLAG_TOSS_MAX = 4;
+const RIFLE_TOSS_MAX = 10;
+const SABRE_TOSS_MAX = 6;
 
 /**
  * A Facing value: lasting only, and instant (a snap) unless its cue gives a transition (fork
@@ -194,14 +217,28 @@ export const CUE_LIBRARY: readonly CueValue[] = [
     position("flag.set", "Flag set", "Set", FLAG),
     position("flag.port", "Flag port", "Port", FLAG),
     toss("flag.dropSpin", "Flag drop spin", "Drop", FLAG, 2),
-    toss("flag.toss1", "Flag single toss", "1x", FLAG, 2),
+    toss("flag.toss1", "Flag single toss", "1x", FLAG, 2, {
+        default: 1,
+        max: FLAG_TOSS_MAX,
+    }),
     position("rifle.portArms", "Port arms", "Port", RIFLE),
     position("rifle.present", "Present", "Pres", RIFLE),
     toss("rifle.dropSpin", "Rifle drop spin", "Drop", RIFLE, 2),
-    toss("rifle.toss1", "Rifle single toss", "1x", RIFLE, 2),
-    toss("rifle.toss2", "Rifle double toss", "2x", RIFLE, 2),
+    toss("rifle.toss1", "Rifle single toss", "1x", RIFLE, 2, {
+        default: 1,
+        max: RIFLE_TOSS_MAX,
+    }),
+    // Kept so cues written before a toss had rotations read as they did: a toss is now
+    // `rifle.toss1` with its `rotations` set
+    toss("rifle.toss2", "Rifle double toss", "2x", RIFLE, 2, {
+        default: 2,
+        max: RIFLE_TOSS_MAX,
+    }),
     position("sabre.set", "Sabre set", "Set", SABRE),
-    toss("sabre.toss1", "Sabre single toss", "1x", SABRE, 2),
+    toss("sabre.toss1", "Sabre single toss", "1x", SABRE, 2, {
+        default: 1,
+        max: SABRE_TOSS_MAX,
+    }),
     lasting("silk.plain", "silk", "Plain silk", "Plain", FLAG),
     lasting("look.band", "look", "Band look", "Band", ALL_CARRIES),
     lasting("look.guard", "look", "Guard look", "Guard", ALL_CARRIES),

@@ -1,5 +1,5 @@
-import { CUE_LIBRARY, equipmentCatalog } from "@openmarch/core";
-import { valueKey } from "@/cues/libraryCues";
+import { equipmentCatalog } from "@openmarch/core";
+import { offeredValues, valueKey } from "@/cues/libraryCues";
 import { describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionLabel } from "../labels";
@@ -96,10 +96,9 @@ describe("ACTIONS", () => {
         await tolgee.run();
         const t = (key: string, params?: Record<string, unknown>) =>
             tolgee.t(key, params as never);
-        const keysOf = (type: string) =>
-            CUE_LIBRARY.filter((v) => v.type === type).map((v) =>
-                valueKey(v.id),
-            );
+        // The values offered when adding: the old double toss is read, never added (UI-40)
+        const keysOf = (type: "position" | "posture") =>
+            offeredValues(type).map((v) => valueKey(v.id));
         expect([...POSITION_VALUE_KEYS]).toEqual(keysOf("position"));
         expect([...POSTURE_VALUE_KEYS]).toEqual(keysOf("posture"));
         const names = en.cues.pose as Record<string, string>;

@@ -1860,7 +1860,9 @@ from it. The spec still wins on the model; this file decides presentation.
   trip to the timeline per change: choose, move the playhead, choose again. With the **Step**
   switch on, an entry that adds a cue moves the playhead on by itself, so a sequence is typed
   or pressed without leaving the toolbar: "flag", Enter, "rifle", Enter, "sabre", Enter. No
-  schema, migration or file format change.
+  schema, migration or file format change. **Replaced by UI-40**: the Step switch, the Type
+  box and everything below are gone. Counts are marked on a row and what happens there is
+  picked from a menu; the menu's filter box reads what the Type box read.
   - **The switch.** A chip beside the Type box in every cue tab, with an arrow-to-a-line icon
     and the word **Step**; pressed, it has the accent tint the chosen chips have. It is off
     when the app opens and is not saved (it lives for the session), and the cue tabs share
@@ -2181,7 +2183,10 @@ from it. The spec still wins on the model; this file decides presentation.
   spin; Repeat writes the run in one gesture: "Drop spin for 2" on count 1, repeated four
   times, is drop spins back to back up to count 9. The design details below are _lead
   defaults_ from a sketch the owner has seen. No schema, migration, file format or core type
-  change: the copies are plain cues.
+  change: the copies are plain cues. **Replaced by UI-40**: the Times field, the Repeat
+  button and "Repeat cue…" are gone. The **+** after a picked toss or spin, "Same again" and
+  "x4" typed in the add menu write the same run; "What repeats", "How many fit" and "Who it
+  is for" below are still the rule (`cueRepeat.ts`).
   - **What repeats.** A picked cue with a length in the Position lane: a toss or a spin. A
     lasting cue has no Repeat (there is nothing to put back to back), nor has a cue of
     another kind, and the command says so ("Only a toss or a spin repeats").
@@ -2234,6 +2239,10 @@ from it. The spec still wins on the model; this file decides presentation.
   held" and the drag half of "Tablet" are gone. The chip, Rotations, "After a toss",
   "Without dragging" (Enter and Toss here), "Typed" and "Add selected reaches who the cue
   fits" stand: the tool is now what arms Enter and shows Rotations and Toss here.
+  **Replaced by UI-40**: the Toss tool, its chip, the 1× | 2× switch, Toss here, Enter and
+  the key T are gone. A toss is added as anything else is (mark the counts, pick Toss) and
+  its rotations are a number on its settings line. "Add selected reaches who the cue fits"
+  and the lead-in's limit stand.
   - **The chip.** **Toss** sits beside Step in the Position tab, with an arc icon, while
     someone the tab is about holds a flag, a rifle or a sabre on the playhead's count (and
     for as long as the tool is on). It is a mode as Step is: pressed while on, pressed again
@@ -2458,6 +2467,106 @@ from it. The spec still wins on the model; this file decides presentation.
     lead-in drags) and `rows/labelFit.ts`. `cues/kindRows.ts` keeps only what the Facing lane
     uses. `cue-rows.spec.mts`, `cue-dense.spec.mts` and `cue-big.spec.mts` hold it to these
     rules on a band of 48, on 6,144 cues and on a show of 250.
+
+- **UI-40: Mark the counts, then pick what happens there (project owner, 2026-12-30).** Owner:
+  "step is confusing... that UI doesn't make sense to me and is really hard to learn. I think
+  the toss stuff is pretty complicated too", and "rifles should go up to a 10x toss that takes
+  10 counts right? like how do we do that in the app now". Three ways of adding a move (the
+  Step switch, the Toss tool, Repeat) become one rule: **drag across the counts on a row, then
+  pick what happens there.** This replaces UI-34, the controls of UI-37 and UI-38; each says so
+  where it applies. The details are _lead defaults_. No schema, migration, file format or IPC
+  change. One additive change to the core cue library: a number setting can have a least and
+  a most, and every toss has a number setting `rotations`.
+  - **One toss, 1× to 10×.** Each thing that can be tossed has one **Toss**. How often it
+    turns in the air is the cue's `rotations`: up to 10 for a rifle, 6 for a sabre, 4 for a
+    flag. A toss is written as its thing's `toss1` value with `settings.rotations`. The old
+    double (`rifle.toss2`) is no longer offered when adding; a cue that has it reads as a 2×
+    toss, and turning its rotations rewrites it as the one toss.
+  - **Rotations follow the counts until they are set by hand.** A new toss turns once a
+    count: ten counts is a 10× for a rifle, and a 4× for a flag, which takes no more. While a
+    toss's rotations are what its counts give, they follow when it is made longer or shorter
+    (an edge drag, the counts' − and +). Once they are set to something else they stay. The
+    rule is stateless: "if they matched before the change, they match after"
+    (`followRotations`).
+  - **Its name says it.** "Toss" for one rotation, "Toss 6×" for more, on the row's block, in
+    the list, in the readout and in the menu. The tones are unchanged.
+  - **Marking counts.** In the lane whose tab is open, a press on a row's bare space and a
+    drag marks whole counts, outlined in the accent color and named as they grow ("Counts
+    9–18 · 10 counts"); a click marks one count. On release the **add menu** opens at the
+    marked counts, and the playhead moves to the first of them. The name over the outline is
+    there only while dragging: once the menu is open its heading says the counts.
+  - **Where a row is covered.** What a row's people hold (a pale block) covers most of a
+    row, so a drag that starts on one that isn't picked marks counts too. A click on it
+    picks it; once picked its body drags it, and a second click on it opens the add menu on
+    the clicked count, which is how one count is marked where there is no bare space. A
+    double-click still opens the list, so that second click only counts when it comes more
+    than half a second after the pick. A toss or a spin (a solid block) always drags, as do
+    every block's edges and lead-in handle. The map, the names, the list and scrolling are
+    untouched. A lane with no cue yet shows its rows, so the first cue is added the same way.
+  - **The add menu** has the palette's look. Its heading says who and which counts, with −
+    and + that mark fewer or more. Under a filter box it lists what the row's people can do
+    in this tab's kind on the first marked count: what fits what they hold. A row whose
+    people hold different things (Color Guard: flags, rifles, sabres) gets one **Toss** line
+    first, which writes each group its own toss in one step, then each group's values under
+    its own heading. Each line says quietly what it would write ("10 counts", "over 4
+    counts"), and a toss is named with the rotations it would get ("Toss 10×"). The arrow keys
+    move through the lines, Enter picks, Escape closes the menu and lets go of the counts.
+    The line in hand previews on the field.
+  - **What a pick writes**, as one undo step, for the row's people (the Selected row is the
+    selection). A toss or a spin lasts the marked counts. A held value (a position, a
+    posture, a turn) changes over the marked counts and lands on the count after the last, so
+    the marked counts are its lead-in; on one marked count it lands there with the value's own
+    change, as a chip's does. Equipment is held for the marked counts, or until their next
+    change when one count is marked. Hidden and shown start on the first marked count. A
+    value is written only for the people it fits. The menu always adds: it never changes the
+    picked cue.
+  - **The filter box reads what the Type box read.** "toss 6" is a toss for 6 counts (a 6×),
+    "toss 6x" a toss of 6 rotations, "toss 6x 8" or "6x toss 8" 6 rotations over 8 counts,
+    "down 4" Horns down over 4 counts, "rifle 8" a rifle for 8, "spin 2 x4" four spins back to
+    back, "90 4" a turn to 90° over 4. Counts typed win over the counts marked.
+  - **After adding**, the new cue is picked, and a toss or a spin shows a **+** just past its
+    end. A click on the + opens the menu for the same people on the next stretch of the same
+    length, with **Same again** as its first line. A drag on the + to the right writes the
+    move again back to back, one for each length the pointer passes, as many as fit, with
+    "×4" shown while it is dragged; releasing writes them in one undo step. The run stays
+    picked and the + moves to its end.
+  - **Changing is the picked cue's own line.** Picking a block shows, in the toolbar line:
+    what it is, as a button whose menu changes it to another value that fits its people; its
+    counts with − and +; for a toss, **Rotations** with − and + up to what its thing takes;
+    the lead-in of a held value; Only | All; the menu button; delete. Dragging a block moves
+    it and an edge changes its length, as before.
+  - **The chips always add.** A chip sets the selection at the playhead, whatever is picked
+    (the outlined "Change to" row of UI-30 is gone), and there is one Toss chip per thing
+    held. **Add** in every cue tab (the key **A**, "Add cue…" in the palette) opens the add
+    menu at the playhead's count for the selection, one count long; it takes the Type box's
+    place. **Same again** is Mod+Shift+D. Mod+D (copy to the playhead), Alt+arrows, `,` and
+    `.` are unchanged. The field's right-click entry for a cue tab opens the tab with its
+    add menu open, where it used to put the cursor in the Type box.
+  - **What is gone.** The Step switch and stepping; the Toss tool, its chip, Rotations 1× |
+    2×, Toss here, Enter-to-toss and the key T; the Times field, the Repeat button and "Repeat
+    cue…"; the Type box; chips that change the picked cue.
+  - **Tablet.** A finger's drag along a row still scrolls the timeline, so counts are not
+    marked by dragging there: a long press on a row's bare space opens the add menu for that
+    count (its − and + mark more), and Add in the tab's panel opens it for the selection at
+    the playhead. The menu's lines, its steppers, the + after a toss and the settings line's
+    steppers are a finger's size (44 px). The filter box takes the keyboard only when tapped.
+    The + stands clear of the block's end there, so the end handle's 44 px and the +'s don't
+    overlap. The menu stays open when focus moves elsewhere (a long press ends with the
+    browser focusing the timeline); a press outside it or Escape closes it.
+  - **How.** `cues/tossRotations.ts` is the rotations rule and `cues/cueAdd.ts` what the menu
+    lists and where a pick lands (`addEntries`, `typedEntries`, `addLanding`, `planAdd`);
+    `cues/cueMark.ts` the counts a drag marks, which press marks, and the +'s rows and copies;
+    all pure and unit-tested. `cues/cueAddStore.ts` holds the marked counts while the menu is
+    open. `toolbar/cues/CueAddMenu.tsx` is the menu, `CueSettings.tsx` the picked cue's line
+    (`ValueChanger`, `Rotations`), `timeline/cues/CueLanes.tsx` the marking, the outline and
+    the +. `useCueCommands` (`add`, `revalue`, `setRotations`, `repeat`) writes them, and the
+    `cueAdd` and `cueSameAgain` actions reach them. `cue-add.spec.mts` holds it to these
+    rules.
+  - **Fixed on the way: the list's pinned heading.** A page's heading pinned over the top
+    of the exact-moves list stayed there until the last pixel of that page's last line had
+    gone, lying over the next page's own heading, so for a stretch of scrolling a line read
+    as being on the page before. The next heading now pushes the pinned one up and out as
+    it arrives (`pinnedHeadings` in `cues/rows/list.ts`).
 
 ## Mapping the spec onto the view model
 

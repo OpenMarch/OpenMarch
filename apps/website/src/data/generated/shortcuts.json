@@ -1499,7 +1499,24 @@
                     ]
                 },
                 {
-                    "label": "Repeat cue…",
+                    "label": "Add cue…",
+                    "other": [
+                        {
+                            "keys": [
+                                "A"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "A"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Same again",
                     "other": [
                         {
                             "keys": [
@@ -1515,23 +1532,6 @@
                                 "⇧",
                                 "⌘",
                                 "D"
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "label": "Toss tool",
-                    "other": [
-                        {
-                            "keys": [
-                                "T"
-                            ]
-                        }
-                    ],
-                    "mac": [
-                        {
-                            "keys": [
-                                "T"
                             ]
                         }
                     ]
@@ -3819,7 +3819,24 @@
                     ]
                 },
                 {
-                    "label": "Repeat cue…",
+                    "label": "Add cue…",
+                    "other": [
+                        {
+                            "keys": [
+                                "A"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "A"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Same again",
                     "other": [
                         {
                             "keys": [
@@ -3835,23 +3852,6 @@
                                 "⇧",
                                 "⌘",
                                 "D"
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "label": "Toss tool",
-                    "other": [
-                        {
-                            "keys": [
-                                "T"
-                            ]
-                        }
-                    ],
-                    "mac": [
-                        {
-                            "keys": [
-                                "T"
                             ]
                         }
                     ]

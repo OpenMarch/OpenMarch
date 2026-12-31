@@ -10,6 +10,7 @@ import {
     waitForSettledField,
 } from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
+import { addFilter, addLines, addMenu } from "../cueAdd.mjs";
 
 // The toolbar's who button and cue tabs: pick who, choose what, and the timeline says when. The
 // field previews a choice while it's pointed at or typed; nothing is saved until it's chosen.
@@ -135,17 +136,19 @@ test("who, then what: a section picked in the who panel takes rifles at the play
     await expect.poll(() => cues(show)).toEqual([]);
 });
 
-test("a typed turn previews on the field, and Enter saves it", async ({
+test("a turn typed in the add menu previews on the field, and Enter saves it", async ({
     show,
 }) => {
     const { page } = show;
     await pickWho(page, "Trumpet");
     await openTab(page, "Facing");
-    const box = page.getByTestId("cue-typed-box");
+    // Add lists what they can do on the playhead's count; its box reads a name with counts
+    await page.getByTestId("cue-add-button").click();
+    await expect(addMenu(page)).toBeVisible();
+    const box = addFilter(page);
+    await expect(box).toBeFocused();
     await box.fill("back 4");
-    await expect(page.getByTestId("cue-typed-says")).toHaveText(
-        "Back, turning over 4 counts",
-    );
+    expect(await addLines(page)).toEqual([["back", "Back · over 4 counts"]]);
     await shot(page, "typing");
     // Only previewed so far
     expect(await cues(show)).toEqual([]);
@@ -305,7 +308,7 @@ test("Write has the placing tabs and Animate the cue tabs, each keeping its open
     await selected("Facing");
 });
 
-test("the right-click menu opens a tab ready to type, and Enter sets it", async ({
+test("the right-click menu opens a tab with its add menu ready to type, and Enter sets it", async ({
     show,
 }) => {
     const { page } = show;
@@ -325,8 +328,8 @@ test("the right-click menu opens a tab ready to type, and Enter sets it", async 
         "aria-checked",
         "true",
     );
-    const box = page.getByTestId("cue-typed-box");
-    await expect(box).toBeFocused();
+    await expect(addMenu(page)).toBeVisible();
+    await expect(addFilter(page)).toBeFocused();
     await page.keyboard.type("rifle");
     await page.keyboard.press("Enter");
     await expect

@@ -6,6 +6,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { transitionForTurn, turnCounts } from "@/cues/cueEdges";
+import { compileShowCues } from "@/cues/showCues";
 import { deleteRemoves, type CueCommands } from "@/cues/useCueCommands";
 import { whoName } from "@/cues/whoName";
 import { registerActionHandler } from "@/shortcuts/registry";
@@ -13,6 +14,7 @@ import { CueMenuAt } from "@/components/timeline/cues/CueMenu";
 import type { ActionId } from "@/shortcuts/definitions";
 import ChipRow from "../ChipRow";
 import CueSettings from "../CueSettings";
+import { useCueWords } from "../useCueWords";
 
 /** Three trumpets and a tuba; the saved group Brass is all four */
 const MARCHERS = [
@@ -47,10 +49,23 @@ const CUE: DatabaseCue = {
     updatedAt: "a",
 };
 
+/** Beat `n` is count `n - 1`, and the show has 32 counts */
+const BEATS = Array.from({ length: 33 }, (_, i) => ({
+    id: i,
+    position: i,
+    duration: i === 0 ? 0 : 0.5,
+}));
+/** The show as the editor reads it, with these cues in it */
+const showOf = (cues: readonly DatabaseCue[]) => ({
+    marchers: MARCHERS,
+    cues,
+    ...compileShowCues(MARCHERS, BEATS, cues),
+});
+
 /** The commands as the cue tab hands them over, with the brass's cue picked */
 const commands = (over: Partial<CueCommands>): CueCommands =>
     ({
-        show: { marchers: MARCHERS },
+        show: showOf(over.picked ?? [over.cue ?? CUE]),
         cue: CUE,
         picked: [over.cue ?? CUE],
         editing: CUE,
@@ -58,21 +73,24 @@ const commands = (over: Partial<CueCommands>): CueCommands =>
         scope: "only",
         selectedIds: [],
         facingIds: [],
-        // No room to repeat unless a test gives some (UI-37)
-        repeatRoom: () => null,
         // No limit on a change's counts unless a test gives one (UI-36)
         leadRoom: () => null,
         ...over,
     }) as unknown as CueCommands;
 
-const renderSettings = (
-    over: Partial<CueCommands>,
-    kind: "equipment" | "facing" | "position" | "posture" = "equipment",
-) =>
+type Kind = "equipment" | "facing" | "position" | "posture";
+
+/** The line as the cue tab mounts it: the tab's own words handed down */
+function Line({ kind, over }: { kind: Kind; over: Partial<CueCommands> }) {
+    const words = useCueWords(undefined);
+    return <CueSettings kind={kind} commands={commands(over)} words={words} />;
+}
+
+const renderSettings = (over: Partial<CueCommands>, kind: Kind = "equipment") =>
     render(
         <TolgeeProvider tolgee={tolgee}>
             <QueryClientProvider client={new QueryClient()}>
-                <CueSettings kind={kind} commands={commands(over)} />
+                <Line kind={kind} over={over} />
             </QueryClientProvider>
         </TolgeeProvider>,
     );
@@ -136,14 +154,14 @@ describe("who a change to the picked cue is for (UI-30)", () => {
             rerender(
                 <TolgeeProvider tolgee={tolgee}>
                     <QueryClientProvider client={new QueryClient()}>
-                        <CueSettings
+                        <Line
                             kind="equipment"
-                            commands={commands({
+                            over={{
                                 part: [1, 2, 3],
                                 scope: "all",
                                 selectedIds: [1, 2, 3],
                                 facingIds: [1, 2, 3],
-                            })}
+                            }}
                         />
                     </QueryClientProvider>
                 </TolgeeProvider>,
@@ -796,83 +814,6 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
         expect(toss.queryByTestId("cue-settings-lasts")).toBeNull();
     });
 
-    it("offers Repeat for a toss or spin, never for a lasting cue (UI-37)", () => {
-        const ran: unknown[] = [];
-        const off = registerActionHandler("cueRepeat", {
-            run: (args) => {
-                ran.push(args?.times);
-            },
-            isEnabled: () => true,
-        });
-        try {
-            const lasting = line(pose({}));
-            expect(lasting.queryByTestId("cue-settings-repeat")).toBeNull();
-            cleanup();
-            // Room for five more: six in all
-            const toss = line(
-                pose({ value: "builtin:flag.toss1", length: 2 }),
-                {
-                    repeatRoom: () => ({
-                        copies: 5,
-                        stoppedBy: "next",
-                        until: 13,
-                    }),
-                },
-            );
-            const times = toss.getByTestId(
-                "cue-settings-times",
-            ) as HTMLInputElement;
-            // It starts on four in all: the picked one and three more
-            expect(times.value).toBe("4");
-            expect(times.title).toBe("Up to 6 fit before their next cue");
-            fireEvent.click(toss.getByTestId("cue-settings-repeat-run"));
-            expect(ran).toEqual([4]);
-            // Never more than fit, nor fewer than one copy
-            fireEvent.change(times, { target: { value: "40" } });
-            fireEvent.blur(times);
-            expect(times.value).toBe("6");
-            fireEvent.change(times, { target: { value: "1" } });
-            fireEvent.keyDown(times, { key: "Enter" });
-            expect(times.value).toBe("2");
-            expect(ran).toEqual([4, 2]);
-        } finally {
-            off();
-        }
-    });
-
-    it("greys Repeat out with the action's reason where nothing fits (UI-37)", () => {
-        const off = registerActionHandler("cueRepeat", {
-            run: () => {},
-            isEnabled: () => false,
-            disabledReason: () => "No room to repeat it",
-        });
-        try {
-            const toss = line(
-                pose({ value: "builtin:flag.toss1", length: 2 }),
-                {
-                    repeatRoom: () => ({
-                        copies: 0,
-                        stoppedBy: "end",
-                        until: 4,
-                    }),
-                },
-            );
-            expect(
-                (toss.getByTestId("cue-settings-times") as HTMLInputElement)
-                    .disabled,
-            ).toBe(true);
-            const run = toss.getByTestId("cue-settings-repeat-run");
-            expect(run.getAttribute("aria-disabled")).toBe("true");
-            // Its reason is what describes it, as every greyed-out action button's
-            const reason = document.getElementById(
-                run.getAttribute("aria-describedby") ?? "",
-            );
-            expect(reason?.textContent).toBe("No room to repeat it");
-        } finally {
-            off();
-        }
-    });
-
     it("leaves several cues that differ empty until a number is typed", () => {
         const cues = [
             pose({ id: 7, transition: 5 }),
@@ -896,31 +837,233 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
     });
 });
 
-describe("the chips while they change the picked cue (UI-30)", () => {
+describe("a toss's rotations (UI-40)", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    afterEach(() => {
+        cleanup();
+        useCueSelectionStore.getState().pick(null);
+    });
+    const toss = (over: Partial<DatabaseCue>): DatabaseCue => ({
+        ...CUE,
+        type: "position",
+        value: "builtin:rifle.toss1",
+        length: 6,
+        ...over,
+    });
+    const line = (cues: DatabaseCue[]) => {
+        useCueSelectionStore.getState().pickAlike(cues[0]!, cues.slice(1));
+        const setRotations = vi.fn();
+        const view = renderSettings(
+            { cue: cues[0]!, editing: cues[0]!, picked: cues, setRotations },
+            "position",
+        );
+        return {
+            ...view,
+            setRotations,
+            field: () =>
+                view.getByTestId(
+                    "cue-settings-rotations-count",
+                ) as HTMLInputElement,
+            fewer: () =>
+                view.getByTestId(
+                    "cue-settings-rotations-fewer",
+                ) as HTMLButtonElement,
+            more: () =>
+                view.getByTestId(
+                    "cue-settings-rotations-more",
+                ) as HTMLButtonElement,
+        };
+    };
+
+    it("shows a toss's rotations beside its counts, with − and +", () => {
+        const view = line([toss({ settings: { rotations: 6 } })]);
+        expect(view.getByTestId("cue-settings-rotations").textContent).toBe(
+            "Rotations",
+        );
+        expect(view.field().value).toBe("6");
+        expect(view.field().getAttribute("aria-label")).toBe("Rotations");
+        fireEvent.click(view.more());
+        expect(view.setRotations).toHaveBeenLastCalledWith(7);
+        // The cue here never changes, as between a click and its write landing: the next
+        // click counts on from what was asked
+        fireEvent.click(view.more());
+        expect(view.setRotations).toHaveBeenLastCalledWith(8);
+        fireEvent.click(view.fewer());
+        expect(view.setRotations).toHaveBeenLastCalledWith(7);
+        // Its counts are beside it, their own field
+        expect(
+            (view.getByTestId("cue-settings-counts") as HTMLInputElement).value,
+        ).toBe("6");
+    });
+
+    it("reads one rotation without any stored, and two for an old double toss", () => {
+        const one = line([toss({ length: 2 })]);
+        expect(one.field().value).toBe("1");
+        expect(one.fewer().disabled).toBe(true);
+        cleanup();
+        const double = line([
+            toss({ value: "builtin:rifle.toss2", length: 2 }),
+        ]);
+        expect(double.field().value).toBe("2");
+    });
+
+    it("stops at what the thing held takes: ten for a rifle, four for a flag", () => {
+        const rifle = line([toss({ length: 12, settings: { rotations: 10 } })]);
+        expect(
+            rifle
+                .getByTestId("cue-settings-rotations")
+                .getAttribute("data-most"),
+        ).toBe("10");
+        expect(rifle.more().getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(rifle.more());
+        expect(rifle.setRotations).not.toHaveBeenCalled();
+        // A number typed past the most is the most
+        fireEvent.change(rifle.field(), { target: { value: "8" } });
+        fireEvent.blur(rifle.field());
+        expect(rifle.setRotations).toHaveBeenLastCalledWith(8);
+        cleanup();
+        const flag = line([
+            toss({ value: "builtin:flag.toss1", settings: { rotations: 2 } }),
+        ]);
+        expect(
+            flag
+                .getByTestId("cue-settings-rotations")
+                .getAttribute("data-most"),
+        ).toBe("4");
+        fireEvent.change(flag.field(), { target: { value: "9" } });
+        fireEvent.blur(flag.field());
+        expect(flag.setRotations).toHaveBeenLastCalledWith(4);
+        // Nothing below one: the field goes back to what it was
+        fireEvent.change(flag.field(), { target: { value: "0" } });
+        fireEvent.blur(flag.field());
+        expect(flag.setRotations).toHaveBeenCalledTimes(1);
+        expect(flag.field().value).toBe("2");
+    });
+
+    it("has no rotations for a spin or a held value", () => {
+        const spin = line([toss({ value: "builtin:rifle.dropSpin" })]);
+        expect(spin.queryByTestId("cue-settings-rotations")).toBeNull();
+        cleanup();
+        const held = line([toss({ value: "builtin:horn.down", length: null })]);
+        expect(held.queryByTestId("cue-settings-rotations")).toBeNull();
+    });
+
+    it("leaves several tosses that differ empty, and gives them all the number typed", () => {
+        const view = line([
+            toss({ id: 7, settings: { rotations: 6 } }),
+            toss({ id: 8, beatId: 15, value: "builtin:flag.toss1" }),
+        ]);
+        expect(view.field().value).toBe("");
+        expect(view.field().getAttribute("data-mixed")).toBe("true");
+        // What they all take: the flag's four
+        expect(
+            view
+                .getByTestId("cue-settings-rotations")
+                .getAttribute("data-most"),
+        ).toBe("4");
+        fireEvent.focus(view.field());
+        fireEvent.blur(view.field());
+        expect(view.setRotations).not.toHaveBeenCalled();
+        fireEvent.change(view.field(), { target: { value: "3" } });
+        fireEvent.blur(view.field());
+        expect(view.setRotations).toHaveBeenCalledWith(3);
+    });
+});
+
+describe("what the picked cue is, and changing it (UI-40)", () => {
+    beforeAll(async () => {
+        await tolgee.run();
+    });
+    afterEach(() => {
+        cleanup();
+        useCueSelectionStore.getState().pick(null);
+    });
+    const line = (cue: DatabaseCue, kind: Kind) => {
+        useCueSelectionStore.getState().pick(cue);
+        const revalue = vi.fn();
+        const view = renderSettings({ cue, editing: cue, revalue }, kind);
+        return {
+            ...view,
+            revalue,
+            what: view.getByTestId("cue-settings-what"),
+        };
+    };
+    const lines = () =>
+        [
+            ...document.querySelectorAll<HTMLElement>(
+                '[data-testid="cue-settings-what-menu"] [role="menuitem"]',
+            ),
+        ].map((el) => [
+            el.getAttribute("data-testid"),
+            el.textContent,
+            el.hasAttribute("data-now"),
+        ]);
+
+    it("names the cue on a button that lists what its people can do, the one it is checked", () => {
+        const down = { ...CUE, type: "position", value: "builtin:horn.down" };
+        const { what, revalue } = line(down as DatabaseCue, "position");
+        expect(what.textContent).toBe("Horns down");
+        expect(what.getAttribute("aria-label")).toBe(
+            "Horns down: change what this cue is",
+        );
+        fireEvent.keyDown(what, { key: "Enter" });
+        // Brass hold horns: the horn's values, and nothing a flag or a rifle does
+        expect(lines()).toEqual([
+            ["cue-what-hornUp", "Horns up", false],
+            ["cue-what-hornDown", "Horns down", true],
+            ["cue-what-hornTrail", "Trail", false],
+        ]);
+        fireEvent.click(
+            document.querySelector('[data-testid="cue-what-hornUp"]')!,
+        );
+        expect(revalue).toHaveBeenCalledWith({
+            kind: "position",
+            value: "builtin:horn.up",
+        });
+    });
+
+    it("lists the things to hold for an Equipment cue", () => {
+        const { what } = line(CUE, "equipment");
+        expect(what.textContent).toBe("Rifle");
+        fireEvent.keyDown(what, { key: "Enter" });
+        const now = lines().filter((one) => one[2]);
+        expect(now).toEqual([["cue-what-rifle", "Rifle", true]]);
+        expect(lines().length).toBeGreaterThan(3);
+    });
+
+    it("is there with several cues picked, for all of them at once", () => {
+        const down = {
+            ...CUE,
+            type: "position",
+            value: "builtin:horn.down",
+        } as DatabaseCue;
+        const cues = [down, { ...down, id: 8, beatId: 9 }];
+        useCueSelectionStore.getState().pickAlike(cues[0]!, cues.slice(1));
+        const view = renderSettings(
+            { cue: down, editing: down, picked: cues },
+            "position",
+        );
+        expect(view.getByTestId("cue-settings-what").textContent).toBe(
+            "Horns down",
+        );
+    });
+});
+
+describe("the chips beside a picked cue's settings (UI-40)", () => {
     afterEach(cleanup);
     const items = [
         { key: "a", label: "Rifle", chip: <button>Rifle</button>, on: null },
         { key: "b", label: "Flag", chip: <button>Flag</button>, on: null },
     ];
-    const row = (lead?: string) =>
-        render(
+
+    it("are a plain row: a chip always adds, so nothing says they change the cue", () => {
+        const { queryByTestId, getByRole } = render(
             <TolgeeProvider tolgee={tolgee}>
-                <ChipRow items={items} onMoreClosed={() => {}} lead={lead} />
+                <ChipRow items={items} onMoreClosed={() => {}} />
             </TolgeeProvider>,
         );
-
-    it("start with what choosing does, in an outlined row", () => {
-        const { getByTestId, getByRole } = row("Change to");
-        expect(getByTestId("cue-change-to").textContent).toBe("Change to");
-        const group = getByRole("group");
-        expect(group.getAttribute("data-changing")).toBe("true");
-        expect(group.className).toContain("border-accent");
-        // The words come before the first chip
-        expect(group.firstElementChild).toBe(getByTestId("cue-change-to"));
-    });
-
-    it("are a plain row while a choice adds a cue", () => {
-        const { queryByTestId, getByRole } = row();
         expect(queryByTestId("cue-change-to")).toBeNull();
         expect(getByRole("group").getAttribute("data-changing")).toBeNull();
         expect(getByRole("group").className).not.toContain("border-accent");

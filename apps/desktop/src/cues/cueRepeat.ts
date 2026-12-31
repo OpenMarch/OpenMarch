@@ -1,7 +1,8 @@
 /**
- * Repeat (docs/timeline/ui.md, UI-37): a cue with a length (a toss or a spin) written again and
- * again, back to back, in one write. "Drop spin for 2" on count 1, repeated 4 times, is drop spins
- * from count 1 to count 9.
+ * Same again (docs/timeline/ui.md, UI-40): a cue with a length (a toss or a spin) written again
+ * and again, back to back, in one write. "Drop spin for 2" on count 1, four in all, is drop spins
+ * from count 1 to count 9. The + after a picked block writes one more, and dragged it writes as
+ * many as it is dragged over.
  *
  * - Each copy is the cue again, its own length, starting where the one before it ends.
  * - Copies stop before the next cue any of their performers has of that type, and at the end of
@@ -9,7 +10,7 @@
  * - Each lands by the rule every cue write follows (`planCueCopy`, so `landOn`), and they are
  *   plain, separate cues afterwards.
  *
- * Pure, so the settings line, the typed box and the tests read the same answers.
+ * Pure, so the lanes, the commands and the tests read the same answers.
  */
 import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";
@@ -219,4 +220,41 @@ export function planCuesRepeat({
                 : null;
         }),
     );
+}
+
+/** Where a picked run of tosses or spins ends, and what is written again after it */
+export interface RepeatTail {
+    /** The picked cues that end last: the ones "Same again" writes once more */
+    readonly cues: readonly DatabaseCue[];
+    /** The count they end on, where the next one starts */
+    readonly end: number;
+    /** How long the next one is: the longest of them */
+    readonly length: number;
+    /** How many there are back to back so far, by where they start: 1 for one cue */
+    readonly runs: number;
+}
+
+/**
+ * The tail of the picked tosses and spins `cues` (each with a length): a run written with "Same
+ * again" stays picked as one, and its + is after the last of it. Null with none.
+ */
+export function repeatTail(
+    cues: readonly DatabaseCue[],
+    countOf: (beatId: number) => number | undefined,
+): RepeatTail | null {
+    const spans = cues.flatMap((cue) => {
+        const start = countOf(cue.beatId);
+        return cue.length === null || start === undefined
+            ? []
+            : [{ cue, start, end: start + cue.length }];
+    });
+    if (spans.length === 0) return null;
+    const end = Math.max(...spans.map((span) => span.end));
+    const tail = spans.filter((span) => span.end === end);
+    return {
+        cues: tail.map((span) => span.cue),
+        end,
+        length: Math.max(...tail.map((span) => span.cue.length ?? 1)),
+        runs: new Set(spans.map((span) => span.start)).size,
+    };
 }

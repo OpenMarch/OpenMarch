@@ -22,6 +22,12 @@
  * commands, the toolbar's settings line and the cue's menu act on the pick), and a block backed
  * by one cue drags. A block that stands for more (a ripple, a repeat, parts) opens the list.
  *
+ * Cues are added on the rows (UI-40): a drag across a row of the open lane marks its counts, a
+ * click marks one, and the add menu (`CueAddMenu`) opens there for the row's people. What they
+ * hold covers most of a row, so a drag over it marks counts too until it is picked
+ * (`pressMarks`). After a picked toss or spin a + writes it again: a click opens the menu for
+ * the next stretch, a drag to the right writes one for each length it covers.
+ *
  * Nothing here is worked out for the playhead: a lane consolidates when the cues, the roster,
  * the selection or its open rows change, and only the rows holding someone whose cues changed.
  */
@@ -40,6 +46,7 @@ import {
     CaretDownIcon,
     CaretRightIcon,
     EyeSlashIcon,
+    PlusIcon,
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -61,10 +68,20 @@ import {
     type RowConsolidation,
     type RowInput,
 } from "@/cues/consolidate";
+import { useCueAddStore } from "@/cues/cueAddStore";
+import {
+    clickAdds,
+    draggedCopies,
+    markedCounts,
+    plusRows,
+    pressMarks,
+} from "@/cues/cueMark";
+import { repeatTail } from "@/cues/cueRepeat";
 import {
     useCueSelectionStore,
     usePickedCueIds,
 } from "@/cues/cueSelectionStore";
+import { latestCueCommands } from "@/cues/latestCueCommands";
 import { countToSpecBeat } from "@/cues/kindRows";
 import { isLibraryKind } from "@/cues/libraryCues";
 import { pageSpans } from "@/cues/rows/map";
@@ -98,16 +115,21 @@ import {
     type RowsView,
 } from "@/stores/CueRowsStore";
 import { useIsTouchMode } from "@/stores/InputModeStore";
+import {
+    TOUCH_HIT_SIZE,
+    clipEdgeHitInside,
+} from "@/components/timeline/touchTargets";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useCueTabOpen } from "@/stores/ToolbarTabStore";
 import { useLaneReveal } from "@/timeline/laneReveal";
 import { useLaneShown } from "@/timeline/timelineLanes";
+import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { beatWhere, rangeWhere } from "@/timeline/timelineRangeWords";
 import { createTimelineBeatAxis } from "@/timeline/timelineViewModel";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { openToolbarTab } from "@/components/toolbar/openToolbarTab";
 import { CueMenuAt } from "./CueMenu";
-import { useLaneWindow } from "./cueLaneParts";
+import { DRAG_SLOP_PX, useLaneWindow } from "./cueLaneParts";
 import { useFacingLaneParts } from "./FacingLane";
 import { LanesButton, useLaneNameMenu } from "./LanesMenu";
 import { useKindWords } from "./rows/kindWords";
@@ -138,6 +160,12 @@ const PAD = 3;
 const INDENT = 10;
 /** A drag this far up or down the names scrolls the rows, and isn't a click */
 const SCROLL_SLOP = 6;
+/** Two clicks this close are a double-click, which opens the list */
+const DOUBLE_CLICK_MS = 500;
+/** How far past the end of the picked run its + is drawn, in px */
+const PLUS_GAP = 3;
+/** How far the + reaches for a finger beyond what is drawn of it (18px drawn, 44 to press) */
+const PLUS_TOUCH_REACH = 13;
 
 /** Why the compile flagged a cue, in words, for its block's tooltip; the rest say `other` */
 const FLAG_KEYS = {
@@ -226,19 +254,18 @@ const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>) =>
 const listHeight = (room: number) => LIST_HEADER + (room + 2) * ROW;
 
 /**
- * A value lane's height: one row while its tab is closed (or it has no cue yet); open, its
- * header, the map and as many rows as fit (`room`), the rest scrolling inside it.
+ * A value lane's height: one row while its tab is closed; open, its header, the map and as many
+ * rows as fit (`room`), the rest scrolling inside it. An open lane shows its rows before the
+ * show has a cue of its kind too: the first cue is added on a row like every other (UI-40).
  */
 export function valueLaneHeight({
     open,
-    empty,
     view,
     rows,
     pinned,
     room,
 }: {
     open: boolean;
-    empty: boolean;
     view: RowsView;
     /** How many rows the lane shows */
     rows: number;
@@ -246,7 +273,7 @@ export function valueLaneHeight({
     pinned: boolean;
     room: number;
 }): number {
-    if (!open || empty) return ROW + 1;
+    if (!open) return ROW + 1;
     if (view === "list") return 1 + HEADER + listHeight(room);
     return (
         1 +
@@ -289,8 +316,11 @@ function useValueLane(
     selectedIds: readonly number[],
     room: number,
 ): LaneModel {
-    const shown = useLaneShown(kind);
     const open = useCueTabOpen(kind);
+    // The lane of the open tab shows before the show has a cue of its kind, so the first one
+    // is added on its rows as any other is (UI-40); not once it has been hidden by hand
+    const choice = useUiSettingsStore((s) => s.uiSettings.timelineLanes[kind]);
+    const shown = useLaneShown(kind) || (open && choice === undefined);
     const history = useKindHistory(kind, show);
     const opened = useCueRowsStore((s) => s.open);
     const view = useCueRowsStore((s) => s.view[kind]) ?? "rows";
@@ -369,7 +399,6 @@ export function laneModel({
         height: lane.shown
             ? valueLaneHeight({
                   open: lane.open,
-                  empty: lane.empty,
                   view: lane.view,
                   rows: rows.length,
                   pinned: selection.pinned.length > 0,
@@ -850,8 +879,8 @@ export const ValueLane = memo(function ValueLane({
 
     // The rows this lane draws, consolidated: only those holding someone whose cues changed
     // are worked out again (`createConsolidator`)
-    const showsRows = model.open && !model.empty && model.view === "rows";
-    const single = !model.open || model.empty;
+    const showsRows = model.open && model.view === "rows";
+    const single = !model.open;
     const inputs = useMemo((): RowInput[] => {
         if (single) return [model.closed];
         if (!showsRows) return [];
@@ -975,6 +1004,235 @@ export const ValueLane = memo(function ValueLane({
         return null;
     };
 
+    // Adding (UI-40): the counts being marked on a row, then those the add menu is open for
+    const adding = useCueAddStore((s) =>
+        s.at?.kind === kind && s.at.rowKey !== null ? s.at : null,
+    );
+    const [mark, setMark] = useState<{
+        rowKey: string;
+        from: number;
+        to: number;
+    } | null>(null);
+    /** The count under a point on screen, on a row's track */
+    const countUnder = (track: Element, clientX: number) => {
+        const x = clientX - track.getBoundingClientRect().left;
+        let lo = 0;
+        let hi = Math.max(0, counts - 1);
+        while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            if (views[mid]! * ppb <= x) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo;
+    };
+    /** Opens the add menu for `people` on the counts `from` up to `to`, on row `rowKey` */
+    const openAdd = (
+        track: Element,
+        rowKey: string,
+        people: readonly number[],
+        range: { from: number; to: number },
+    ) => {
+        const box = track.getBoundingClientRect();
+        // In the window: a range that starts scrolled out of view opens the menu at its edge
+        const view = geometry.viewportRef?.current?.getBoundingClientRect();
+        const least = (view?.left ?? box.left) + inset;
+        const left = Math.max(box.left + views[range.from]! * ppb, least);
+        const right = Math.max(box.left + views[range.to]! * ppb, left + 1);
+        useCueAddStore.getState().open({
+            kind,
+            ids: people,
+            rowKey,
+            count: range.from,
+            length: range.to - range.from,
+            anchor: {
+                x: left,
+                y: box.top,
+                width: right - left,
+                height: box.height,
+            },
+            again: false,
+        });
+        // The playhead goes to the first of them: the field shows what a pick would do there
+        timeline.current.onSeek?.(views[range.from]!);
+    };
+    /**
+     * A press that marks counts on a row: dragged, from the count pressed to the count under
+     * the pointer; let go, the add menu opens there. A press let go without a drag is `click`
+     * where one is given (a block's own click), else one count marked.
+     */
+    const startMark = (
+        e: React.PointerEvent<HTMLElement>,
+        track: Element,
+        rowKey: string,
+        people: readonly number[],
+        click?: (e: PointerEvent) => void,
+    ) => {
+        if (e.button !== 0 || isPlaying || counts < 1 || people.length === 0)
+            return;
+        const { pointerId, clientX } = e;
+        const first = countUnder(track, clientX);
+        let range = markedCounts(first, first, counts);
+        let moved = false;
+        const onMove = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            if (!moved && Math.abs(ev.clientX - clientX) < DRAG_SLOP_PX) return;
+            moved = true;
+            range = markedCounts(first, countUnder(track, ev.clientX), counts);
+            setMark({ rowKey, ...range });
+        };
+        let over = false;
+        const stop = () => {
+            over = true;
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            window.removeEventListener("keydown", onKey, true);
+            setMark(null);
+        };
+        const done = (ev: PointerEvent, commit: boolean) => {
+            if (ev.pointerId !== pointerId || over) return;
+            stop();
+            if (!commit) return;
+            if (!moved && click) click(ev);
+            else openAdd(track, rowKey, people, range);
+        };
+        const onUp = (ev: PointerEvent) => done(ev, true);
+        const onCancel = (ev: PointerEvent) => done(ev, false);
+        // Escape gives the drag up: nothing is marked, and the selection stays
+        const onKey = (ev: KeyboardEvent) => {
+            if (ev.key !== "Escape" || !moved) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            stop();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel);
+        window.addEventListener("keydown", onKey, true);
+    };
+
+    // The + after the picked tosses and spins (UI-40): where their run ends, and on which rows
+    const tail = useMemo(() => {
+        if (!isLibraryKind(kind) || !show || picked.size === 0) return null;
+        return repeatTail(
+            [...picked].flatMap((id) => {
+                const cue = cueById.get(id);
+                return cue?.type === kind ? [cue] : [];
+            }),
+            (beatId) => show.countOfBeat.get(beatId),
+        );
+    }, [kind, show, picked, cueById]);
+    const plus = useMemo(() => {
+        if (!tail || !showsRows || tail.end >= counts) return null;
+        const ids = [...new Set(tail.cues.flatMap((cue) => cue.marcherIds))];
+        return { ids, rows: new Set(plusRows(inputs, ids)) };
+    }, [tail, showsRows, counts, inputs]);
+    // How far past the run's end the + sits. A finger's press reaches a picked block's end
+    // from well outside it (`clipEdgeHitInside`), and the + has a finger's reach of its own:
+    // on a touch screen it stands clear of both, so the end still drags and the + still taps
+    const plusGap =
+        touch && tail
+            ? TOUCH_HIT_SIZE -
+              clipEdgeHitInside(
+                  (views[tail.end]! -
+                      views[Math.max(0, tail.end - tail.length)]!) *
+                      ppb,
+                  0,
+              ) +
+              PLUS_TOUCH_REACH
+            : PLUS_GAP;
+    // A + being dragged: how many more it would write, on which row
+    const [more, setMore] = useState<{
+        rowKey: string;
+        copies: number;
+    } | null>(null);
+    /** A press on the +: a click opens the add menu after the run, a drag writes it again */
+    const startPlus = (e: React.PointerEvent<HTMLElement>, rowKey: string) => {
+        e.stopPropagation();
+        const track = e.currentTarget.closest("[data-row-track]");
+        if (e.button !== 0 || !tail || !plus || !track) return;
+        const button = e.currentTarget;
+        button.setPointerCapture?.(e.pointerId);
+        const { pointerId, clientX } = e;
+        const room = latestCueCommands()?.repeatRoom()?.copies ?? 0;
+        let moved = false;
+        let copies = 0;
+        const onMove = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            if (!moved && Math.abs(ev.clientX - clientX) < DRAG_SLOP_PX) return;
+            moved = true;
+            copies = draggedCopies({
+                end: tail.end,
+                length: tail.length,
+                // Counted from the run's end, however far past it the + stands
+                count: countUnder(track, ev.clientX - (plusGap - PLUS_GAP)),
+                room,
+            });
+            setMore({ rowKey, copies });
+        };
+        let over = false;
+        const stop = () => {
+            over = true;
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            window.removeEventListener("keydown", onKey, true);
+            setMore(null);
+        };
+        // Escape gives the drag up: nothing is written
+        const onKey = (ev: KeyboardEvent) => {
+            if (ev.key !== "Escape" || !moved) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            stop();
+        };
+        const done = (ev: PointerEvent, commit: boolean) => {
+            if (ev.pointerId !== pointerId || over) return;
+            stop();
+            if (!commit) return;
+            if (moved) {
+                // The run and its copies, as one undo step (`CueCommands.repeat`)
+                if (copies > 0) latestCueCommands()?.repeat(copies + 1);
+                return;
+            }
+            const box = button.getBoundingClientRect();
+            useCueAddStore.getState().open({
+                kind,
+                ids: plus.ids,
+                rowKey,
+                count: tail.end,
+                length: Math.min(tail.length, counts - tail.end),
+                anchor: {
+                    x: box.left,
+                    y: box.top,
+                    width: box.width,
+                    height: box.height,
+                },
+                again: true,
+            });
+        };
+        const onUp = (ev: PointerEvent) => done(ev, true);
+        const onCancel = (ev: PointerEvent) => done(ev, false);
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel);
+        window.addEventListener("keydown", onKey, true);
+    };
+
+    /** The add menu on the one count under a point of a row */
+    const addAt = (
+        track: Element,
+        rowKey: string,
+        people: readonly number[],
+        clientX: number,
+    ) => {
+        if (isPlaying || counts < 1 || people.length === 0) return;
+        const at = countUnder(track, clientX);
+        openAdd(track, rowKey, people, { from: at, to: at + 1 });
+    };
+    // When a click last picked what a row holds: the second click of a double-click, which
+    // opens the list, is not a click to add on
+    const pickedAt = useRef(0);
     // What the blocks do when pressed: one object for the lane's life, reading the latest
     const latest = useRef({
         pickCues,
@@ -982,6 +1240,8 @@ export const ValueLane = memo(function ValueLane({
         listRow,
         drag,
         lane,
+        startMark,
+        addAt,
         consolidatedRow: (key: string) => consolidated.get(key),
     });
     latest.current = {
@@ -990,6 +1250,8 @@ export const ValueLane = memo(function ValueLane({
         listRow,
         drag,
         lane,
+        startMark,
+        addAt,
         consolidatedRow: (key: string) => consolidated.get(key),
     };
     const acts = useMemo((): LaneActs => {
@@ -1015,8 +1277,75 @@ export const ValueLane = memo(function ValueLane({
         return {
             press(e, block, mode) {
                 const now = latest.current;
+                // What they hold, not yet picked, on a row of the open lane: a drag across it
+                // marks counts to add on, and a click picks it (`pressMarks`)
+                const track = e.currentTarget.closest("[data-row-track]");
+                const people = now.consolidatedRow(block.rowKey)?.people;
+                if (
+                    track &&
+                    people &&
+                    e.button === 0 &&
+                    pressMarks({
+                        layer: block.layer,
+                        picked: block.picked,
+                        mode,
+                        pointerType: e.pointerType,
+                        locked: now.lane.locked,
+                    })
+                ) {
+                    const { ctrlKey, metaKey } = e;
+                    now.startMark(e, track, block.rowKey, people, () => {
+                        latest.current.pickCues(block.cueIds);
+                        pickedAt.current = performance.now();
+                        if (ctrlKey || metaKey) return;
+                        // As a click on a cue's block always has: its counts are selected
+                        const { views } = latest.current.lane;
+                        timeline.current.onSelectRange?.({
+                            startBeatIndex: views[block.from]!,
+                            endBeatIndex: views[block.to]!,
+                        });
+                    });
+                    return;
+                }
                 now.pickCues(block.cueIds);
                 if (e.button !== 0) return;
+                // What they hold, already picked: a click on it (no drag, and not the second
+                // of a double-click, which opens the list) marks the count clicked, since it
+                // covers the row's space there (`clickAdds`)
+                if (
+                    track &&
+                    people &&
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    performance.now() - pickedAt.current > DOUBLE_CLICK_MS &&
+                    clickAdds({
+                        layer: block.layer,
+                        picked: block.picked,
+                        mode,
+                        pointerType: e.pointerType,
+                        locked: now.lane.locked,
+                    })
+                ) {
+                    const { pointerId, clientX } = e;
+                    const onUp = (ev: PointerEvent) => {
+                        if (ev.pointerId !== pointerId) return;
+                        window.removeEventListener("pointerup", onUp);
+                        window.removeEventListener("pointercancel", onUp);
+                        if (
+                            ev.type !== "pointerup" ||
+                            Math.abs(ev.clientX - clientX) >= DRAG_SLOP_PX
+                        )
+                            return;
+                        latest.current.addAt(
+                            track,
+                            block.rowKey,
+                            people,
+                            clientX,
+                        );
+                    };
+                    window.addEventListener("pointerup", onUp);
+                    window.addEventListener("pointercancel", onUp);
+                }
                 if (block.cueIds.length === 1) {
                     now.drag.start(e, block.cueIds[0]!, block.to, mode);
                     return;
@@ -1291,6 +1620,16 @@ export const ValueLane = memo(function ValueLane({
                   return { ...row, levels: kept?.levels ?? [] };
               })
             : [];
+        // The counts marked: while they are dragged, then while the add menu is open on them
+        const marked =
+            mark ??
+            (adding?.rowKey && adding.count !== null
+                ? {
+                      rowKey: adding.rowKey,
+                      from: adding.count,
+                      to: Math.min(adding.count + adding.length, counts),
+                  }
+                : null);
         const first = Math.floor(scrollTop / ROW);
         const last = Math.min(
             rows.length,
@@ -1420,12 +1759,206 @@ export const ValueLane = memo(function ValueLane({
                             </span>
                         )}
                     </div>
-                    <div className="absolute inset-y-0" style={trackStyle}>
+                    <div
+                        className="absolute inset-y-0"
+                        style={trackStyle}
+                        // The row's bare space marks counts to add on (UI-40). A finger's
+                        // press stays the timeline's (it pans, a tap seeks): its long press
+                        // comes here as a context menu
+                        data-row-track={row.draws ? row.key : undefined}
+                        // How wide a beat is drawn, for whoever reads a count's place
+                        data-beat-px={ppb}
+                        onPointerDown={(e) => {
+                            if (
+                                !row.draws ||
+                                e.target !== e.currentTarget ||
+                                e.pointerType === "touch" ||
+                                e.button !== 0 ||
+                                isPlaying
+                            )
+                                return;
+                            e.stopPropagation();
+                            pickCue(null);
+                            startMark(e, e.currentTarget, row.key, row.people);
+                        }}
+                        onContextMenu={(e) => {
+                            if (
+                                !row.draws ||
+                                e.target !== e.currentTarget ||
+                                isPlaying ||
+                                counts < 1
+                            )
+                                return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const at = countUnder(e.currentTarget, e.clientX);
+                            openAdd(e.currentTarget, row.key, row.people, {
+                                from: at,
+                                to: at + 1,
+                            });
+                        }}
+                    >
                         {row.draws &&
                             blocks(
                                 row.key,
                                 name,
                                 row.kind === "section" ? row.name : undefined,
+                            )}
+                        {marked?.rowKey === row.key && (
+                            <>
+                                <div
+                                    aria-hidden
+                                    data-testid={`${testId}-mark`}
+                                    data-from={marked.from}
+                                    data-to={marked.to}
+                                    className="rounded-4 border-accent bg-accent/15 pointer-events-none absolute inset-y-[1px] z-[8] border"
+                                    style={{
+                                        left: views[marked.from]! * ppb,
+                                        width: Math.max(
+                                            (views[marked.to]! -
+                                                views[marked.from]!) *
+                                                ppb -
+                                                1,
+                                            3,
+                                        ),
+                                    }}
+                                />
+                                {/* Named while the drag is on; the open menu names them itself */}
+                                {mark && (
+                                    <span
+                                        role="status"
+                                        data-testid={`${testId}-mark-label`}
+                                        className="rounded-4 bg-bg-1 border-stroke text-sub text-text pointer-events-none absolute top-1/2 z-[9] -translate-y-1/2 border px-4 py-[1px] whitespace-nowrap shadow-sm"
+                                        style={{
+                                            left: views[marked.to]! * ppb + 4,
+                                        }}
+                                    >
+                                        {t("cues.add.range", {
+                                            where: where(
+                                                marked.from,
+                                                marked.to,
+                                            ),
+                                            count: marked.to - marked.from,
+                                        })}
+                                    </span>
+                                )}
+                            </>
+                        )}
+                        {/* The + after the picked run; not while the add menu is open, whose
+                            counts are outlined where it was */}
+                        {tail &&
+                            plus?.rows.has(row.key) &&
+                            !isPlaying &&
+                            !adding && (
+                                <>
+                                    {/* What a drag of the + would write: one outline for each */}
+                                    {more?.rowKey === row.key &&
+                                        Array.from(
+                                            { length: more.copies },
+                                            (_, i) => {
+                                                const from =
+                                                    tail.end + i * tail.length;
+                                                return (
+                                                    <div
+                                                        key={i}
+                                                        aria-hidden
+                                                        data-testid={`${testId}-more`}
+                                                        className="rounded-4 border-accent bg-accent/15 pointer-events-none absolute inset-y-[2px] z-[8] border border-dashed"
+                                                        style={{
+                                                            left:
+                                                                views[from]! *
+                                                                ppb,
+                                                            width: Math.max(
+                                                                (views[
+                                                                    from +
+                                                                        tail.length
+                                                                ]! -
+                                                                    views[
+                                                                        from
+                                                                    ]!) *
+                                                                    ppb -
+                                                                    1,
+                                                                3,
+                                                            ),
+                                                        }}
+                                                    />
+                                                );
+                                            },
+                                        )}
+                                    <button
+                                        type="button"
+                                        data-testid={`${testId}-plus`}
+                                        data-timeline-interactive=""
+                                        data-end={tail.end}
+                                        aria-label={t("cues.add.plus")}
+                                        title={t("cues.add.plusHint")}
+                                        className="bg-accent text-text-invert touch:before:absolute touch:before:-inset-13 touch:before:content-[''] absolute top-1/2 z-[9] flex size-18 -translate-y-1/2 cursor-pointer touch-none items-center justify-center rounded-full shadow-sm"
+                                        style={{
+                                            left:
+                                                views[
+                                                    tail.end +
+                                                        (more?.rowKey ===
+                                                        row.key
+                                                            ? more.copies *
+                                                              tail.length
+                                                            : 0)
+                                                ]! *
+                                                    ppb +
+                                                plusGap,
+                                        }}
+                                        onPointerDown={(e) =>
+                                            startPlus(e, row.key)
+                                        }
+                                        // The keyboard's click: the pointer's is its press let go
+                                        onClick={(e) => {
+                                            if (e.detail !== 0) return;
+                                            const box =
+                                                e.currentTarget.getBoundingClientRect();
+                                            useCueAddStore.getState().open({
+                                                kind,
+                                                ids: plus.ids,
+                                                rowKey: row.key,
+                                                count: tail.end,
+                                                length: Math.min(
+                                                    tail.length,
+                                                    counts - tail.end,
+                                                ),
+                                                anchor: {
+                                                    x: box.left,
+                                                    y: box.top,
+                                                    width: box.width,
+                                                    height: box.height,
+                                                },
+                                                again: true,
+                                            });
+                                        }}
+                                    >
+                                        <PlusIcon size={12} weight="bold" />
+                                    </button>
+                                    {more?.rowKey === row.key && (
+                                        <span
+                                            role="status"
+                                            data-testid={`${testId}-more-label`}
+                                            data-times={tail.runs + more.copies}
+                                            className="rounded-4 bg-bg-1 border-stroke text-sub text-text pointer-events-none absolute top-1/2 z-[9] -translate-y-1/2 border px-4 py-[1px] whitespace-nowrap shadow-sm"
+                                            style={{
+                                                left:
+                                                    views[
+                                                        tail.end +
+                                                            more.copies *
+                                                                tail.length
+                                                    ]! *
+                                                        ppb +
+                                                    plusGap +
+                                                    23,
+                                            }}
+                                        >
+                                            {t("cues.add.timesInAll", {
+                                                count: tail.runs + more.copies,
+                                            })}
+                                        </span>
+                                    )}
+                                </>
                             )}
                     </div>
                 </div>
@@ -1457,6 +1990,19 @@ export const ValueLane = memo(function ValueLane({
                             list={t("cues.rows.view.list")}
                             onChange={(next) => setView(kind, next)}
                         />
+                        {model.empty && model.view === "rows" && (
+                            // No cue of this kind yet: how the first one is added
+                            <span
+                                data-testid={`${testId}-add-hint`}
+                                className="text-micro text-text-subtitle whitespace-nowrap"
+                            >
+                                {t(
+                                    touch
+                                        ? "cues.rows.addHintTouch"
+                                        : "cues.rows.addHint",
+                                )}
+                            </span>
+                        )}
                     </div>
                 </div>
                 {model.view === "list" && show && history ? (

@@ -1,18 +1,20 @@
 /**
  * A cue tab in the toolbar: Position, Posture, Facing, Equipment or Visible. One row, the same
- * for every kind: the
- * typed box, then what the selection can do as chips (what they do now is in the accent color),
- * then the settings of the cue being changed. Position lists only what fits who it is about on
- * this count (UI-36): one group's values as chips, or a chip with a menu per group. Pointing at a chip, or typing, previews it on the
- * field; choosing it sets it at the playhead, or changes the picked cue (`CueCommands.choose`).
+ * for every kind: the Add button, then what the selection can do as chips (what they do now is
+ * in the accent color), then the settings of the picked cue. Position lists only what fits who
+ * it is about on this count (UI-36): one group's values as chips, or a chip with a menu per
+ * group. Pointing at a chip previews it on the field.
  *
- * The row says which of the two a choice will do (docs/timeline/ui.md, UI-30): a quiet line after
- * the chips, "Adds to Trumpet 24 at Page 4 count 3", while it adds a cue; the chips outlined in
- * the accent color after "Change to" while it changes the picked one.
+ * Everything in the row before the settings adds a cue (docs/timeline/ui.md, UI-40):
  *
- * Beside the typed box is the Step entry switch (UI-34): while it's on, the playhead moves on after
- * each entry that adds a cue, and the line says so ("…, then steps 1 count"). In the Position tab
- * the Toss tool's switch is next to it (UI-38), with its settings at the row's end while it's on.
+ * - **Add** opens the add menu (`CueAddMenu`) on the playhead's count for the selection, as
+ *   marking counts on a lane's row opens it there. Its box takes a name with counts ("toss 6x",
+ *   "down 4"), and its key is A.
+ * - **A chip** sets its value at the playhead for the selection (`CueCommands.choose`), and a
+ *   quiet line after the chips says who and where: "Adds to Trumpet 24 at Page 4 count 3".
+ *
+ * The picked cue is changed from its own settings line at the row's end (`CueSettings`), never
+ * by a chip.
  *
  * The chips also answer "who has what on this count" (UI-35). Each one whose value the lanes draw
  * in a color starts with a dot of that color, so the row is the lanes' legend. While the people
@@ -21,15 +23,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import {
-    ArrowArcRightIcon,
-    ArrowLineRightIcon,
-    CaretDownIcon,
-} from "@phosphor-icons/react";
+import { CaretDownIcon, PlusIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { cueLibraryValue, type PerformerCarry } from "@openmarch/core";
-import { SegmentedTextSwitch } from "@openmarch/ui";
 import { FlagPicture } from "@/components/assets/FlagPicture";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -39,26 +36,16 @@ import {
     type CueKind,
 } from "@/cues/cueChoice";
 import { useCuePreviewStore } from "@/cues/cuePreview";
-import { useCueStepStore } from "@/cues/cueStepStore";
-import { TOSS_CARRIES, TOSS_ROTATIONS } from "@/cues/cueToss";
-import { useCueTossStore } from "@/cues/cueTossStore";
 import { hasNow, performersOnly, takersOf } from "@/cues/doesNow";
-import { carriesAt, poseToneOf } from "@/cues/libraryCues";
-import { equipmentValueOfChoice } from "@/cues/equipment";
-import { valueTone, type LaneTone } from "@/cues/kindRows";
+import { carriesAt } from "@/cues/libraryCues";
+import type { LaneTone } from "@/cues/kindRows";
 import { choiceKey, idsWith } from "@/cues/whoHasWhat";
-import {
-    useCueCommands,
-    type CueCommands,
-    type CueEntry,
-    type EntryPlan,
-} from "@/cues/useCueCommands";
-import { runAction } from "@/shortcuts/registry";
-import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
-import ToolbarSection from "../ToolbarSection";
+import { useCueCommands, type CueCommands } from "@/cues/useCueCommands";
+import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
 import { useWhoNamer } from "@/cues/useWhoNamer";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import ActionButton from "@/shortcuts/ActionButton";
+import { runAction } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
@@ -73,8 +60,9 @@ import {
 import ChipRow, { CHIP_CLASS, type ChipRowItem } from "./ChipRow";
 import CueChip from "./CueChip";
 import CueSettings from "./CueSettings";
+import CueAddMenu from "./CueAddMenu";
 import CueValueSettings from "./CueValueSettings";
-import CueTypedBox from "./CueTypedBox";
+import { toneOf } from "./cueOptionTone";
 import {
     useCueWords,
     type CueOption,
@@ -104,40 +92,25 @@ const PAUSED = {
     visible: "cues.reason.pausedVisible",
 } as const satisfies Record<CueKind, string>;
 
-/** A plain entry of each kind: what a chip enters, for how far the playhead steps after one */
-const PLAIN: Record<CueKind, CueChoice> = {
-    position: { kind: "position", value: "builtin:horn.up" },
-    posture: { kind: "posture", value: "builtin:posture.neutral" },
-    facing: { kind: "facing", choice: { kind: "front" } },
-    equipment: { kind: "equipment", choice: "usual" },
-    visible: { kind: "visible", on: true },
-};
-
 /**
- * What choosing will do while it adds a cue: who it's for and where ("Adds to Trumpet 24 at Page 4
- * count 3"). Null while nothing can be chosen (the chips say why) or a choice changes the picked cue.
- *
- * While Step entry is on (UI-34) it ends with how far the playhead then moves on: one count, or
- * the counts of `choice`, what is typed or pointed at ("…, then steps 8 counts"). Not at the
- * show's end, where the playhead stays.
+ * What a chip will do: who its cue is for and where ("Adds to Trumpet 24 at Page 4 count 3").
+ * Null while nothing can be chosen (the chips say why).
  */
 function useAddsTo(
     kind: CueKind,
     commands: CueCommands,
     blocked: boolean,
+    /** The chip pointed at: a Position value is written only for who it fits (UI-36) */
     choice: CueChoice | null,
-    /** What is typed, as it would be entered: who it reaches and how far the playhead steps */
-    entry: EntryPlan | null,
 ): string | null {
     const { t } = useTranslate();
     const namer = useWhoNamer();
     const beats = useTimingObjects()?.beats;
     const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
-    if (blocked || commands.editing?.type === kind) return null;
-    // A Position value is written only for who it fits (UI-36): the line names them
+    if (blocked) return null;
     const ids =
         choice?.kind === kind && isLibraryChoice(choice)
-            ? (entry?.ids ?? commands.reaches(choice))
+            ? commands.reaches(choice)
             : performersOnly(kind)
               ? commands.selectedIds
               : commands.facingIds;
@@ -146,158 +119,50 @@ function useAddsTo(
     const who = counted ? name : t("cues.who.named", { name, count });
     const beat = beats?.findIndex((b) => b.id === commands.beatId) ?? -1;
     const where = beat < 0 ? null : beatWhere(beat, pageBoxes);
-    const step = entry ? entry.step : commands.stepAfter(choice ?? PLAIN[kind]);
-    if (step && step.to !== null)
-        return where
-            ? t("toolbar.cues.addsToStep", {
-                  who,
-                  where: translateTimelineText(where),
-                  count: step.counts,
-              })
-            : t("toolbar.cues.addsToNoWhereStep", { who, count: step.counts });
     return where
         ? t("toolbar.cues.addsTo", { who, where: translateTimelineText(where) })
         : t("toolbar.cues.addsToNoWhere", { who });
 }
 
 /**
- * The Step entry switch (UI-34), beside the typed box in every cue tab: pressed while the playhead
- * moves on after each entry. It runs the `cueStepEntry` action, as the palette does.
+ * The Add button (UI-40), first in every cue tab: it opens the add menu on the playhead's count
+ * for the selection, by running the `cueAdd` action as its key and the palette do.
  */
-function StepToggle() {
-    const { t } = useTranslate();
-    const on = useCueStepStore((s) => s.on);
-    return (
-        <ActionButton
-            action="cueStepEntry"
-            toggleState={on ? "off" : "on"}
-            hint={t("toolbar.cues.stepHint")}
-            aria-pressed={on}
-            data-testid="cue-step-toggle"
-            // The chips' look, and their in-effect color while it's on
-            className={clsx(
-                CHIP_CLASS,
-                "touch:h-44 touch:px-14 aria-pressed:bg-accent/15 aria-pressed:text-accent",
-                !on && "hover:bg-text/10",
-            )}
-        >
-            <ArrowLineRightIcon size={16} />
-            {t("toolbar.cues.step")}
-        </ActionButton>
-    );
-}
-
-/**
- * The Toss tool's switch (UI-38, UI-39), beside Step in the Position tab: while pressed, the tab
- * shows the tool's settings (Rotations and "Toss here") and Enter tosses at the playhead. It runs
- * the `cueTossTool` action, as the palette and its key do. The lanes take no toss drag (UI-39).
- */
-function TossToggle() {
-    const { t } = useTranslate();
-    const on = useCueTossStore((s) => s.on);
-    return (
-        <ActionButton
-            action="cueTossTool"
-            toggleState={on ? "off" : "on"}
-            hint={t("toolbar.cues.tossHint")}
-            aria-pressed={on}
-            data-testid="cue-toss-toggle"
-            className={clsx(
-                CHIP_CLASS,
-                "touch:h-44 touch:px-14 aria-pressed:bg-accent/15 aria-pressed:text-accent",
-                !on && "hover:bg-text/10",
-            )}
-        >
-            <ArrowArcRightIcon size={16} />
-            {t("toolbar.cues.toss")}
-        </ActionButton>
-    );
-}
-
-/**
- * The Toss tool's own settings, while it's on (UI-38): Rotations, where someone selected has a
- * double (rifles), and a button that tosses on the playhead's count, which is how a tablet does
- * what Enter does. Each runs an action, so the palette makes the same choice.
- *
- * `compact`, beside a picked cue's settings: the row never wraps, so with the mouse layout it
- * keeps only the Rotations switch (Enter still tosses at the playhead). The touch panel's rows
- * wrap, so there it keeps everything.
- */
-function TossSettings({
-    commands,
-    compact,
+function AddButton({
+    wrap,
 }: {
-    commands: CueCommands;
-    compact: boolean;
+    wrap: React.RefObject<HTMLSpanElement | null>;
 }) {
     const { t } = useTranslate();
-    const rotations = useCueTossStore((s) => s.rotations);
-    const double = commands.tossGroups().some((group) => group.hasDouble);
+    // The field's menu opened this tab to add something: the add menu opens, ready to type
+    // in, once the tab's commands are in place. Where it can't (the show plays), the button
+    // takes the keyboard and says why
+    const addNext = useToolbarTabStore((s) => s.addNext);
+    useEffect(() => {
+        if (!addNext) return;
+        useToolbarTabStore.getState().setAddNext(false);
+        // (Not canceled on cleanup: clearing the flag above runs this effect again)
+        requestAnimationFrame(() => {
+            if (!runAction("cueAdd"))
+                wrap.current?.querySelector("button")?.focus();
+        });
+    }, [addNext, wrap]);
     return (
-        <ToolbarSection
-            aria-label={t("toolbar.cues.tossSettingsLabel")}
-            data-testid="cue-toss-settings"
-            data-compact={compact || undefined}
-            className={clsx(
-                "shrink-0 gap-12 px-12",
-                compact && !double && "touch:flex hidden",
-            )}
-        >
-            {double && (
-                <span
-                    title={
-                        compact ? t("toolbar.cues.tossRotations") : undefined
-                    }
-                    className="text-body flex items-center gap-6 whitespace-nowrap"
-                >
-                    <span className={clsx(compact && "touch:inline hidden")}>
-                        {t("toolbar.cues.tossRotations")}
-                    </span>
-                    <SegmentedTextSwitch
-                        ariaLabel={t("toolbar.cues.tossRotations")}
-                        testId="cue-toss-rotations"
-                        className="shrink-0 flex-nowrap"
-                        selected={String(rotations)}
-                        setSelected={(turns) =>
-                            Number(turns) !== rotations &&
-                            runAction("cueTossDouble")
-                        }
-                        options={TOSS_ROTATIONS.map((turns) => ({
-                            value: String(turns),
-                            testId: `cue-toss-rotations-${turns}`,
-                            label: t("toolbar.cues.tossTurns", {
-                                count: turns,
-                            }),
-                        }))}
-                    />
-                </span>
-            )}
+        <span ref={wrap} className="flex shrink-0">
             <ActionButton
-                action="cueTossAtPlayhead"
-                data-testid="cue-toss-here"
+                action="cueAdd"
+                hint={t("toolbar.cues.addHint")}
+                data-testid="cue-add-button"
                 className={clsx(
-                    "text-body whitespace-nowrap",
-                    compact && "touch:inline-block hidden",
+                    CHIP_CLASS,
+                    "border-stroke bg-fg-2 touch:h-44 touch:px-14 enabled:hover:bg-text/10 border",
                 )}
             >
-                {t("toolbar.cues.tossHere")}
+                <PlusIcon size={14} />
+                {t("toolbar.cues.add")}
             </ActionButton>
-        </ToolbarSection>
+        </span>
     );
-}
-
-/**
- * The color the lanes draw a choice's bars in, or null for one with no color of its own: Facing,
- * "Their own instrument" (its bar takes each performer's own color) and a show's flag (which has
- * its picture).
- */
-function toneOf(option: CueOption): LaneTone | null {
-    const { choice } = option;
-    if (choice.kind === "visible") return choice.on ? "on" : "off";
-    if (isLibraryChoice(choice)) return poseToneOf(choice.value);
-    if (choice.kind !== "equipment" || choice.choice === "usual" || option.flag)
-        return null;
-    return valueTone(equipmentValueOfChoice(choice.choice)) ?? null;
 }
 
 /** A family's color when all it holds are drawn in one (the horns, the drums), or null */
@@ -317,28 +182,21 @@ export default function CueTab({ kind }: { kind: CueKind }) {
         [playing, kind, commands],
     );
     const reason = useChooseReason(kind, commands);
-    // A choice changes the picked cue (`editableCue`) rather than adding one
-    const changing = commands.editing?.type === kind;
     const words = useCueWords(commands.show?.flags);
-    // Position (UI-36): what the people a choice would reach hold on its count. They are the
-    // selected, or with nobody selected everyone; while a choice changes the picked Position
-    // cue, that cue's performers on its own count
+    // Position (UI-36): what the people a chip would reach hold on the playhead's count. They
+    // are the selected, or with nobody selected everyone
     const held = useMemo((): ReadonlySet<PerformerCarry> | null => {
-        const { show, count, editing } = commands;
+        const { show, count } = commands;
         if (!show || count === null) return null;
-        const cue = editing?.type === "position" ? editing : null;
-        const ids = cue
-            ? cue.marcherIds
-            : commands.selectedIds.length > 0
-              ? commands.selectedIds
-              : takersOf("position", show);
         return carriesAt(
             show.compiled,
-            ids,
-            cue ? (show.countOfBeat.get(cue.beatId) ?? count) : count,
+            commands.selectedIds.length > 0
+                ? commands.selectedIds
+                : takersOf("position", show),
+            count,
         );
     }, [commands]);
-    // The groups with something for them: the others aren't listed, and can't be typed
+    // The groups with something for them: the others aren't listed
     const positionGroups = useMemo(
         () =>
             words.pose.position.filter(
@@ -347,42 +205,25 @@ export default function CueTab({ kind }: { kind: CueKind }) {
             ),
         [words, held],
     );
-    const typedWords = useMemo(
-        () => [
-            ...words.words,
-            ...positionGroups.flatMap((group) => group.words),
-            ...words.pose.posture.flatMap((group) => group.words),
-        ],
-        [words, positionGroups],
-    );
-    // What's pointed at, and what's typed: the typed one shows while nothing is pointed at
+    // What's pointed at shows on the field
     const [pointed, setPointed] = useState<CueChoice | null>(null);
-    const [typed, setTyped] = useState<CueEntry | null>(null);
-    const choice = pointed ?? typed?.choice ?? null;
+    const choice = pointed;
     const blocked = reason !== undefined;
-    // What is typed, as it would be entered: every group's toss, each repeat (UI-37, UI-38)
-    const entry = useMemo(
-        () =>
-            typed && !pointed && !blocked ? commands.planEntry(typed) : null,
-        [typed, pointed, blocked, commands],
-    );
-    const adds = useAddsTo(kind, commands, blocked, choice, entry);
+    const adds = useAddsTo(kind, commands, blocked, choice);
     const edit = useMemo(
-        () =>
-            entry
-                ? entry.edit
-                : choice && !blocked
-                  ? commands.planChoice(choice)
-                  : null,
-        [entry, choice, blocked, commands],
+        () => (choice && !blocked ? commands.planChoice(choice) : null),
+        [choice, blocked, commands],
     );
-    // The Toss tool (UI-38): offered while someone the tab is about holds something to toss
-    const animate = useIsAnimateMode();
-    const tossOn = useCueTossStore((s) => s.on) && animate;
-    const canToss =
-        kind === "position" &&
-        animate &&
-        (tossOn || TOSS_CARRIES.some((carry) => held?.has(carry)));
+    // Where the add menu opens when no counts were marked on a row
+    const addWrap = useRef<HTMLSpanElement>(null);
+    const addButton = useMemo(
+        () => ({
+            get current() {
+                return addWrap.current?.querySelector("button") ?? null;
+            },
+        }),
+        [],
+    );
     const preview = useCuePreviewStore((s) => s.preview);
     useEffect(() => preview(edit), [preview, edit]);
     useEffect(() => () => preview(null), [preview]);
@@ -576,13 +417,13 @@ export default function CueTab({ kind }: { kind: CueKind }) {
     const nobodyFits =
         kind === "position" && held !== null && positionGroups.length === 0
             ? t(
-                  commands.selectedIds.length > 0 || changing
+                  commands.selectedIds.length > 0
                       ? "toolbar.cues.noPositionSelected"
                       : "toolbar.cues.noPositionAnyone",
               )
             : null;
     // A value that shows only on holds (a kneel), while it is what they do, or what is pointed
-    // at or typed: the line says so, since on the counts where they travel nothing shows
+    // at: the line says so, since on the counts where they travel nothing shows
     const holdsOnly = [
         ...(choice ? [choice] : []),
         ...words.pose.posture.flatMap((group) =>
@@ -593,7 +434,7 @@ export default function CueTab({ kind }: { kind: CueKind }) {
             c.kind === kind &&
             isLibraryChoice(c) &&
             cueLibraryValue(c.value)?.standingOnly === true &&
-            // The first is the one pointed at or typed; the rest count while in effect
+            // The first is the one pointed at; the rest count while in effect
             ((choice !== null && i === 0) || commands.chosen(c)),
     )
         ? t("toolbar.cues.holdsOnly")
@@ -605,16 +446,13 @@ export default function CueTab({ kind }: { kind: CueKind }) {
             className="flex w-full min-w-0 items-center gap-8"
             data-testid={`cue-tab-${kind}`}
         >
-            <CueTypedBox
+            <AddButton wrap={addWrap} />
+            <CueAddMenu
                 kind={kind}
-                words={typedWords}
-                disabledReason={reason}
-                onTyped={setTyped}
-                onChoose={commands.enterTyped}
-                planOf={commands.planEntry}
+                commands={commands}
+                words={words}
+                button={addButton}
             />
-            <StepToggle />
-            {canToss && <TossToggle />}
             {nobodyFits ? (
                 // Nothing to list: nobody it is about holds anything with a position here
                 <span
@@ -628,7 +466,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                 <ChipRow
                     items={items[kind]()}
                     onMoreClosed={() => setPointed(null)}
-                    lead={changing ? t("toolbar.cues.changeTo") : undefined}
                 />
             )}
             {/* Nothing can be added where nobody holds anything: the line before this one says why */}
@@ -657,19 +494,12 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                     </span>
                 </span>
             )}
-            {canToss && tossOn && (
-                <TossSettings
-                    commands={commands}
-                    // The picked cue's settings line shows beside it
-                    compact={commands.cue?.type === kind}
-                />
-            )}
             <CueValueSettings
                 kind={kind}
                 commands={commands}
                 disabledReason={reason}
             />
-            <CueSettings kind={kind} commands={commands} />
+            <CueSettings kind={kind} commands={commands} words={words} />
         </div>
     );
 }

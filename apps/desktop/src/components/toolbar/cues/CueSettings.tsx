@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { useTranslate } from "@tolgee/react";
 import {
     SegmentedTextSwitch,
@@ -9,6 +15,8 @@ import {
 } from "@openmarch/ui";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
+    CaretDownIcon,
+    CheckIcon,
     DotsThreeIcon,
     MinusIcon,
     PlusIcon,
@@ -16,19 +24,31 @@ import {
     XIcon,
 } from "@phosphor-icons/react";
 import clsx from "clsx";
+import { FlagPicture } from "@/components/assets/FlagPicture";
 import { CueMenuContent } from "@/components/timeline/cues/CueMenu";
+import { useKindWords } from "@/components/timeline/cues/rows/kindWords";
+import {
+    MENU_CONTENT_CLASS,
+    MENU_ITEM_CLASS,
+} from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
 import type { DatabaseCue } from "@/db-functions/cues";
+import { addEntries, writtenValue } from "@/cues/cueAdd";
 import type { CueKind } from "@/cues/cueChoice";
-import { cueLibraryValue } from "@openmarch/core";
+import { cueLibraryValue, VISIBLE_OFF } from "@openmarch/core";
 import { transitionForTurn, turnCounts } from "@/cues/cueEdges";
+import { equipmentValueOfChoice } from "@/cues/equipment";
 import {
     isLibraryKind,
     isMomentaryValue,
+    isTossValue,
     leadCounts,
     tossCounts,
+    tossRange,
+    tossRotations,
     transitionForLead,
 } from "@/cues/libraryCues";
+import { tossName } from "@/cues/libraryValueName";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { deleteRemoves, type CueCommands } from "@/cues/useCueCommands";
 import { useWhoNamer } from "@/cues/useWhoNamer";
@@ -43,31 +63,48 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import ToolbarSection from "../ToolbarSection";
-import { CUE_WHO_ACTIONS } from "./useCueWords";
+import { LegendDot } from "./ChipParts";
+import { CHIP_CLASS } from "./ChipRow";
+import { toneOf } from "./cueOptionTone";
+import {
+    cueCandidates,
+    CUE_WHO_ACTIONS,
+    useSay,
+    type CueWords,
+} from "./useCueWords";
 
 /**
- * The picked cue's settings, at the end of its cue tab: who and where it is, how long it takes or
- * lasts (a turn's counts, equipment's length, a position's or posture's change, a toss's counts),
- * and delete. Outlined in the accent color while the tab's choices change it; when they'd add
- * a new cue instead (someone else is selected, or the playhead moved on) it isn't, and it offers to
- * add or remove the selection.
+ * The picked cue's settings, at the end of its cue tab (docs/timeline/ui.md, UI-40). Left to
+ * right, the same for every kind:
  *
- * When the cue was made for more than the selected performers, a switch says who a change is for
- * (docs/timeline/ui.md, UI-30): "Only Trumpet 24", who then get a cue of their own on its count,
- * or "All Brass 68". It starts on Only each time a cue is picked. The trash follows the switch
- * (UI-31): on Only it takes the selected out of the cue ("Remove Trumpet 24 from this cue"), on
- * All it deletes the cue; so the switch's "Remove selected" button isn't shown beside it.
+ * - who and where it is;
+ * - **what it is**, a button that changes it to another value its performers can do there;
+ * - **its counts**, "− N +": a toss's or spin's own, the counts a held value's change takes
+ *   before it (0 is a snap), a turn's, or how long equipment lasts;
+ * - for a toss, **Rotations** "− N +", up to what its thing takes. They follow the counts
+ *   until they are set here, then stay as set;
+ * - who a change is for, the cue's menu, delete and Done.
+ *
+ * It is outlined in the accent color while the selection is of the cue and the playhead is on
+ * it. When the cue was made for more than the selected performers, a switch says who a change
+ * is for (UI-30): "Only Trumpet 24", who then get a cue of their own on its count, or "All
+ * Brass 68". It starts on Only each time a cue is picked. The trash follows the switch (UI-31):
+ * on Only it takes the selected out of the cue ("Remove Trumpet 24 from this cue"), on All it
+ * deletes the cue; so the switch's "Remove selected" button isn't shown beside it.
  *
  * Its More button opens the cue's menu, the one its bar shows in the lane (UI-32). With several
- * cues picked ("Pick all like this"), the line says how many in place of where, and keeps only what
- * reaches them all: the switch, how long they take or last, the trash and Done.
+ * cues picked ("Pick all like this", or a run written by Same again), the line says how many in
+ * place of where, and keeps only what reaches them all.
  */
 export default function CueSettings({
     kind,
     commands,
+    words,
 }: {
     kind: CueKind;
     commands: CueCommands;
+    /** What the tab offers: what the cue can be changed to */
+    words: CueWords;
 }) {
     const { t } = useTranslate();
     const pickedId = useCueSelectionStore((s) => s.cueId);
@@ -148,14 +185,12 @@ export default function CueSettings({
                           : t("timeline.readout.home")}
                 </span>
             </span>
-            {part && (
-                <ChangeScope
-                    cue={cue}
-                    part={part}
-                    scope={commands.scope}
-                    named={named}
-                />
-            )}
+            <ValueChanger
+                kind={kind}
+                cue={cue}
+                commands={commands}
+                words={words}
+            />
             {kind === "facing" && (
                 <TurnCounts cues={picked} commands={commands} />
             )}
@@ -165,11 +200,15 @@ export default function CueSettings({
             {isLibraryKind(kind) && (
                 <PoseCounts cues={picked} commands={commands} />
             )}
-            {/* A toss or spin repeats (UI-37): every picked one, each as far as it has room */}
-            {isLibraryKind(kind) && picked.some((c) => c.length !== null) && (
-                <Repeat
-                    key={picked.map((c) => c.id).join(",")}
-                    commands={commands}
+            {kind === "position" && (
+                <Rotations cues={picked} commands={commands} />
+            )}
+            {part && (
+                <ChangeScope
+                    cue={cue}
+                    part={part}
+                    scope={commands.scope}
+                    named={named}
                 />
             )}
             {/* With all of them selected, removing them is what delete does; and with the switch
@@ -583,76 +622,273 @@ function PoseCounts({
     );
 }
 
-/** How many times Repeat starts on: the picked one and three more */
-const REPEAT_TIMES = 4;
-
 /**
- * Repeat (UI-37): writes the picked toss or spin again, back to back, without a drag. The number
- * is how many there are in all (4 is the picked cue and three more), never more than fit before
- * its performers' next cue or the show's end. The button runs the `cueRepeat` action, which says
- * why when nothing fits.
+ * A toss's rotations (UI-40): how many times it turns in the air, from 1 to what its thing takes
+ * (a rifle 10, a sabre 6, a flag 4). Shown only for tosses. A new toss turns once a count, and
+ * keeps doing so as its counts change until the number is set here; then it stays as set. With
+ * several tosses picked that differ, the field is empty until a number is typed.
  */
-function Repeat({ commands }: { commands: CueCommands }) {
+function Rotations({
+    cues,
+    commands,
+}: {
+    /** The picked cues: the first is the one picked first */
+    cues: readonly DatabaseCue[];
+    commands: CueCommands;
+}) {
     const { t } = useTranslate();
-    const room = commands.repeatRoom();
-    // The most there can be in all; with no room the box shows what Repeat starts on, greyed out
-    const most = (room?.copies ?? 0) + 1;
-    const fits = most >= 2;
-    const within = (times: number) =>
-        Math.max(
-            2,
-            Math.min(Math.round(times) || 2, fits ? most : REPEAT_TIMES),
-        );
-    const [text, setText] = useState(String(within(REPEAT_TIMES)));
-    // Once some are written there is less room: the number never says more than fit
-    useEffect(
-        () => setText((was) => String(within(Number(was)))),
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `within` changes with `most`
-        [most],
+    const values = cues.map((cue) => cueLibraryValue(cue.value));
+    const tosses = values.every(isTossValue);
+    const same = shared(cues, (cue) =>
+        tossRotations(cueLibraryValue(cue.value), cue.settings),
     );
-    const times = within(Number(text));
+    const turns = tosses && same ? same.value : null;
+    // What every picked toss takes: the least of their most
+    const most = Math.min(...values.map((value) => tossRange(value).max));
+    const shown = turns === null ? "" : String(turns);
+    const key = cues.map((cue) => cue.id).join(",");
+    const [text, setText] = useState(shown);
+    useEffect(() => setText(shown), [shown, key]);
+    const steps = useStepFrom(turns, key);
+    if (!tosses) return null;
+    const set = (next: number) => {
+        if (!Number.isFinite(next) || next < 1) {
+            setText(shown);
+            return;
+        }
+        // A number typed past the most is the most
+        const fits = Math.min(Math.round(next), most);
+        if (fits === turns) setText(shown);
+        else commands.setRotations(fits);
+    };
+    const step = (by: number) => {
+        const from = steps.from();
+        if (from === null || from + by < 1 || from + by > most) return;
+        steps.ask(from + by);
+        set(from + by);
+    };
+    const atMost = turns !== null && turns >= most;
+    const label = t("toolbar.cues.rotations");
     return (
         <span
-            data-testid="cue-settings-repeat"
+            data-testid="cue-settings-rotations"
             data-most={most}
             className="text-body flex items-center gap-4 whitespace-nowrap"
         >
-            {t("toolbar.cues.repeatTimes")}
+            {label}
+            <button
+                type="button"
+                data-testid="cue-settings-rotations-fewer"
+                aria-label={t("toolbar.cues.rotationsFewer")}
+                disabled={turns === null || turns <= 1}
+                className={STEP_CLASS}
+                onClick={() => step(-1)}
+            >
+                <MinusIcon size={12} />
+            </button>
             <input
-                data-testid="cue-settings-times"
-                aria-label={t("toolbar.cues.repeatLabel")}
-                title={
-                    room && fits
-                        ? t(
-                              room.stoppedBy === "next"
-                                  ? "toolbar.cues.repeatUpToNext"
-                                  : "toolbar.cues.repeatUpToEnd",
-                              { count: most },
-                          )
-                        : undefined
-                }
+                data-testid="cue-settings-rotations-count"
+                aria-label={label}
+                data-mixed={turns === null || undefined}
                 inputMode="numeric"
-                disabled={!fits}
                 value={text}
+                placeholder={turns === null ? "–" : undefined}
                 onChange={(e) => setText(e.target.value)}
-                onBlur={() => setText(String(times))}
+                onBlur={() => {
+                    // Left empty while they differ, they stay as they are
+                    if (text === shown) return;
+                    set(Number(text || 1));
+                }}
                 onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key !== "Enter") return;
-                    setText(String(times));
-                    runAction("cueRepeat", { times });
+                    if (e.key === "Enter") e.currentTarget.blur();
                 }}
-                className="rounded-6 border-stroke bg-fg-2 text-body focus:border-accent touch:h-44 touch:w-44 h-26 w-32 border text-center outline-hidden disabled:opacity-50"
+                className="rounded-6 border-stroke bg-fg-2 text-body focus:border-accent touch:h-44 touch:w-44 h-26 w-32 border text-center outline-hidden"
             />
-            <ActionButton
-                action="cueRepeat"
-                args={{ times }}
-                data-testid="cue-settings-repeat-run"
-                className="text-body touch:min-h-44 touch:px-8 whitespace-nowrap"
+            {/* At the most it is grayed out and says why (not `disabled`, which shows no tip) */}
+            <Tip
+                label={
+                    atMost
+                        ? t("cues.reason.rotationsMost", { count: most })
+                        : undefined
+                }
             >
-                {t("toolbar.cues.repeat")}
-            </ActionButton>
+                <button
+                    type="button"
+                    data-testid="cue-settings-rotations-more"
+                    aria-label={t("toolbar.cues.rotationsMore")}
+                    disabled={turns === null}
+                    aria-disabled={atMost || undefined}
+                    className={clsx(
+                        STEP_CLASS,
+                        atMost && "cursor-not-allowed opacity-50",
+                    )}
+                    onClick={() => step(1)}
+                >
+                    <PlusIcon size={12} />
+                </button>
+            </Tip>
         </span>
+    );
+}
+
+/**
+ * What the picked cue is, as a button that changes it (UI-40): its menu lists what its
+ * performers can do on its count, as the add menu does, with the one it is checked. Picking
+ * another changes the cue (`CueCommands.revalue`), for everyone in it or, on Only, the selected.
+ * A toss is named plainly: its rotations have their own field beside it.
+ */
+function ValueChanger({
+    kind,
+    cue,
+    commands,
+    words,
+}: {
+    kind: CueKind;
+    cue: DatabaseCue;
+    commands: CueCommands;
+    words: CueWords;
+}) {
+    const { t } = useTranslate();
+    const say = useSay();
+    const { show } = commands;
+    const kindWords = useKindWords(show);
+    const [open, setOpen] = useState(false);
+    const { candidates, options } = useMemo(
+        () => cueCandidates(kind, words),
+        [kind, words],
+    );
+    const count = show?.countOfBeat.get(cue.beatId);
+    const entries = useMemo(
+        () =>
+            show && count !== undefined
+                ? addEntries({
+                      show,
+                      ids: cue.marcherIds,
+                      count,
+                      candidates,
+                      merge: false,
+                  })
+                : [],
+        [show, count, cue.marcherIds, candidates],
+    );
+    const value = cueLibraryValue(cue.value);
+    const name = isTossValue(value)
+        ? tossName(1, say)
+        : kindWords.words(kind).value({
+              key: "",
+              value: cue.value,
+              isDefault: false,
+              settings: cue.settings,
+          });
+    const tone = kindWords.tone(
+        kind,
+        { key: "", value: cue.value, isDefault: false },
+        cue.marcherIds[0],
+    );
+    const label = t("toolbar.cues.changeWhat", { name });
+    /** Whether a line is what the cue already is */
+    const isNow = (key: string) => {
+        const choice = options.get(key)?.choice;
+        if (!choice) return false;
+        switch (choice.kind) {
+            case "visible":
+                return (cue.value === VISIBLE_OFF) === !choice.on;
+            case "facing":
+                return cue.value === `builtin:facing.${choice.choice.kind}`;
+            case "equipment":
+                return (
+                    choice.choice !== "usual" &&
+                    equipmentValueOfChoice(choice.choice) === cue.value
+                );
+            default:
+                // An old double is the one toss (`offeredToss`)
+                return (
+                    writtenValue(choice) ===
+                    writtenValue({ kind: choice.kind, value: cue.value ?? "" })
+                );
+        }
+    };
+    return (
+        <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+            <Tip label={label} disabled={open}>
+                <DropdownMenu.Trigger
+                    data-testid="cue-settings-what"
+                    aria-label={label}
+                    disabled={entries.length === 0}
+                    className={clsx(
+                        CHIP_CLASS,
+                        "border-stroke bg-fg-2 touch:h-44 enabled:hover:bg-text/10 max-w-176 border @max-[1100px]:max-w-128",
+                        open && "border-accent",
+                    )}
+                >
+                    {tone && <LegendDot tone={tone} />}
+                    <span className="truncate">{name}</span>
+                    <CaretDownIcon size={12} className="shrink-0" />
+                </DropdownMenu.Trigger>
+            </Tip>
+            <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                    align="start"
+                    sideOffset={6}
+                    collisionPadding={8}
+                    data-testid="cue-settings-what-menu"
+                    className={clsx(MENU_CONTENT_CLASS, "min-w-176")}
+                >
+                    {entries.map((entry, i) => {
+                        const option = options.get(entry.key);
+                        if (!option) return null;
+                        const optionTone = toneOf(option);
+                        const heading =
+                            entry.group !== null &&
+                            entry.group !== (entries[i - 1]?.group ?? null);
+                        const now = isNow(entry.key);
+                        return (
+                            <div key={entry.key} className="contents">
+                                {heading && (
+                                    <DropdownMenu.Label className="text-micro text-text-subtitle px-8 pt-6 pb-2 font-medium tracking-[0.04em] uppercase select-none">
+                                        {entry.group}
+                                    </DropdownMenu.Label>
+                                )}
+                                <DropdownMenu.Item
+                                    data-testid={`cue-what-${entry.key}`}
+                                    data-now={now || undefined}
+                                    className={clsx(
+                                        MENU_ITEM_CLASS,
+                                        "touch:min-h-44",
+                                    )}
+                                    onSelect={() =>
+                                        commands.revalue(
+                                            entry.writes[0]!.choice,
+                                        )
+                                    }
+                                >
+                                    {optionTone ? (
+                                        <LegendDot tone={optionTone} />
+                                    ) : (
+                                        option.flag && (
+                                            <FlagPicture
+                                                hash={option.flag.thumbnail}
+                                                className="size-14 shrink-0"
+                                            />
+                                        )
+                                    )}
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {option.label}
+                                    </span>
+                                    {now && (
+                                        <CheckIcon
+                                            size={14}
+                                            className="text-accent shrink-0"
+                                        />
+                                    )}
+                                </DropdownMenu.Item>
+                            </div>
+                        );
+                    })}
+                </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+        </DropdownMenu.Root>
     );
 }
 

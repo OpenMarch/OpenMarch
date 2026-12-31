@@ -20,8 +20,7 @@ import {
     storedTransition,
     tossCounts,
     tossRotations,
-    tossValueFor,
-    tossesFor,
+    tossFor,
     transitionForLead,
     valueKey,
 } from "../libraryCues";
@@ -413,7 +412,7 @@ describe("planLibrarySet", () => {
     });
 });
 
-describe("which values are tosses (UI-38)", () => {
+describe("which values are tosses (UI-40)", () => {
     it("tells a toss from a drop spin and from a lasting value", () => {
         expect(isTossValue(value("flag.toss1"))).toBe(true);
         expect(isTossValue(value("rifle.toss1"))).toBe(true);
@@ -448,21 +447,12 @@ describe("which values are tosses (UI-38)", () => {
         expect(tossRotations(value("horn.down"))).toBeNull();
     });
 
-    it("gives each thing held its own toss, a double only where it has one", () => {
-        expect(tossesFor("rifle").map((v) => v.id)).toEqual([
-            "builtin:rifle.toss1",
-            "builtin:rifle.toss2",
-        ]);
-        expect(tossesFor("winds")).toEqual([]);
-        expect(tossValueFor("flag")?.id).toBe("builtin:flag.toss1");
-        expect(tossValueFor("rifle")?.id).toBe("builtin:rifle.toss1");
-        expect(tossValueFor("sabre")?.id).toBe("builtin:sabre.toss1");
-        expect(tossValueFor("rifle", 2)?.id).toBe("builtin:rifle.toss2");
-        // Flags and sabres have no double: they get their single
-        expect(tossValueFor("flag", 2)?.id).toBe("builtin:flag.toss1");
-        expect(tossValueFor("sabre", 2)?.id).toBe("builtin:sabre.toss1");
-        expect(tossValueFor("winds")).toBeUndefined();
-        expect(tossValueFor("none")).toBeUndefined();
+    it("gives each thing held one toss, the old double never", () => {
+        expect(tossFor("flag")?.id).toBe("builtin:flag.toss1");
+        expect(tossFor("rifle")?.id).toBe("builtin:rifle.toss1");
+        expect(tossFor("sabre")?.id).toBe("builtin:sabre.toss1");
+        expect(tossFor("winds")).toBeUndefined();
+        expect(tossFor("none")).toBeUndefined();
     });
 });
 

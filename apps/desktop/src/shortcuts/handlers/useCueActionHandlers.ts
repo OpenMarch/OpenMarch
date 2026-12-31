@@ -13,9 +13,7 @@ import {
     type CueCommands,
 } from "@/cues/useCueCommands";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
-import { useCueStepStore } from "@/cues/cueStepStore";
-import { useCueTossStore } from "@/cues/cueTossStore";
-import { TOSS_ROTATIONS } from "@/cues/cueToss";
+import { useCueAddStore } from "@/cues/cueAddStore";
 import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { useWhoNamer } from "@/cues/useWhoNamer";
 import { useCueCarryNotices } from "@/cues/useCueCarryNotices";
@@ -51,7 +49,7 @@ import { changeCounts, changeFrom, countToSpecBeat } from "@/cues/kindRows";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { doesNow } from "@/cues/doesNow";
 import { openToolbarTab } from "@/components/toolbar/openToolbarTab";
-import { isCueTab } from "@/stores/ToolbarTabStore";
+import { isCueTab, useToolbarTabStore } from "@/stores/ToolbarTabStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import type { DatabaseCue } from "@/db-functions/cues";
 import {
@@ -207,6 +205,14 @@ const POSE_ACTIONS: readonly PoseAction[] = [
 const POSE_PAUSED = {
     position: "cues.reason.pausedPosition",
     posture: "cues.reason.pausedPosture",
+} as const;
+
+/** Why a cue of each kind can't be added while the show plays */
+const ADD_PAUSED = {
+    ...POSE_PAUSED,
+    facing: "cues.reason.pausedFacing",
+    equipment: "cues.reason.paused",
+    visible: "cues.reason.pausedVisible",
 } as const;
 
 /**
@@ -793,105 +799,69 @@ export function useCueActionHandlers() {
         },
     );
 
-    // Step entry (UI-34): the switch beside the Type box. In Animate only, where the entries are
-    const stepOn = useCueStepStore((s) => s.on);
+    // Add a cue (UI-40): the open cue tab's menu, on the playhead's count for the selection
     const animate = useIsAnimateMode();
+    const addKind = useToolbarTabStore((s) => (s.mounted ? s.cueTab : null));
+    const addReached =
+        addKind === "facing" || addKind === "visible"
+            ? commands.facingIds
+            : commands.selectedIds;
     useActionHandler(
-        "cueStepEntry",
-        () => useCueStepStore.getState().toggle(),
-        {
-            enabled: animate,
-            checked: animate && stepOn,
-            disabledReason: animate
-                ? undefined
-                : tolgee.t("cues.reason.stepAnimate"),
-        },
-    );
-
-    // Repeat (UI-37): the picked toss or spin again and again, back to back. `times` is the
-    // total; from a key or a menu, with no number, the command bar asks it first
-    const room = commands.repeatRoom();
-    const canRepeat = editable && room !== null && room.copies > 0;
-    useActionHandler(
-        "cueRepeat",
-        (args) => {
-            const times = Number(args?.times);
-            if (args?.times === undefined || !Number.isInteger(times)) {
-                askActionParams("cueRepeat");
-                return;
-            }
-            commands.repeat(times);
-        },
-        {
-            enabled: canRepeat,
-            disabledReason:
-                cueWhy ??
-                (room === null
-                    ? tolgee.t("cues.reason.repeatLasting")
-                    : room.copies > 0
-                      ? undefined
-                      : tolgee.t(
-                            room.stoppedBy === "next"
-                                ? "cues.reason.repeatNoRoomNext"
-                                : "cues.reason.repeatNoRoomEnd",
-                        )),
-            // For only the selected part of a cue made for more, its name says who
-            label: commands.copyFor
-                ? () =>
-                      tolgee.t("actions.cues.repeatFor", {
-                          who: named(commands.copyFor ?? []),
-                      })
-                : undefined,
-        },
-    );
-
-    // The Toss tool (UI-38): a mode in Animate, like Step entry. It can always be turned off
-    const tossOn = useCueTossStore((s) => s.on);
-    const rotations = useCueTossStore((s) => s.rotations);
-    useActionHandler("cueTossTool", () => useCueTossStore.getState().toggle(), {
-        enabled: animate && (tossOn || !isPlaying),
-        checked: animate && tossOn,
-        disabledReason: !animate
-            ? tolgee.t("cues.reason.tossAnimate")
-            : isPlaying && !tossOn
-              ? tolgee.t("cues.reason.pausedPosition")
-              : undefined,
-    });
-    // A toss of its own counts on the playhead, for everyone selected who can toss there
-    const tossers = commands.tossGroups().length > 0;
-    useActionHandler(
-        "cueTossAtPlayhead",
-        () => commands.count !== null && commands.tossAt(commands.count, null),
+        "cueAdd",
+        () =>
+            addKind &&
+            useCueAddStore.getState().open({
+                kind: addKind,
+                ids: null,
+                rowKey: null,
+                count: null,
+                length: 1,
+                anchor: null,
+                again: false,
+            }),
         {
             enabled:
-                animate && !isPlaying && commands.count !== null && tossers,
-            disabledReason: !animate
-                ? tolgee.t("cues.reason.tossAnimate")
-                : (setReason(
-                      commands,
-                      isPlaying,
-                      false,
-                      "cues.reason.pausedPosition",
-                  ) ??
-                  (tossers ? undefined : tolgee.t("cues.reason.tossNobody"))),
+                animate &&
+                addKind !== null &&
+                !isPlaying &&
+                commands.canChoose(addKind),
+            disabledReason:
+                !animate || addKind === null
+                    ? tolgee.t("cues.reason.addAnimate")
+                    : setReason(
+                          commands,
+                          isPlaying,
+                          false,
+                          ADD_PAUSED[addKind],
+                          addReached,
+                      ),
         },
     );
-    // Rotations: the library's tosses take one turn or two, so the choice is a switch
-    const double = Math.max(...TOSS_ROTATIONS);
-    useActionHandler(
-        "cueTossDouble",
-        () =>
-            useCueTossStore
-                .getState()
-                .setRotations(rotations === double ? 1 : double),
-        {
-            enabled: animate,
-            checked: animate && rotations === double,
-            disabledReason: animate
-                ? undefined
-                : tolgee.t("cues.reason.tossAnimate"),
-        },
-    );
+
+    // Same again (UI-40): the picked toss or spin once more, right after it
+    const room = commands.repeatRoom();
+    const canRepeat = editable && room !== null && room.copies > 0;
+    useActionHandler("cueSameAgain", () => commands.repeat(2), {
+        enabled: canRepeat,
+        disabledReason:
+            cueWhy ??
+            (room === null
+                ? tolgee.t("cues.reason.repeatLasting")
+                : room.copies > 0
+                  ? undefined
+                  : tolgee.t(
+                        room.stoppedBy === "next"
+                            ? "cues.reason.repeatNoRoomNext"
+                            : "cues.reason.repeatNoRoomEnd",
+                    )),
+        // For only the selected part of a cue made for more, its name says who
+        label: commands.copyFor
+            ? () =>
+                  tolgee.t("actions.cues.sameAgainFor", {
+                      who: named(commands.copyFor ?? []),
+                  })
+            : undefined,
+    });
 
     // What the selection does at the playhead (the field's readout in Animate, UI-31): opens the
     // kind's tab, and picks the cue behind it when one cue sets it for all of them
