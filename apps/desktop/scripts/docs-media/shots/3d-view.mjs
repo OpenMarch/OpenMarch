@@ -67,14 +67,16 @@ async function open3d({ app, page, window: size, wait, log }) {
     await page.getByRole("button", { name: "Open 3D View" }).click();
     const view = await opened;
     await view.waitForLoadState("domcontentloaded");
-    await app.evaluate(({ BrowserWindow }, s) => {
-        const w = BrowserWindow.getAllWindows().find((x) =>
-            x.getURL().includes("view=3d"),
-        );
-        w.setContentBounds({ x: 0, y: 0, ...s });
-        w.show();
-        w.focus();
-    }, size);
+    const fit = () =>
+        app.evaluate(({ BrowserWindow }, s) => {
+            const w = BrowserWindow.getAllWindows().find((x) =>
+                x.getURL().includes("view=3d"),
+            );
+            w.setContentBounds({ x: 0, y: 0, ...s });
+            w.show();
+            w.focus();
+        }, size);
+    await fit();
     await app.evaluate(({ BrowserWindow }) => {
         for (const w of BrowserWindow.getAllWindows())
             w.webContents.setBackgroundThrottling(false);
@@ -91,6 +93,18 @@ async function open3d({ app, page, window: size, wait, log }) {
     // (Playwright's own waits draw at the display's pace, not a frame at a time)
     view.setDefaultTimeout(120_000);
     await waitForScene(view);
+    // The app can place its window after `fit` did: a crop would then miss
+    for (let i = 0; ; i++) {
+        const [width, height] = await view.evaluate(() => [
+            window.innerWidth,
+            window.innerHeight,
+        ]);
+        if (width === size.width && height === size.height) break;
+        log?.(`3D View is ${width} × ${height}, fitting it again`);
+        if (i === 5) throw new Error("the 3D View didn't take its size");
+        await fit();
+        await wait(500);
+    }
     await wait(2500);
     await tidy(view);
     // The pointer off the scene, so no hover shows
@@ -1250,6 +1264,10 @@ const shots = [
             await pickVenue(view, ctx.wait, "arena", "show");
             await view.getByTestId("view3d-settings-button").click();
             await tidy(view);
+            // The crop would cut through the buttons drawn over the scene
+            await view
+                .getByTestId("view3d-overlay")
+                .evaluate((el) => (el.style.visibility = "hidden"));
             await view.keyboard.press("Digit1");
             await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
             await ctx.wait(3000);
@@ -1416,6 +1434,31 @@ const shots = [
                     width: 680,
                     height: 250,
                 },
+                target: view,
+            };
+        },
+    },
+    {
+        id: "3d-selected",
+        kind: "still",
+        cost: COST.scene,
+        // Two drummers selected in the editor: diamond, outline and ring
+        async setup(ctx) {
+            await seekInPage(ctx.page, 3, 0.5);
+            await ensureSelected(ctx.page, ["S2", "S3"], ctx.wait);
+            const { view } = await open3d(ctx);
+            // The Front row camera, zoomed in on them
+            await view.keyboard.press("Digit2");
+            await ctx.wait(1500);
+            await view.mouse.move(1140, 560);
+            for (let i = 0; i < 6; i++) {
+                await view.mouse.wheel(0, -120);
+                await ctx.wait(150);
+            }
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(3000);
+            return {
+                box: { x: 890, y: 335, width: 540, height: 405 },
                 target: view,
             };
         },
