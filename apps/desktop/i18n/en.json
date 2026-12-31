@@ -2754,7 +2754,7 @@
         "noResults": "No settings match.",
         "privacy": "Privacy",
         "privacy.analytics": "Share usage analytics",
-        "privacy.analytics.description": "To help us improve OpenMarch, we collect analytics data and error logs. This helps us understand how you use the app and identify bugs. Read our <a>privacy policy</a> to learn more.",
+        "privacy.analytics.whatWeCollect": "To help us improve OpenMarch, we collect analytics data and error logs. This helps us understand how you use the app and identify bugs. Read our <a>privacy policy</a> to learn more.",
         "privacy.analytics.disabled": "You are not sharing analytics. If you experience issues or bugs, we will not be aware of them. If you have an issue, please <a>submit feedback</a> so that we can address it.",
         "privacy.analytics.enabled.thanks": "Thank you for helping us improve OpenMarch for everyone.",
         "privacy.analytics.enabled.use": "You're sharing usage analytics. We only use it to improve OpenMarch, never to train AI models that generate drill or other content.",
