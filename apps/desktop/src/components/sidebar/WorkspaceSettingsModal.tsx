@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { Fragment, useState, useCallback, useId } from "react";
 import {
     tempoSettingsKey,
     useAudioOffsetSeconds,
@@ -19,6 +19,7 @@ import { PerformerDefaultsFields } from "./PerformerDefaultsFields";
 import * as Form from "@radix-ui/react-form";
 import { SidebarModalLauncher } from "./SidebarModal";
 import FormField from "../ui/FormField";
+import FieldError, { errorProps } from "../ui/FieldError";
 import { XIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import clsx from "clsx";
@@ -30,6 +31,29 @@ const inputClassname = clsx("col-span-6 self-center");
 /** The text fields that describe the show (shown on the 3D View's video boards). */
 const SHOW_INFO_FIELDS = ["projectName", "designer", "client"] as const;
 type ShowInfoField = (typeof SHOW_INFO_FIELDS)[number];
+
+/** The number fields' text, as it stands in their boxes */
+interface NumberTexts {
+    defaultTempo: string;
+    defaultBeatsPerMeasure: string;
+    defaultNewPageCounts: string;
+    audioOffsetSeconds: string;
+    pageNumberOffset: string;
+    measurementOffset: string;
+}
+type NumberField = keyof NumberTexts;
+
+/** The number `text` says, or null when all of it isn't one the field can take ("10", "1-2") */
+const readNumber = (
+    text: string,
+    { min, float }: { min?: number; float?: boolean },
+) => {
+    if (!(float ? /^-?(\d+\.?\d*|\.\d+)$/ : /^-?\d+$/).test(text)) return null;
+    const value = Number(text);
+    if (!(float ? Number.isFinite(value) : Number.isSafeInteger(value)))
+        return null;
+    return min !== undefined && value < min ? null : value;
+};
 
 const blurOnEnterFunc = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -78,14 +102,7 @@ function WorkspaceSettingsModalContents() {
     // setting. The field starts from the offset in effect and Save writes it to the show only
     // when it was changed (tempo/audioOffset.ts).
     const [localOffset, setLocalOffset] = useState<number>(effectiveOffset);
-    const [inputValues, setInputValues] = useState<{
-        defaultTempo: string;
-        defaultBeatsPerMeasure: string;
-        defaultNewPageCounts: string;
-        audioOffsetSeconds: string;
-        pageNumberOffset: string;
-        measurementOffset: string;
-    }>({
+    const [inputValues, setInputValues] = useState<NumberTexts>({
         defaultTempo: "",
         defaultBeatsPerMeasure: "",
         defaultNewPageCounts: "",
@@ -93,6 +110,12 @@ function WorkspaceSettingsModalContents() {
         pageNumberOffset: "",
         measurementOffset: "",
     });
+    // The boxes holding a number they can't take. Save waits for them, but each says so only once
+    // it's left: 120 goes through 1 and 12
+    const [refused, setRefused] = useState<
+        Partial<Record<NumberField, "typing" | "left">>
+    >({});
+    const errorId = useId();
 
     const blurOnEnter = useCallback(blurOnEnterFunc, []);
 
@@ -101,6 +124,7 @@ function WorkspaceSettingsModalContents() {
         if (settings) {
             setLocalSettings(settings);
             setLocalOffset(effectiveOffset);
+            setRefused({});
             setInputValues({
                 defaultTempo: settings.defaultTempo.toString(),
                 defaultBeatsPerMeasure:
@@ -199,6 +223,7 @@ function WorkspaceSettingsModalContents() {
         };
         setLocalSettings(reset);
         setLocalOffset(defaultWorkspaceSettings.audioOffsetSeconds);
+        setRefused({});
         setInputValues({
             defaultTempo: defaultWorkspaceSettings.defaultTempo.toString(),
             defaultBeatsPerMeasure:
@@ -231,6 +256,7 @@ function WorkspaceSettingsModalContents() {
         if (settings) {
             setLocalSettings(settings);
             setLocalOffset(effectiveOffset);
+            setRefused({});
             setInputValues({
                 defaultTempo: settings.defaultTempo.toString(),
                 defaultBeatsPerMeasure:
@@ -267,14 +293,12 @@ function WorkspaceSettingsModalContents() {
 
     // Generate form fields dynamically from the schema
     const fieldConfigs: Array<{
-        key: keyof WorkspaceSettings;
+        key: NumberField;
         label: string;
         value: string;
         min?: number;
-        pattern?: string;
         unit?: string;
         float?: boolean;
-        canBeNegative?: boolean;
     }> = [
         {
             key: "defaultTempo",
@@ -303,22 +327,20 @@ function WorkspaceSettingsModalContents() {
             value: inputValues.audioOffsetSeconds || "",
             unit: t("workspaceSettings.units.seconds"),
             float: true,
-            canBeNegative: true,
         },
         {
             key: "pageNumberOffset",
             label: t("workspaceSettings.pageNumberOffset"),
             value: inputValues.pageNumberOffset || "",
-            canBeNegative: true,
         },
         {
             key: "measurementOffset",
             label: t("workspaceSettings.measurementOffset"),
             value: inputValues.measurementOffset || "",
-            canBeNegative: true,
         },
     ];
 
+    const refusedCount = Object.keys(refused).length;
     const hasChanges = settingsChanged || offsetChanged;
 
     return (
@@ -367,90 +389,89 @@ function WorkspaceSettingsModalContents() {
                         </FormField>
                     ))}
                     {fieldConfigs.map(
-                        ({
-                            key,
-                            label,
-                            value,
-                            min,
-                            pattern,
-                            unit,
-                            float,
-                            canBeNegative,
-                        }) => {
-                            // Generate pattern based on float and canBeNegative flags
-                            const inputPattern =
-                                pattern ??
-                                (float || canBeNegative
-                                    ? `${canBeNegative ? "-?" : ""}[0-9]*${float ? ".?[0-9]*" : ""}`
-                                    : "[0-9]*");
-
-                            // Generate regex for filtering input
-                            const filterRegex = new RegExp(
-                                `[^${canBeNegative ? "-" : ""}0-9${float ? "." : ""}]`,
-                                "g",
-                            );
+                        ({ key, label, value, min, unit, float }) => {
+                            const fieldErrorId = `${errorId}-${key}`;
+                            const error =
+                                refused[key] !== "left"
+                                    ? ""
+                                    : float
+                                      ? t("workspaceSettings.numberError.any")
+                                      : min === undefined
+                                        ? t(
+                                              "workspaceSettings.numberError.whole",
+                                          )
+                                        : t(
+                                              "workspaceSettings.numberError.wholeFrom",
+                                              { min },
+                                          );
 
                             return (
-                                <FormField key={key} label={label}>
-                                    <UnitInput
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern={inputPattern}
-                                        containerClassName={inputClassname}
-                                        unit={unit ?? ""}
-                                        onBlur={(e) => {
-                                            e.preventDefault();
-                                            // Use parseFloat for float fields, parseInt for integers
-                                            const parsedValue = float
-                                                ? parseFloat(e.target.value)
-                                                : parseInt(e.target.value, 10);
-
-                                            if (
-                                                !isNaN(parsedValue) &&
-                                                (min === undefined ||
-                                                    parsedValue >= min)
-                                            ) {
-                                                handleFieldChange(
-                                                    key,
-                                                    parsedValue,
+                                <Fragment key={key}>
+                                    <FormField label={label}>
+                                        <UnitInput
+                                            type="text"
+                                            inputMode="numeric"
+                                            containerClassName={inputClassname}
+                                            unit={unit ?? ""}
+                                            onBlur={() => {
+                                                // Emptied: show the number it took
+                                                if (value === "")
+                                                    setInputValues((prev) => ({
+                                                        ...prev,
+                                                        [key]: String(min ?? 0),
+                                                    }));
+                                                if (refused[key])
+                                                    setRefused((prev) => ({
+                                                        ...prev,
+                                                        [key]: "left",
+                                                    }));
+                                            }}
+                                            onChange={(e) => {
+                                                const text =
+                                                    e.target.value.trim();
+                                                setInputValues((prev) => ({
+                                                    ...prev,
+                                                    [key]: text,
+                                                }));
+                                                // Take a valid value right away, so Save is ready
+                                                // without leaving the field first (a tap on a
+                                                // disabled Save would otherwise be lost). An empty
+                                                // box takes the lowest number
+                                                const number =
+                                                    text === ""
+                                                        ? (min ?? 0)
+                                                        : readNumber(text, {
+                                                              min,
+                                                              float,
+                                                          });
+                                                if (number !== null)
+                                                    handleFieldChange(
+                                                        key,
+                                                        number,
+                                                    );
+                                                setRefused(
+                                                    ({
+                                                        [key]: _,
+                                                        ...others
+                                                    }) =>
+                                                        number === null
+                                                            ? {
+                                                                  ...others,
+                                                                  [key]: "typing",
+                                                              }
+                                                            : others,
                                                 );
-                                            } else if (e.target.value === "") {
-                                                // If empty, set to minimum value
-                                                handleFieldChange(
-                                                    key,
-                                                    min ?? 0,
-                                                );
-                                            }
-                                        }}
-                                        onChange={(e) => {
-                                            // Filter input based on float and canBeNegative flags
-                                            const filtered =
-                                                e.target.value.replace(
-                                                    filterRegex,
-                                                    "",
-                                                );
-                                            setInputValues((prev) => ({
-                                                ...prev,
-                                                [key]: filtered,
-                                            }));
-                                            // Take a valid value right away, so Save is ready
-                                            // without leaving the field first (a tap on a
-                                            // disabled Save would otherwise be lost)
-                                            const parsed = float
-                                                ? parseFloat(filtered)
-                                                : parseInt(filtered, 10);
-                                            if (
-                                                !isNaN(parsed) &&
-                                                (min === undefined ||
-                                                    parsed >= min)
-                                            )
-                                                handleFieldChange(key, parsed);
-                                        }}
-                                        onKeyDown={blurOnEnter}
-                                        value={value}
-                                        required
+                                            }}
+                                            onKeyDown={blurOnEnter}
+                                            value={value}
+                                            {...errorProps(fieldErrorId, error)}
+                                        />
+                                    </FormField>
+                                    <FieldError
+                                        id={fieldErrorId}
+                                        message={error}
                                     />
-                                </FormField>
+                                </Fragment>
                             );
                         },
                     )}
@@ -470,7 +491,7 @@ function WorkspaceSettingsModalContents() {
                 <div className="touch:gap-8 flex flex-wrap gap-2">
                     <Button
                         onClick={() => void handleSave()}
-                        disabled={isPending || !hasChanges}
+                        disabled={isPending || !hasChanges || refusedCount > 0}
                         size="compact"
                     >
                         <T keyName="workspaceSettings.saveChanges" />
@@ -495,9 +516,14 @@ function WorkspaceSettingsModalContents() {
                     </Button>
                 </div>
 
-                {hasChanges && (
+                {(hasChanges || refusedCount > 0) && (
                     <div className="text-body text-amber-600">
-                        <T keyName="workspaceSettings.unsavedChanges" />
+                        {/* The box may be scrolled out of sight */}
+                        {refusedCount > 0
+                            ? t("workspaceSettings.numberError.beforeSaving", {
+                                  count: refusedCount,
+                              })
+                            : t("workspaceSettings.unsavedChanges")}
                     </div>
                 )}
             </div>
