@@ -570,7 +570,7 @@ async function createWindow(title?: string) {
     });
 
     // A new page has replaced the last one and hasn't run yet
-    win.webContents.on("did-navigate", () => refusedOpen.pageLeft());
+    win.webContents.on("did-navigate", () => refusedOpen.pageReplaced());
 
     win.webContents.on(
         "did-start-navigation",
@@ -703,6 +703,13 @@ const refusedOpen = createRefusedOpen(
     (status) =>
         status === OPEN_STOPPED_STATUS || status === NEEDS_CONVERSION_STATUS,
 );
+
+/** Loads the editor's page again. A show refused meanwhile is explained by the new page. */
+function reloadPage() {
+    if (!win) return;
+    refusedOpen.pageLeaves();
+    win.webContents.reload();
+}
 
 /**
  * The file whose last open was refused for a leftover journal SQLite can't use
@@ -1422,7 +1429,7 @@ export function openRecentFromMenu(filePath: string) {
 
 registerReports({ getMainWindow: () => win });
 
-ipcMain.on("main-window:reload", () => win?.reload());
+ipcMain.on("main-window:reload", reloadPage);
 
 /** Tells every window except the one that made the change. */
 function broadcastSettingsChanged(
@@ -2122,7 +2129,7 @@ async function closeCurrentFileNow({
         await discardNewShowDraft();
         newShowRequest.showClosed(forNewShow);
         if (!isAppQuitting) {
-            win.webContents.reload();
+            reloadPage();
         }
         return 200;
     }
@@ -2154,7 +2161,7 @@ async function closeCurrentFileNow({
 
     // Only reload if we're NOT quitting the app
     if (!isAppQuitting) {
-        win.webContents.reload();
+        reloadPage();
     }
 
     return 200;
@@ -2941,7 +2948,7 @@ async function setActiveDbNow(
                 // over the launch page.
                 store.delete("databasePath");
                 win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                if (token !== undefined) win?.webContents.reload();
+                if (token !== undefined) reloadPage();
             }
             return result.status;
         }
@@ -2965,7 +2972,7 @@ async function setActiveDbNow(
                 // Convert on open: a dialog already told the person why the file didn't open.
                 // Open nothing.
                 win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                win?.webContents.reload();
+                reloadPage();
             } else {
                 console.error(
                     `Error loading database file [code=${result.status}] [in ${whereIs(path)}]`,
@@ -2975,7 +2982,7 @@ async function setActiveDbNow(
                     // explains why the file didn't open.
                     refusedOpen.keepForNextPage(result.status);
                     win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                    win?.webContents.reload();
+                    reloadPage();
                 }
             }
             return result.status;
@@ -2987,7 +2994,7 @@ async function setActiveDbNow(
 
         win?.setTitle("OpenMarch - " + path); // i18n-ignore: product name and path
         store.set("databasePath", path); // Save current db path
-        win?.webContents.reload();
+        reloadPage();
         // Only once the reloaded page has navigated may it query the file. Another open can
         // start meanwhile; it takes the suspension over, and this resume then leaves it be.
         if (token !== undefined)
@@ -3002,7 +3009,7 @@ async function setActiveDbNow(
             t("fileDialog.openFailed.title"),
             (error as Error).message,
         );
-        win?.webContents.reload();
+        reloadPage();
         throw error;
     }
 }

@@ -63,6 +63,26 @@ async function leaveUnusableJournal(show: string) {
     await fs.chmod(journal, 0o444);
 }
 
+/** Hands over shows as soon as there's a window, long before its page can hear about a refusal */
+async function doubleClickWhileStarting(
+    app: ElectronApplication,
+    shows: string[],
+) {
+    await app.evaluate(
+        ({ app: main, BrowserWindow }, paths) =>
+            new Promise<void>((resolve) => {
+                const open = () => {
+                    for (const show of paths)
+                        main.emit("second-instance", {}, ["", show], "/");
+                    resolve();
+                };
+                if (BrowserWindow.getAllWindows().length) open();
+                else main.once("browser-window-created", open);
+            }),
+        shows,
+    );
+}
+
 const message = (page: Page) => page.getByRole("alertdialog");
 
 async function expectUpdateMessage(app: ElectronApplication) {
@@ -121,18 +141,53 @@ test("a show double-clicked while the app is still starting says to update", asy
     const show = await newerShow(testInfo.outputDir);
     const app = await launch(testInfo.outputDir);
     try {
-        // As soon as there's a window, long before its page can hear about a refused show
+        await doubleClickWhileStarting(app, [show]);
+        await expectUpdateMessage(app);
+    } finally {
+        await app.close();
+    }
+});
+
+test("a refused show doesn't leave its message over the show opened right after it", async ({
+    browserName: _browserName,
+}, testInfo) => {
+    const refused = await newerShow(testInfo.outputDir);
+    const good = path.join(testInfo.outputDir, "good.dots");
+    await fs.copyFile(blankShow, good);
+    const app = await launch(testInfo.outputDir);
+    try {
+        await doubleClickWhileStarting(app, [refused, good]);
+        const page = await app.firstWindow();
+        await expect(page.locator("canvas").first()).toBeVisible({
+            timeout: 30_000,
+        });
+        await page.waitForTimeout(500);
+        await expect(message(page)).toBeHidden();
+    } finally {
+        await app.close();
+    }
+});
+
+test("two refused shows opened together over an open show still say to update", async ({
+    browserName: _browserName,
+}, testInfo) => {
+    const refused = await newerShow(testInfo.outputDir);
+    const alsoRefused = path.join(testInfo.outputDir, "also newer.dots");
+    await fs.copyFile(refused, alsoRefused);
+    const good = path.join(testInfo.outputDir, "good.dots");
+    await fs.copyFile(blankShow, good);
+    const app = await launch(testInfo.outputDir, good);
+    try {
+        const page = await app.firstWindow();
+        await expect(page.locator("canvas").first()).toBeVisible({
+            timeout: 30_000,
+        });
         await app.evaluate(
-            ({ app: main, BrowserWindow }, path) =>
-                new Promise<void>((resolve) => {
-                    const open = () => {
-                        main.emit("second-instance", {}, ["", path], "/");
-                        resolve();
-                    };
-                    if (BrowserWindow.getAllWindows().length) open();
-                    else main.once("browser-window-created", open);
-                }),
-            show,
+            ({ app: main }, shows) => {
+                for (const show of shows)
+                    main.emit("second-instance", {}, ["", show], "/");
+            },
+            [refused, alsoRefused],
         );
         await expectUpdateMessage(app);
     } finally {
@@ -143,6 +198,7 @@ test("a show double-clicked while the app is still starting says to update", asy
 test("a show with a leftover journal, double-clicked while the app is closed, can be recovered", async ({
     browserName: _browserName,
 }, testInfo) => {
+    test.skip(process.getuid?.() === 0, "root can write a read-only journal");
     await fs.ensureDir(testInfo.outputDir);
     const show = path.join(testInfo.outputDir, "unfinished.dots");
     await fs.copyFile(blankShow, show);
