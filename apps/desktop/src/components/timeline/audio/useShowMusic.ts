@@ -16,12 +16,6 @@ interface Music extends Omit<LoadedMusic, "channels"> {
     key: number;
 }
 
-/** Where the music goes and how long the show is: a change to these reads nothing again */
-interface Placement {
-    offsetSeconds: number;
-    minimumDuration: number;
-}
-
 interface Engine {
     send: (message: StretchMessage, transfer?: Transferable[]) => void;
 }
@@ -57,6 +51,7 @@ export function useShowMusic({
     // The file whose music the engine has, or plays as silence
     const loadedFileId = useRef<number | null>(null);
 
+    // Where the music goes and how long the show is: a change to these reads nothing again
     const placement = useMemo(
         () => ({ offsetSeconds, minimumDuration }),
         [offsetSeconds, minimumDuration],
@@ -81,11 +76,12 @@ export function useShowMusic({
     // The file already reported as one that can't play: one message is enough however often it
     // is tried again
     const reportedFileId = useRef<number | null>(null);
+    // Set while the selected file can't play: an offset or length change reads it again
+    const retryOnChange = useRef(false);
     useEffect(() => {
         reportedFileId.current = null;
+        retryOnChange.current = false;
     }, [selectedAudioFile?.id]);
-    // Set while the selected file couldn't be read, to where it was to go
-    const unread = useRef<Placement | null>(null);
     const [retries, setRetries] = useState(0);
 
     // Reads and sends the selected file's music
@@ -93,7 +89,6 @@ export function useShowMusic({
         if (!audioContext || !engine || !selectedAudioFile || !ready) return;
         const key = selectedAudioFile.id;
         const asked = placementRef.current;
-        unread.current = null;
 
         // Has the engine drop the recording it had, when `next` isn't the same one
         const replaceSource = (next: number | null) => {
@@ -112,7 +107,9 @@ export function useShowMusic({
             loadedFileId.current = key;
             replaceSource(null);
             setMusic(null);
-            unread.current = asked;
+            retryOnChange.current = true;
+            // It changed while this read was going, so try again now
+            if (placementRef.current !== asked) setRetries((n) => n + 1);
             setFailed(true);
             setLoaded(true);
             setProcessing(false);
@@ -131,6 +128,7 @@ export function useShowMusic({
                         channels.map((c) => c.buffer as ArrayBuffer),
                     );
                     setMusic({ key, ...measured });
+                    retryOnChange.current = false;
                     loadedFileId.current = key;
                     setLoaded(true);
                     setProcessing(false);
@@ -151,11 +149,9 @@ export function useShowMusic({
         };
     }, [audioContext, engine, selectedAudioFile, ready, retries]);
 
-    // A file that couldn't be read is tried again after an offset or length change
+    // A file that can't play is tried again after an offset or length change
     useEffect(() => {
-        if (!unread.current || unread.current === placement) return;
-        unread.current = null;
-        setRetries((n) => n + 1);
+        if (retryOnChange.current) setRetries((n) => n + 1);
     }, [placement]);
 
     // Moving the music sends only where it goes

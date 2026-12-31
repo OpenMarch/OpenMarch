@@ -217,10 +217,41 @@ describe("useShowMusic", () => {
             processing: false,
             envelope: null,
         });
-        // Tried again after a move, as the offset can have been what was wrong
+        // Read again after a move, as the app did before
         await change({ offsetSeconds: 2 });
         await waitFor(() => expect(decode).toHaveBeenCalledTimes(3));
         expect(unreadable).toHaveBeenCalledOnce();
+    });
+
+    it("tries an unplayable file again after each move until it plays", async () => {
+        decode.mockRejectedValueOnce(new Error("not audio"));
+        const { change, result } = show();
+        await waitFor(() => expect(result.current.failed).toBe(true));
+        // This try can't even read it: the move after still tries
+        read.mockRejectedValueOnce(new Error("busy"));
+        await change({ offsetSeconds: 2 });
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+        await change({ offsetSeconds: 3 });
+        await loaded(await worker());
+        expect(result.current.envelope).toEqual(envelope(3));
+        // It plays now, so a move reads nothing
+        await change({ offsetSeconds: 4 });
+        expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it("tries again at once when moved while a failing read was going", async () => {
+        let fail!: (error: Error) => void;
+        decode.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                fail = reject;
+            }),
+        );
+        const { change, result } = show();
+        await waitFor(() => expect(decode).toHaveBeenCalled());
+        await change({ offsetSeconds: 2 });
+        await act(async () => fail(new Error("not audio")));
+        await loaded(await worker());
+        expect(result.current.envelope).toEqual(envelope(2));
     });
 
     it("plays silence when the worker can't measure the file", async () => {
