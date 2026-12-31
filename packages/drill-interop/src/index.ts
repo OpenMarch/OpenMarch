@@ -1,5 +1,11 @@
-export { parseDrillPackage } from "./package";
+export {
+    parseDrillPackage,
+    parseDrillDocumentFile,
+    isDrillDocumentBytes,
+    isDrillPackageBytes,
+} from "./package";
 export { parseDrlDocument, followGroups } from "./drl";
+export { OlderDrillFormatError } from "./document";
 export { frontSidelineUnits, backSidelineUnits } from "./coords";
 export { audioOffsetSecondsFromSync } from "./sync";
 export { drillPathToExactPath, type XY } from "./motion/exactPath";

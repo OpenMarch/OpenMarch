@@ -15,7 +15,8 @@ export interface ReportDrillFile {
     readonly bytes: ArrayBuffer;
 }
 
-const DRILL_EXTENSIONS = ["3dz", "drl"];
+/** The drill files the app reads, which every picker for one offers */
+export const DRILL_EXTENSIONS = ["drl", "3dz", "3dj"];
 const CHART_EXTENSIONS = ["pdf", "png", "jpg", "jpeg"];
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -31,6 +32,9 @@ const UPLOAD_NAMES: Readonly<Record<DrillReportFileSlot, string>> = {
     coordinate_sheets: "coordinate-sheets",
     drill_charts: "drill-charts",
 };
+
+/** What the web editor's drill picker accepts */
+export const DRILL_FILE_ACCEPT = DRILL_EXTENSIONS.map((e) => `.${e}`).join(",");
 
 /** What the chart pickers accept */
 export const DRILL_CHART_ACCEPT = CHART_EXTENSIONS.map((e) => `.${e}`).join(

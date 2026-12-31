@@ -33,6 +33,11 @@ interface FailedImport {
     readonly message: string;
     readonly fileName: string | null;
     readonly source: DrillImportSource;
+    /**
+     * The drill is from an older version of its app, which the person can save again: nothing
+     * for us to fix, so the dialog says what to do and doesn't ask for the drill
+     */
+    readonly olderFormat?: boolean;
     /** Run before the report drawer opens, e.g. closing a dialog that would sit over it */
     readonly beforeReport?: () => void;
 }
@@ -49,7 +54,17 @@ export const useDrillImportNotices = create<{
 }>(() => ({ failed: null, check: null }));
 
 const extensionOf = (fileName: string | null) =>
-    /\.(drl|3dz)$/i.exec(fileName ?? "")?.[1]?.toLowerCase() ?? "unknown";
+    /\.(drl|3dz|3dj)$/i.exec(fileName ?? "")?.[1]?.toLowerCase() ?? "unknown";
+
+/** Whether a drill file failed to read only because an older version of its app saved it */
+export const isOlderDrillFormat = (error: unknown): boolean =>
+    error instanceof Error && error.name === "OlderDrillFormatError";
+
+/** Two messages as one, with the first ended as a sentence */
+export const joinSentences = (first: string, second: string): string => {
+    const a = first.trim();
+    return `${a}${/[.!?:。！？：]$/.test(a) ? "" : "."} ${second.trim()}`;
+};
 
 /** A drill import failed: ask for the drill, or (no reports in this build) say where to send it. */
 export function drillImportFailed(failed: FailedImport): void {
@@ -61,6 +76,11 @@ export function drillImportFailed(failed: FailedImport): void {
         source: failed.source,
         format: extensionOf(failed.fileName),
     });
+    if (failed.olderFormat) {
+        // The person can fix this themselves: say how, and ask for nothing
+        useDrillImportNotices.setState({ failed });
+        return;
+    }
     if (!canSendReports) {
         const message = withDrillImportHelp(failed.message);
         toast.error(message, { id: `error:${message}` });
@@ -112,26 +132,38 @@ export function DrillImportFailedDialog() {
                         ) : (
                             <T keyName="drillImport.failed.titleNoFile" />
                         )}
-                        <DrillImportPreviewBadge />
+                        {!failed.olderFormat && <DrillImportPreviewBadge />}
                     </span>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                    <span className="flex flex-col gap-8">
-                        <span>
-                            <T keyName="drillImport.failed.body" />
+                    {failed.olderFormat ? (
+                        <span className="select-text">{failed.message}</span>
+                    ) : (
+                        <span className="flex flex-col gap-8">
+                            <span>
+                                <T keyName="drillImport.failed.body" />
+                            </span>
+                            <span className="text-sub text-text-subtitle font-mono break-words select-text">
+                                {failed.message}
+                            </span>
                         </span>
-                        <span className="text-sub text-text-subtitle font-mono break-words select-text">
-                            {failed.message}
-                        </span>
-                    </span>
+                    )}
                 </AlertDialogDescription>
                 <div className="flex justify-end gap-8">
-                    <Button variant="secondary" onClick={close}>
-                        <T keyName="drillImport.failed.notNow" />
-                    </Button>
-                    <Button onClick={send}>
-                        <T keyName="drillImport.failed.send" />
-                    </Button>
+                    {failed.olderFormat ? (
+                        <Button onClick={close}>
+                            <T keyName="drillImport.failed.ok" />
+                        </Button>
+                    ) : (
+                        <>
+                            <Button variant="secondary" onClick={close}>
+                                <T keyName="drillImport.failed.notNow" />
+                            </Button>
+                            <Button onClick={send}>
+                                <T keyName="drillImport.failed.send" />
+                            </Button>
+                        </>
+                    )}
                 </div>
             </AlertDialogContent>
         </AlertDialog>

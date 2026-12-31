@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { drillFileProblem, drillUpload } from "../drillReportFiles";
+import {
+    DRILL_FILE_ACCEPT,
+    drillFileProblem,
+    drillUpload,
+} from "../drillReportFiles";
 import { MAX_DRILL_CHART_BYTES, MAX_DRILL_FILE_BYTES } from "../reportDraft";
 
 const bytes = (n: number) => new ArrayBuffer(n);
@@ -71,5 +75,15 @@ describe("drillUpload", () => {
                 bytes: bytes(4),
             }),
         ).toBeNull();
+    });
+});
+
+describe("DRILL_FILE_ACCEPT", () => {
+    it("offers every kind of drill file the app reads", () => {
+        expect(DRILL_FILE_ACCEPT.split(",").sort()).toEqual([
+            ".3dj",
+            ".3dz",
+            ".drl",
+        ]);
     });
 });

@@ -50,6 +50,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -76,6 +77,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -111,6 +113,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -136,6 +139,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -186,6 +190,7 @@ describe("drill import report", () => {
                 { label: "Panel A", props: 3 },
             ],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -216,6 +221,7 @@ describe("drill import report", () => {
             styleChanges: 3,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -258,6 +264,29 @@ describe("drill import report", () => {
                 (key, params) => `${key} ${JSON.stringify(params)}`,
             ),
         ).toEqual(["drillImport.fieldPictureNotFitted {}"]);
+    });
+
+    it("says a field picture was too large to bring in", () => {
+        rememberDrillImportReport([
+            {
+                kind: "fieldPictureTooLarge",
+                page: "",
+                label: "field picture",
+                amount: 0,
+            },
+        ]);
+        const report = takeDrillImportReport();
+        expect(report).toMatchObject({
+            notices: 1,
+            pages: [],
+            fieldPictureTooLarge: true,
+        });
+        expect(
+            reportExtras(
+                report!,
+                (key, params) => `${key} ${JSON.stringify(params)}`,
+            ),
+        ).toEqual(["drillImport.fieldPictureTooLarge {}"]);
     });
 
     it("says once how many performers wear a picture that isn't brought in", () => {
@@ -454,6 +483,7 @@ describe("drill import report", () => {
             pages: [],
             musicNotStored: true,
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
         });
         expect(
             reportExtras(
@@ -477,6 +507,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,
@@ -498,6 +529,7 @@ describe("drill import report", () => {
             styleChanges: 0,
             propPictures: [],
             fieldPictureNotFitted: false,
+            fieldPictureTooLarge: false,
             performerPictures: 0,
             modeledProps: 0,
             standInProps: 0,

@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import { DRILL_EXTENSIONS } from "../../src/feedback/drillReportFiles";
 import {
     MENU_ACTION_CHANNEL,
     MENU_CHECKED_CHANNEL,
@@ -899,7 +900,7 @@ function initDatabaseIpcHandlers() {
             filters: [
                 {
                     name: t("fileDialog.filters.drillFile"),
-                    extensions: ["drl", "3dz"],
+                    extensions: DRILL_EXTENSIONS,
                 },
                 { name: t("fileDialog.filters.allFiles"), extensions: ["*"] },
             ],

@@ -1,4 +1,7 @@
 import {
+    isDrillDocumentBytes,
+    isDrillPackageBytes,
+    parseDrillDocumentFile,
     parseDrillPackage,
     parseDrlDocument,
     type DrillShow,
@@ -20,15 +23,31 @@ import {
 } from "./drillPropPictures";
 
 /** Whether a drill file is a `.3dz` package, by its extension */
-export const isThreeDzPath = (path: string) =>
-    path.toLowerCase().endsWith(".3dz");
+const isThreeDzPath = (path: string) => path.toLowerCase().endsWith(".3dz");
 
-/** Reads a drill file from another app by its extension: `.drl` or `.3dz`. */
+/**
+ * Reads a drill file from another app: a `.3dz` package, the bare `.3dj` document one wraps, or a
+ * `.drl`. Told apart by their first bytes, so a renamed file still reads; the extension decides
+ * only when those say nothing. A file with no sets is refused here, before anything is made for it.
+ */
 export async function readDrillFile(
     path: string,
     bytes: Uint8Array,
 ): Promise<DrillShow> {
+    const show = await parseDrillFile(path, bytes);
+    if (show.sets.length === 0) throw new Error("The drill has no sets");
+    return show;
+}
+
+async function parseDrillFile(
+    path: string,
+    bytes: Uint8Array,
+): Promise<DrillShow> {
+    if (isDrillPackageBytes(bytes)) return await parseDrillPackage(bytes);
+    if (isDrillDocumentBytes(bytes)) return await parseDrillDocumentFile(bytes);
     if (isThreeDzPath(path)) return await parseDrillPackage(bytes);
+    if (path.toLowerCase().endsWith(".3dj"))
+        return await parseDrillDocumentFile(bytes);
     return parseDrlDocument(bytes);
 }
 

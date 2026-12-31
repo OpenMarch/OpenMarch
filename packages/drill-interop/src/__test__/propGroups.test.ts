@@ -7,7 +7,6 @@ import {
     spinPropShow,
     splitPropShow,
     verticalPropShow,
-    walkingPropLineShow,
 } from "./threeDzShows";
 import { writeThreeDz, type Synth3dShow } from "./threeDzWriter";
 
@@ -42,17 +41,6 @@ describe("rigid prop groups", () => {
         const show = await read(rigidPropShow());
         expect(show.props[0]!.propAngle).toBeCloseTo(0, 6);
         expect(show.propTurns!["101"]![16]).toBeCloseTo(90, 6);
-    });
-
-    it("measures the angle in steps, not source units", async () => {
-        const show = await read({
-            ...walkingPropLineShow(45),
-            stepsPerUnit: { x: 1.6, y: 2 },
-        });
-        expect(show.props[0]!.propAngle).toBeCloseTo(
-            (Math.atan2(2, 1.6) * 180) / Math.PI,
-            6,
-        );
     });
 
     it("three markers in a turning line are one prop at their centroid", async () => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { create } from "zustand";
 import { T, useTranslate } from "@tolgee/react";
+import { WarningIcon } from "@phosphor-icons/react";
 import {
     AlertDialog,
     AlertDialogContent,
@@ -29,7 +30,11 @@ import {
     DrillImportPreviewBadge,
     DrillImportPreviewNote,
 } from "./DrillImportPreview";
-import { checkDrillImport, drillImportFailed } from "./DrillImportNotices";
+import {
+    checkDrillImport,
+    drillImportFailed,
+    isOlderDrillFormat,
+} from "./DrillImportNotices";
 
 const DEFAULT_LEAD_IN_COUNTS = 8;
 
@@ -42,6 +47,8 @@ interface PendingDrill {
     absent: string[];
     matched: number;
     refusals: string[];
+    /** Drill numbers of the performers the drill puts off the show's field */
+    offField: string[];
     /** The labels with performers new to the show, who need a section */
     newGroups: CastGroup[];
 }
@@ -67,7 +74,7 @@ export async function chooseDrillToAdd(): Promise<void> {
     const fileName = fileNameOf(file.path);
     try {
         const show = await readDrillFile(file.path, file.bytes);
-        const { notices, matched, refusals, firstPage } =
+        const { notices, matched, refusals, firstPage, offField } =
             await planDrillAppendInTransaction(db, show, {
                 leadInCounts: DEFAULT_LEAD_IN_COUNTS,
             });
@@ -81,6 +88,7 @@ export async function chooseDrillToAdd(): Promise<void> {
             absent: labels("absent"),
             matched: show.performers.filter((p) => matched.has(p.id)).length,
             refusals,
+            offField,
             // A matched marcher keeps its section and its name
             newGroups: castGroups(
                 show,
@@ -92,12 +100,19 @@ export async function chooseDrillToAdd(): Promise<void> {
             ),
         });
     } catch (error) {
+        const olderFormat = isOlderDrillFormat(error);
         drillImportFailed({
-            message: tolgee.t("addDrill.readFailed", {
-                fileName,
-                error: error instanceof Error ? error.message : String(error),
-            }),
+            message: olderFormat
+                ? tolgee.t("drillImport.failed.olderFormat")
+                : tolgee.t("addDrill.readFailed", {
+                      fileName,
+                      error:
+                          error instanceof Error
+                              ? error.message
+                              : String(error),
+                  }),
             fileName,
+            olderFormat,
             source: "add drill",
         });
     }
@@ -246,6 +261,30 @@ export default function AddDrillDialog() {
                                         data-testid="add-drill-lead-in"
                                     />
                                 </label>
+                                {pending.offField.length > 0 && (
+                                    <div
+                                        className="rounded-6 border-yellow bg-yellow/10 text-text flex items-start gap-8 border p-8"
+                                        role="alert"
+                                        data-testid="add-drill-off-field"
+                                    >
+                                        <WarningIcon
+                                            size={16}
+                                            className="text-yellow mt-2 shrink-0"
+                                        />
+                                        <span>
+                                            <T
+                                                keyName="addDrill.offField"
+                                                params={{
+                                                    count: pending.offField
+                                                        .length,
+                                                    labels: listed(
+                                                        pending.offField,
+                                                    ),
+                                                }}
+                                            />
+                                        </span>
+                                    </div>
+                                )}
                                 <ul className="flex list-disc flex-col gap-4 pl-16">
                                     <li>
                                         <T

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { fieldPictureCrop } from "../drillFieldPicture";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+    fieldPictureCrop,
+    frameCrop,
+    browserCropToFrame,
+} from "../drillFieldPicture";
 
 /** A high school football field without end zones: 100 by 53⅓ yards */
 const HIGH_SCHOOL = { widthYards: 100, depthYards: 160 / 3 };
@@ -101,5 +105,94 @@ describe("fieldPictureCrop", () => {
                 { widthYards: 0, depthYards: 0 },
             ),
         ).toBeNull();
+    });
+});
+
+describe("frameCrop", () => {
+    const floor = { width: 540, height: 360 }; // 90 × 60 ft
+
+    it("keeps the middle of a picture too wide for the frame, its whole height", () => {
+        expect(frameCrop({ width: 2400, height: 1000 }, floor)).toEqual({
+            x: 450,
+            y: 0,
+            width: 1500,
+            height: 1000,
+        });
+    });
+
+    it("keeps the middle of a picture too tall for the frame, its whole width", () => {
+        expect(frameCrop({ width: 1500, height: 1500 }, floor)).toEqual({
+            x: 0,
+            y: 250,
+            width: 1500,
+            height: 1000,
+        });
+    });
+
+    it("leaves a picture of the frame's shape, or one with no size, alone", () => {
+        expect(frameCrop({ width: 1800, height: 1200 }, floor)).toBeNull();
+        expect(frameCrop({ width: 1801, height: 1200 }, floor)).toBeNull();
+        expect(frameCrop({ width: 0, height: 1200 }, floor)).toBeNull();
+    });
+});
+
+describe("browserCropToFrame", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** A page that decodes any picture to `decoded` and notes what is drawn and written */
+    const page = (decoded: { width: number; height: number }) => {
+        const drawImage = vi.fn();
+        const decode = vi
+            .fn()
+            .mockResolvedValue({ ...decoded, close: vi.fn() });
+        const written: string[] = [];
+        vi.stubGlobal("createImageBitmap", decode);
+        vi.stubGlobal(
+            "OffscreenCanvas",
+            class {
+                getContext = () => ({ drawImage });
+                convertToBlob = ({ type }: { type: string }) => {
+                    written.push(type);
+                    return Promise.resolve({
+                        type,
+                        arrayBuffer: () => Promise.resolve(new ArrayBuffer(3)),
+                    });
+                };
+            },
+        );
+        return { decode, drawImage, written };
+    };
+    /** A JPEG's first bytes, whose header says 1000 × 2400 */
+    const jpeg = new Uint8Array([
+        0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x09, 0x60, 0x03, 0xe8, 1, 0, 0,
+    ]);
+    const floor = { width: 90, height: 60 };
+
+    it("plans the crop from the photo as it is drawn, not from its header", async () => {
+        // The camera held sideways: the header says 1000 × 2400, the page draws 2400 × 1000
+        const { decode, drawImage, written } = page({
+            width: 2400,
+            height: 1000,
+        });
+        expect(await browserCropToFrame(jpeg, floor)).toHaveLength(3);
+        // No option that would ignore the photo's orientation
+        expect(decode).toHaveBeenCalledWith(expect.any(Blob));
+        expect(drawImage.mock.calls[0]!.slice(1)).toEqual([
+            450, 0, 1500, 1000, 0, 0, 1500, 1000,
+        ]);
+        expect(written).toEqual(["image/jpeg"]);
+    });
+
+    it("writes a picture of a type the page can't write as a PNG", async () => {
+        const { written } = page({ width: 2400, height: 1000 });
+        const gif = new TextEncoder().encode("GIF89a");
+        expect(await browserCropToFrame(gif, floor)).toHaveLength(3);
+        expect(written).toEqual(["image/png"]);
+    });
+
+    it("cuts nothing from a picture already the frame's shape", async () => {
+        const { drawImage } = page({ width: 1800, height: 1200 });
+        expect(await browserCropToFrame(jpeg, floor)).toBeNull();
+        expect(drawImage).not.toHaveBeenCalled();
     });
 });

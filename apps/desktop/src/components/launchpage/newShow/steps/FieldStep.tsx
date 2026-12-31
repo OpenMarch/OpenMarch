@@ -22,6 +22,11 @@ interface FieldStepProps {
     onChange: (field: NewShowFieldData) => void;
     /** Given for a blank show, whose activity is picked here, above the field */
     onEnsembleChange?: (ensemble: NewShowEnsembleData) => void;
+    /**
+     * The indoor floor an imported drill is on, with its art. Coming back to a floor from another
+     * field returns to it as it was left, not to the activity's default
+     */
+    drillFloor?: NewShowFieldData | null;
 }
 
 export default function FieldStep({
@@ -29,6 +34,7 @@ export default function FieldStep({
     field,
     onChange,
     onEnsembleChange,
+    drillFloor = null,
 }: FieldStepProps) {
     const activity = ensemble?.activity;
     const defaultTemplate = getDefaultFieldTemplate(activity);
@@ -44,6 +50,14 @@ export default function FieldStep({
     const hasInitializedField = useRef(field !== null);
     const fieldRef = useRef(field);
     fieldRef.current = field;
+    // The drill's floor as last chosen here, so a size or art changed or taken off stays so
+    const lastFloor = useRef<NewShowFieldData | null>(null);
+    if (field && indoorFloorOf(field.template) !== null)
+        lastFloor.current = field;
+    const floorToReturnTo = useCallback(
+        () => (drillFloor && lastFloor.current) ?? drillFloor,
+        [drillFloor],
+    );
 
     useEffect(() => {
         if (!hasInitializedField.current && !field) {
@@ -65,14 +79,25 @@ export default function FieldStep({
             indoorFloorOf(currentTemplate) !== null
         )
             return;
-        setCurrentTemplate(defaultTemplate);
+        const floor = isIndoorFloorActivity(activity)
+            ? floorToReturnTo()
+            : null;
+        const template = floor?.template ?? defaultTemplate;
+        setCurrentTemplate(template);
         setAllFields(false);
         onChange({
-            template: defaultTemplate,
-            isCustom: defaultTemplate.isCustom ?? false,
-            image: null,
+            template,
+            isCustom: template.isCustom ?? false,
+            image: floor?.image ?? null,
         });
-    }, [activity, field, defaultTemplate, currentTemplate, onChange]);
+    }, [
+        activity,
+        field,
+        defaultTemplate,
+        currentTemplate,
+        onChange,
+        floorToReturnTo,
+    ]);
 
     // Field image only comes from the indoor floor picker; any other field drops it
     const image = field?.image ?? null;
@@ -133,8 +158,12 @@ export default function FieldStep({
             className="self-start"
             onClick={() => {
                 setAllFields(false);
-                if (indoorFloorOf(currentTemplate) === null)
-                    handleTemplateChange(defaultTemplate);
+                if (indoorFloorOf(currentTemplate) !== null) return;
+                const floor = floorToReturnTo();
+                handleTemplateChange(
+                    floor?.template ?? defaultTemplate,
+                    floor?.image,
+                );
             }}
             data-testid="indoor-floor-back"
         >

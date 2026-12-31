@@ -231,6 +231,11 @@ export interface DrillImportNotice {
          */
         | "fieldPictureNotFitted"
         /**
+         * The drill's field picture has more pixels than the app decodes, so it was left out
+         * (label: "field picture")
+         */
+        | "fieldPictureTooLarge"
+        /**
          * The drill's music couldn't be stored in the show (refused or failed), so the show has
          * none yet; it can be added from the Music panel (label: "music")
          */
@@ -266,7 +271,7 @@ export interface DrillImportPlan {
 }
 
 /** `DrillGrid` steps are eight-to-five: 22.5 in */
-const SOURCE_STEP_INCHES = 22.5;
+export const SOURCE_STEP_INCHES = 22.5;
 const FEET_PER_STEP = SOURCE_STEP_INCHES / 12;
 const METERS_PER_FOOT = 0.3048;
 

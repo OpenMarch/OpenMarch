@@ -17,6 +17,7 @@ export const TEN_FOOT_GRID: DrillGrid = {
     border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
     stepsPerUnitX: 120 / 22.5,
     stepsPerUnitY: 120 / 22.5,
+    stepInches: 22.5,
     sidelinesY: [-8, 8],
     hashesY: [],
     yardLinesX: [],

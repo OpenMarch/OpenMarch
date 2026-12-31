@@ -1,4 +1,6 @@
-// cspell:words EXIF
+// cspell:words EXIF AVIF
+import { readImageHeader } from "@/showAssets/modelImport/imageSize";
+
 /**
  * Fitting a `.3dz` field picture to the field it is drawn over. The picture is not the field: it
  * shows a ground plane 200 yards wide, centered on the field's center, at the same scale both ways.
@@ -56,6 +58,35 @@ export function fieldPictureCrop(
     };
 }
 
+/**
+ * The middle of a picture with the frame's shape: the whole height of a picture wider than the
+ * frame, or the whole width of a taller one, centered. Null when the picture already has the
+ * frame's shape (within half a percent) or either has no size.
+ */
+export function frameCrop(
+    picture: { width: number; height: number },
+    frame: { width: number; height: number },
+): PictureRect | null {
+    const sized = (n: number) => Number.isFinite(n) && n > 0;
+    if (
+        ![picture.width, picture.height, frame.width, frame.height].every(sized)
+    )
+        return null;
+    const frameShape = frame.width / frame.height;
+    const pictureShape = picture.width / picture.height;
+    if (Math.abs(pictureShape / frameShape - 1) <= 0.005) return null;
+    const width =
+        pictureShape > frameShape ? picture.height * frameShape : picture.width;
+    const height =
+        pictureShape > frameShape ? picture.height : picture.width / frameShape;
+    return {
+        x: (picture.width - width) / 2,
+        y: (picture.height - height) / 2,
+        width,
+        height,
+    };
+}
+
 /** Cuts `rect` out of a picture and encodes it in the picture's own type. */
 export type CropImage = (
     bytes: Uint8Array,
@@ -66,6 +97,39 @@ export type CropImage = (
 /** A JPEG or WebP crop's quality: close to the original, which is re-encoded once */
 const LOSSY_QUALITY = 0.92;
 
+/** The types the page can write; a picture of any other (GIF, AVIF, BMP) becomes a PNG */
+const WRITABLE = ["image/png", "image/jpeg", "image/webp"];
+
+/** `rect` of a decoded picture, encoded as `mimeType`. */
+async function encodeRect(
+    bitmap: ImageBitmap,
+    rect: PictureRect,
+    mimeType: string,
+): Promise<Uint8Array> {
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no 2D canvas here");
+    context.drawImage(
+        bitmap,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        0,
+        0,
+        width,
+        height,
+    );
+    const blob = await canvas.convertToBlob({
+        type: mimeType,
+        quality: mimeType === "image/png" ? undefined : LOSSY_QUALITY,
+    });
+    if (blob.type !== mimeType) throw new Error(`can't write ${mimeType} here`);
+    return new Uint8Array(await blob.arrayBuffer());
+}
+
 /** {@link CropImage} with the page's own codecs (`createImageBitmap` and `OffscreenCanvas`). */
 export const browserCropImage: CropImage = async (bytes, mimeType, rect) => {
     // The size the crop was planned from came from the header, which ignores EXIF orientation
@@ -74,29 +138,36 @@ export const browserCropImage: CropImage = async (bytes, mimeType, rect) => {
         { imageOrientation: "none" },
     );
     try {
-        const width = Math.max(1, Math.round(rect.width));
-        const height = Math.max(1, Math.round(rect.height));
-        const canvas = new OffscreenCanvas(width, height);
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("no 2D canvas here");
-        context.drawImage(
+        return await encodeRect(bitmap, rect, mimeType);
+    } finally {
+        bitmap.close();
+    }
+};
+
+/** Cuts a picture to a frame's shape, or null when it already has it. Throws if it can't be read. */
+export type CropToFrame = (
+    bytes: Uint8Array,
+    frame: { width: number; height: number },
+) => Promise<Uint8Array | null>;
+
+/**
+ * {@link CropToFrame} with the page's own codecs. The crop ({@link frameCrop}) is planned from the
+ * picture as it is drawn, so a photo its camera turned (EXIF orientation) is cut the right way up,
+ * and any picture the page can draw can be cut.
+ */
+export const browserCropToFrame: CropToFrame = async (bytes, frame) => {
+    const bitmap = await createImageBitmap(
+        new Blob([bytes as Uint8Array<ArrayBuffer>]),
+    );
+    try {
+        const rect = frameCrop(bitmap, frame);
+        if (!rect) return null;
+        const type = readImageHeader(bytes)?.mimeType;
+        return await encodeRect(
             bitmap,
-            rect.x,
-            rect.y,
-            rect.width,
-            rect.height,
-            0,
-            0,
-            width,
-            height,
+            rect,
+            type && WRITABLE.includes(type) ? type : "image/png",
         );
-        const blob = await canvas.convertToBlob({
-            type: mimeType,
-            quality: mimeType === "image/png" ? undefined : LOSSY_QUALITY,
-        });
-        if (blob.type !== mimeType)
-            throw new Error(`can't write ${mimeType} here`);
-        return new Uint8Array(await blob.arrayBuffer());
     } finally {
         bitmap.close();
     }

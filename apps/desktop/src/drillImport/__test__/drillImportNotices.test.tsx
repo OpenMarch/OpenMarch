@@ -19,6 +19,8 @@ const {
     drillImportFailed,
     DrillImportCheckCard,
     DrillImportFailedDialog,
+    isOlderDrillFormat,
+    joinSentences,
     useDrillImportNotices,
 } = await import("../DrillImportNotices");
 
@@ -33,6 +35,47 @@ afterEach(() => {
     cleanup();
     useDrillImportNotices.setState({ failed: null, check: null });
     vi.clearAllMocks();
+});
+
+describe("a drill from an older version of its app", () => {
+    it("says how to fix it and doesn't ask for the drill", async () => {
+        drillImportFailed({
+            message: "Save it again.",
+            fileName: "old.3dj",
+            source: "new show",
+            olderFormat: true,
+        });
+        mount(<DrillImportFailedDialog />);
+
+        expect(screen.getByText("Save it again.")).toBeInTheDocument();
+        expect(
+            screen.queryByText("Send us this drill"),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText("Preview")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "OK" }));
+        expect(useDrillImportNotices.getState().failed).toBeNull();
+        expect(openDrillImportReport).not.toHaveBeenCalled();
+    });
+
+    it("is told apart from other read errors", () => {
+        const older = new Error("older");
+        older.name = "OlderDrillFormatError";
+        expect(isOlderDrillFormat(older)).toBe(true);
+        expect(isOlderDrillFormat(new Error("Expected an integer"))).toBe(
+            false,
+        );
+    });
+});
+
+describe("joinSentences", () => {
+    it("ends the first message before the second", () => {
+        expect(
+            joinSentences("Couldn't read that drill file", "It's empty."),
+        ).toBe("Couldn't read that drill file. It's empty.");
+        expect(joinSentences("Couldn't read it:", "empty")).toBe(
+            "Couldn't read it: empty",
+        );
+    });
 });
 
 describe("failed drill import", () => {

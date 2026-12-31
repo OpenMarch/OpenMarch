@@ -23,6 +23,7 @@ const SAMPLE_GRID: DrillGrid = {
     border: { minX: -50, minY: -26.25, maxX: 50, maxY: 26.25 },
     stepsPerUnitX: 1.6,
     stepsPerUnitY: 1.6,
+    stepInches: 22.5,
     sidelinesY: [-26.25, 26.25],
     hashesY: [-8.75, 8.75],
     yardLinesX: [],
@@ -416,9 +417,10 @@ describe("a generated show with no settings", () => {
     ] as const)(
         "%s parses as it did before settings were read",
         async (_name, build, digest) => {
-            // The first set's number was read later than these digests were taken
-            const { firstSetNumber: _, ...show } = await parse(build());
-            const json = canonical(show);
+            // The first set's number and the drill's step were read later than these digests
+            const { firstSetNumber: _, grid, ...rest } = await parse(build());
+            const { stepInches: __, ...gridBefore } = grid;
+            const json = canonical({ ...rest, grid: gridBefore });
             expect(createHash("sha256").update(json).digest("hex")).toBe(
                 digest,
             );

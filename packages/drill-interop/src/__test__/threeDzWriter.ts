@@ -84,8 +84,12 @@ export interface Synth3dShow {
      * Default: the number the first set's name starts with, else 1.
      */
     setNumber?: number;
-    /** Steps per source unit on each axis; default 1.6 both. */
+    /** The drill's own steps per yard on each axis (`GRID`); default 1.6 both, eight-to-five. */
     stepsPerUnit?: { x: number; y: number };
+    /** `GRD1`'s tokens as given, in place of the high-school field's (and `stepsPerUnit`). */
+    gridTokens?: string[];
+    /** Write each count as an older document's `PG11` frame, positions inline, in place of `PG15`. */
+    plainFrames?: boolean;
     syncTimestamps?: number[];
     /**
      * Frames written after the last set's count. Every marker's track that ends sooner is
@@ -277,7 +281,7 @@ const title = (show: Synth3dShow) =>
 const grid = (show: Synth3dShow) =>
     payload((w) => {
         const spu = show.stepsPerUnit ?? { x: 1.6, y: 1.6 };
-        const tokens = [
+        const tokens = show.gridTokens ?? [
             "UNIT 0 0",
             `GRID ${spu.x} 1 ${spu.y} 1`,
             "BORD -50 -26.25 50 26.25",
@@ -286,7 +290,8 @@ const grid = (show: Synth3dShow) =>
             "HZHS -8.75",
             "HZHS 8.75",
         ];
-        for (let x = -50; x <= 50; x += 5) tokens.push(`VTMJ ${x}`);
+        if (!show.gridTokens)
+            for (let x = -50; x <= 50; x += 5) tokens.push(`VTMJ ${x}`);
         w.u16(tokens.length);
         for (const token of tokens) {
             w.u16(token.length);
@@ -526,6 +531,37 @@ async function pageFrame(
     w.ascii(block);
 }
 
+/**
+ * `PG11` for one count: `i32 length, u16 stride, u16 count`, then a 69-byte record per marker as
+ * the source keeps one in memory: `u64 id`, tuple 0 at 8, tuple 1 at 18, the symbol at 52 and
+ * the position as two `f32` at 53 and 57. No coordinate block.
+ */
+function plainPageFrame(w: ByteWriter, show: Synth3dShow, count: number): void {
+    const present = show.markers.filter((m) => m.track[count] != null);
+    const table = new Uint8Array(present.length * MARKER_RECORD_BYTES);
+    const view = new DataView(table.buffer);
+    present.forEach((m, i) => {
+        const at = i * MARKER_RECORD_BYTES;
+        putId(table, at, BigInt(m.id).toString(16).padStart(16, "0"));
+        putId(table, at + 8, groupIdOf(m));
+        view.setUint16(at + 16, slotOf(show, m));
+        putId(table, at + 18, hexId16(m.createGroupId ?? "0"));
+        view.setUint16(at + 26, m.createSlot ?? 0);
+        table[at + 47] = 2;
+        table[at + 52] = (
+            m.kind === "cast" || m.kind === "supplemental" ? "s" : "X"
+        ).charCodeAt(0);
+        const p = m.track[count]!;
+        view.setFloat32(at + 53, p.x);
+        view.setFloat32(at + 57, p.y);
+    });
+    w.ascii("PG11");
+    w.i32(2 + 2 + table.length);
+    w.u16(MARKER_RECORD_BYTES);
+    w.u16(present.length);
+    w.bytes(table);
+}
+
 /** `PRP8` object type bytes. */
 const SHAPE_OBJECT = 1;
 const TEXT_OBJECT = 2;
@@ -639,7 +675,8 @@ export async function writeThreeDj(source: Synth3dShow): Promise<Uint8Array> {
     w.chunk("PTB7", setList(show));
     if (show.settings?.length) w.chunk("VsD1", defaultSettings());
     for (let count = 0; count < counts; count++) {
-        await pageFrame(w, show, count);
+        if (show.plainFrames) plainPageFrame(w, show, count);
+        else await pageFrame(w, show, count);
         for (const chunk of show.fieldObjects ?? []) {
             if (chunk.afterFrame === count) {
                 w.chunk("PRP8", fieldObjectsChunk(chunk.objects));
