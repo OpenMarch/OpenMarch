@@ -20,6 +20,7 @@ import {
     selectionAfterFlagDelete,
     timelinesOffPages,
     useHeldWhileStale,
+    usePageDeleteSelection,
 } from "../TimelineModePanel";
 
 /**
@@ -401,6 +402,43 @@ describe("the selection after deleting a flag (lead decision)", () => {
         expect(selectionAfterFlagDelete(PAGES, 2, range(9, 17))).toBeNull();
         expect(selectionAfterFlagDelete(PAGES, 2, { kind: "home" })).toBeNull();
         expect(selectionAfterFlagDelete(PAGES, 1, { kind: "home" })).toBeNull();
+    });
+});
+
+describe("the selection after a page delete, with flag moves saved before it", () => {
+    const start = (after: Parameters<HookResult["thenSelect"]>[0]) => {
+        const { result } = renderHook(() => usePageDeleteSelection());
+        useTimelineSelectionStore.getState().selectRange(1, 9);
+        return {
+            deletes: result.current,
+            saved: result.current.thenSelect(after),
+        };
+    };
+    type HookResult = ReturnType<typeof usePageDeleteSelection>;
+    const selection = () => useTimelineSelectionStore.getState().selection;
+
+    it("the selected box follows the flags at both its ends", () => {
+        const { deletes, saved } = start({ kind: "range", start: 9, end: 25 });
+        deletes.followPageFlagMove(9, 10);
+        deletes.followPageFlagMove(10, 11);
+        deletes.followPageFlagMove(25, 24);
+        // Another page's flag
+        deletes.followPageFlagMove(33, 34);
+        saved.onSuccess();
+        saved.onSettled();
+        expect(selection()).toEqual({ kind: "range", start: 11, end: 24 });
+    });
+
+    it("home is home, and a delete of a page that isn't selected selects nothing", () => {
+        const home = start({ kind: "home" });
+        home.deletes.followPageFlagMove(9, 10);
+        home.saved.onSuccess();
+        expect(selection()).toEqual({ kind: "home" });
+
+        const other = start(null);
+        other.deletes.followPageFlagMove(17, 18);
+        other.saved.onSuccess();
+        expect(selection()).toEqual({ kind: "range", start: 1, end: 9 });
     });
 });
 

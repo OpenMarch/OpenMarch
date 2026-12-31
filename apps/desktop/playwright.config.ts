@@ -71,5 +71,26 @@ export default defineConfig<{ touchScreen: boolean }, { target: Target }>({
             use: { target: "browser" },
             timeout: 120_000,
         },
+        {
+            // The real web editor and its service worker, offline and through
+            // updates (e2e/web-offline/README.md). Needs `build:web-offline`.
+            name: "web-offline",
+            testDir: "./e2e/web-offline/tests",
+            fullyParallel: true,
+            timeout: 120_000,
+            expect: { timeout: 30_000 },
+            use: {
+                viewport: { width: 1600, height: 1000 },
+                // A version that takes over by itself can hang a reload
+                navigationTimeout: 30_000,
+                // Nothing but the test's own site. Not with a Playwright route,
+                // which would come between the service worker and the site
+                launchOptions: {
+                    args: [
+                        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+                    ],
+                },
+            },
+        },
     ],
 });
