@@ -4605,6 +4605,7 @@
             "showNote": "Saved with this show. Undo in the editor reverts a change.",
             "computerNote": "Saved on this computer only. Not part of the show.",
             "shortcuts": "Keyboard shortcuts",
+            "highlightSelected": "Highlight selected marchers when paused",
             "followTurns": "Following: turn with the performer",
             "povShowsBody": "Point of view: show their arms and instrument",
             "customUniforms": "Custom uniforms (preview)",
