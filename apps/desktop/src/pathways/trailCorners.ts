@@ -19,8 +19,18 @@ import {
     type XY as CoreXY,
 } from "@openmarch/core";
 import type { XY } from "@/shapes/types";
-import { followDrawnPlanOf, keepsEndSpots } from "./followDrag";
-import { shapeOf, storedPoints, type PathSession } from "./pathPenStore";
+import {
+    followDrawnPlanOf,
+    keepsEndSpots,
+    rippleDrawnPlanOf,
+    ripplesIn,
+} from "./followDrag";
+import {
+    pointsToSave,
+    shapeOf,
+    storedPoints,
+    type PathSession,
+} from "./pathPenStore";
 
 /** A trail's corners as the field shows them */
 export interface TrailCornersView {
@@ -56,6 +66,22 @@ function computeView(s: PathSession): TrailCornersView | null {
     const f = s.follow;
     if (f) {
         if (f.grabbed === null) return null;
+        if (ripplesIn(f)) {
+            // Ripple in (AP-T12): the drawing's own plan, on through the next form (R-13′)
+            const plan = rippleDrawnPlanOf(s);
+            if (!plan) return null;
+            return {
+                corners: cornerCounts(
+                    wayCorners(plan.trail, origins, plan.spots),
+                    plan.startDist.map((d, q) => ({
+                        startDist: d,
+                        endDist: plan.endDist[q]!,
+                    })),
+                    counts,
+                ),
+                drills,
+            };
+        }
         if (!keepsEndSpots(f)) {
             // From trail (AP-T8): the drawing's own plan, the pointer's spot included (DL-20)
             const plan = followDrawnPlanOf(s);
@@ -75,9 +101,10 @@ function computeView(s: PathSession): TrailCornersView | null {
             };
         }
     }
-    // The points as drawn now; while a trail is dragged out with Keep end spots, the pointer's
-    // landed spot too, as the From trail drawing shows it
-    const points = storedPoints(s.points);
+    // The points as drawn now, with the leg a trail drawn again is saved with; while a trail is
+    // dragged out with Keep end spots, the pointer's landed spot too, as the From trail drawing
+    // shows it
+    const points = storedPoints(pointsToSave(s));
     const p = s.pointer;
     const last = s.points.at(-1)?.at;
     if (
@@ -120,6 +147,7 @@ function computeView(s: PathSession): TrailCornersView | null {
         corners: trailCornerCounts({
             origins,
             route,
+            lineUp: trail.lineUp,
             ends,
             counts,
             // TC-2: a founder taken over partway turns at no corner after it leaves
