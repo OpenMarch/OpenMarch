@@ -755,6 +755,8 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
             return {
                 ...windowFields(r.startBeat, r.playheadBeat, s.pageBoxes),
                 isolation: null,
+                // Isolated, a playhead drag is a scrub; left mid-drag, it goes on as a line drag
+                scrubbing: false,
                 windowTimelineId: r.windowTimelineId ?? null,
                 playheadRevision: s.playheadRevision + 1,
             };

@@ -134,6 +134,38 @@ describeDbTests("the cue commands while the playhead is scrubbed", (it) => {
         expect(result.current).toBe(move.end);
     });
 
+    it("follow the playhead again when an isolated move is left mid-drag", async ({
+        marchersAndPages: _,
+        db: __,
+    }) => {
+        await setUpFeature(<CueHandlers />, 2, [1, 2]);
+        const { result } = renderHook(useSettledPlayheadBeat);
+        const move = timeline().storedTimelines![0]!;
+        act(() => {
+            timeline().setStartStays(true);
+            timeline().isolate(move.id);
+        });
+        const clock = createCountGrid({ beats: [], measureStarts: [] });
+        const drag = (beat: number, gesture: "drag" | "end") =>
+            act(() => {
+                seekTimeline(clock, beat, gesture, {
+                    isPlaying: false,
+                    setIsPlaying: () => {},
+                    line: "playhead",
+                });
+            });
+        drag(move.end - 1, "drag");
+        act(() => {
+            timeline().exitIsolation();
+        });
+        const at = timeline().playheadBeat - 2;
+        drag(at, "drag");
+        drag(at, "end");
+        expect(timeline().playheadBeat).toBe(at);
+        expect(timeline().scrubbing).toBe(false);
+        expect(result.current).toBe(at);
+    });
+
     it("can run what the count reached allows, and only that", async ({
         marchersAndPages: _,
         db,
