@@ -696,7 +696,7 @@ function routePieces(path: RoutePath): Piece[] {
 }
 
 /** The corners of a polyline destination path (R-13), or null for a circle. */
-function destCorners(shape: ShapeRow): XY[] | null {
+export function polylineCorners(shape: ShapeRow): XY[] | null {
     if (shape.kind === "line" || shape.kind === "freehand")
         return shape.geometry.points;
     if (shape.kind === "box") {
@@ -884,7 +884,7 @@ export function createWalkedPaths(
         let dest: FtlTrail["dest"] = null;
         let L = 0;
         if (!along) {
-            const corners = shape ? destCorners(shape) : spotsOf(t);
+            const corners = shape ? polylineCorners(shape) : spotsOf(t);
             if (corners) {
                 const line = corners.length ? [...corners] : [[0, 0] as XY];
                 if (reverse) line.reverse();
@@ -926,20 +926,19 @@ export function createWalkedPaths(
             t.route == null ? null : (host.routes?.[t.route]?.geometry ?? null);
         // the resolver's own trail (R-9, R-9′, R-13″), for the drawn part and where it starts
         const made = along
-            ? makeAlongTrail(origins, route)
+            ? makeAlongTrail(origins, route, t.params?.lineUp)
             : makeTrail(
                   origins,
                   t.params?.waypoints ?? [],
                   { closed: false, L, at: () => entrance },
                   route,
+                  t.params?.lineUp,
               );
         const pre: XY[] =
             made.drawn || along
-                ? origins.length
-                    ? origins
-                    : [[0, 0]]
+                ? made.lineUp
                 : [
-                      ...origins,
+                      ...made.lineUp,
                       ...(route && origins.length
                           ? []
                           : (t.params?.waypoints ?? [])),

@@ -50,6 +50,14 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   its versions, a download of them that is under way stops, and the device is left alone for a
   week. The second part matters most: Chrome
   reports 10 GB free whatever is there.
+- **So does a version that isn't whole yet** (added 2026-12-29), an update or the first download. It
+  starts, or goes on, only with room for what's left of it and the same 200 MB. A save that runs out
+  of space removes its files first, before the 3D files, and stops its download. After that, or after
+  its own write found the device full, checks leave it alone for a day: less than the 3D files' week,
+  as updates carry fixes. A check the person asks for doesn't wait. A list beside the pages names
+  those files, so a whole version, running or waiting, never loses any. The rare exception: a build
+  from before this, after a rollback, doesn't know the list, and could finish a version whose files
+  are still on it.
 - **What's left out:** the welcome videos. They load from the site.
 - **Large PDF fonts are kept per show.** The Japanese, Chinese and Korean fonts exports use are 17 MB,
   so they aren't in the version. While online, the page stores the pieces the open show's text and the
@@ -78,6 +86,7 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 
 ## Verification
 
+- `web/offline/__test__/updateSpace.test.ts`: a save and an update on one nearly full device.
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
   removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
 - `e2e/web-offline` ([README](../../apps/desktop/e2e/web-offline/README.md)), in CI: the real build

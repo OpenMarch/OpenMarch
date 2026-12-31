@@ -97,13 +97,54 @@ export function flatten(rows) {
 }
 
 /**
- * R-9 steps 3-4: an FTL trail = polyline through member origins and waypoints to the destination's
- * start, followed by the EXACT destination path. Returns { destOffset, at(d) }.
+ * R-9″ (ADR 0030): the line-up through the member origins, keeping the corners of `kept` (path_params.lineUp) between two
+ * members who both stand within 0.25 of it, in walking order, whichever way it was stored. Written from the spec: each
+ * member's place is the first pass of the line near it at or past the member before (the nearest point of that pass).
+ * Returns { pts, at } with at[q] member q's vertex.
  */
-export function makeTrail(origins, waypoints, path) {
-  const pre = [...origins, ...waypoints, path.at(0)];
+export function lineUpVia(origins, kept) {
+  if (!kept || kept.length < 3 || origins.length < 2) return { pts: [...origins], at: origins.map((_, q) => q) };
+  const tryLine = (line) => {
+    const c = cumOf(line);
+    let floor = 0;
+    const place = origins.map((p) => {
+      const hits = [];
+      for (let i = 0; i + 1 < line.length; i++) {
+        const [ax, ay] = line[i], ux = line[i + 1][0] - ax, uy = line[i + 1][1] - ay, len2 = ux * ux + uy * uy;
+        if (len2 === 0) continue;
+        const t = clamp01(((p[0] - ax) * ux + (p[1] - ay) * uy) / len2);
+        const off = Math.hypot(ax + ux * t - p[0], ay + uy * t - p[1]), d = c[i] + t * (c[i + 1] - c[i]);
+        if (off <= 0.25 && d >= floor - 1e-6) hits.push({ d, off });
+      }
+      if (!hits.length) return null;
+      const pass = hits.filter((h) => h.d <= hits[0].d + 0.5);
+      floor = Math.max(floor, pass.reduce((a, b) => (b.off < a.off ? b : a)).d);
+      return floor;
+    });
+    let score = 0;
+    for (let q = 1; q < place.length; q++) if (place[q] !== null && place[q - 1] !== null) score++;
+    return { line, c, place, score };
+  };
+  const one = tryLine(kept), two = tryLine([...kept].reverse());
+  const { line, c, place } = two.score > one.score ? two : one;
+  const pts = [], at = [];
+  for (let q = 0; q < origins.length; q++) {
+    if (q > 0 && place[q - 1] !== null && place[q] !== null)
+      for (let i = 0; i < line.length; i++) if (c[i] > place[q - 1] + 1e-6 && c[i] < place[q] - 1e-6) pts.push(line[i]);
+    at.push(pts.push(origins[q]) - 1);
+  }
+  return { pts, at };
+}
+
+/**
+ * R-9 steps 3-4: an FTL trail = polyline through member origins and waypoints to the destination's
+ * start, followed by the EXACT destination path. Returns { startDist, destOffset, at(d) }.
+ */
+export function makeTrail(origins, waypoints, path, kept) {
+  const up = lineUpVia(origins, kept);
+  const pre = [...up.pts, ...waypoints, path.at(0)];
   const cum = cumOf(pre), destOffset = cum[cum.length - 1];
-  return { cum, destOffset, at: (d) => (d < destOffset ? pointAtDist(pre, cum, d) : path.at(d - destOffset)) };
+  return { cum, startDist: up.at.map((i) => cum[i]), destOffset, at: (d) => (d < destOffset ? pointAtDist(pre, cum, d) : path.at(d - destOffset)) };
 }
 
 /**
@@ -203,11 +244,12 @@ export function ftlDest(shapePath, pts, n, reverse) {
  * start, entered by distance; then the EXACT destination path. With no point kept it is R-9 with no waypoints, bit for
  * bit (QA-TR-2). Written from the spec with this file's own routeWalk and linear scans.
  */
-export function makeRouteTrail(origins, route, path) {
+export function makeRouteTrail(origins, route, path, kept) {
   if (!origins.length) return makeTrail(origins, [], path);
   const W = routeWalk(origins[origins.length - 1], route.points, path.at(0), route.from, route.to, route.toBulge);
-  if ((W.V.length === 2 && !W.pieces[0]) || W.L < EPS_GEOM) return makeTrail(origins, [], path);
-  const cum = cumOf(origins), lineLen = cum[cum.length - 1], destOffset = lineLen + W.L, K = 64;
+  if ((W.V.length === 2 && !W.pieces[0]) || W.L < EPS_GEOM) return makeTrail(origins, [], path, kept);
+  const up = lineUpVia(origins, kept);
+  const cum = cumOf(up.pts), lineLen = cum[cum.length - 1], destOffset = lineLen + W.L, K = 64;
   const bez = (P0, c1, c2, P3, t) => { const u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
     return [k0 * P0[0] + k1 * c1[0] + k2 * c2[0] + k3 * P3[0], k0 * P0[1] + k1 * c1[1] + k2 * c2[1] + k3 * P3[1]]; };
   const drawn = (d) => {                                        // walk_x(W, d): R-14's Evaluation entered at distance d
@@ -223,8 +265,8 @@ export function makeRouteTrail(origins, route, path) {
     if (i > K) return W.V[j + 1];
     return bez(W.V[j], pc.c1, pc.c2, W.V[j + 1], (i - 1 + (x - pc.e[i - 1]) / (pc.e[i] - pc.e[i - 1])) / K);
   };
-  return { cum, destOffset, lineLen, W,
-    at: (d) => (d < lineLen ? pointAtDist(origins, cum, d) : d < destOffset ? drawn(d - lineLen) : path.at(d - destOffset)) };
+  return { cum, startDist: up.at.map((i) => cum[i]), destOffset, lineLen, W,
+    at: (d) => (d < lineLen ? pointAtDist(up.pts, cum, d) : d < destOffset ? drawn(d - lineLen) : path.at(d - destOffset)) };
 }
 
 /**
@@ -235,8 +277,8 @@ export function makeRouteTrail(origins, route, path) {
  * larger distance), made strictly increasing (+EPS_GEOM) in trail order, then at least its start. It walks P to e_q,
  * then straight to its spot, at one speed. Written from the spec with this file's own routeWalk and linear scans.
  */
-export function makeAlongWay(origins, route) {
-  const line = origins.length ? origins : [[0, 0]];
+export function makeAlongWay(origins, route, kept) {
+  const up = lineUpVia(origins, kept), line = origins.length ? up.pts : [[0, 0]];
   const cum = cumOf(line), lineLen = cum[cum.length - 1];
   const pts = route?.points ?? [];
   let W = null;
@@ -290,7 +332,7 @@ export function makeAlongWay(origins, route) {
     }
     return d;
   };
-  return { cum, destOffset: total, at, nearest };
+  return { cum, startDist: up.at.map((i) => cum[i]), destOffset: total, at, nearest };
 }
 
 /**

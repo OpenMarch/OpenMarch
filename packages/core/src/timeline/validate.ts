@@ -320,12 +320,22 @@ export function validatePathParams(
             }
             // `reverse` (R-12′, pathways step 4): true, or absent
             // `ends` (R-13″, pathways step 4b): "along", or absent
-            noExtraKeys(params, ["waypoints", "reverse", "ends"], push);
+            // `lineUp` (R-9″): a polyline with a corner, or absent
+            noExtraKeys(
+                params,
+                ["waypoints", "reverse", "ends", "lineUp"],
+                push,
+            );
             pointList(params.waypoints, "waypoints", push);
             if (params.reverse !== undefined && params.reverse !== true)
                 push("reverse", "reverse must be true or absent");
             if (params.ends !== undefined && params.ends !== "along")
                 push("ends", 'ends must be "along" or absent');
+            if (params.lineUp !== undefined) {
+                const line = pointList(params.lineUp, "lineUp", push);
+                if (line && line.length < 3)
+                    push("lineUp", "lineUp has at least 3 points");
+            }
             break;
         }
         default:

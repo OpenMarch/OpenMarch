@@ -55,6 +55,7 @@
         "check:gate": "cross-env NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit && pnpm run test && pnpm run build:browser && pnpm run e2e:browser",
         "migrate": "export DATABASE_URL=file:electron/database/migrations/_blank.dots && drizzle-kit generate && tsx scripts/create-blank-db.ts",
         "docs:reference": "vite-node --config scripts/docs-reference/vite.config.mts scripts/docs-reference/generate.mts",
+        "pdf-fonts:gaps": "node scripts/pdf-fonts/gaps.mjs",
         "docs:media": "node scripts/docs-media/capture.mjs",
         "eval:agents": "tsx scripts/agent-evals/run.ts",
         "uniform:build": "tsx scripts/uniform-pack/build.ts",

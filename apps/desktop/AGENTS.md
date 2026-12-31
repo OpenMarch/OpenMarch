@@ -65,3 +65,4 @@ adds what is specific to the Electron + React app.
 ## Generated Or Derived Files
 
 - `apps/desktop/src/styles/apply-tailwind-vars.cjs` is run by desktop `dev` and `build`; run `pnpm run apply-styles` manually if you need regenerated desktop style variables without starting Vite.
+- `src/components/exporting/utils/pdfFontGaps.json` is made by `pnpm pdf-fonts:gaps`; run it after updating the `@fontsource/noto-sans*` packages.
