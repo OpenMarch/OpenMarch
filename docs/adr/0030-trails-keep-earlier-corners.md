@@ -1,6 +1,6 @@
 # 0030: A trail keeps the corner an earlier trail left in the line
 
-- Status: proposed (the file version waits for the owner)
+- Status: accepted (owner, 2026-12-31)
 - Date: 2026-12-29
 
 ## Context
