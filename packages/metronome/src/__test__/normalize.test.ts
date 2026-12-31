@@ -4,7 +4,10 @@ import { SAMPLE_RATE } from "../tone_creator";
 import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "../tones";
 import type { Beat, Measure } from "../utils";
 
-/** The track normalized over every sample, silence included: what the track must equal. */
+const peakOf = (samples: Float32Array) =>
+    samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+
+/** The track scaled over every sample, silence included: what the track must equal. */
 function fullPassTrack(
     measures: Measure[],
     beats: Beat[],
@@ -26,9 +29,10 @@ function fullPassTrack(
         for (let i = 0; i < sound.length && start + i < output.length; i++)
             output[start + i]! += sound[i]!;
     }
-    let max = 0;
-    for (const sample of output) max = Math.max(max, Math.abs(sample));
-    if (max > 1) for (let i = 0; i < output.length; i++) output[i]! /= max;
+    // The loudest click at half of full scale, or less where overlapping ones would clip
+    const loudest = Math.max(peakOf(click), peakOf(accentClick));
+    const divisor = Math.max(peakOf(output), loudest / 0.5);
+    for (let i = 0; i < output.length; i++) output[i]! /= divisor;
     return output;
 }
 
@@ -91,13 +95,21 @@ describe("the metronome track", () => {
                     ).toBe(0);
                 });
 
+    for (const style of ["default", "sharp", "smooth"] as const)
+        for (const accent of [true, false])
+            for (const onlyMeasures of [true, false])
+                test(`the loudest click is at half of full scale: ${style}, accent ${accent}, measures only ${onlyMeasures}`, () => {
+                    const { beats, measures } = shows.steady;
+                    const args = [accent, onlyMeasures, style] as const;
+                    const track = createMetronomeWav(measures, beats, ...args);
+                    expect(peakOf(track)).toBeCloseTo(0.5, 1);
+                    expect(peakOf(track)).toBeLessThanOrEqual(0.5);
+                });
+
     test("the fast show needs scaling, so the scaling is covered", () => {
         const { beats, measures } = shows.fast;
         const click = BEAT_STYLE_FUNCTIONS.default.beat();
-        let peak = 0;
-        for (const s of createMetronomeWav(measures, beats))
-            peak = Math.max(peak, Math.abs(s));
-        expect(peak).toBe(1);
+        expect(peakOf(createMetronomeWav(measures, beats))).toBe(1);
         expect(click.length / SAMPLE_RATE).toBeGreaterThan(9 / 400);
     });
 });
