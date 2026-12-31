@@ -144,9 +144,9 @@ export function makeResolver(db, { rules = 'v0.2+' } = {}) {
     const n = t.slots, m = members.length, pts = dests.get(tid);
     const dest = ftlDest(paths.get(tid), pts, n, sign < 0), path = dest.walked;    // R-13′, R-12′ (step 4)
     const along = t.dest == null && t.params?.ends === 'along';                      // R-13″ (step 4b): ends along the way
-    const trail = along ? makeAlongWay(os, tr) : tr ? makeRouteTrail(os, tr, path) : makeTrail(os, t.params?.waypoints ?? [], path);
+    const trail = along ? makeAlongWay(os, tr, t.params?.lineUp) : tr ? makeRouteTrail(os, tr, path, t.params?.lineUp) : makeTrail(os, t.params?.waypoints ?? [], path, t.params?.lineUp);
     const pointOf = keyed.map(([, sp], q) => dest.member(q, m, sp.row.slot));      // R-9's sample, or the row's own slot (R-13′)
-    const startDist = os.map((_, q) => trail.cum[q]);
+    const { startDist } = trail;
     const ends = along ? alongWayEnds(trail, pointOf.map((j) => pts[j]), startDist) : null;
     const e = { members, source, trail, qOf: new Map(members.map((mm, q) => [mm, q])), ends,
       startDist,

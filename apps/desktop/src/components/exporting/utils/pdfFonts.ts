@@ -22,7 +22,7 @@ export interface PdfFontFace {
     italic: boolean;
     /** Inclusive code point ranges. */
     ranges: [number, number][];
-    /** The WOFF file. */
+    /** The font file. */
     data: Uint8Array;
 }
 

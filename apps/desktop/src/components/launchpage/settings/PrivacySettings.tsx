@@ -37,7 +37,7 @@ export default function PrivacySettings() {
                     description={
                         <>
                             <T
-                                keyName="settings.privacy.analytics.description"
+                                keyName="settings.privacy.analytics.whatWeCollect"
                                 params={{ a: link(siteUrl("/privacy")) }}
                             />
                             {/* Off: say how bugs still reach us */}
