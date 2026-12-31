@@ -19,7 +19,7 @@
             "snapToCustomFraction": "グリッドにスナップ",
             "toggleSnap": "スナップの切り替え",
             "toggleSnapKeywords": "スナップ マグネット グリッド 自由 フリー snap magnet grid free",
-            "lockedOnly": "選択されているのはロック中の項目だけです。ロック中の項目は整列も均等配置もされません"
+            "lockedOnly": "選択されているのはすべてロック中です。ロックされたメンバーやプロップは整列も均等配置もされません"
         },
         "batchEdit": {
             "clearPage": "ページ{page}をクリア",
@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "スマホ 携帯 アプリ アップロード phone app upload",
             "exportVideo": "動画をエクスポート…",
             "exportVideoKeywords": "mp4 動画 ムービー レンダリング 書き出し movie render",
-            "importMusicXml": "MusicXMLを読み込む…",
             "insertAudio": "オーディオファイルを追加…",
             "loadDialogue": "ファイルを開く…",
             "newDialogue": "新規ファイル…",
@@ -155,7 +154,11 @@
             "nextBeat": "次の拍",
             "nextPage": "次のページ",
             "previousBeat": "前の拍",
-            "previousPage": "前のページ"
+            "previousPage": "前のページ",
+            "zoomToSelection": "選択範囲にズーム",
+            "zoomToSelectionEditFieldReason": "フィールドの編集中は表示位置が固定されます。選択範囲にズームするには「完了」をクリックしてください",
+            "zoomToSelectionKeywords": "フレーム 合わせる フィット フォーカス 探す 選択 メンバー フィールド 表示 ズーム frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "「選択範囲にズーム」は2Dフィールドの表示を移動しますが、現在画面に表示されていません"
         },
         "playback": {
             "pause": "一時停止",
@@ -330,17 +333,29 @@
             "viewFromPerformers": "フィールドをメンバー側から見る",
             "viewFromAudience": "フィールドを観客側から見る",
             "rotateFieldViewClockwise": "フィールドの表示を時計回りに回転",
-            "rotateFieldViewCounterclockwise": "フィールドの表示を反時計回りに回転"
+            "rotateFieldViewCounterclockwise": "フィールドの表示を反時計回りに回転",
+            "fieldZoomIn": "フィールドを拡大",
+            "fieldZoomOut": "フィールドを縮小",
+            "fieldZoomReset": "フィールドのズームをリセットして中央に表示",
+            "fieldZoomKeywords": "ズーム 拡大 縮小 フィールド 近く 遠く 倍率 プラス マイナス 全体 合わせる 100 パーセント zoom magnify field closer farther scale plus minus fit whole 100 percent",
+            "sidebarPanel": "{item}パネル",
+            "sidebarPanelKeywords": "サイドバー パネル 開く 閉じる 表示 非表示 sidebar panel open close show hide",
+            "toggleInspector": "インスペクターを表示／非表示",
+            "toggleInspectorKeywords": "インスペクター サイドパネル ドロワー 詳細 選択 メンバー ページ inspector side panel drawer details selected marchers page",
+            "toolbarTab": "{item}タブ",
+            "toolbarTabKeywords": "ツールバー タブ 切り替え ツール 開く toolbar tab switch tools open"
         },
         "items": {
-            "edit": "選択したプロップまたは機材を編集",
+            "edit": "選択したプロップ、機材、またはロックされたメンバーを編集",
             "editNamed": "{name}を編集",
-            "editKeywords": "編集 設定 プロパティ プロップ 機材 指揮台 楽器 名前 サイズ ロック edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "選択したプロップまたは機材のロックを解除",
+            "editKeywords": "編集 設定 プロパティ プロップ 機材 指揮台 楽器 メンバー 名前 サイズ ロック edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "選択したメンバー、プロップ、または機材のロックを解除",
             "unlockNamed": "{name}のロックを解除",
-            "lock": "選択したプロップまたは機材をロック",
+            "unlockCount": "選択した{count}件のロックを解除",
+            "lock": "選択したメンバー、プロップ、または機材をロック",
             "lockNamed": "{name}をロック",
-            "lockKeywords": "ロック 解除 ロック解除 プロップ 小道具 機材 ピット 保護 固定 選択 移動 lock unlock prop equipment pit protect keep select move",
+            "lockCount": "選択した{count}件をロック",
+            "lockKeywords": "ロック 解除 ロック解除 メンバー パフォーマー プロップ 小道具 機材 ピット フロントアンサンブル 保護 固定 選択 移動 lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "サイズ変更と回転",
             "resizeKeywords": "サイズ変更 回転 回す サイズ 大きさ 拡大 縮小 ハンドル プロップ 機材 resize turn rotate size scale handles prop equipment",
             "importModel": "3Dモデルをインポート…",
@@ -499,6 +514,8 @@
         "insert": {
             "noFileOpen": "ファイルが開かれていません。先にショーを作成するか開いてください。",
             "databaseUnavailable": "データベースが使用できなくなりました。データベースファイルの準備ができていることを確認してから、もう一度お試しください。",
+            "editOpen": "OpenMarchが別の変更を保存中だったため、音楽は追加されませんでした。少し待ってからもう一度お試しください。",
+            "otherShow": "音楽を追加しようとしていたショーがすでに閉じられているため、音楽は追加されませんでした。",
             "invalidAudio": "音楽を読み取れなかったため、追加しませんでした。",
             "tooLarge": "音楽が{limit} MBを超えているため、追加しませんでした。"
         }
@@ -510,6 +527,22 @@
         "signOutFailed": "サインアウトできませんでした。インターネット接続を確認して、もう一度お試しください。",
         "userFallback": "ユーザー",
         "fullName": "{lastName} {firstName}",
+        "waiting": {
+            "heading": "ブラウザーでサインインを完了してください",
+            "body": "完了したらここに戻ってください。サインインページが表示されない場合や、ブラウザーの「OpenMarchを開きますか？」の案内を見逃した場合は、もう一度開いてください。",
+            "openAgain": "サインインページをもう一度開く",
+            "copyLink": "リンクをコピー",
+            "linkCopied": "サインインリンクをコピーしました。ブラウザーに貼り付けてください。",
+            "copyFailed": "リンクをコピーできませんでした。",
+            "cancel": "キャンセル"
+        },
+        "errors": {
+            "timedOut": "サインインに時間がかかりすぎたため中断しました。もう一度お試しください。",
+            "failed": "サインインできませんでした。もう一度お試しください。",
+            "sessionExpired": "サインインの有効期限が切れました。もう一度サインインしてください。",
+            "unavailable": "サインインを読み込めませんでした。インターネット接続を確認して、もう一度お試しください。",
+            "offline": "オフラインです。サインインするにはインターネットに接続して、もう一度お試しください。"
+        },
         "api": {
             "requestFailed": "APIリクエストに失敗しました：{reason}",
             "requestFailedStatus": "APIリクエストに失敗しました：{status} {statusText}",
@@ -534,6 +567,7 @@
         "offInPreview": "プレビュー中は使用できません。編集するにはプレビューを終了してください。",
         "previewUndoCutsOnly": "プレビュー中の「元に戻す」と「やり直す」は、ディレクターカメラの変更にのみ使えます",
         "offInEditMusic": "音楽の編集中は使えません。戻るには「音楽を編集」を選択してください",
+        "offInRecordMode": "記録モードでは使用できません。「完了」を選ぶと戻ります",
         "shape": "形状",
         "next": "次へ",
         "done": "完了",
@@ -564,7 +598,7 @@
             "internalError": "問題が発生したため、何も変更しませんでした。再試行し、問題が続く場合はユーザーに伝えてください。",
             "invalidParams": "「{param}」パラメーターが無効です。ツールの入力スキーマを確認して再試行してください。",
             "invalidParamsAll": "パラメーターが無効です。ツールの入力スキーマを確認して再試行してください。",
-            "locked": "ロックされた項目は移動できません。ロックを解除するようユーザーに依頼するか、別の項目を選んでください。",
+            "locked": "ロックされたメンバー、プロップ、または機材は移動できません。ロックを解除するようユーザーに依頼するか、別の項目を選んでください。",
             "moveIsolated": "ユーザーが動きを単独表示しているため、現在エージェントは位置を編集できません。単独表示を終了するよう依頼してから再試行してください。",
             "notFound": "「{param}」の一部のIDが開いているショーにありません。ショーを読み直して現在のIDを確認してください。",
             "playing": "ショーを再生中です。再生が止まってから再試行してください。",
@@ -599,7 +633,7 @@
             "title": "メンバーを追加"
         },
         "editMarchers": {
-            "description": "「メンバーを編集」フォームと同じようにメンバーを変更します。複数のメンバーを1回の取り消し単位で変更でき、対象は名前、パート、drill_prefixとdrill_number、年、メモです。各メンバーのIDと、変更するフィールドだけを指定してください。\"\"を指定すると名前、年、メモを消去します。新しいパートを指定すると、別に指定しない限りそのパートのドリルプレフィックスと未使用の最小番号が付きます。他の人（プロップを含む）が持っているドリル番号は拒否されますが、1回の呼び出しでメンバー同士の番号を入れ替えることはできます。`changed.marchers`と、`edited_marchers`に編集した各メンバーのID、ドリル番号、パートを返します。プロップはedit_propsで編集します。",
+            "description": "「メンバーを編集」フォームと同じようにメンバーを変更します。複数のメンバーを1回の取り消し単位で変更でき、対象はname、section、drill_prefix、drill_number、year、notes、および`locked`（ロックされたメンバーはロック解除されるまでフィールド上で選択や移動ができません）です。各メンバーのIDと、変更するフィールドだけを指定してください。\"\"を指定するとname、year、notesを消去します。新しいパートを指定すると、別に指定しない限りそのパートのドリルプレフィックスと未使用の最小番号が付きます。他の人（プロップを含む）が持っているドリル番号は拒否されますが、1回の呼び出しでメンバー同士の番号を入れ替えることはできます。`changed.marchers`と、`edited_marchers`に編集した各メンバーのID、ドリル番号、パートを返します。プロップはedit_propsで編集します。",
             "drillNumberTaken": "そのドリル番号は他の人が使っています。未使用の番号を選ぶか、同じ呼び出しで両方のメンバーを入れ替えてください。",
             "notFound": "“marchers”の一部のIDはこのショーのメンバーではありません。list_marchersで現在のIDを確認できます。",
             "nothing": "何も変更されませんでした。そのメンバーにはすでにその値が設定されています。",
@@ -993,6 +1027,7 @@
             "diskFull": "「{folder}」にファイルをバックアップするためのディスクの空き容量が足りません。ファイルは変更されていません。空き容量を確保してから、もう一度お試しください。",
             "busy": "ファイルが他のプログラムで使用中のため、現在バックアップできません。ファイルは変更されていません。このファイルを使用している他のプログラムを閉じてから、もう一度お試しください。",
             "nameTooLong": "バックアップのファイル名が「{folder}」のファイルシステムには長すぎます。ファイルは変更されていません。ファイル名を短くしてから、もう一度お試しください。",
+            "pathTooLong": "ファイルのパスが長すぎるため、Windowsでは変換できません。OpenMarchは「{folder}」内の同じ場所に別のファイルを作成しますが、それらのパスがWindowsの上限を超えてしまいます。ファイルは変更されていません。ファイル名を短くするか、パスが短いフォルダーに移動してから、もう一度お試しください。",
             "unreadable": "ファイルは読み取り可能なOpenMarchファイルではありません（{error}）。ファイルは変更されていません。",
             "unknown": "バックアップを作成できませんでした：{error}。ファイルは変更されていません。",
             "noFreeName": "「{folder}」にバックアップ用の空いている名前が見つかりませんでした。ファイルは変更されていません。",
@@ -1077,6 +1112,12 @@
         "coordinateSheets": "座標シート",
         "drillCharts": "ドリルチャート",
         "drillChartPreviewAlt": "ドリルチャートのプレビュー",
+        "drillChartsWebMissing": "これらのドリルチャートはもう利用できません。もう一度エクスポートしてください。",
+        "drillChartsWebReady": "ドリルチャートPDFの準備ができました。",
+        "drillChartsWebReadyZip": "{count}件のドリルチャートPDFをまとめたZIPファイルの準備ができました。",
+        "drillChartsWebSave": "ドリルチャートを保存",
+        "drillChartsWebSaveHintApple": "保存するには「“ファイル”に保存」を選んでください。AirDropや「メール」で送ることもできます。",
+        "drillChartsWebSaved": "ドリルチャートを保存しました",
         "errorRendering": "{drillNumber}のレンダリングエラー",
         "errorTitle": "座標シートのエクスポートエラー",
         "exampleMarcherName": "サンプルメンバー",
@@ -1164,6 +1205,7 @@
         "videoFieldScale": "倍率",
         "videoFrameRate": "フレームレート",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "ショーの音楽を読み込めなかったため、音声はありません。",
         "videoNoAudio": "オーディオファイルが選択されていません。動画には無音のオーディオトラックが使われます。",
         "videoNoPages": "ショーにエクスポートするページがありません",
         "videoNoDuration": "ショーに長さがないため、エクスポートできません",
@@ -1190,7 +1232,7 @@
         "videoPicture": "映像",
         "videoPictureField": "2Dフィールド",
         "videoPictureNoCuts": "ディレクターカメラ（カットなし）",
-        "videoPictureCamera": "カメラ1台",
+        "videoPictureCamera": "3Dビュー",
         "video3dLoading": "3Dビューを読み込み中…",
         "video3dBuildingChanges": "方向転換を作成中：{built, number}/{total, number}",
         "video3dNoRoom": "{total, number}件中{count, number}件の方向転換がこのデバイスのグラフィックスメモリーに収まりませんでした。該当するメンバーは新しい方向へ瞬時に向きを変えます。",
@@ -1219,6 +1261,11 @@
             "videoTitle": "動画をエクスポート"
         },
         "coordinateSheetsExported": "{count, plural, other {メンバー#人分の座標シートをエクスポートしました}}",
+        "coordinateSheetsWebMissing": "これらの座標シートはもう利用できません。もう一度エクスポートしてください。",
+        "coordinateSheetsWebReady": "座標シートPDFの準備ができました。",
+        "coordinateSheetsWebReadyZip": "{count}件の座標シートPDFをまとめたZIPファイルの準備ができました。",
+        "coordinateSheetsWebSave": "座標シートを保存",
+        "coordinateSheetsWebSaved": "座標シートを保存しました",
         "checkFieldProperties": "フィールド設定：{status, select, ok {○} other {×}}",
         "checkMarcher": "メンバー：{status, select, ok {○} other {×}}",
         "checkPage": "ページ：{status, select, ok {○} other {×}}",
@@ -1227,6 +1274,8 @@
         "viewFromAudience": "客席",
         "viewFromPerformers": "メンバー",
         "viewFromTooltip": "「メンバー」を選ぶと、メンバーが前を向いたときに見えるようにフィールドを回転します。フロントサイドラインが上、サイド1が右になります。ヤード番号はフィールドと一緒に回転し、周囲のラベルは正立のままです。",
+        "webOffline": "オフラインです。エクスポートするにはインターネットに接続してください。",
+        "webUpdated": "開いてからOpenMarchがアップデートされました。エクスポートするには再読み込みしてください。",
         "drillChartPreviewLoading": "プレビューを描画中…",
         "drillChartPreviewUnavailable": "プレビューを描画できませんでした。"
     },
@@ -1299,6 +1348,10 @@
             "tag": "ロック中",
             "open": "ロック中：クリックしてロック解除または編集"
         },
+        "stackedProps": {
+            "title": "次から選択",
+            "titleAdd": "次から追加または除外"
+        },
         "audienceMark": "Audience"
     },
     "fieldDisplay": {
@@ -1363,6 +1416,7 @@
         "customFieldName": "カスタム",
         "errors": {
             "notDefined": "FieldPropertiesが定義されていません。通常は発生しないエラーです。サポートにお問い合わせください。",
+            "importFailed": "フィールドをインポートできませんでした。",
             "invalidJson": "無効なJSONファイルです。\n\nファイルが正しいJSON構文で記述されているか確認してください。",
             "invalidFile": "無効なフィールド設定ファイルです。\n\n{details}\n\n必要な項目がすべて正しい値で含まれているか確認してください。",
             "fieldsHaveErrors": "次の項目にエラーがあります：\n{issues}",
@@ -1380,6 +1434,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "高校フットボールフィールド（エンドゾーンあり）",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "大学フットボールフィールド（エンドゾーンあり）",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "プロフットボールフィールド（エンドゾーンあり）",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "6人制フットボールフィールド（エンドゾーンなし）",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "6人制フットボールフィールド（エンドゾーンあり）",
                 "INDOOR_40x60_8to5": "インドア40x60 - 歩幅24インチ",
                 "INDOOR_45x90_8to5": "インドア45x90 - 歩幅24インチ",
                 "INDOOR_50x70_8to5": "インドア50x70 - 歩幅24インチ",
@@ -1574,7 +1630,7 @@
             "drillNumber": "ドリル番号",
             "errorLoadingCoords": "座標の読み込みエラー",
             "propsLook": "プロップのサイズと見た目：プロップパネル",
-            "lockedSelected": "{count, plural, other {ロック中のアイテムを#個選択しています。ここでは移動できません。移動するには、右クリックして「ロック解除」を選んでください。}}",
+            "lockedSelected": "{count, plural, other {ロック中のメンバーやプロップを#件選択しています。ここでは移動できません。移動するには、右クリックして「ロック解除」を選んでください。}}",
             "playing": "再生中です。選択したメンバーを表示・編集するには一時停止してください。",
             "maxStepSize": "最大歩幅",
             "minStepSize": "最小歩幅",
@@ -1732,6 +1788,7 @@
                 "activity": "先に活動の種類を選択してください",
                 "field": "先にフィールドを選択してください",
                 "fileLocation": "先にショーの保存場所を選択してください",
+                "folder": "先に別のフォルダーを選んでください",
                 "floorSize": "先にフロアのサイズを修正してください",
                 "showName": "先にショーの名前を入力してください",
                 "start": "先に開始方法を選択してください",
@@ -1749,6 +1806,9 @@
                 "filePathRequired": "ファイルパスを指定してください",
                 "importFailed": "以前の.dotsファイルをインポートできませんでした",
                 "drillImportFailed": "そのドリルファイルを読み込めませんでした",
+                "blockedByWindows": "WindowsがOpenMarchによる{folder}への保存をブロックしました。「プロジェクトの詳細」に戻って別のフォルダーを選んでください。または、「Windows セキュリティ」の「コントロールされたフォルダーアクセス」でOpenMarchを許可してから、もう一度お試しください。それでもブロックされる場合は、OpenMarchを再起動してください。",
+                "folderNotWritable": "{folder}に保存する権限がありません。「プロジェクトの詳細」に戻って別のフォルダーを選んでください。",
+                "targetInUse": "{path}を置き換えられませんでした。別のプログラムが使用している可能性があります。そのプログラムを閉じてからもう一度試すか、「プロジェクトの詳細」に戻ってショーの名前を変更してください。",
                 "saveFailed": "{path}にショーを保存できませんでした",
                 "xmlNotImported": "MusicXMLがインポートされていない可能性があります。後でエディターからインポートできます。"
             },
@@ -1757,6 +1817,10 @@
                 "confirm": "破棄",
                 "description": "この設定には保存されていない変更があります。今終了すると、下書きは削除され、何も保存されません。",
                 "title": "新しいショーを破棄しますか？"
+            },
+            "folderProblem": {
+                "blockedByWindows": "WindowsがOpenMarchによる{folder}への保存をブロックしています。別のフォルダーを選んでください。または、「Windows セキュリティ」の「コントロールされたフォルダーアクセス」でOpenMarchを許可してください。それでもブロックされる場合は、OpenMarchを再起動してください。",
+                "folderNotWritable": "{folder}に保存する権限がありません。別のフォルダーを選んでください。"
             },
             "fileExistsWarning": "この場所には同じ名前のファイルがすでにあります。ショーの作成を完了すると、そのファイルは置き換えられます。",
             "next": "次へ",
@@ -1896,7 +1960,8 @@
         "deleteWarningNoShortcut": "次のメンバーを削除しようとしています：{marchers}。この操作は元に戻せます。",
         "drillOrder": "ドリル番号",
         "drillOrderError": {
-            "exists": "このドリル番号はすでに存在します"
+            "exists": "このドリル番号はすでに存在します",
+            "range": "1から9999までの整数を入力してください"
         },
         "drillPrefix": "ドリルプレフィックス",
         "editMarcher": "メンバーを編集",
@@ -2039,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "リビジョンはアップロードされましたが、オーディオの同期に失敗しました：{msg}",
+            "audioNotSynced": "リビジョンはアップロードされましたが、OpenMarchに接続できなかったためオーディオは同期されませんでした。次にリビジョンをプッシュしたときに同期されます。",
             "backgroundSyncFailed": "リビジョンはアップロードされましたが、背景画像の同期に失敗しました：{msg}",
+            "backgroundNotSynced": "リビジョンはアップロードされましたが、OpenMarchに接続できなかったため背景画像は同期されませんでした。次にリビジョンをプッシュしたときに同期されます。",
             "initialTitle": "最初のリビジョン",
             "leftOutDismiss": "OK",
             "missingAndSimplifiedOnPhones": "アップロードしましたが、ショーの一部を送信できなかったため、{missing}はスマートフォンに表示されず、{simplified}は簡略化されて表示されます。",
@@ -2091,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "アカウントをお持ちでない場合は、今すぐ作成しましょう！",
             "errors": {
-                "failed": "サインインできませんでした。もう一度お試しください。",
-                "sessionExpired": "サインインの有効期限が切れました。アップロードを続けるには、もう一度サインインしてください。",
-                "unavailable": "サインイン画面を読み込めませんでした。インターネット接続を確認して、もう一度お試しください。"
+                "sessionExpired": "サインインの有効期限が切れました。アップロードを続けるには、もう一度サインインしてください。"
             },
             "setupAccount": "アカウントを設定",
             "signInPrompt": "アカウントをお持ちの場合は、デスクトップアプリに接続して、ショーをOn The Moveで持ち歩きましょう！",
             "signInPromptWeb": "アカウントをお持ちの場合は、サインインして、ショーをOn The Moveで持ち歩きましょう！"
         },
         "title": "モバイルにエクスポート",
+        "offline": "オフラインです。インターネットに接続してから、もう一度お試しください。",
         "unreachable": {
             "description": "OpenMarchのオンラインサービスに接続できないか、サインインを確認できませんでした。インターネット接続を確認して、もう一度お試しください。",
             "retry": "再試行",
@@ -2129,6 +2195,7 @@
         "deleteAllMeasures": "すべての小節と関連するページを削除",
         "deleteAudioFile": "オーディオファイルを削除",
         "deleteAudioFileDescription": "このオーディオファイルを削除してもよろしいですか？この操作は取り消せません。",
+        "deleteFailed": "オーディオファイルを削除できませんでした",
         "deleteTempoGroupAlert": "よろしいですか？",
         "deleteTempoGroupDescription": "このテンポグループを削除すると、関連するすべてのページも削除されます。",
         "endTempo": "終了テンポ",
@@ -2165,6 +2232,7 @@
         "saveChanges": "変更を保存",
         "seeDocs": "ドキュメントを見る",
         "select": "選択",
+        "selectFailed": "そのオーディオファイルに切り替えられませんでした",
         "selectPattern": "パターンを選択",
         "sharp": "シャープ",
         "smooth": "スムーズ",
@@ -2193,7 +2261,12 @@
                 "delete": "フレーズの削除中にエラーが発生しました",
                 "update": "フレーズの更新中にエラーが発生しました"
             }
-        }
+        },
+        "importFailed.send": "この楽譜を送信",
+        "importFailed.title": "{fileName}をインポートできませんでした",
+        "importFailed.body": "楽譜をお送りいただければ、同様の楽譜でもMusicXMLインポートが正しく動作するように修正します。報告すると、新しいショーのセットアップを終了します。",
+        "importFailed.notNow": "今はしない",
+        "importSomethingWrong": "問題がありますか？"
     },
     "pages": {
         "undoDeleteUnavailable": "その後に変更があったため、削除を取り消せません。ツールバーの「元に戻す」で戻ってください。",
@@ -2248,7 +2321,8 @@
             "delete": "プロップを削除できませんでした",
             "outline": "プロップのアウトラインを変更できませんでした",
             "update": "プロップを変更できませんでした",
-            "preset": "プリセットを適用できませんでした"
+            "preset": "プリセットを適用できませんでした",
+            "changeModel": "プロップのモデルを変更できませんでした"
         },
         "height": "高さ",
         "lengthUnreadable": "「{text}」を長さとして読み取れませんでした。4 ft 6 in、4.5 ft、1.4 mのように入力してください。",
@@ -2457,6 +2531,26 @@
             "give": "選択したメンバーに{name}を持たせる",
             "empty": "ショーで使うシルクのデザインごとにフラッグを追加します。",
             "hint": "メンバーを選択してからフラッグを選ぶと、再生ヘッドの位置からそのフラッグを持たせます。フィールドの右クリックメニューの「機材 › ガード用具」からも使えます。"
+        },
+        "model": {
+            "label": "モデル",
+            "none": "通常のブロック",
+            "missing": "モデルが見つかりません",
+            "change": "モデルを変更…"
+        },
+        "changeModel": {
+            "title": "モデルを変更",
+            "introOne": "{name}のモデルを選んでください。すべてのカウントで、現在のプロップの高さに合わせて表示されます（プロップに高さがない場合はモデルの実際のサイズになります）。",
+            "introMany": "{count, plural, other {選択した#個のプロップのモデルを選んでください。}}それぞれすべてのカウントで、現在の高さに合わせて表示されます（高さがない場合はモデルの実際のサイズになります）。",
+            "skipped": "{count, plural, other {選択したプロップのうち#個にはすでにこのモデルが設定されているため、変更されません。}}",
+            "imported": "このショーのモデル",
+            "empty": "このショーにはまだモデルがありません。ここで使うにはモデルをインポートしてください。",
+            "current": "使用中",
+            "pick": "{name}を使用",
+            "pickFirst": "先にモデルを選んでください。",
+            "allWear": "{count, plural, other {選択したプロップにはすでにこのモデルが設定されています。}}別のモデルを選んでください。",
+            "cancel": "キャンセル",
+            "confirm": "モデルを変更"
         }
     },
     "frontEnsemble": {
@@ -2622,6 +2716,11 @@
         "general.updates.ready": "OpenMarch {version}の準備ができました。次回の終了時にインストールされます。タイトルバーのアップデートボタンから今すぐインストールすることもできます。",
         "general.updates.readyUpdateNowOnly": "OpenMarch {version}の準備ができました。タイトルバーのアップデートボタンからインストールしてください。コンピューターのパスワードを求められます。",
         "general.updates.failed": "アップデートできませんでした。現在のバージョンはOpenMarch {version}です。",
+        "general.updates.readyWeb": "OpenMarch {version}の準備ができました。OpenMarchのウィンドウをすべて閉じるとインストールされます。タイトルバーのアップデートボタンから今すぐインストールすることもできます。",
+        "general.offlineUse": "オフライン使用",
+        "general.offlineUse.downloading": "ダウンロード中：{percent}%",
+        "general.offlineUse.ready": "準備完了。",
+        "general.offlineUse.readyExcept3d": "準備完了（3Dモデルを除く）。",
         "general.checkForUpdates": "アップデートを確認",
         "general.automaticDownload": "アップデートを自動でダウンロード",
         "general.automaticDownload.description": "アップデートはOpenMarchの終了時にインストールされます。「今すぐアップデート」ですぐにインストールすることもできます。",
@@ -2658,7 +2757,7 @@
         "noResults": "一致する設定はありません。",
         "privacy": "プライバシー",
         "privacy.analytics": "使用状況データを共有",
-        "privacy.analytics.description": "OpenMarchの改善のため、分析データ、エラーログ、セッションの録画を収集しています。これにより、アプリの使われ方を把握し、バグを見つけることができます。詳しくは<a>プライバシーポリシー</a>をご覧ください。",
+        "privacy.analytics.whatWeCollect": "OpenMarchの改善のため、分析データとエラーログを収集しています。これにより、アプリの使われ方を把握し、バグを見つけることができます。詳しくは<a>プライバシーポリシー</a>をご覧ください。",
         "privacy.analytics.disabled": "使用状況データを共有していません。問題やバグが発生しても、私たちには把握できません。問題がある場合は、対応できるよう<a>フィードバックを送信</a>してください。",
         "privacy.analytics.enabled.thanks": "すべての人のためにOpenMarchの改善にご協力いただき、ありがとうございます。",
         "privacy.analytics.enabled.use": "使用状況の分析データを共有しています。このデータはOpenMarchの改善にのみ使用し、ドリルやその他のコンテンツを生成するAIモデルのトレーニングには決して使用しません。",
@@ -2698,6 +2797,37 @@
         "shortcuts.category.timeline": "タイムライン",
         "shortcuts.category.ui": "インターフェイス",
         "shortcuts.description": "どの操作のキーも変更できます。変更はすぐに反映されます。",
+        "shortcuts.export": "エクスポート…",
+        "shortcuts.exported": "ショートカットを「{name}」にエクスポートしました",
+        "shortcuts.exportFailed": "ショートカットをエクスポートできませんでした",
+        "shortcuts.fileError.permission": "OpenMarchにはその場所を使用する権限がありません。別のフォルダーを選んでください。",
+        "shortcuts.fileError.missing": "ファイルまたはフォルダーが見つかりませんでした。移動または削除された可能性があります。",
+        "shortcuts.fileError.diskFull": "ディスクの空き容量がありません。空き容量を確保してから、もう一度お試しください。",
+        "shortcuts.fileError.readOnly": "その場所は読み取り専用です。別のフォルダーを選んでください。",
+        "shortcuts.fileError.folder": "ファイルではなくフォルダーが選ばれています。",
+        "shortcuts.fileError.busy": "ファイルは別のアプリで使用中です。そのアプリを閉じてから、もう一度お試しください。",
+        "shortcuts.fileError.tooManyOpen": "このコンピューターで開いているファイルが多すぎます。いくつかのアプリを閉じてから、もう一度お試しください。",
+        "shortcuts.fileError.nameTooLong": "ファイル名または場所が長すぎます。短いものを選んでください。",
+        "shortcuts.fileError.disk": "ディスクでエラーが発生しました。もう一度試すか、別の場所を選んでください。",
+        "shortcuts.fileError.unknown": "ファイルに問題が発生しました。もう一度試すか、別の場所を選んでください。",
+        "shortcuts.import": "インポート…",
+        "shortcuts.importTitle": "{count, plural, other {#件のショートカットをインポートしますか？}}",
+        "shortcuts.importTitleReset": "すべてのショートカットをリセットしますか？",
+        "shortcuts.importReplaces": "{count, plural, other {現在変更している#件のショートカットが置き換えられます。}}",
+        "shortcuts.importEmpty": "{count, plural, other {ファイルに変更されたショートカットが含まれていないため、現在変更している#件のショートカットはデフォルトに戻ります。}}",
+        "shortcuts.importNothingUsable": "{count, plural, other {このファイルにはここでショートカットを変更する内容が含まれていないため、インポートすると現在変更している#件のショートカットがデフォルトに戻ります。}}",
+        "shortcuts.importNoChange": "「{name}」をインポートしてもショートカットは変わらないため、何も変更されませんでした。",
+        "shortcuts.importUnknown": "{count, plural, other {ファイル内の#件のコマンドはこのバージョンのOpenMarchにないため、そのキーはスキップされます。}}",
+        "shortcuts.importReserved": "{count, plural, other {ファイル内の#件のキーは{os}で予約されているため、スキップされます。}}",
+        "shortcuts.importUnreadable": "{count, plural, other {ファイル内の#件のキーはOpenMarchが読み取れないため、スキップされます。}}",
+        "shortcuts.importConflicts": "{count, plural, other {ファイル内の#件のキーが複数のコマンドに割り当てられています。それぞれ1つのコマンドのみが実行されます。}}",
+        "shortcuts.importCancel": "キャンセル",
+        "shortcuts.importConfirm": "インポート",
+        "shortcuts.importConfirmReset": "リセット",
+        "shortcuts.imported": "{count, plural, =0 {ショートカットをデフォルトに戻しました} other {#件のショートカットをインポートしました}}",
+        "shortcuts.importNotShortcuts": "「{name}」はOpenMarchのショートカットファイルではありません。何も変更されませんでした。",
+        "shortcuts.importNewer": "「{name}」は新しいバージョンのOpenMarchからエクスポートされています。インポートするにはOpenMarchをアップデートしてください。何も変更されませんでした。",
+        "shortcuts.importReadFailed": "ショートカットファイルを読み取れませんでした。何も変更されませんでした。",
         "shortcuts.family.nudgeSizes": "その他のずらし幅（{count}）",
         "shortcuts.family.selectHolding": "機材で選択（{count}）",
         "shortcuts.family.setEquipment": "機材を設定（{count}）",
@@ -2967,6 +3097,8 @@
             "scrubTip": "{label}：クリックで入力、ドラッグで変更",
             "snapTip": "最も近い半歩に合わせる",
             "snapLabel": "{label}：最も近い半歩に合わせる",
+            "typedEmpty": "{label}：数値を入力してください",
+            "typedRefused": "{label}：「{text}」は使用できません",
             "aboutValue": "{label}：約{value}",
             "seed": {
                 "copied": "コピーしました",
@@ -3560,6 +3692,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} other {{shapeNames}は図形に入っている}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {、}}}}{leaderCount, plural, =0 {} other {{leaderNames}はフォロー・ザ・リーダーで動く}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {、}}} other {、}}}}{orderCount, plural, =0 {} other {{orderNames}はフォロー・ザ・リーダーの順番と曲線の動きを共有している}}ため、{count, plural, other {ここでは動きがそのまま残ります。}}",
+            "shapeLocked": "{count, plural, other {{names}はロックされているため、図形は変更されませんでした。変更するには、先にロックを解除してください。}}",
             "shapePartlyHeld": "これらのメンバーは、ここで全員が同じキーフレームからホールド中になっているわけではありません。図形を配置または変更するには、全員を1つのキーフレームからホールドするか、誰もホールドしないでください。",
             "passThrough": {
                 "catchUp": "{caughtUp}の終わりのセットに追いつくようになりました",
@@ -4288,6 +4421,15 @@
         "alignmentTabShort": "整列",
         "pathsTab": "経路"
     },
+    "offline": {
+        "pill": {
+            "downloading": "オフライン用にダウンロード中：{percent}%",
+            "ready": "オフラインで使用可能",
+            "readyExcept3d": "オフラインで使用可能（3Dモデルを除く）",
+            "failed": "オフラインでは使用不可"
+        },
+        "failedBody": "OpenMarchをオフライン用にダウンロードできませんでした。オンラインでは引き続き使用できます。"
+    },
     "updates": {
         "pill": {
             "available": "アップデートあり",
@@ -4303,6 +4445,7 @@
             "downloadingBody": "{transferred}/{total} MB、{speed} MB/s",
             "downloadingStarting": "ダウンロードを開始しています…",
             "readyBody": "「今すぐアップデート」を選ぶと、ショーを閉じてアップデートをインストールし、OpenMarchとショーをもう一度開きます。作業内容はすでに保存されています。",
+            "readyBodyWeb": "「今すぐアップデート」を選ぶと、OpenMarchを再読み込みしてショーをもう一度開きます。作業内容はすでに保存されています。",
             "moveBody": "macOSでは、「アプリケーション」フォルダーにあるOpenMarchしかアップデートできません。OpenMarchをそこに移動すると、「アプリケーション」からもう一度開きます。",
             "errorBody": "アップデートをダウンロードできませんでした。もう一度試すか、インストーラーをダウンロードしてご自身で実行してください。",
             "installFailedBody": "OpenMarch {version}をインストールできませんでした。インストーラーをダウンロードしてご自身で実行してください。"
@@ -4469,6 +4612,7 @@
             "showNote": "このショーに保存されます。エディターで「元に戻す」と変更を取り消せます。",
             "computerNote": "このコンピューターにのみ保存されます。ショーには含まれません。",
             "shortcuts": "キーボードショートカット",
+            "highlightSelected": "一時停止中に選択中のメンバーをハイライト表示",
             "followTurns": "追跡中：メンバーと一緒に向きを変える",
             "povShowsBody": "一人称視点：腕と楽器を表示",
             "customUniforms": "カスタムユニフォーム（プレビュー）",
@@ -4874,6 +5018,8 @@
         "backUpDone": "「{name}」をバックアップしました",
         "backUpReady": "「{name}」のバックアップの準備ができました",
         "backUpSave": "バックアップを保存",
+        "shortcutsReady": "ショートカットファイルを保存できます",
+        "shortcutsSave": "ファイルを保存",
         "backUpFailed": "「{name}」をバックアップできませんでした：{message}",
         "backUpNow": "今すぐバックアップ",
         "backedUpAgo": "最終バックアップ：{ago}",
@@ -4957,7 +5103,7 @@
         "versionsWhen": "{date}（{ago}）",
         "welcome.backUpBody": "ファイル → バックアップ（または<keys></keys>）で、ショーのコピーをファイルアプリ、Google ドライブ、メールに保存できます。このデバイスのデータが消去されたり、デバイスを紛失したりした場合、残るのはバックアップだけです。",
         "welcome.backUpTitle": "定期的にバックアップ",
-        "welcome.desktopBody": "PDF書き出しや一部のファイルツールにはデスクトップアプリが必要です。ビデオ書き出しはここで使えます。",
+        "welcome.desktopBody": "座標シートと一部のファイルツールにはデスクトップアプリが必要です。ドリルチャートと動画のエクスポートはここで使えます。",
         "welcome.desktopTitle": "一部のデスクトップ機能はまだ使えません",
         "welcome.intro": "OpenMarchはこのデバイス上で直接動作します。アカウントは不要で、何もアップロードされません。",
         "welcome.labIntro": "これは開発中の機能のテスト版のため、不完全な部分があります。サンプルのショーが開いた状態で始まります。",
@@ -5072,6 +5218,12 @@
         "loadingSettings": "ショー設定を読み込み中...",
         "measurementOffset": "小節番号オフセット",
         "noSettingsFound": "ショー設定が見つかりません",
+        "numberError": {
+            "any": "1.5のような数値を入力してください",
+            "beforeSaving": "{count, plural, =1 {保存するには上の数値を修正してください} other {保存するには上の数値を修正してください}}",
+            "whole": "整数を入力してください",
+            "wholeFrom": "{min}以上の整数を入力してください"
+        },
         "pageNumberOffset": "ページ番号オフセット",
         "resetToDefaults": "デフォルトに戻す",
         "saveChanges": "変更を保存",
@@ -5127,6 +5279,8 @@
         "zoom": {
             "group": "ズーム",
             "in": "拡大",
+            "atMax": "フィールドは最大まで拡大されています",
+            "atMin": "フィールドは最小まで縮小されています",
             "out": "縮小",
             "reset": "ズーム{zoom}%、ズームをリセットして中央に表示",
             "resetAndCenter": "ズームをリセットして中央に表示"
@@ -5361,7 +5515,8 @@
             "drillFile": "ドリルファイル",
             "allFiles": "すべてのファイル",
             "audioFile": "オーディオファイル",
-            "video": "ビデオ"
+            "video": "ビデオ",
+            "shortcutsFile": "ショートカットファイル"
         },
         "leftoverJournal": {
             "damagedMessage": "「{name}」の有無にかかわらず、OpenMarchはこのショーを復元できませんでした。何も変更されていません。可能であれば、ショーと「{name}」を添えて問題を報告してください。",
@@ -5394,6 +5549,8 @@
             "message": "「{name}」への最新の変更は、まだファイルに反映されていません。",
             "conflictDetail": "「{name}」が別のプログラムまたはコンピューターで変更されたため、OpenMarchは上書きしませんでした。",
             "readOnlyDetail": "「{name}」は読み取り専用のため、OpenMarchは変更を書き込めません。",
+            "blockedByWindowsDetail": "WindowsがOpenMarchによる「{name}」のフォルダーへの保存をブロックしています。別のフォルダーにショーを保存してください。または、「Windows セキュリティ」の「コントロールされたフォルダーアクセス」でOpenMarchを許可してから、もう一度お試しください。それでもブロックされる場合は、OpenMarchを再起動してください。",
+            "folderNotWritableDetail": "「{name}」のフォルダーに保存する権限がありません。別のフォルダーにショーを保存してください。",
             "busyDetail": "「{name}」を更新できませんでした。別のプログラムが使用中か、フォルダーに書き込めない可能性があります。",
             "busySyncDetail": "「{name}」を更新できませんでした。{service}が使用中の可能性があります。",
             "keptDetail": "このまま閉じても、OpenMarchは変更を保持し、次にショーを開いたときに復元するか確認します。",
@@ -5572,6 +5729,7 @@
             "back": "後ろ",
             "side1": "サイド1",
             "side2": "サイド2",
+            "travel": "進行方向",
             "turnLeft": "左に45°回転",
             "turnRight": "右に45°回転",
             "angle": "角度…"
@@ -6041,6 +6199,7 @@
         "sending.creating": "送信中…",
         "sent.view": "この報告を見る",
         "error.signedOut": "サインアウトされました。もう一度サインインして、報告を送信してください。",
+        "error.offline": "オフラインです。報告を送信するにはインターネットに接続してから、もう一度お試しください。",
         "error.tooMany": "今日はすでに多くの報告を送信しています。明日もう一度お試しください。",
         "error.showChanged": "現在は別のショーが開かれています。添付を確認して、もう一度送信してください。",
         "sent.showTooLarge": "ショーが大きすぎて添付できなかったため（1 GB超）、ショーなしで報告を送信しました。",
@@ -6094,7 +6253,32 @@
         "public.drillTest.hint": "同じようなドリルのインポートが今後も正しく動くようにするためです。ドリルファイルはOpenMarchのオープンソースコードの一部になります。",
         "sending.drill_file": "ドリルをアップロード中…",
         "sending.coordinate_sheets": "座標シートをアップロード中…",
-        "sending.drill_charts": "ドリルチャートをアップロード中…"
+        "sending.drill_charts": "ドリルチャートをアップロード中…",
+        "type.music_import": "楽譜が正しくインポートされなかった",
+        "type.music_import.hint": "MusicXMLの楽譜（.mxl、.musicxml、.xml）が正しく取り込まれない、またはインポートできない",
+        "question.scoreNotes": "ほかに正しく取り込まれなかったものはありますか？",
+        "question.scoreNotes.placeholder": "例：37小節目のテンポ変更が抜けている",
+        "score.titleDefault": "{fileName}が正しくインポートされなかった",
+        "score.file.label": "楽譜ファイル",
+        "score.file.change": "別のファイルを選択…",
+        "score.file.loading": "インポートした楽譜を探しています…",
+        "score.file.none": "インポートしようとした.mxl、.musicxml、または.xmlファイルを選んでください。",
+        "score.file.choose": "楽譜ファイルを選択…",
+        "score.file.needed": "この報告を送信するには、楽譜ファイルを選んでください。",
+        "score.problems.label": "何が正しく取り込まれませんでしたか？",
+        "score.problems.hint": "（該当するものすべて）",
+        "score.problem.counts_off": "カウントまたは拍がずれている",
+        "score.problem.tempo_wrong": "テンポが間違っている",
+        "score.problem.meter_wrong": "拍子記号が間違っている",
+        "score.problem.repeats_wrong": "繰り返しやジャンプの再生順が間違っている",
+        "score.problem.measures_wrong": "小節が足りない、または多すぎる",
+        "score.problem.marks_wrong": "リハーサルマークが間違っている",
+        "score.problem.would_not_import": "まったくインポートできなかった",
+        "score.pick.type": "この種類のファイルはここでは送信できません。",
+        "score.pick.size": "ファイルが大きすぎて送信できません。",
+        "public.scoreTest": "OpenMarchがこの楽譜を公開テストに追加してもよい",
+        "public.scoreTest.hint": "同じような楽譜のMusicXMLインポートが今後も正しく動くようにするためです。楽譜ファイルはOpenMarchのオープンソースコードの一部になります。",
+        "sending.score_file": "楽譜をアップロード中…"
     },
     "fieldEdits": {
         "issues": {
@@ -6553,6 +6737,8 @@
             "pending": "変更はOpenMarch内に安全に保管され、編集を止めてから数秒後、ほかのアプリに切り替えたとき、ショーを閉じたときに「{name}」に書き込まれます。",
             "deferred": "「{name}」をまだ更新できません。ほかのプログラムが使用中か、フォルダーに書き込めない可能性があります。変更はOpenMarch内に安全に保管され、自動で再試行を続けます。",
             "deferredSync": "「{name}」をまだ更新できません。{service}が使用中の可能性があります。変更はOpenMarch内に安全に保管され、自動で再試行を続けます。",
+            "blockedByWindows": "WindowsがOpenMarchによるこのショーのフォルダーへの保存をブロックしているため、「{name}」に最新の変更が反映されていません。変更はOpenMarch内に安全に保管されています。別のフォルダーにショーを保存してください。または、「Windows セキュリティ」の「コントロールされたフォルダーアクセス」でOpenMarchを許可してから、もう一度お試しください。それでもブロックされる場合は、OpenMarchを再起動してください。",
+            "folderNotWritable": "このショーのフォルダーに保存する権限がないため、「{name}」に最新の変更が反映されていません。変更はOpenMarch内に安全に保管されています。別のフォルダーにショーを保存してください。",
             "readOnly": "「{name}」は読み取り専用のため、OpenMarchは変更を書き込めません。変更を残すには、新しいファイルとして保存してください。",
             "conflict": "「{name}」はほかのプログラムまたはコンピューターで変更されました。残すバージョンを選んでください。"
         },
@@ -6916,7 +7102,7 @@
                 "title": "チェックを実行"
             },
             "listMarchers": {
-                "description": "開いているショーのすべてのメンバーを、ID、ドリル番号、名前、パート、学年、メモ、タグとともに一覧表示します。ショーのタグも、ID（tg_3など）、名前、メンバー、`looks`とともに一覧表示します。`looks`はそのタグが持つ見た目（あるページ以降の色と形）の数で、タグを削除すると一緒に削除されます。プロップは`marchers`には含まれません。プロップのツールで一覧表示してください。",
+                "description": "開いているショーのすべてのメンバーを、ID、ドリル番号、名前、パート、学年、メモ、タグ、およびロックされているか（フィールド上で選択や移動ができないか）とともに一覧表示します。ショーのタグも、ID（tg_3など）、名前、メンバー、`looks`とともに一覧表示します。`looks`はそのタグが持つ見た目（あるページ以降の色と形）の数で、タグを削除すると一緒に削除されます。プロップは`marchers`には含まれません。プロップのツールで一覧表示してください。",
                 "summary": "メンバー{count, plural, other {#人}}。",
                 "title": "メンバーを一覧表示"
             },
