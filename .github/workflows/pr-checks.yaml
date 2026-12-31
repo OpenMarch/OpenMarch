@@ -68,6 +68,7 @@ jobs:
     needs: check-changes
     if: needs.check-changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -96,25 +97,38 @@ jobs:
       - name: Test other packages
         run: pnpm turbo run test --filter='!@openmarch/desktop'
 
-      # The web editor (editor.openmarch.com) shares the desktop app's code.
+      # The web editor (editor.openmarch.com) shares the desktop app's code. This is the build with
+      # offline use off, as for a branch's preview; the offline checks below use it too
       - name: Build web editor
         working-directory: apps/desktop
-        run: pnpm run web:build
+        run: pnpm run build:web-offline off
 
       # Without it, browsers keep the version they stored and never update (ADR 0028)
       - name: Check the web editor has a service worker
-        run: test -s apps/desktop/dist-web/sw.js
+        run: test -s apps/desktop/e2e/web-offline/dist/offline-off/sw.js
 
       # Nightly's, the one that keeps the editor on the device, must list the editor's files
       - name: Check the nightly web editor works offline
         working-directory: apps/desktop
-        env:
-          WEB_CHANNEL: nightly
         run: |
-          pnpm run web:build
+          pnpm run build:web-offline on
           grep -Eq 'assets/index-[^"]+\.js' dist-web/sw.js
           # The 3D View's, packed
           grep -Eq 'assets/clips-h100[^"]+\.gzip' dist-web/sw.js
+
+      # Both builds above in Chromium: the site unreachable, updates and the off switch. Here, where
+      # they are already built, it takes about a minute
+      - name: Run web editor offline checks
+        working-directory: apps/desktop
+        run: pnpm run e2e:web-offline
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: web-offline-playwright-report-${{ github.run_number }}
+          path: apps/desktop/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Desktop unit tests, split in four so they run side by side
   desktop-test:
