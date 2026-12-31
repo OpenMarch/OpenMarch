@@ -27,6 +27,9 @@ export interface PostureMove {
     rond?: Rond;
 }
 
+/** The least of a rond de jambe there must be time for, as a share of its length: less is left out, never hurried. */
+const ROND_LEAST = 0.6;
+
 /** A stretch in which a performer stands still: from coming to rest until stepping off. */
 export type Rest = readonly [from: number, to: number];
 
@@ -72,19 +75,41 @@ function arrivalsOf(segments: readonly CueSegment[]): Arrival[] {
         const before = segments[i - 1];
         const led = before?.kind === "transition" ? before : null;
         if (into === last) return;
-        if (led) {
-            took = Math.max(led.to - led.from, LEAST);
-            out.push({ from: led.to - took, to: led.to, into });
-        } else if (seg.from <= 0)
+        if (seg.from <= 0)
             // in it since before the show
             out.push({ from: -Infinity, to: 0, into });
-        else {
+        else if (led) {
+            took = Math.max(led.to - led.from, LEAST);
+            out.push({ from: led.to - took, to: led.to, into });
+        } else {
             // a momentary one is over, or its hold starts: from the click on
-            const over = into === "stand" ? took : countsOf(into);
+            const over = into === STAND ? took : countsOf(into);
             out.push({ from: seg.from, to: seg.from + over, into });
         }
         last = into;
     });
+    // one still on its way when the next starts gives way to it
+    return out.filter((a, i) => {
+        const next = out[i + 1];
+        if (next && !a.rond && a.to > next.from && a.to > 0)
+            a.to = Math.max(next.from, 0);
+        return a.rond || a.to - a.from >= LEAST - 1e-9;
+    });
+}
+
+/** The counts, `[from, to]`, a performer's feet stand still for their cues: from the start of the way into a posture or a rond de jambe until they are up again. */
+export function postureSpans(
+    segments: readonly CueSegment[],
+): [from: number, to: number][] {
+    const out: [number, number][] = [];
+    let low: number | null = null;
+    for (const a of arrivalsOf(segments)) {
+        low ??= a.from;
+        if (a.into !== STAND) continue;
+        out.push([low, a.to]);
+        low = null;
+    }
+    if (low !== null) out.push([low, Infinity]);
     return out;
 }
 
@@ -93,32 +118,41 @@ function straightened(
     arrivals: Arrival[],
     throws: readonly Throw[],
 ): Arrival[] {
-    const at = (count: number) =>
-        arrivals.findLast((a) => a.to <= count)?.into ?? "stand";
-    const out = [...arrivals];
-    throws.forEach((t, i) => {
-        const held = at(t.release);
-        const tall = upright(held);
-        if (tall === held) return;
-        const [before, next] = [throws[i - 1], throws[i + 1]];
-        // still up from the toss before
-        if (
-            !before ||
-            at(before.release) !== held ||
-            t.prep > before.caught + 1
-        )
+    if (!arrivals.some((a) => upright(a.into) !== a.into)) return arrivals;
+    // tosses that follow on are one stretch with the back straight
+    const stretches: Throw[] = [];
+    for (const t of throws) {
+        const before = stretches.at(-1);
+        if (before && t.prep <= before.caught + 1) before.caught = t.caught;
+        else stretches.push({ ...t });
+    }
+    const out = arrivals.map((a) => ({ ...a }));
+    for (const { prep, release, caught } of stretches) {
+        // up by the release, the change taking what the fastest legs do
+        const by = release - LEAST;
+        const before = arrivals.findLast((a) => a.to <= by);
+        const moving = arrivals.some((a) => a.to > by && a.from < release);
+        const held = before?.into ?? STAND;
+        if (!moving && upright(held) !== held)
             out.push({
-                from: Math.min(t.prep, t.release - LEAST),
-                to: t.release,
-                into: tall,
+                from: Math.min(Math.max(prep, before!.to), by),
+                to: release,
+                into: upright(held),
             });
-        const again = next && at(next.release) === held;
-        if (again && next.prep <= t.caught + 1) return;
-        const later = arrivals.some(
-            (a) => a.to > t.release && a.from < t.caught + 1,
+        // those that would lean over meanwhile stay up
+        for (const a of out)
+            if (a.to > by && a.from < caught) a.into = upright(a.into);
+        const last = arrivals.findLast((a) => a.from < caught)?.into ?? STAND;
+        const from = Math.max(
+            caught,
+            ...arrivals.filter((a) => a.from < caught).map((a) => a.to),
         );
-        if (!later) out.push({ from: t.caught, to: t.caught + 1, into: held });
-    });
+        const soon = arrivals.some(
+            (a) => a.from >= caught && a.from < from + 1,
+        );
+        if (upright(last) !== last && !soon)
+            out.push({ from, to: from + 1, into: last });
+    }
     return out.sort((a, b) => a.to - b.to);
 }
 
@@ -139,14 +173,18 @@ function movesIn(
     [start, end]: Rest,
 ): PostureMove[] {
     const out: PostureMove[] = [];
-    let now: Posture = "stand";
+    let now: Posture = STAND;
     let free = start;
     const go = (into: Posture, from: number, to: number, rond?: Rond) => {
         if (rond) {
             // up out of what they are in first, and home before the feet go
             const start = Math.max(from, free);
             const rises = now === STAND ? 0 : Math.min(1, (to - start) / 3);
-            if (to > end || to - start - rises < 1) return;
+            const least = Math.max(1, ROND_LEAST * (to - from));
+            if (to > end || to - start - rises < least) {
+                go(STAND, start, start + 1);
+                return;
+            }
             go(STAND, start, start + rises);
             const at = Math.max(start, free);
             out.push({ from: at, to, out: STAND, into: STAND, rond });
@@ -162,10 +200,7 @@ function movesIn(
         const at = Math.max(from, free);
         const by = Math.max(to, at + LEAST);
         // no time to be in it before the feet go
-        if (
-            into !== "stand" &&
-            by > end - Math.min(countsOf(into), end - start)
-        )
+        if (into !== STAND && by > end - Math.min(countsOf(into), end - start))
             return;
         out.push({ from: at, to: by, out: now, into });
         now = into;
@@ -176,14 +211,16 @@ function movesIn(
     const first = arrivals.filter((a) => a.from === -Infinity)[0];
     if (start === -Infinity && first)
         // in it from the start: no change to see
-        out.push({ from: -1, to: 0, out: "stand", into: (now = first.into) });
-    else if (under) go(under.into, start, start + countsOf(under.into));
+        out.push({ from: -1, to: 0, out: STAND, into: (now = first.into) });
+    // (unless they are on their way to the next already)
+    else if (under && !arrivals.some((a) => a.from <= start && a.to > start))
+        go(under.into, start, start + countsOf(under.into));
     for (const a of arrivals)
         if (a.from !== -Infinity && a.to > start && a.from < end)
             go(a.into, a.from, a.to, a.rond);
-    if (now === "stand" || end === Infinity) return out;
+    if (now === STAND || end === Infinity) return out;
     const up = Math.max(end - countsOf(now), free);
-    out.push({ from: up, to: Math.max(end, up), out: now, into: "stand" });
+    out.push({ from: up, to: Math.max(end, up), out: now, into: STAND });
     return out;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CueSegment } from "@openmarch/core";
+import { postureOf } from "../postures";
 import {
     planPostures,
     postureMoveAt,
@@ -136,6 +137,30 @@ describe("planning a performer's postures", () => {
         expect(plan(on(6, 8, 40, "kneel"), [[10, 12]])).toEqual([]);
     });
 
+    it("gives a way back up to the next cue, which decides where they stay", () => {
+        const last = (segments: CueSegment[]) =>
+            planPostures(segments, ALWAYS).at(-1)!.into;
+        // kneel for a count, then a lunge before they are quite up
+        expect(
+            last([
+                seg("transition", 6, 8, "kneel"),
+                seg("momentary", 8, 9, "kneel"),
+                seg("default", 9, 9.5, "neutral"),
+                ...on(9.5, 10, 40, "lunge"),
+            ]),
+        ).toBe("lunge90l");
+        // a lunge for two counts over a kneel, then up
+        expect(
+            last([
+                ...on(2, 4, 7, "kneel"),
+                seg("transition", 7, 8, "lunge"),
+                seg("momentary", 8, 10, "lunge"),
+                seg("lasting", 10, 10.5, "kneel"),
+                ...on(10.5, 11, 40, "neutral"),
+            ]),
+        ).toBe("stand");
+    });
+
     it("stays sound under any cues and any halts", () => {
         // a small generator, the same each run
         let s = 7;
@@ -189,13 +214,20 @@ describe("planning a performer's postures", () => {
             const t = 6 + rand(20);
             const throws = [{ prep: t - 1, release: t, caught: t + 2 }];
             sound(planPostures(cues, rests, throws), rests);
+            // and standing still all along, they end where the last cue says
+            const { value, settings } = cues.at(-1)!;
+            expect(planPostures(cues, ALWAYS).at(-1)?.into ?? "stand").toBe(
+                postureOf(value, settings),
+            );
         }
     });
 });
 
+const rondFor = (from: number, to: number) =>
+    seg("momentary", from, to, "rondDeJambe");
+
 describe("a rond de jambe in the plan", () => {
-    const rond = (from: number, to: number) =>
-        seg("momentary", from, to, "rondDeJambe");
+    const rond = rondFor;
 
     it("takes its own counts, from standing to standing", () => {
         expect(plan([rond(8, 12)])).toEqual([
@@ -217,8 +249,19 @@ describe("a rond de jambe in the plan", () => {
         ]);
     });
 
-    it("isn't started when the feet go before it is home", () => {
+    it("isn't started when the feet go before it is home, nor hurried after a halt", () => {
         expect(plan([rond(8, 12)], [[-Infinity, 11]])).toEqual([]);
+        expect(plan([rond(8, 12)], [[11, Infinity]])).toEqual([]);
+        expect(plan([rond(8, 12)], [[9, Infinity]])).toHaveLength(1);
+    });
+
+    it("leaves them standing where there is no time for one", () => {
+        const moves = plan([
+            ...on(3, 4, 8, "lunge"),
+            rond(8, 9),
+            seg("lasting", 9, 40, "neutral"),
+        ]);
+        expect(moves.at(-1)).toEqual([8, 9, "lunge90l", "stand"]);
     });
 });
 
@@ -244,6 +287,32 @@ describe("a toss in a bar lunge", () => {
             [8.5, 10, "bar90l", "lunge90l"],
             [16, 17, "lunge90l", "bar90l"],
         ]);
+    });
+
+    it("isn't thrown on the way over into it either", () => {
+        for (const release of [4, 5, 5.25])
+            expect(plan(bar, ALWAYS, [at(release)]), `${release}`).toEqual([
+                [2, 5, "stand", "lunge90l"],
+                [release + 2, release + 3, "lunge90l", "bar90l"],
+            ]);
+    });
+
+    it("is thrown upright whatever came between", () => {
+        const moves = planPostures(
+            [
+                ...on(2, 5, 12, "barLunge"),
+                rondFor(12, 16),
+                ...on(16, 17.5, 60, "barLunge"),
+            ],
+            ALWAYS,
+            [at(10), at(18), at(24)],
+        );
+        for (const release of [10, 18, 24])
+            for (let c = release; c <= release + 2; c += 0.25) {
+                const m = moves[postureMoveAt(moves, c)];
+                expect(c < m.to ? m.out : m.into, `${c}`).not.toMatch(/^bar/);
+            }
+        expect(moves.at(-1)!.into).toBe("bar90l");
     });
 
     it("doesn't change a kneel or a lunge", () => {

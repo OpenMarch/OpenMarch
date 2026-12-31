@@ -1004,6 +1004,51 @@ describe("a silk", () => {
             },
         );
 
+        it("keeps the hands on their way from one move straight into the next", () => {
+            const spin = (from: number, value: string): StageCue => ({
+                from,
+                to: from + 4,
+                value,
+                settings: {},
+            });
+            for (const posture of Object.values(LOW))
+                for (const cues of [
+                    [spin(8, "carve"), spin(12, "dropSpin")],
+                    [spin(8, "dropSpin"), spin(12, "dropSpin")],
+                    [
+                        spin(8, "cone"),
+                        {
+                            from: 11,
+                            to: 12.5,
+                            value: "flatLeft",
+                            kind: "lasting" as const,
+                        },
+                    ],
+                ]) {
+                    const stage = stageOf({ cues, posture });
+                    for (const e of stage.events) {
+                        if (e.from < 7) continue;
+                        const [a, b] = [-1e-3, 1e-3].map((d) => {
+                            stage.set(e.from + d);
+                            const { arms, frame } = stage.silk();
+                            return [
+                                arms[0][3],
+                                arms[1][3],
+                                new THREE.Vector3().setFromMatrixPosition(
+                                    frame,
+                                ),
+                            ].map((p) => p.clone());
+                        });
+                        a.forEach((p, i) =>
+                            expect(
+                                p.distanceTo(b[i]),
+                                `${cues[1].value} ${i} at ${e.from}`,
+                            ).toBeLessThan(0.03),
+                        );
+                    }
+                }
+        });
+
         it("is the same jumped to as played, going down, up and tossing", () => {
             const o = {
                 cues: MOVES.double,

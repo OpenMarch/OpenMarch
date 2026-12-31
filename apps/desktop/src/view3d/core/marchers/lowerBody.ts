@@ -96,10 +96,22 @@ export const rondRow = (rond: Rond): PostureRow => `posture.${rond}`;
 
 const POSTURE_ROW = /^posture\.([A-Za-z\d]+)(?:~([A-Za-z\d]+))?(-h\d+)?$/;
 
+interface RowBody {
+    poseAt(place: number): BodyPose;
+    suffix: string;
+}
+/** {@link postureOfRow} by name, and the bodies of the rows in the middle, held: a silk going over its past asks for them again and again. */
+const READ = new Map<string, RowBody | null>();
+const HELD = new Map<string, BodyPose | null>();
+
 /** The body at each place (0 to 1) of the posture row `name`, a posture held, a change or a rond de jambe, and its height class suffix; null for any other row. */
-export function postureOfRow(
-    name: string,
-): { poseAt(place: number): BodyPose; suffix: string } | null {
+export function postureOfRow(name: string): RowBody | null {
+    let row = READ.get(name);
+    if (row === undefined) READ.set(name, (row = readRow(name)));
+    return row;
+}
+
+function readRow(name: string): RowBody | null {
     const m = POSTURE_ROW.exec(name);
     if (!m) return null;
     const [, from, to] = m;
@@ -117,8 +129,13 @@ export function postureOfRow(
 }
 
 /** The body that legs doing `pose` hold up; null in body work's rows, which hardly move it. */
-export const bodyOfLegs = ({ row, at }: LegPose): BodyPose | null =>
-    postureOfRow(row)?.poseAt((at + 1) / 2) ?? null;
+export function bodyOfLegs({ row, at }: LegPose): BodyPose | null {
+    if (at !== 0) return postureOfRow(row)?.poseAt((at + 1) / 2) ?? null;
+    let pose = HELD.get(row);
+    if (pose === undefined)
+        HELD.set(row, (pose = postureOfRow(row)?.poseAt(0.5) ?? null));
+    return pose;
+}
 
 /** The Lower body cues of a performer and the marching plan they fit. */
 export interface PostureInput {
@@ -144,9 +161,10 @@ function restsOf({ events, lead }: PostureInput): Rest[] {
 
 /** The tosses among `events`. */
 function throwsOf(events: readonly FamilyEvent[]): Throw[] {
-    return events.flatMap(({ work }) => {
+    return events.flatMap(({ work, to }) => {
         const move = work && guardMoveById(work.move);
-        if (!work || !move?.air) return [];
+        // (one cut before its release is never thrown)
+        if (!work || !move?.air || to <= work.release) return [];
         return [
             {
                 prep: work.release - prepCounts(move, work.prep),

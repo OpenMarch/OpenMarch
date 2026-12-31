@@ -6,6 +6,7 @@ import {
     BAR_LEAN,
     footPoints,
     hipOf,
+    isPosture,
     LEGS,
     PLIE_DEPTH,
     poseBetween,
@@ -70,7 +71,7 @@ const SHAPES: Posture[] = [
     ),
     "demi0",
     "grand0",
-    ...["lunge", "bar", "kneel0l"].flatMap((k) =>
+    ...["lunge", "bar", "kneel"].flatMap((k) =>
         ROUND.flatMap((d) => [`${k}${d}l`, `${k}${d}r`]),
     ),
 ];
@@ -96,6 +97,10 @@ function checkRig(now: Joints, pose: BodyPose) {
 }
 
 describe("the posture rows", () => {
+    it("are asked for by names that are postures", () => {
+        expect(SHAPES.filter((p) => !isPosture(p))).toEqual([]);
+    });
+
     it("is the standing clip's stance when it stands", () => {
         const now = held("stand");
         const [rest] = joints(standing, [0]);

@@ -470,7 +470,7 @@ needs (`core/guard/lowered.ts`), so no move needs keys for a posture:
 - a held position goes up by what clears the turf, easing in as the body
   goes down;
 - a move goes up over the part of it that would hit, and stays its own
-  elsewhere;
+  elsewhere. One cut short by the next ends where that one starts;
 - a toss keeps its arc over the ground. Thrown standing and caught in a
   kneel, it falls farther, into the lower hands;
 - nobody throws leaning over: a bar lunge straightens to a lunge for the

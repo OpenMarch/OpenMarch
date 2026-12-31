@@ -539,6 +539,8 @@ export class MarcherMotion {
     /** Per slot: 1 while its Feet play body work rather than its event's own clip. */
     private readonly giving: Uint8Array;
     private readonly hornCursor: Int32Array;
+    /** Per slot, 1 while its hands play a posture's event as standing (`hornPlayOf`). */
+    private readonly hornStood: Uint8Array;
     private readonly out = { x: 0, z: 0 };
     private readonly shift: [number, number, number] = [0, 0, 0];
     /** Each slot's plan with its built changes put in (`resolveSites`). */
@@ -605,6 +607,7 @@ export class MarcherMotion {
         this.playingNow = new Uint8Array(base.length);
         this.giving = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
+        this.hornStood = new Uint8Array(base.length);
     }
 
     /**
@@ -767,11 +770,30 @@ export class MarcherMotion {
         return row ? bodyWorkPlay(row, pose.at) : null;
     }
 
+    /** Whether slot `slot` holds an instrument's or a podium's stance instead of its plan. */
+    private stands(slot: number): boolean {
+        const at = this.cursor[slot];
+        return at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION;
+    }
+
+    /** What slot `slot` plays of its event `e`: without what a posture asks of the hands where the legs aren't in it (`stands`). */
+    private hornPlayOf(
+        slot: number,
+        e: HornEvent,
+        family: HoldFamily,
+    ): ChannelPlay | null {
+        const { rows } = this.bodies.bake;
+        if (e.body === undefined || !this.stands(slot))
+            return hornPlay(e, family, rows);
+        return hornPlay({ ...e, body: undefined }, family, rows);
+    }
+
     /** Where the lower body of slot `slot` has the rest of it at show count `count` (`postures.ts`): null standing, or marching. */
     bodyPoseAt(slot: number, count: number): BodyPose | null {
         const legs = this.legs?.plans[slot];
         const plan = this.plans[slot];
         if (!plan || !legs || legs.postures.length === 0) return null;
+        if (this.stands(slot)) return null;
         const c = count + STEP_AHEAD;
         const index = eventIndexAt(plan, c);
         const pose = legPoseAt(legs, plan.events, index, c, STEP_AHEAD);
@@ -827,7 +849,6 @@ export class MarcherMotion {
         const planCount = count + STEP_AHEAD;
         this.pickChanges(planCount, paused || this.freeNext);
         this.freeNext = false;
-        this.updateHorns(count);
         this.frames++;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
@@ -874,6 +895,8 @@ export class MarcherMotion {
             xz[i * 2] = out.x;
             xz[i * 2 + 1] = out.z;
         }
+        // (after who stands on what is known)
+        this.updateHorns(count);
     }
 
     /**
@@ -895,7 +918,6 @@ export class MarcherMotion {
         players?: Int32Array,
         onPodium?: Uint8Array,
     ): void {
-        this.updateHorns(count);
         // standing still: the changes built by now play from here, which a flag's silk shows
         // already (`feetPlayAt`), and the next `update` plays those built by then
         this.freeNext = true;
@@ -937,6 +959,7 @@ export class MarcherMotion {
             // `update` finds the event again and writes its clip
             this.cursor[i] = CLOSED;
         }
+        this.updateHorns(count);
     }
 
     /**
@@ -1029,7 +1052,7 @@ export class MarcherMotion {
         const e = this.heldEventAt(slot, count);
         if (!h || !e) return undefined;
         const family = "held" in e ? e.family : h.family;
-        return family ? hornPlay(e, family, this.bodies.bake.rows) : null;
+        return family ? this.hornPlayOf(slot, e, family) : null;
     }
 
     /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1, and to 2 where it opens out (`silkInPlaneAt`). */
@@ -1061,9 +1084,7 @@ export class MarcherMotion {
     feetPlayAt(slot: number, count: number): FeetPlay | undefined {
         const plan = this.plans[slot];
         if (!plan || plan.events.length === 0) return undefined;
-        const at = this.cursor[slot];
-        if (at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION)
-            return undefined;
+        if (this.stands(slot)) return undefined;
         const c = count + STEP_AHEAD;
         const index = eventIndexAt(plan, c);
         return (
@@ -1091,16 +1112,22 @@ export class MarcherMotion {
      * the plan clock the feet run a count ahead on.
      */
     private updateHorns(count: number): void {
-        const rows = this.bodies.bake.rows;
         for (let i = 0; i < this.horns.length; i++) {
             const h = this.horns[i];
             if (!h || h.events.length === 0) continue;
             const index = hornEventAt(h.events, count, this.hornCursor[i]);
-            if (index === this.hornCursor[i]) continue;
-            this.hornCursor[i] = index;
             const e = h.events[index];
+            // on a podium's stance or off it the hands are elsewhere, in a posture
+            const stood = e.body !== undefined && this.stands(i) ? 1 : 0;
+            if (index === this.hornCursor[i] && stood === this.hornStood[i])
+                continue;
+            this.hornCursor[i] = index;
+            this.hornStood[i] = stood;
             const family = "held" in e ? e.family : h.family;
-            this.bodies.setHorn(i, family ? hornPlay(e, family, rows) : null);
+            this.bodies.setHorn(
+                i,
+                family ? this.hornPlayOf(i, e, family) : null,
+            );
             if ("held" in e) this.bodies.setHeld(i, e.held);
         }
     }

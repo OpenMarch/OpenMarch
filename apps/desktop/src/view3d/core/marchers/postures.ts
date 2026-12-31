@@ -492,9 +492,12 @@ function footBetween(
     a: FootPose,
     b: FootPose,
     u: number,
-    [from, to]: readonly [number, number],
+    part: readonly [number, number],
 ): FootPose {
     const goes = steps(a, b);
+    // a foot going all the way across takes the whole change, the hips over it
+    const across = Math.hypot(a.x - b.x, a.z - b.z) > 1.1 * LUNGE_STEP;
+    const [from, to] = across && part === ONE_STEP ? [0, 1] : part;
     const w = goes ? smooth((u - from) / (to - from)) : smooth(u);
     // (a short step is a low one)
     const far = Math.min(Math.hypot(a.x - b.x, a.z - b.z) / 0.3, 1);
@@ -611,7 +614,7 @@ export function poseThrough(rond: Rond, u: number): BodyPose {
     // pointed as far as keeps the toes on the ground, and past that in the air
     let heel = 0;
     let most = POINTED;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 14; i++) {
         const mid = (heel + most) / 2;
         if (pointed(mid).ankle < up) heel = mid;
         else most = mid;

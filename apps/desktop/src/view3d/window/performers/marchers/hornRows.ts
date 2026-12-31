@@ -67,9 +67,10 @@ import {
 } from "@/view3d/core/guard/sample";
 import {
     lowered,
-    readPath,
+    readBody,
     type LoweredSample,
     type Path,
+    type UnderBody,
 } from "@/view3d/core/guard/lowered";
 import { poseOfHold } from "@/view3d/core/guard/pose";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
@@ -377,14 +378,14 @@ function sampledRow(
  * `from` position and into its `to`, at its number and prep when it has
  * them, a sample every 1 / `SAMPLES_PER_COUNT` of a count from the start
  * of the move's prep to its end (a toss's catch, the end of a spin's settle
- * count), the body going along `path` meanwhile. Null for a move that isn't
+ * count), the body doing `body` meanwhile. Null for a move that isn't
  * the family's, or a length that isn't one.
  */
 function workRowSpec(
     name: string,
     skeleton: THREE.Skeleton,
     [, family, id, from, to, length, nudge, turns, prep]: RegExpExecArray,
-    path: Path | null,
+    body: UnderBody | null,
 ): HornRowSpec | null {
     const move = guardMoveIn(id, family);
     if (!move || !(Number(length) > 0)) return null;
@@ -406,12 +407,12 @@ function workRowSpec(
         (u) => sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead),
         [ctx.from, ctx.to],
         frames,
-        path
+        body
             ? (samples) =>
                   lowered(
                       move.family,
                       samples,
-                      path,
+                      body.path,
                       move.air
                           ? [
                                 lead * SAMPLES_PER_COUNT,
@@ -420,6 +421,7 @@ function workRowSpec(
                             ]
                           : null,
                       true,
+                      body.shown,
                   )
             : null,
     );
@@ -452,9 +454,10 @@ export function hornRowSpec(
     name: string,
     skeleton: THREE.Skeleton,
 ): HornRowSpec | null {
-    const [plain, body] = name.split("/");
-    const path = body === undefined ? null : readPath(body);
-    if (body !== undefined && !path) return null;
+    const [plain, text] = name.split("/");
+    const body = text === undefined ? null : readBody(text);
+    if (text !== undefined && !body) return null;
+    const path = body && body.path;
     const hold = HOLD_ROW.exec(plain);
     if (hold && path)
         return loweredHoldSpec(
@@ -491,5 +494,5 @@ export function hornRowSpec(
         );
     }
     const work = WORK_ROW.exec(plain);
-    return work ? workRowSpec(name, skeleton, work, path) : null;
+    return work ? workRowSpec(name, skeleton, work, body) : null;
 }

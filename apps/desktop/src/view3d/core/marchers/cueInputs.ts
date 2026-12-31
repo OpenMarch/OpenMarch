@@ -59,7 +59,7 @@ import {
 } from "./planner";
 import { FRONT_HEADING } from "./facing";
 import { SNAP_SECONDS } from "./hornChannel";
-import { postureOf, rondOf, STAND } from "./postures";
+import { postureSpans } from "./posturePlan";
 
 /** How many counts the window plays the plan ahead of the show (`STEP_AHEAD`). */
 export const CUE_LEAD = 1;
@@ -137,22 +137,16 @@ function feetPerCount(
     stepOffFoot: Foot = DEFAULT_FEET.stepOffFoot,
 ): FeetSettings[] {
     const holds = compiled.holdStyle(marcherId);
-    const segments = compiled.segments(marcherId, "posture");
-    const low = (seg: CueSegment | undefined) =>
-        !!seg &&
-        (postureOf(seg.value, seg.settings) !== STAND ||
-            rondOf(seg.value, seg.settings) !== null);
-    // in a posture, going into it, or on the way up out of it
-    const still = segments.filter(
-        (seg, i) =>
-            low(seg) || (seg.kind === "transition" && low(segments[i - 1])),
-    );
+    const still = postureSpans(compiled.segments(marcherId, "posture"));
     const out: FeetSettings[] = [];
     for (let k = 0; k < K; k++) {
         out.push({
             ...DEFAULT_FEET,
             stepOffFoot,
-            onHolds: segmentAt(still, k) ? "stand" : holdStyleAt(holds, k),
+            // (the plan runs a count ahead: its count `k` shows until the show's `k`)
+            onHolds: still.some(([from, to]) => from <= k && k < to + CUE_LEAD)
+                ? "stand"
+                : holdStyleAt(holds, k),
         });
     }
     return out;

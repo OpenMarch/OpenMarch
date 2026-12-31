@@ -95,6 +95,40 @@ function pathOver(
     return held === "stand" ? undefined : held;
 }
 
+/**
+ * {@link pathOver} for an event that shows only part of its row, a move cut
+ * short by the next: the row has to end where the next one starts, so it
+ * says which part shows, as shares of its length.
+ */
+function shownOver(
+    moves: readonly PostureMove[],
+    [start, end]: readonly [number, number],
+    { from, to }: HornEvent,
+): string | undefined {
+    const path = pathOver(moves, start, end);
+    const share = (c: number) =>
+        Math.min(Math.max((c - start) / (end - start), 0), 1);
+    const [a, b] = [share(from), share(to)];
+    if (path === undefined || (a < 1e-3 && b > 1 - 1e-3)) return path;
+    return `${path}!${num(a)}!${num(b)}`;
+}
+
+/** What a row name says the body does under it: its path, and the part of the row that shows. */
+export interface UnderBody {
+    path: Path;
+    shown: readonly [from: number, to: number];
+}
+
+/** The text of `HornEvent.body` read back; null for one that isn't. */
+export function readBody(text: string): UnderBody | null {
+    const [words, a = "0", b = "1", more] = text.split("!");
+    const path = readPath(words);
+    const shown = [Number(a), Number(b)] as const;
+    return path && more === undefined && shown[0] < shown[1]
+        ? { path, shown }
+        : null;
+}
+
 const PART = /^([A-Za-z\d]+)~([A-Za-z\d]+)@(-?[\d.]+)\+([\d.]+)$/;
 
 /** {@link pathOver}'s text read back; null for one that isn't. */
@@ -143,7 +177,7 @@ export function loweredEvents<E extends HornEvent>(
         if (e.work && move) {
             const { total } = moveSpan(move, e.work.length, e.work.prep);
             const start = e.work.release - prepCounts(move, e.work.prep);
-            const body = pathOver(moves, start, start + total);
+            const body = shownOver(moves, [start, start + total], e);
             return [body ? { ...e, body } : e];
         }
         if (e.to > e.from) {
@@ -211,10 +245,18 @@ function carried(frame: Frame, pose: BodyPose, back = false): Frame {
     };
 }
 
-/** Each sample's lift, `needs` spread over its neighbors: never less than it needs, and each end's own at the ends. */
-function liftsOf(needs: readonly number[], spread: number): number[] {
-    const last = needs.length - 1;
-    if (last === 0) return [...needs];
+/** Each sample's lift, `needs` spread over its neighbors: never less than it needs, and each end's own at the ends of what shows, samples `first` to `end`. */
+function liftsOf(
+    needs: readonly number[],
+    spread: number,
+    [first, end]: readonly [number, number],
+): number[] {
+    if (needs.length === 1) return [...needs];
+    const at = (i: number) => {
+        const k = Math.min(Math.floor(i), needs.length - 2);
+        return needs[k] + (needs[k + 1] - needs[k]) * (i - k);
+    };
+    const [own, next] = [at(first), at(end)];
     const over = (list: readonly number[], i: number) =>
         list.slice(Math.max(i - spread, 0), i + spread + 1);
     const most = needs.map((_, i) => Math.max(...over(needs, i)));
@@ -222,12 +264,12 @@ function liftsOf(needs: readonly number[], spread: number): number[] {
         const near = over(most, i);
         return near.reduce((a, b) => a + b, 0) / near.length;
     });
-    const edge = Math.min(0.8 * spread, last / 2);
+    const edge = Math.min(0.8 * spread, (end - first) / 2);
     return even.map((lift, i) => {
-        const k = smooth(i / edge);
-        const l = smooth((last - i) / edge);
-        const from = needs[0] + (lift - needs[0]) * k;
-        return Math.max(needs[i], needs[last] + (from - needs[last]) * l);
+        const k = smooth((i - first) / edge);
+        const l = smooth((end - i) / edge);
+        const from = own + (lift - own) * k;
+        return Math.max(needs[i], next + (from - next) * l);
     });
 }
 
@@ -236,7 +278,8 @@ function liftsOf(needs: readonly number[], spread: number): number[] {
  * meanwhile, still in the standing body's space: the row they make rides the
  * chest as every row does. `air` is where a toss leaves the hands and is
  * caught, as indexes into the samples; `works` a move, whose hands work the
- * piece in the middle rather than sliding on it.
+ * piece in the middle rather than sliding on it; `shown` the part of the row
+ * that plays (`UnderBody`).
  */
 export function lowered(
     family: HoldFamily,
@@ -244,6 +287,7 @@ export function lowered(
     path: Path,
     air: readonly [number, number] | null = null,
     works = false,
+    shown: UnderBody["shown"] = [0, 1],
 ): Hold[] {
     if (!isGuard(family)) return samples.map((s) => s.hold);
     const last = Math.max(samples.length - 1, 1);
@@ -273,9 +317,12 @@ export function lowered(
             };
         }
     }
+    const ends = [shown[0] * last, shown[1] * last] as const;
+    const over = Math.min(GRIPS, (ends[1] - ends[0]) / 2);
     const lifts = liftsOf(
         world.map((f) => Math.max(CLEAR - lowest(family, f), 0)),
         works ? SPREAD.works : SPREAD.held,
+        ends,
     );
     return samples.map((s, i) => {
         const up: Vec3 = [0, lifts[i], 0];
@@ -285,7 +332,7 @@ export function lowered(
             true,
         );
         const grips = works
-            ? smooth(Math.min(i, last - i) / Math.min(GRIPS, last / 2))
+            ? smooth(Math.min(i - ends[0], ends[1] - i) / over)
             : 0;
         return held(family, s, frames[i], frame, grips);
     });

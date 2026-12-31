@@ -45,7 +45,7 @@ These words mean one thing everywhere in the UI, the code and these docs. The
 - **Cue**: a value set for some performers at a count, for one cue type. Only
   things that change independently of the drill are cues.
 - **Cue type**: what a cue controls, exactly one parameter of a performer:
-  Equipment, Position, Silk, Look, Facing or Posture (Lights later).
+  Equipment, Position, Silk, Look, Facing or Lower body (Lights later).
 - **Lasting**: a cue that holds until that performer's next lasting cue of the
   type ("rifle from count 40").
 - **Momentary**: a cue that applies for a length in counts (1 by default),
@@ -265,8 +265,11 @@ People see this type as **Lower body**. Its stored type and ids stay
 - A kneel's front foot opens to 100 degrees at most. To kneel farther round,
   turn the performer with Facing.
 - A rond de jambe is momentary, 4 counts by default. It starts and ends
-  standing, so it comes up out of a held shape first, and is skipped when the
-  feet go before it could finish.
+  standing, so it comes up out of a held shape first. It is skipped, never
+  hurried, when the feet go before it could finish or the performer halts too
+  late for most of it.
+- On a podium, or at a pit instrument, performers keep that stance and hold
+  their piece as they would standing in it.
 - Performers with empty hands, horns and drums do them too.
 
 ### Not cues: the feet and the rest
