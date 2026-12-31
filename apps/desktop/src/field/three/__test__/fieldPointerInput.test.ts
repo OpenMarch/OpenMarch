@@ -239,11 +239,12 @@ describe("attachFieldPointerInput, the right button touched during a drag", () =
         expect(state.menus).toBe(0);
     });
 
-    it("still opens the menu on a right-click after a drag", () => {
-        const { state, fire, root } = setup();
-        fire("pointerdown", { x: 100, y: 100, buttons: 1 });
-        fire("pointerup", { x: 100, y: 100 });
+    it("still opens the menu on a right-click after such a drag", () => {
+        const { state, fire, root } = dragWithRightTouched();
+        fire("pointermove", { x: 100, y: 160, button: 0, buttons: 2 });
+        fire("pointerup", { x: 100, y: 160, button: 2 });
         fire("lostpointercapture");
+        expect(state.drops).toBe(1);
         fire("pointerdown", { x: 300, y: 300, button: 2, buttons: 2 });
         fire("pointerup", { x: 300, y: 300, button: 2, target: root });
         expect(state.menus).toBe(1);
