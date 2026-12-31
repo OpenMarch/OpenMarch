@@ -25,6 +25,8 @@ import { moveMarchersInTarget, moveMarchersOnPage } from "../timelineMoves";
 import { pageForEndBeat, timelineHistoryFocus } from "../timelineHistoryFocus";
 import { splitMarchersIntoNewMove } from "../timelineSplitMoves";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
+import type Marcher from "@/global/classes/Marcher";
 
 // P7.17: these tests set up timeline mode themselves
 keepFixturesInPageMode(
@@ -38,7 +40,13 @@ keepFixturesInPageMode(
  * page move per page N ≥ 1.
  */
 
-afterEach(() => stopTimelineResolver());
+afterEach(() => {
+    stopTimelineResolver();
+    setSelectedMarchers([]);
+});
+
+const select = (ids: readonly number[]) =>
+    setSelectedMarchers(ids.map((id) => ({ id }) as Marcher));
 
 /** Converts the show, starts the store, and returns the pages. */
 const setUp = async (db: DbConnection): Promise<Page[]> => {
@@ -167,6 +175,57 @@ describeDbTests("undo and redo in timeline mode", (it) => {
         });
         expect(undo.pageIdToGoTo).toBe(page.id);
         expect(undo.marcherIdsToSelect).toEqual(new Set([a]));
+    });
+
+    it("selects who was selected as the edit was made, those it didn't move too, on undo and redo", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        const [a, b, c] = await marcherIds(db);
+        const move = (id: number, x: number) =>
+            moveMarchersOnPage({
+                db,
+                page: pages[2]!,
+                moves: [{ marcherId: id, x, y: 2 }],
+            });
+        // One marcher, then three of whom only the middle one moves (Distribute)
+        select([a!]);
+        await move(a!, 1);
+        select([a!, b!, c!]);
+        await move(b!, 5);
+        // What's selected since doesn't matter, nor does the page
+        select([]);
+        const from = { currentPageId: pages[0]!.id };
+        const act = async (type: "undo" | "redo") => {
+            const { pageIdToGoTo, marcherIdsToSelect } =
+                await performHistoryAction(type, db, from);
+            expect(pageIdToGoTo).toBe(pages[2]!.id);
+            return marcherIdsToSelect;
+        };
+        expect(await act("undo")).toEqual(new Set([a, b, c]));
+        expect(await act("undo")).toEqual(new Set([a]));
+        expect(await act("redo")).toEqual(new Set([a]));
+        expect(await act("redo")).toEqual(new Set([a, b, c]));
+    });
+
+    it("selects the marchers an edit changed when they weren't all selected", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        const [a, b, c] = await marcherIds(db);
+        select([a!, c!]);
+        await moveMarchersOnPage({
+            db,
+            page: pages[2]!,
+            moves: [
+                { marcherId: a!, x: 1, y: 2 },
+                { marcherId: b!, x: 5, y: 2 },
+            ],
+        });
+        const undo = await performHistoryAction("undo", db);
+        expect(undo.marcherIdsToSelect).toEqual(new Set([a, b]));
     });
 
     it("a home move goes to the first page", async ({

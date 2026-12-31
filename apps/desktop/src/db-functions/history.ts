@@ -43,11 +43,13 @@ import {
     recordGroupsGone,
     recordNewStep,
     recordStepMoved,
+    stepInGroup,
     type HistoryActor,
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
 import { savePendingTyping, typingSettled } from "./pendingTyping";
+import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
 
 export {
     buildHistoryTriggerSql,
@@ -346,6 +348,8 @@ export const transactionWithHistory = async <T>(
     givenOptions: TransactionWithHistoryOptions<T> = {},
 ): Promise<T> => {
     const options = withStepDefaults(db, givenOptions);
+    // As the edit is asked for: it may wait its turn while the selection moves on
+    const selection = getSelectedMarchers().map((m) => m.id);
     // eslint-disable-next-line max-lines-per-function
     async function runLockedTransactionWithHistory(): Promise<T> {
         let drained: ChangeBatch | undefined;
@@ -466,7 +470,7 @@ export const transactionWithHistory = async <T>(
         });
         historyEpoch++;
         // Only reached once the transaction has committed
-        const step = describeStep(funcName, output, options.step);
+        const step = describeStep(funcName, output, options.step, selection);
         recordNewStep(stepGroup, step, bounds!);
         // First, so its caller has the step whatever follows
         options.onStep?.(step);
@@ -515,6 +519,7 @@ function describeStep<T>(
     operation: string,
     result: T,
     description: StepDescription<T> | undefined,
+    selection: readonly number[],
 ): HistoryStep {
     const actor = description?.actor ?? PERSON;
     let pageId: number | null = null;
@@ -532,6 +537,9 @@ function describeStep<T>(
         stepId: actor.kind === "agent" ? newStepId() : null,
         operation,
         madeAt: Date.now(),
+        ...(actor.kind === "person" && selection.length > 0
+            ? { selection }
+            : {}),
     };
 }
 
@@ -600,6 +608,8 @@ export type HistoryResponse = {
      * timeline rows).
      */
     timelineBatch?: ChangeBatch;
+    /** The marchers selected as the edit it undid or redid was made, when that's known */
+    selection?: readonly number[];
 };
 
 /**
@@ -1063,6 +1073,7 @@ async function executeHistoryActionUnlocked(
             throw error;
         }
 
+        const step = stepInGroup(type, currentGroup);
         // The action has committed: its step moves with its group, then deliver its batch
         recordStepMoved(type, currentGroup, movedTo, bounds!);
         if (mergedOnRedo) recordGroupsGone("undo", { group: movedTo });
@@ -1076,6 +1087,7 @@ async function executeHistoryActionUnlocked(
             tableNames,
             sqlStatements,
             timelineBatch: committedBatch,
+            selection: step?.selection,
         };
     } catch (err: any) {
         console.error(err);
@@ -1438,6 +1450,20 @@ export async function performHistoryAction(
     });
 }
 
+/**
+ * Who an undo or redo selects: the marchers selected when the edit was made, so those it left where
+ * they stood (a curve's ends, Distribute's outer two) stay selected with the rest. Only when they
+ * include everyone the action changed; otherwise the changed marchers themselves.
+ */
+export function selectionToRestore(
+    changed: Set<number> | undefined,
+    atEdit: readonly number[] | undefined,
+): Set<number> | undefined {
+    if (!changed || !atEdit) return changed;
+    const selected = new Set(atEdit);
+    return [...changed].every((id) => selected.has(id)) ? selected : changed;
+}
+
 async function performHistoryActionUnlocked(
     type: "undo" | "redo",
     db: DB | DbConnection,
@@ -1475,7 +1501,10 @@ async function performHistoryActionUnlocked(
 
     return {
         pageIdToGoTo: timelineFocus?.pageIdToGoTo,
-        marcherIdsToSelect: timelineFocus?.marcherIdsToSelect,
+        marcherIdsToSelect: selectionToRestore(
+            timelineFocus?.marcherIdsToSelect,
+            response.selection,
+        ),
         queriesToInvalidate,
         tableNames: response.tableNames,
         nothingToDo: response.sqlStatements.length === 0,
