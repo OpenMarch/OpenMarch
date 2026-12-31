@@ -62,39 +62,13 @@
                     "fill-specializations": [
                         {
                             "value": {
-                                "linear-gradient": [
-                                    "extended-gray:1.00000,1.00000",
-                                    "srgb:0.62000,0.52000,1.00000,1.00000"
-                                ],
-                                "orientation": {
-                                    "start": {
-                                        "x": 0.5,
-                                        "y": 0
-                                    },
-                                    "stop": {
-                                        "x": 0.5,
-                                        "y": 1
-                                    }
-                                }
+                                "solid": "extended-gray:1.00000,1.00000"
                             }
                         },
                         {
                             "appearance": "dark",
                             "value": {
-                                "linear-gradient": [
-                                    "srgb:0.58824,0.49412,1.00000,1.00000",
-                                    "srgb:0.27000,0.21000,0.52000,1.00000"
-                                ],
-                                "orientation": {
-                                    "start": {
-                                        "x": 0.5,
-                                        "y": 0
-                                    },
-                                    "stop": {
-                                        "x": 0.5,
-                                        "y": 1
-                                    }
-                                }
+                                "solid": "srgb:0.58824,0.49412,1.00000,1.00000"
                             }
                         }
                     ]
@@ -106,7 +80,7 @@
             },
             "translucency": {
                 "enabled": true,
-                "value": 0.2
+                "value": 0.35
             }
         }
     ],
