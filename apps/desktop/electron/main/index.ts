@@ -634,8 +634,12 @@ async function createWindow(title?: string) {
     });
 }
 
-function resolveStartupDatabasePath(): string {
-    const { path: pathToOpen, forgetRemembered } = startupShowToOpen({
+function resolveStartupShow(): { path: string; askedFor: boolean } {
+    const {
+        path: pathToOpen,
+        forgetRemembered,
+        askedFor,
+    } = startupShowToOpen({
         remembered: store.get("databasePath") as string | undefined,
         fromLaunch:
             launchFile.takeAtStartup() ??
@@ -651,9 +655,9 @@ function resolveStartupDatabasePath(): string {
     if (pathToOpen && isNewShowDraftPath(pathToOpen)) {
         if (fs.existsSync(pathToOpen)) fs.unlinkSync(pathToOpen);
         store.delete("databasePath");
-        return "";
+        return { path: "", askedFor: false };
     }
-    return pathToOpen || "";
+    return { path: pathToOpen, askedFor };
 }
 
 function getPlaywrightDefaultDocumentsPath(): string | undefined {
@@ -691,10 +695,11 @@ async function showSaveDialogHandler(options: Electron.SaveDialogOptions) {
  * the person to agree to convert it (the renderer asks), so no second dialog shows.
  */
 /**
- * A refused open that closed the show that was open. The window reloads to the launch page,
- * which takes this with `load-file:takeRefusal` and explains it there.
+ * A refused open the launch page explains once it loads, taking this with
+ * `load-file:takeRefusal`: one that closed the show that was open, or one at startup, before
+ * there's a window.
  */
-let refusalAfterReload: number | null = null;
+let refusalForLaunchPage: number | null = null;
 
 /**
  * The file whose last open was refused for a leftover journal SQLite can't use
@@ -795,7 +800,7 @@ function sendLoadFileResponse(resCode: number) {
     if (resCode === OPEN_STOPPED_STATUS || resCode === NEEDS_CONVERSION_STATUS)
         return;
     // The reloaded launch page explains it (`load-file:takeRefusal`).
-    if (resCode === refusalAfterReload) return;
+    if (resCode === refusalForLaunchPage) return;
     win?.webContents.send("load-file-response", resCode);
 }
 
@@ -957,8 +962,8 @@ function initDatabaseIpcHandlers() {
     });
     ipcMain.handle("conversion:getPending", () => conversionQuestion.current());
     ipcMain.handle("load-file:takeRefusal", () => {
-        const resCode = refusalAfterReload;
-        refusalAfterReload = null;
+        const resCode = refusalForLaunchPage;
+        refusalForLaunchPage = null;
         return resCode;
     });
     ipcMain.handle("conversion:confirm", async () =>
@@ -1015,8 +1020,13 @@ const startup = app.whenReady().then(async () => {
 
     // Working copies a crash left (ADR 0018). Opening one of their shows offers recovery first.
     workingCopies.scanAtStartup();
-    const pathToOpen = resolveStartupDatabasePath();
-    if (pathToOpen.length > 0) await setActiveDb(pathToOpen);
+    const startupShow = resolveStartupShow();
+    if (startupShow.path) {
+        const resCode = await setActiveDb(startupShow.path);
+        // Double-clicked or passed on the command line, so say why it didn't open
+        if (startupShow.askedFor && resCode !== 200)
+            refusalForLaunchPage = resCode;
+    }
     DatabaseServices.initHandlers();
 
     console.log(
@@ -2885,7 +2895,7 @@ async function setActiveDbNow(
     if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
         return OPEN_STOPPED_STATUS;
     newShowRequest.forget();
-    refusalAfterReload = null;
+    refusalForLaunchPage = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
     try {
@@ -2973,7 +2983,7 @@ async function setActiveDbNow(
                 if (hadShowOpen && !DatabaseServices.getDbPath()) {
                     // The refusal closed the show that was open: go to the launch page, which
                     // explains why the file didn't open.
-                    refusalAfterReload = result.status;
+                    refusalForLaunchPage = result.status;
                     win?.setTitle("OpenMarch"); // i18n-ignore: product name
                     win?.webContents.reload();
                 }
