@@ -18,6 +18,7 @@ import {
     alongEnds,
     createResolver,
     EPS_GEOM,
+    lineUpToKeep,
     makeAlongTrail,
     type FtlTrail,
     type XY,
@@ -303,26 +304,32 @@ export interface TrailDragPlan {
  * order from the leader, the last one the trail's end). `step` is one step in field units. With
  * Keep spacing `e_q = startDist[q] + W.L`; with Even N, `e_q = lineLen + W.L − (m − 1 − q)·N·step`.
  * The way is the resolver's own (`makeAlongTrail`), so `P(e_q)` is where R-13″ ends them.
+ * `lineUp` is the line they stand along, when it has a corner to keep (`keptLineUpAt`, R-9″).
  */
 export function planTrailDrag(
     starts: readonly XY[],
     points: readonly RoutePointInput[],
     spacing: TrailSpacing,
     step: number,
+    lineUp?: readonly XY[] | null,
 ): TrailDragPlan {
     const leader = starts[starts.length - 1] ?? [0, 0];
     const last = points.at(-1)?.at ?? leader;
-    const way = makeAlongTrail(starts, {
-        from: leader,
-        to: [last[0], last[1]],
-        points: points.map((p) => ({
-            at: [p.at[0], p.at[1]],
-            ...(p.tension === undefined ? {} : { tension: p.tension }),
-            // R-14″: an arc leg into a point keeps its bulge, so the plan is the way written
-            ...(p.bulge === undefined ? {} : { bulge: p.bulge }),
-        })),
-    });
-    const startDist = starts.map((_, q) => way.cum[q]!);
+    const way = makeAlongTrail(
+        starts,
+        {
+            from: leader,
+            to: [last[0], last[1]],
+            points: points.map((p) => ({
+                at: [p.at[0], p.at[1]],
+                ...(p.tension === undefined ? {} : { tension: p.tension }),
+                // R-14″: an arc leg into a point keeps its bulge, so the plan is the way written
+                ...(p.bulge === undefined ? {} : { bulge: p.bulge }),
+            })),
+        },
+        lineUp,
+    );
+    const { startDist } = way;
     const m = starts.length;
     const lineLen = startDist[m - 1] ?? 0;
     const total = way.destOffset;
@@ -512,7 +519,8 @@ async function planDragInTransaction(
     if (ids.length < 2) refuse(trailRefusal.tooFew());
     if (!(window.end > window.start) || window.start < 0)
         refuse(trailDragRefusal.noWindow());
-    const resolver = createResolver((await readTimelineTables(tx)).snapshot);
+    const { snapshot } = await readTimelineTables(tx);
+    const resolver = createResolver(snapshot);
     // Where the marchers stand at the start flag; with Keep end spots, at the start of the move
     // they follow into, where AP-T1's trail starts (step 9 review)
     const span =
@@ -528,11 +536,13 @@ async function planDragInTransaction(
     if (!along) refuse(trailDragRefusal.notFitted());
     const order = trailOrderFrom(along.order, ids.indexOf(leaderId));
     if (!order) refuse(trailDragRefusal.notAnEnd());
+    const line = order.map((i) => ids[i]!);
     const plan = planTrailDrag(
         order.map((i) => starts[i]!),
         points,
         spacing,
         step,
+        lineUpToKeep(snapshot, resolver, line, from),
     );
     // Keep end spots may run straight in with nothing drawn (step 9, RP-6): the leg from the
     // leader's start to the tail's spot is its trail, as step 4's Follow with no points
@@ -545,7 +555,6 @@ async function planDragInTransaction(
                 Math.floor((plan.evenLimit ?? 0) * 4) / 4,
             ),
         );
-    const line = order.map((i) => ids[i]!);
     if (input.ends === "keep") return { line, plan };
     // AP-T1's refusals on the moves the members have in the window now (AP-T8's peel)
     const T = schema.timeline_transitions;

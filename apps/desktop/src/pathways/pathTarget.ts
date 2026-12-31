@@ -15,6 +15,7 @@ import { assert } from "@/utilities/assert";
 import {
     followOrder,
     followTrailRefusal,
+    keptLineUpAt,
     readTrails,
     type MoveTrail,
 } from "@/db-functions/timelineTrails";
@@ -126,6 +127,8 @@ export interface TrailTarget {
     leaderId: number;
     /** Whether the other end leads (R-12′); false while a new trail is drawn */
     reverse: boolean;
+    /** The line it starts along, when that keeps an earlier trail's corner (R-9″), as stored */
+    lineUp?: readonly (readonly [number, number])[] | null;
     /**
      * Whether the line ends along the way (R-13″, dragged out, step 4b): Reverse is off then
      * (owner, 2026-11-10: drag the trail out of the other end instead)
@@ -891,6 +894,7 @@ function targetOfTrail(
             members,
             leaderId: leader.marcherId,
             reverse: trail.reverse,
+            lineUp: trail.lineUp,
             along: trail.along,
             endLine,
             ...(entry.members.length === 0 ? { unfounded: true } : {}),
@@ -1050,7 +1054,18 @@ export async function findTrailDrawTarget(
         points: [],
         ends: null,
         group: null,
-        trail: { members, leaderId: leader.marcherId, reverse: false },
+        trail: {
+            members,
+            leaderId: leader.marcherId,
+            reverse: false,
+            lineUp: await withTimelineWriteLock(() =>
+                keptLineUpAt(
+                    db,
+                    members.map((m) => m.marcherId),
+                    move.start,
+                ),
+            ),
+        },
     };
 }
 
