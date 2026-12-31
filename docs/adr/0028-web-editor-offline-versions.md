@@ -20,7 +20,7 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - **Files are shared between versions.** Their names hold their content's hash, so an update
   downloads only what changed. A version's page is stored last: a version is whole once its page is
   there. A failed download keeps the files it got, and the next check goes on from them. On a full
-  device they are removed. A file that answers "not found" is asked for again past the browser's own
+  device that try's files are removed. A file that answers "not found" is asked for again past the browser's own
   cache, which would otherwise keep a "not found" from the middle of a deploy for a year. If the first
   download fails, the browser drops the service worker, so the next check registers it again.
 - **The same updater UI as the desktop app** ([ADR 0014](0014-desktop-updates.md)).
@@ -50,6 +50,19 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   its versions, a download of them that is under way stops, and the device is left alone for a
   week. The second part matters most: Chrome
   reports 10 GB free whatever is there.
+- **So does a version that isn't whole yet** (added 2026-12-29), an update or the first download. It
+  starts, or goes on, only with room for what's left of it and the same 200 MB. A save that runs out
+  of space removes its files first, before the 3D files, and stops its download. After that, or after
+  its own write found the device full, checks leave it alone for a day: less than the 3D files' week,
+  as updates carry fixes. A check the person asks for doesn't wait. A list beside the pages names
+  those files, so a whole version, running or waiting, never loses any. The rare exception: a build
+  from before this, after a rollback, doesn't know the list, and could finish a version whose files
+  are still on it. The next update or a save on a full device then takes files from that version,
+  and it stays broken until an update is whole. That build clears the list the first time the editor
+  opens in one window only, so it takes a rollback in the middle of an update.
+- **A half-downloaded version's files outlive the cleanup when the editor opens**, so its download
+  goes on from them, and they go when a try for another version doesn't need them. After a rollback
+  to the running version there is no other try, so they stay until the next deploy.
 - **What's left out:** the welcome videos. They load from the site.
 - **Large PDF fonts are kept per show.** The Japanese, Chinese and Korean fonts exports use are 17 MB,
   so they aren't in the version. While online, the page stores the pieces the open show's text and the
@@ -78,6 +91,7 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 
 ## Verification
 
+- `web/offline/__test__/updateSpace.test.ts`: a save and an update on one nearly full device.
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
   removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
 - By hand, with two builds and a server that can be stopped: open a show offline, cut an update off
