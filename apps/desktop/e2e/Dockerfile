@@ -69,6 +69,6 @@ ENV ELECTRON_DISABLE_SECURITY_WARNINGS=1
 ENV ELECTRON_ENABLE_LOGGING=1
 ENV ELECTRON_ENABLE_STACK_DUMPING=1
 
-# Default command (optional)
-CMD ["xvfb-run", "--auto-servernum", "--server-args='-screen 0 1024x768x24'", "pnpm", "exec", "playwright", "test", "--headed"]
+# Default command (optional). Only the projects that run the app built above
+CMD ["xvfb-run", "--auto-servernum", "--server-args='-screen 0 1024x768x24'", "pnpm", "exec", "playwright", "test", "--project=electron", "--project=electron-scenarios", "--headed"]
 

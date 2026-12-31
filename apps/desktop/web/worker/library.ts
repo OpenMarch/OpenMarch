@@ -65,8 +65,8 @@ export function isFullError(error: unknown): boolean {
 }
 
 /**
- * `dir`, with a second try for a write that ran out of space: `freeSpace` gives up something that
- * can be downloaded again, and says whether there was any. It comes before the library's own way,
+ * `dir`, with another try for a write that ran out of space, for as long as `freeSpace` has
+ * something to give up that can be downloaded again. It comes before the library's own way,
  * dropping a show's oldest versions.
  */
 export function withSpareRoom(
@@ -77,11 +77,16 @@ export function withSpareRoom(
         files: () => dir.files(),
         folders: () => dir.folders(),
         read: (name) => dir.read(name),
-        write: (name, bytes) =>
-            dir.write(name, bytes).catch(async (error) => {
-                if (!isFullError(error) || !(await freeSpace())) throw error;
-                await dir.write(name, bytes);
-            }),
+        write: async (name, bytes) => {
+            for (;;) {
+                try {
+                    return await dir.write(name, bytes);
+                } catch (error) {
+                    if (!isFullError(error) || !(await freeSpace()))
+                        throw error;
+                }
+            }
+        },
         remove: (name) => dir.remove(name),
         folder: async (name) =>
             withSpareRoom(await dir.folder(name), freeSpace),

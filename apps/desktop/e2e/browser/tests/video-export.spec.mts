@@ -9,6 +9,7 @@ import {
     chooseVideoCamera,
     drawnMarchers,
     goTo,
+    openToolbarTab,
     waitForField,
 } from "../app.mjs";
 
@@ -46,10 +47,22 @@ const FRAME = { width: 1920, height: 1080 };
 /** `FIELD_MARGIN_PX` in `videoFrameRenderer.ts`: field units around the fitted field. */
 const FIELD_MARGIN = 40;
 
+/** Opens Export's Video tab, at 1080p: the mouse layout starts there, a touch screen at 720p */
 const openVideoExport = async (page: Page) => {
-    await page.getByRole("tab", { name: "File" }).click();
+    await openToolbarTab(page, "File");
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("tab", { name: "Video" }).click();
+    const resolution = page.getByRole("combobox", {
+        name: /^(720p|1080p|4K)$/,
+    });
+    const { touchScreen } = test.info().project.use as {
+        touchScreen?: boolean;
+    };
+    if (touchScreen) {
+        await resolution.click();
+        await page.getByRole("option", { name: "1080p" }).click();
+    }
+    await expect(resolution).toHaveText("1080p");
 };
 
 /** Where a field point lands in a frame of the default framing: the field fitted with its margin, centered. */

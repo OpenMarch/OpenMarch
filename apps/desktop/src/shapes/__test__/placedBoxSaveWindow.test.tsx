@@ -339,7 +339,7 @@ async function expectRefused(
     await settled();
     expect(await stored(db)).toEqual(before);
     expect(toasts.error).toHaveBeenCalledTimes(1);
-    expect(toasts.error.mock.lastCall![1]).toEqual({
+    expect(toasts.error.mock.lastCall![1]).toMatchObject({
         id: "timeline-refused-shapeLocked",
     });
 }

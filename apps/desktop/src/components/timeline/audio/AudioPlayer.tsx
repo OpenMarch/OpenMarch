@@ -137,6 +137,20 @@ function metronomeGainValue(audioVolume: number): number {
         : 0;
 }
 
+/** Closer than this, two times are the same one, summed up differently */
+const SAME_SECONDS = 1e-6;
+
+/**
+ * `seconds`, kept as it was while it's the same time. A camera cut made while the show plays past
+ * its stored counts stores them, and a time out there then sums up a hair differently, which would
+ * start playback again from where it began.
+ */
+function useSteadySeconds(seconds: number): number {
+    const kept = useRef(seconds);
+    if (Math.abs(kept.current - seconds) > SAME_SECONDS) kept.current = seconds;
+    return kept.current;
+}
+
 /**
  * The audio player handles playback via Web Audio API, at the playback speed
  * (`PlaybackSpeedStore`) through the time-stretch worklet, which keeps the music's pitch.
@@ -223,7 +237,7 @@ export default function AudioPlayer() {
     const playheadRevision = useTimelineSelectionStore((s) =>
         isPlaying ? s.playheadRevision : -1,
     );
-    const startSeconds = countGrid.timeAtBeat(playheadBeat);
+    const startSeconds = useSteadySeconds(countGrid.timeAtBeat(playheadBeat));
     const restartKey = playheadRevision;
     const playbackSpeed = usePlaybackSpeedStore(effectivePlaybackSpeed);
 

@@ -84,6 +84,14 @@
  *   written as 25 with its first shot (`addCameraCut`). Sequences without shots don't raise it. A
  *   file without a shot stays at the version it had, and the number is not lowered when the last
  *   one goes.
+ * - 26 is taken by shapes at a count and 27 by sticky notes, both on branches not merged here. This
+ *   build refuses them as unknown (`UNKNOWN_USER_VERSIONS`).
+ * - 28: a trail that keeps a corner of an earlier one (ADR 0030, #1400): `path_params.lineUp` on a
+ *   follow-the-leader move. A build that doesn't know it refuses the show's trail as invalid, or
+ *   would walk the line across the corner and off the end spots stored round it, so a file is
+ *   written as 28 with its first one, when a trail is drawn (`followTrailInTransaction`) or drawn
+ *   again (`redrawTrailInTransaction`). A trail with no corner to keep doesn't raise it, and the
+ *   number is not lowered when the last one goes.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { recoverParkedFloorInTransaction } from "./parkedFloor";
@@ -125,21 +133,23 @@ export const PROP_FACING_USER_VERSION = 22;
 export const VISIBLE_USER_VERSION = 24;
 /** Version of a file with a camera lane cut: a shot on a camera sequence (ADR 0021 D-10, #1519). */
 export const CAMERA_SHOT_USER_VERSION = 25;
+/** Version of a file with a trail that keeps an earlier trail's corner (ADR 0030, #1400). */
+export const KEPT_CORNER_USER_VERSION = 28;
 
 /** Oldest version this build opens. Older files must go through 0.0.10 first. */
 export const MIN_SUPPORTED_USER_VERSION = PAGE_MODEL_USER_VERSION;
 /**
  * Versions below the newest that this build doesn't know (pathways steps 5, 26, 10 and 4g's lab
- * number, and shapes at a count's lab number and its 23, none merged here): refused as too new,
- * never played wrong. The Visible cue's 24 is merged and opens. A step
+ * number, shapes at a count's lab number, its 23 and its 26, and sticky notes' 27, none merged
+ * here): refused as too new, never played wrong. The Visible cue's 24 is merged and opens. A step
  * that merges writes a number above the newest, and may take its lab number out of this list to
  * open its lab files.
  */
 export const UNKNOWN_USER_VERSIONS: readonly number[] = [
-    15, 16, 17, 18, 20, 23,
+    15, 16, 17, 18, 20, 23, 26, 27,
 ];
 /** Newest version this build opens. Anything higher was written by a newer release. */
-export const MAX_SUPPORTED_USER_VERSION = CAMERA_SHOT_USER_VERSION;
+export const MAX_SUPPORTED_USER_VERSION = KEPT_CORNER_USER_VERSION;
 
 /** Whether a newer build wrote `userVersion`: above the newest, or a number this build skips */
 export const isTooNewUserVersion = (userVersion: number): boolean =>

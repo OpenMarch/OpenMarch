@@ -266,7 +266,7 @@ export default defineConfig({
                     "https://github.com/OpenMarch/OpenMarch/tree/main/apps/website/",
             },
             disable404Route: true,
-            favicon: "./public/favicon.png",
+            favicon: "/favicon.png",
             customCss: [
                 "@fontsource/dm-sans/400.css",
                 "@fontsource/dm-sans/500.css",

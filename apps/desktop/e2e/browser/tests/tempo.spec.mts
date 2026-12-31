@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures.mjs";
+import { openTempoMode } from "../app.mjs";
 
 // The music is edited on the timeline: Edit music holds the music file and its timing
 test("Edit music offers the music file and an Import menu", async ({
@@ -6,7 +7,7 @@ test("Edit music offers the music file and an Import menu", async ({
 }) => {
     const { page } = show;
     await expect(page.locator("#sidebar-launcher-music")).toHaveCount(0);
-    await page.getByTestId("timeline-tempo-mode").click();
+    await openTempoMode(page);
     await expect(page.getByTestId("tempo-add-music")).toBeVisible();
     await page.getByTestId("tempo-import").click();
     await expect(page.getByTestId("tempo-import-audio")).toBeVisible();
@@ -24,7 +25,7 @@ test("T taps the tempo in Edit music, once per press", async ({ show }) => {
     const panel = page.getByTestId("tap-tempo");
     await page.keyboard.press("t");
     await expect(panel).toHaveCount(0);
-    await page.getByTestId("timeline-tempo-mode").click();
+    await openTempoMode(page);
     await page.keyboard.press("t");
     await expect(panel).toBeVisible();
     await expect(panel).toContainText("1 tap");
@@ -46,7 +47,7 @@ test("Import MusicXML says what it replaces, and Cancel changes nothing", async 
     show,
 }) => {
     const { page } = show;
-    await page.getByTestId("timeline-tempo-mode").click();
+    await openTempoMode(page);
     await page.getByTestId("tempo-import").click();
     await page.getByTestId("tempo-import-score").click();
     const dialog = page.getByRole("alertdialog");
@@ -87,7 +88,7 @@ test.describe("with a music file", () => {
 
     test("the music file's menu sets the music offset", async ({ show }) => {
         const { page } = show;
-        await page.getByTestId("timeline-tempo-mode").click();
+        await openTempoMode(page);
         const file = page.getByTestId("tempo-music-file");
         await expect(file).toContainText("Opener.wav");
         await file.click();

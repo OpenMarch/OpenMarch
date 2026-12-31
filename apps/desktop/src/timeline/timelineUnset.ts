@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Resolver } from "@openmarch/core";
 import { db } from "@/global/database/db";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import tolgee from "@/global/singletons/Tolgee";
 import type { DbConnection } from "@/db-functions/types";
 import type { NotJoined } from "@/db-functions/timelineJoinAtBeat";
@@ -429,6 +430,6 @@ async function toastNotJoined(
             (id) => labels.get(id),
             (key, text, params) => tolgee.t(key, text, params),
         ),
-        { id: "timeline-not-joined" },
+        repeatableToast("timeline-not-joined"),
     );
 }
