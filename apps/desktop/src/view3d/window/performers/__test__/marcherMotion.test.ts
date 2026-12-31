@@ -258,6 +258,121 @@ describe("planning from the window's cues", () => {
         );
         expect(next.replanned).toBe(2);
     });
+
+    describe("after a cue edit", () => {
+        const guard = [1, 2].map((id) => ({ id, section: "Color Guard" }));
+        const cue = (change: Partial<CueInput>): CueInput => ({
+            id: 1,
+            type: "position",
+            beatId: 53,
+            value: "builtin:flag.toss",
+            settings: { turns: 2 },
+            length: 2,
+            marcherIds: [1],
+            ...change,
+        });
+        const compile = (cues: CueInput[]) =>
+            compileWindowCues(guard, beats, "left", {
+                cues,
+                carries: () => "flag" as PerformerCarry,
+            });
+        const plan = (
+            cues: ReturnType<typeof compile>,
+            previous: ReturnType<typeof planShow> | null = null,
+        ) => planShow(ids, lines, [1, 1], clock, fp, manifest, cues, previous);
+        /** Edits `before` into `after`: who is planned again, and that it is what a fresh plan gives */
+        const edit = (before: CueInput[], after: CueInput[]) => {
+            const compiled = compile(after);
+            const next = plan(compiled, plan(compile(before)));
+            const fresh = plan(compiled);
+            next.plans.forEach((p, i) => {
+                expect(p!.events).toEqual(fresh.plans[i]!.events);
+                expect(p!.headings).toEqual(fresh.plans[i]!.headings);
+                for (let c = 0; c <= 16; c += 0.25)
+                    expect(headingAt(p!, c)).toBe(
+                        headingAt(fresh.plans[i]!, c),
+                    );
+            });
+            return next.replanned;
+        };
+
+        it("keeps every plan when a Position cue moves", () => {
+            const moved = cue({ beatId: 54 });
+            const at = (c: CueInput) =>
+                compile([c]).compiled.segments(1, "position");
+            expect(at(moved)).not.toEqual(at(cue({})));
+            expect(edit([cue({})], [moved])).toBe(0);
+        });
+
+        it.each([
+            ["Facing", "facing", "builtin:facing.angle", { degrees: 90 }],
+            ["Posture", "posture", "builtin:posture.kneel", {}],
+        ])(
+            "plans again only the performers whose %s changed",
+            (_, type, value, settings) => {
+                const added = cue({ type, value, settings, length: null });
+                const seen = compile([added]).compiled.segments(
+                    1,
+                    type as "facing",
+                );
+                expect(seen.some((s) => s.value === value)).toBe(true);
+                expect(edit([], [added])).toBe(1);
+                expect(edit([added], [])).toBe(1);
+            },
+        );
+
+        it("keeps facing the direction of travel when a Position cue moves", () => {
+            const travel = cue({
+                id: 2,
+                type: "facing",
+                value: "builtin:facing.travel",
+                settings: {},
+                length: null,
+            });
+            expect(plan(compile([travel])).plans[0]!.travel).toBeDefined();
+            expect(edit([travel, cue({})], [travel, cue({ beatId: 54 })])).toBe(
+                0,
+            );
+        });
+
+        it("plans again when what holds do changes", () => {
+            const compileHolds = (holdWhileBandMoves: "stand" | "markTime") =>
+                compileWindowCues(guard, beats, "left", {
+                    bandMoving: new Uint8Array(16).fill(1),
+                    holdWhileBandMoves,
+                });
+            const marking = compileHolds("markTime");
+            const next = plan(marking, plan(compileHolds("stand")));
+            expect(next.replanned).toBe(2);
+            next.plans.forEach((p, i) =>
+                expect(p!.events).toEqual(plan(marking).plans[i]!.events),
+            );
+        });
+
+        it("turns the performer whose Facing changed", () => {
+            const turned = cue({
+                type: "facing",
+                value: "builtin:facing.angle",
+                settings: { degrees: 90 },
+                length: null,
+            });
+            const before = plan(compile([]));
+            const after = plan(compile([turned]), before);
+            expect(after.plans[0]!.headings[16]).toBeCloseTo(Math.PI / 2);
+            expect(after.plans[1]).toBe(before.plans[1]);
+        });
+
+        it("plans again only the performers whose Facing settings changed", () => {
+            const point = (x: number) =>
+                cue({
+                    type: "facing",
+                    value: "builtin:facing.point",
+                    settings: { x, y: 545 },
+                    length: null,
+                });
+            expect(edit([point(2000)], [point(300)])).toBe(1);
+        });
+    });
 });
 
 describe("mark time on holds", () => {
