@@ -303,10 +303,14 @@ export function bodyWorkOf(
         let to = Math.min(e.to, e.work.release + e.work.length);
         // the legs do one thing at a time: a toss's give before it and after it comes first
         for (const g of gives) {
+            // in order: the rest begin after the flag's work is over
+            if (g.release - PREP_MAX >= secondsAt(to)) break;
             const done =
                 g.caught === null
                     ? g.release + AIR_NONE
                     : g.caught + Math.min(ABSORB_S, g.room);
+            // over before it begins
+            if (done <= secondsAt(from)) continue;
             if (g.release <= secondsAt(from) + 1e-9)
                 from = Math.max(from, countBy(secondsAt, from, to, done));
             else

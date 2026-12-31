@@ -806,3 +806,23 @@ Nothing new is stored: a lasting spin is a cue with no length, as any lasting
 cue is. A build from before this keeps such a cue, flags it
 `kind_not_allowed` and shows the position underneath. A momentary cue over a
 lasting spin plays, and then the spin goes on.
+
+## Amendment 2026-12-31 — Lower body
+
+The Posture type is shown as **Lower body**. The stored type and the ids it
+already had (`posture.neutral`, `posture.kneel`) stay. The library adds
+`posture.position`, `posture.plie`, `posture.lunge`, `posture.barLunge` and
+`posture.rondDeJambe`, and the kneel gets settings.
+
+A lunge, a bar lunge and a kneel store a `direction` in degrees from the way
+the performer faces, 0 ahead and 90 to their left. It is not a field
+direction: a cue on a block whose performers face different ways sends each
+their own way, and a later Facing cue turns the shape with the performer.
+
+`posture.neutral` changes over 2 counts by default instead of 1, so a stored
+Standing cue with no transition of its own now starts a count sooner and is
+no longer a snap.
+
+No schema or file format changes. An older app keeps these cues and draws the
+performer standing, as with any built-in value it doesn't know. A kneel cue
+stored without settings kneels as before.

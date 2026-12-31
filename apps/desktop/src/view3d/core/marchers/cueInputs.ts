@@ -14,8 +14,9 @@
  *
  * The feet. Pace and step style belong to the move and aren't built, so every
  * count has the defaults; the step-off foot is a show setting (`stepOffFoot`);
- * what a hold does is the compile's hold style, which is not a cue. A kneel
- * has no Feet animation yet, so the feet stand under it.
+ * what a hold does is the compile's hold style, which is not a cue. In a
+ * posture of the lower body (`postures.ts`), and on the way into one and up
+ * out of it, the feet stand: nobody marks time in a kneel.
  *
  * Facing (#993; ADR 0015's 2026-11-24 amendment), as headings in radians
  * about +Y (0 faces the audience, +pi/2 faces side 2; facing.ts): the
@@ -58,6 +59,7 @@ import {
 } from "./planner";
 import { FRONT_HEADING } from "./facing";
 import { SNAP_SECONDS } from "./hornChannel";
+import { postureSpans } from "./posturePlan";
 
 /** How many counts the window plays the plan ahead of the show (`STEP_AHEAD`). */
 export const CUE_LEAD = 1;
@@ -124,11 +126,9 @@ const straightBetween =
         ];
     };
 
-const KNEEL = "builtin:posture.kneel";
-
 /**
  * The Feet settings of each planner count: the defaults, the show's step-off
- * foot, and the hold style at that count (standing under a kneel).
+ * foot, and the hold style at that count (standing in a posture).
  */
 function feetPerCount(
     compiled: CompiledCues,
@@ -137,18 +137,63 @@ function feetPerCount(
     stepOffFoot: Foot = DEFAULT_FEET.stepOffFoot,
 ): FeetSettings[] {
     const holds = compiled.holdStyle(marcherId);
-    const posture = compiled.segments(marcherId, "posture");
+    const still = postureSpans(compiled.segments(marcherId, "posture"));
     const out: FeetSettings[] = [];
     for (let k = 0; k < K; k++) {
-        // kneeling, or going down into it: no Feet animation yet, so stand still
-        const kneels = segmentAt(posture, k)?.value === KNEEL;
         out.push({
             ...DEFAULT_FEET,
             stepOffFoot,
-            onHolds: kneels ? "stand" : holdStyleAt(holds, k),
+            // (the plan runs a count ahead: its count `k` shows until the show's `k`)
+            onHolds: still.some(([from, to]) => from <= k && k < to + CUE_LEAD)
+                ? "stand"
+                : holdStyleAt(holds, k),
         });
     }
     return out;
+}
+
+/** Whether two plain values (numbers, strings, arrays, objects of them) hold the same. */
+function sameData(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== "object" || typeof b !== "object" || !a || !b)
+        return false;
+    const keys = Object.keys(a);
+    return (
+        keys.length === Object.keys(b).length &&
+        keys.every(
+            (k) =>
+                Object.hasOwn(b, k) &&
+                sameData(
+                    (a as Record<string, unknown>)[k],
+                    (b as Record<string, unknown>)[k],
+                ),
+        )
+    );
+}
+
+/**
+ * Whether two compiles give a marcher the same planner inputs over the same
+ * drill, so a plan made from one still holds under the other. It compares all
+ * that `marcherCueInputs` reads of a compile, and must grow with it: a cue
+ * type read there and left out here would leave a stale plan playing.
+ */
+export function samePlannerCues(
+    a: CompiledCues,
+    b: CompiledCues,
+    marcherId: number,
+): boolean {
+    return (
+        a === b ||
+        (sameData(
+            a.segments(marcherId, "facing"),
+            b.segments(marcherId, "facing"),
+        ) &&
+            sameData(
+                a.segments(marcherId, "posture"),
+                b.segments(marcherId, "posture"),
+            ) &&
+            sameData(a.holdStyle(marcherId), b.holdStyle(marcherId)))
+    );
 }
 
 const DEG = Math.PI / 180;

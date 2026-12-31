@@ -195,7 +195,7 @@ export function moveSpan(
  * and to slow (`GuardMove.run`). Between them it is the same loop over and
  * over.
  */
-const SPIN_ENDS = 8;
+export const SPIN_ENDS = 8;
 
 /**
  * How many of the loops between a spin's first and last counts its row
