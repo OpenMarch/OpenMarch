@@ -22,7 +22,10 @@ import {
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { reportAssetBytesQueryOptions } from "@/hooks/queries/useShowAssets";
-import { reportAssetTotal } from "@/db-functions/reportAssetBytes";
+import {
+    hasReportAssets,
+    reportAssetTotal,
+} from "@/db-functions/reportAssetBytes";
 import { useSizeText } from "@/components/assets/AssetsView";
 import {
     buildPayload,
@@ -653,13 +656,12 @@ function ShowFileCard({
         enabled: send,
     });
     const sizeText = useSizeText();
-    // A show with no models, artwork, field image or figures never sends any: the switch,
-    // hidden, can't stay on from another show
-    const totalBytes = assetBytes ? reportAssetTotal(assetBytes) : null;
-    const hasAssets = (totalBytes ?? 0) > 0;
+    // A show with no models, artwork or field image never sends any: the switch, hidden, can't
+    // stay on from another show
+    const hasAssets = assetBytes ? hasReportAssets(assetBytes) : null;
     useEffect(() => {
-        if (totalBytes === 0 && includeModels) onIncludeModels(false);
-    }, [totalBytes, includeModels, onIncludeModels]);
+        if (hasAssets === false && includeModels) onIncludeModels(false);
+    }, [hasAssets, includeModels, onIncludeModels]);
     return (
         <div
             className={clsx(
@@ -725,7 +727,7 @@ function ShowFileCard({
                             onCheckedChange={onIncludeMusic}
                         />
                     </div>
-                    {hasAssets && (
+                    {assetBytes && hasAssets && (
                         <div
                             className="flex flex-col gap-4"
                             data-testid="report-models"
@@ -739,7 +741,7 @@ function ShowFileCard({
                                     htmlFor="report-models"
                                     className="text-text-subtitle flex-1 cursor-pointer"
                                 >
-                                    <T keyName="feedback.attach.models" />
+                                    <T keyName="feedback.attach.assets" />
                                 </label>
                                 <Switch
                                     id="report-models"
@@ -750,13 +752,15 @@ function ShowFileCard({
                             <span className="pl-22">
                                 {includeModels ? (
                                     <T
-                                        keyName="feedback.attach.models.on"
+                                        keyName="feedback.attach.assets.on"
                                         params={{
-                                            size: sizeText(totalBytes ?? 0),
+                                            size: sizeText(
+                                                reportAssetTotal(assetBytes),
+                                            ),
                                         }}
                                     />
                                 ) : (
-                                    <T keyName="feedback.attach.models.off" />
+                                    <T keyName="feedback.attach.assets.off" />
                                 )}
                             </span>
                         </div>

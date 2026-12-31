@@ -1,7 +1,7 @@
 /**
  * What a bug report's "Include models and images" switch adds to the copy (fork
  * #1112): the model files, silk artwork, the field's backdrop image and baked performer figures.
- * Read in bytes so the form can show the switch whenever any exist and say how much they add.
+ * Read in bytes so the form can say how much they add.
  */
 import { sql } from "drizzle-orm";
 import { schema } from "@/global/database/db";
@@ -16,6 +16,13 @@ export interface ReportAssetBytes {
 
 export const reportAssetTotal = (bytes: ReportAssetBytes): number =>
     bytes.models + bytes.artwork + bytes.fieldImage + bytes.figures;
+
+/**
+ * Whether the show holds anything the switch is for. Baked figures alone don't count: the app makes
+ * them itself, so a show nothing was brought into can have them.
+ */
+export const hasReportAssets = (bytes: ReportAssetBytes): boolean =>
+    bytes.models + bytes.artwork + bytes.fieldImage > 0;
 
 /** Bytes of each kind of picture or model file the show holds; zero where it has none. */
 export async function getReportAssetBytes({
