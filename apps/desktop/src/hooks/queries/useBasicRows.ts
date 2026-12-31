@@ -7,6 +7,7 @@ import {
 import { db } from "@/global/database/db";
 import { readBasicRows } from "@/db-functions/basicRows";
 import { withTimelineWriteLock } from "@/db-functions/history";
+import { timelineBatchesDelivered } from "@/db-functions/timelineChanges";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { timelineRowsEpoch } from "@/timeline/timelineRowsEpoch";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
@@ -18,7 +19,8 @@ const rowsEpoch = timelineRowsEpoch(["assignments", "transitions", "lanes"]);
 
 /**
  * Counts the reads started over for another reason than the rows: another resolver, since it means
- * another file or tables read from scratch, and any edit after a read that failed (`failed`).
+ * another file or tables read from scratch, and any edit after a read that failed (`failed`) or a
+ * batch that was lost.
  */
 let restarts = 0;
 /** The rows whose last read failed: nothing is shown for them until one succeeds */
@@ -35,7 +37,11 @@ useTimelineResolverStore.subscribe((state, previous) => {
     if (state.resolver !== previous.resolver) restarts++;
     else if (state.version !== previous.version) retryFailed();
 });
-useTimelineDisplayStore.subscribe(retryFailed);
+useTimelineDisplayStore.subscribe(() => {
+    // The rows' own count hears only of logged edits, so it can't say a batch before was lost
+    if (!timelineBatchesDelivered()) restarts++;
+    else retryFailed();
+});
 
 const subscribe = (notify: () => void) => {
     const stops = [

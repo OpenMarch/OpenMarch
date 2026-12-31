@@ -391,41 +391,48 @@ describeDbTests("the timeline views after an edit", (it) => {
             process.stdout.write(`${JSON.stringify({ seen, landed })}\n`);
     });
 
-    it("read their rows again after an edit whose batch was lost, whatever the next one touches", async ({
-        db,
-        wrapper,
-        marchersAndPages: _,
-    }) => {
-        await start(db);
-        const { result } = renderHook(() => useViews(db, []), { wrapper });
-        await waitFor(async () =>
-            expectFresh(result.current, await fresh(db, [])),
-        );
-        // Commits, and its batch never comes
-        await act(async () => {
-            await settled(
-                transactionWithHistory(db, "lost", async (tx) => {
-                    await tx.run(
-                        sql`UPDATE timeline_assignments SET layer = layer + 1`,
-                    );
-                    afterHistoryCommit(() => {
-                        throw new Error("callback");
-                    });
-                }),
+    it.for([
+        {
+            // Touches none of the rows the views read
+            next: "slots",
+            edit: sql`UPDATE timeline_slot_destinations SET x = x + 1`,
+        },
+        {
+            // Isn't in the change log at all
+            next: "a move's name",
+            edit: sql`UPDATE timelines SET name = 'Renamed'`,
+        },
+    ])(
+        "read their rows again after an edit whose batch was lost, then $next",
+        async ({ next, edit }, { db, wrapper, marchersAndPages: _ }) => {
+            await start(db);
+            const { result } = renderHook(() => useViews(db, []), { wrapper });
+            await waitFor(async () =>
+                expectFresh(result.current, await fresh(db, [])),
             );
-        });
-        // One that touches none of the rows the views read
-        await act(async () => {
-            await transactionWithHistory(db, "slots", (tx) =>
-                tx.run(sql`UPDATE timeline_slot_destinations SET x = x + 1`),
+            // Commits, and its batch never comes
+            await act(async () => {
+                await settled(
+                    transactionWithHistory(db, "lost", async (tx) => {
+                        await tx.run(
+                            sql`UPDATE timeline_assignments SET layer = layer + 1`,
+                        );
+                        afterHistoryCommit(() => {
+                            throw new Error("callback");
+                        });
+                    }),
+                );
+            });
+            await act(async () => {
+                await transactionWithHistory(db, next, (tx) => tx.run(edit));
+            });
+            const basicRows = await readBasicRows(db);
+            expect(basicRows.some((row) => row.layer > 0)).toBe(true);
+            await waitFor(() =>
+                expect(result.current.basicRows.data).toEqual(basicRows),
             );
-        });
-        const basicRows = await readBasicRows(db);
-        expect(basicRows.some((row) => row.layer > 0)).toBe(true);
-        await waitFor(() =>
-            expect(result.current.basicRows.data).toEqual(basicRows),
-        );
-    });
+        },
+    );
 
     it("Basic's rows that couldn't be read are read again by any edit", async ({
         db,
