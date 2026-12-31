@@ -8,6 +8,7 @@
 import { create } from "zustand";
 import type { QueryClient } from "@tanstack/react-query";
 import {
+    clockAgeMs,
     VIEW3D_CAMERA_MOVE_CHANNEL,
     VIEW3D_CAMERA_WANTED_CHANNEL,
     VIEW3D_DIRECTOR_CHANNEL,
@@ -34,6 +35,8 @@ import {
 export interface View3dSyncState {
     /** The newest clock from the editor, or null before the first one. */
     clock: View3dClock | null;
+    /** When `clock` was sent, on this window's own timer (`performance.now()`). */
+    clockSentAtMs: number;
     selection: View3dSelection;
     /** `items.id` of the props hidden on the field in the editor */
     hiddenItemIds: ReadonlySet<number>;
@@ -47,8 +50,11 @@ export interface View3dSyncState {
     receiveClock: (incoming: View3dClock) => void;
     receiveSelection: (selection: View3dSelection) => void;
     receiveHiddenItemIds: (ids: readonly number[]) => void;
-    /** The show time now, in milliseconds. 0 before the first clock. */
-    showMs: (nowWallMs?: number) => number;
+    /**
+     * The show time, in milliseconds, at `nowMs` on this window's own timer
+     * (`performance.now()`). 0 before the first clock.
+     */
+    showMs: (nowMs?: number) => number;
 }
 
 const EMPTY_SELECTION: View3dSelection = {
@@ -58,6 +64,7 @@ const EMPTY_SELECTION: View3dSelection = {
 
 export const useView3dSyncStore = create<View3dSyncState>()((set, get) => ({
     clock: null,
+    clockSentAtMs: 0,
     selection: EMPTY_SELECTION,
     hiddenItemIds: new Set(),
     cameraWanted: false,
@@ -70,13 +77,20 @@ export const useView3dSyncStore = create<View3dSyncState>()((set, get) => ({
     receiveClock: (incoming) =>
         set((state) => {
             const clock = newerClock(state.clock, incoming);
-            return clock === state.clock ? state : { clock };
+            if (clock === state.clock) return state;
+            // The system clock only says how old the message is. From there this window's
+            // own timer counts, which runs evenly and is right again with the next message.
+            return {
+                clock,
+                clockSentAtMs:
+                    performance.now() - clockAgeMs(clock, wallNowMs()),
+            };
         }),
     receiveSelection: (selection) => set({ selection }),
     receiveHiddenItemIds: (ids) => set({ hiddenItemIds: new Set(ids) }),
-    showMs: (nowWallMs = wallNowMs()) => {
-        const { clock } = get();
-        return clock ? showTimeAt(clock, nowWallMs) : 0;
+    showMs: (nowMs = performance.now()) => {
+        const { clock, clockSentAtMs } = get();
+        return clock ? showTimeAt(clock, nowMs - clockSentAtMs) : 0;
     },
 }));
 

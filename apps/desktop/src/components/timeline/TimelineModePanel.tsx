@@ -14,7 +14,7 @@ import {
 import {
     deletePageFlagsMutationOptions,
     deletePagesWithMovesMutationOptions,
-    movePageFlagMutationOptions,
+    useMovePageFlag,
     useAddPageFlag,
 } from "@/hooks/queries/usePageFlags";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
@@ -447,11 +447,11 @@ export default function TimelineModePanel() {
     const clipResize = useTimelineClipResize({ database: db, timelines });
     const queryClient = useQueryClient();
     // Moving a page flag (research/move-page-flag): the playhead and start flag on it go with it
-    const { mutateAsync: movePageFlag } = useMutation(
-        movePageFlagMutationOptions(queryClient, ({ from, to }) =>
-            useTimelineSelectionStore.getState().followPageFlagMove(from, to),
-        ),
-    );
+    const pageDeletes = usePageDeleteSelection();
+    const { dropPageFlag, stepPageFlag } = useMovePageFlag(({ from, to }) => {
+        useTimelineSelectionStore.getState().followPageFlagMove(from, to);
+        pageDeletes.followPageFlagMove(from, to);
+    });
     const isolated = useTimelineSelectionStore((s) => s.isolation !== null);
     const latestBlockText = useRef({ pages, timelines });
     latestBlockText.current = { pages, timelines };
@@ -492,15 +492,12 @@ export default function TimelineModePanel() {
                               })),
                           };
                       },
-                      commit: async (pageId, beat) => {
-                          // A refusal is shown as a toast by the mutation
-                          await movePageFlag({
-                              pageId: Number(pageId),
-                              beat,
-                          }).catch(() => {});
-                      },
+                      commit: (pageId, beat) =>
+                          dropPageFlag(Number(pageId), beat),
+                      step: (pageId, by, landed) =>
+                          stepPageFlag(Number(pageId), by, landed),
                   },
-        [isPlaying, isolated, movePageFlag],
+        [dropPageFlag, isPlaying, isolated, stepPageFlag],
     );
     // Playback and Fit go on to the latest of the last page's flag, the music's end and the last
     // move's end (endless counts rule 4)
@@ -519,14 +516,6 @@ export default function TimelineModePanel() {
     const { mutate: deletePagesWithMoves } = useMutation(
         deletePagesWithMovesMutationOptions(queryClient, undo),
     );
-    const selectAfterDelete = (
-        after: ReturnType<typeof selectionAfterFlagDelete>,
-    ) => {
-        if (!after) return;
-        const store = useTimelineSelectionStore.getState();
-        if (after.kind === "home") store.selectHome();
-        else store.selectRange(after.start, after.end);
-    };
     // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
     const changeSelection = (next: TimelineSelection) => {
         // Playing, nothing is selected: home and a page only move playback there
@@ -687,24 +676,30 @@ export default function TimelineModePanel() {
                         })
                     }
                     onDeletePageFlag={(pageId) => {
-                        const after = selectionAfterFlagDelete(
-                            pages,
-                            pageId,
-                            useTimelineSelectionStore.getState().selection,
+                        deletePageFlags(
+                            new Set([pageId]),
+                            pageDeletes.thenSelect(
+                                selectionAfterFlagDelete(
+                                    pages,
+                                    pageId,
+                                    useTimelineSelectionStore.getState()
+                                        .selection,
+                                ),
+                            ),
                         );
-                        deletePageFlags(new Set([pageId]), {
-                            onSuccess: () => selectAfterDelete(after),
-                        });
                     }}
                     onDeletePageWithMoves={(pageId) => {
-                        const after = selectionAfterDeleteWithMoves(
-                            pages,
-                            pageId,
-                            useTimelineSelectionStore.getState().selection,
+                        deletePagesWithMoves(
+                            new Set([pageId]),
+                            pageDeletes.thenSelect(
+                                selectionAfterDeleteWithMoves(
+                                    pages,
+                                    pageId,
+                                    useTimelineSelectionStore.getState()
+                                        .selection,
+                                ),
+                            ),
                         );
-                        deletePagesWithMoves(new Set([pageId]), {
-                            onSuccess: () => selectAfterDelete(after),
-                        });
                     }}
                 />
             </TimelineWaveformProvider>
@@ -995,6 +990,48 @@ export function selectionAfterDeleteWithMoves(
     return next?.range
         ? { kind: "range", start: deleted.range.start, end: next.range.end }
         : { kind: "home" };
+}
+
+/**
+ * What the page deletes being saved select once they are done. The flag moves sent before a delete
+ * are saved before it, so a selection worked out as it was asked for follows them meanwhile.
+ */
+export function usePageDeleteSelection() {
+    const [waiting] = useState(
+        () => new Set<{ after: ReturnType<typeof selectionAfterFlagDelete> }>(),
+    );
+    return useMemo(
+        () => ({
+            /** A page flag moved from beat `from` to `to`, as the selection store's */
+            followPageFlagMove: (from: number, to: number) => {
+                const follow = (beat: number) => (beat === from ? to : beat);
+                for (const w of waiting)
+                    if (w.after?.kind === "range")
+                        w.after = {
+                            ...w.after,
+                            start: follow(w.after.start),
+                            end: follow(w.after.end),
+                        };
+            },
+            /** The delete's callbacks, to select `after` once it is saved; null leaves it alone */
+            thenSelect: (
+                after: ReturnType<typeof selectionAfterFlagDelete>,
+            ) => {
+                const one = { after };
+                waiting.add(one);
+                return {
+                    onSuccess: () => {
+                        if (!one.after) return;
+                        const store = useTimelineSelectionStore.getState();
+                        if (one.after.kind === "home") store.selectHome();
+                        else store.selectRange(one.after.start, one.after.end);
+                    },
+                    onSettled: () => void waiting.delete(one),
+                };
+            },
+        }),
+        [waiting],
+    );
 }
 
 /** **Create page at playhead** selects the new page's page timeline (UI-9: "The new page is selected"). */

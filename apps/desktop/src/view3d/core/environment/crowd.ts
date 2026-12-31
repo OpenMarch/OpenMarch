@@ -34,6 +34,8 @@ export const PERSON_SPACING = 0.64;
  * people hidden for `keepInView` return, meters.
  */
 export const KEEP_IN_VIEW_LEAVE = 1;
+/** Two cleared points this close are the same seat (`keepClear`), meters. */
+const SAME_SEAT = 0.01;
 /** Default people between aisles. */
 export const DEFAULT_AISLE_EVERY = 18;
 
@@ -59,11 +61,37 @@ export interface CrowdOptions extends KitCrowdOptions {
     seed?: number;
 }
 
-export interface Crowd {
+/** The crowd as one camera sees it: who is hidden for it, and who near it is a full figure. */
+export interface CrowdView {
     /**
-     * What the scene adds beside the seat rows (their frame): `mesh`, and for
-     * the people style also `near`, so one or two draw calls.
+     * Hides everyone within `radius` meters of `point` (same frame as the
+     * seat rows) and shows everyone else, so the latest call wins. Call it
+     * when the camera sits in a seat. Returns how many people are hidden.
+     * The people style's full figures also move to `point`.
      */
+    clearAround(point: Vector3Tuple, radius: number): number;
+    /**
+     * `clearAround`, or `reset` for null, unless `point` is cleared already:
+     * for a caller that says each frame where the camera's seat is. The people
+     * `follow` brought back stay.
+     */
+    keepClear(point: Vector3Tuple | null, radius: number): void;
+    /**
+     * Gives the people nearest the camera at `point` (seat rows' frame) full
+     * figures, once the camera has moved `CROWD_FOLLOW_STEP` from where they
+     * were last chosen. Call it every frame; it returns true when it moved
+     * them. Also brings back the people hidden for `keepInView` once the
+     * camera is `KEEP_IN_VIEW_LEAVE` from the seat they were hidden from
+     * (the blocks do only that).
+     */
+    follow(point: Vector3Tuple): boolean;
+    /** Shows everyone again. */
+    reset(): void;
+}
+
+/** The crowd as the view's camera sees it, and a second view for a crossfade. */
+export interface Crowd extends CrowdView {
+    /** What the scene adds beside the seat rows (their frame). */
     object: Object3D;
     /**
      * One instance for everyone, in the same frame as the seat rows. The
@@ -78,28 +106,123 @@ export interface Crowd {
     /** Number of people placed (before any `clearAround`). */
     count: number;
     /**
-     * Hides everyone within `radius` meters of `point` (same frame as the
-     * seat rows) and shows everyone else, so the latest call wins. Call it
-     * when the camera sits in a seat. Returns how many people are hidden.
-     * The people style's full figures also move to `point`.
+     * The same people for a second camera, the one a crossfade fades in, with
+     * its own cleared seats and full figures. Both cameras are drawn in one
+     * frame, so hiding people for one must not show in the other's picture.
+     * Made at the first call, then kept.
      */
-    clearAround(point: Vector3Tuple, radius: number): number;
+    incoming(): CrowdView;
     /**
-     * Gives the people nearest the camera at `point` (seat rows' frame) full
-     * figures, once the camera has moved `CROWD_FOLLOW_STEP` from where they
-     * were last chosen. Call it every frame; it returns true when it moved
-     * them. Also brings back the people hidden for `keepInView` once the
-     * camera is `KEEP_IN_VIEW_LEAVE` from the seat they were hidden from
-     * (the blocks do only that).
+     * Whose view the next draws show: `incoming` only around the incoming
+     * camera's draw, else `main`. It costs nothing to switch.
      */
-    follow(point: Vector3Tuple): boolean;
-    /** Shows everyone again. */
-    reset(): void;
-    /** Number of people currently shown. */
+    drawFor(view: "main" | "incoming"): void;
+    /** Number of people currently shown in the main view. */
     visibleCount(): number;
     /** Scales everyone's colors: 1 as painted, less for a dimmer stand. */
     setLevel(level: number): void;
     dispose(): void;
+}
+
+/** One view's meshes and state, as `buildCrowd` keeps them. */
+interface BuiltView extends CrowdView {
+    mesh: InstancedMesh;
+    near: InstancedMesh | null;
+    hidden(): number;
+    /** Points the shared uniforms at this view, for its draw. */
+    bind(): void;
+    dispose(): void;
+}
+
+/** `clearAround`, `keepClear` and `reset` over one view's `clear`. */
+function clearing(
+    clear: (point: Vector3Tuple | null, radius: number) => number,
+    maxRadius: number,
+): Pick<CrowdView, "clearAround" | "keepClear" | "reset"> {
+    const at = new Vector3();
+    /** The radius cleared around `at`; -1 with nobody hidden. */
+    let cleared = -1;
+    const clearAround = (point: Vector3Tuple, radius: number) => {
+        at.set(...point);
+        cleared = radius;
+        return clear(point, Math.min(radius, maxRadius));
+    };
+    const reset = () => {
+        cleared = -1;
+        clear(null, 0);
+    };
+    return {
+        clearAround,
+        reset,
+        keepClear(point, radius) {
+            if (!point) {
+                if (cleared !== -1) reset();
+                return;
+            }
+            const [x, y, z] = point;
+            const moved = (at.x - x) ** 2 + (at.y - y) ** 2 + (at.z - z) ** 2;
+            if (cleared !== radius || moved > SAME_SEAT ** 2)
+                clearAround(point, radius);
+        },
+    };
+}
+
+/**
+ * The crowd's handle over its views: the main one, and the incoming one
+ * (`makeView`) from its first use, hidden except while it is drawn.
+ */
+function crowdOf(
+    makeView: () => BuiltView,
+    rest: Pick<Crowd, "count" | "setLevel" | "dispose">,
+): Crowd {
+    const main = makeView();
+    let incoming: BuiltView | null = null;
+    const object = new Group();
+    object.name = "crowd";
+    const add = (view: BuiltView) => {
+        object.add(view.mesh);
+        if (view.near) object.add(view.near);
+    };
+    const show = (view: BuiltView, on: boolean) => {
+        view.mesh.visible = on;
+        if (view.near) view.near.visible = on;
+    };
+    add(main);
+    return {
+        object,
+        mesh: main.mesh,
+        near: main.near,
+        count: rest.count,
+        clearAround: main.clearAround,
+        keepClear: main.keepClear,
+        follow: main.follow,
+        reset: main.reset,
+        visibleCount: () => rest.count - main.hidden(),
+        setLevel: rest.setLevel,
+        incoming() {
+            if (!incoming) {
+                incoming = makeView();
+                show(incoming, false);
+                // Everyone's extent is the same: three needn't work it out again
+                incoming.mesh.boundingSphere =
+                    main.mesh.boundingSphere?.clone() ?? null;
+                add(incoming);
+            }
+            return incoming;
+        },
+        drawFor(view) {
+            if (!incoming) return;
+            const shown = view === "incoming" ? incoming : main;
+            show(main, shown === main);
+            show(incoming, shown === incoming);
+            shown.bind();
+        },
+        dispose() {
+            main.dispose();
+            incoming?.dispose();
+            rest.dispose();
+        },
+    };
 }
 
 const hex = (css: string, fallback: number): number => {
@@ -1285,8 +1408,13 @@ export function buildCrowd(
     const up = new Vector3(0, 1, 0);
     const scale = new Vector3();
     const translate = new Vector3();
-    /** Writes everyone into `mesh`, one instance each. */
-    const fill = (mesh: InstancedMesh) => {
+    /** Meshes with everyone in them, one instance each: a view has its own. */
+    const createEveryone = (
+        geometry: BufferGeometry,
+        material: MeshStandardMaterial,
+    ) => {
+        const base = new Float32Array(Math.max(1, total) * 16);
+        const colors = new Float32Array(Math.max(1, total) * 3);
         placed.forEach((p, i) => {
             q.setFromAxisAngle(up, p.yaw);
             m.compose(
@@ -1297,16 +1425,46 @@ export function buildCrowd(
                     (p.scale * p.height) / PERSON_HEIGHT,
                     p.scale,
                 ),
-            );
-            mesh.setMatrixAt(i, m);
-            mesh.setColorAt(
-                i,
-                color.setHex(p.color).multiplyScalar(p.occluded),
-            );
+            ).toArray(base, i * 16);
+            color
+                .setHex(p.color)
+                .multiplyScalar(p.occluded)
+                .toArray(colors, i * 3);
         });
-        mesh.count = total;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        const instanceColor = new InstancedBufferAttribute(colors, 3);
+        return {
+            /** Each person's matrix, whoever is hidden. */
+            base,
+            colors,
+            mesh(): InstancedMesh {
+                const mesh = new InstancedMesh(
+                    geometry,
+                    material,
+                    Math.max(1, total),
+                );
+                mesh.name = "crowd";
+                mesh.castShadow = false;
+                mesh.receiveShadow = false;
+                mesh.userData.crowd = true;
+                mesh.instanceMatrix.array.set(base);
+                mesh.instanceColor = instanceColor;
+                mesh.count = total;
+                return mesh;
+            },
+            /** Hides the people marked in `gone` and shows the rest; returns how many. */
+            hide(mesh: InstancedMesh, gone: Uint8Array): number {
+                const arr = mesh.instanceMatrix.array as Float32Array;
+                let hidden = 0;
+                arr.set(base);
+                for (let k = 0; k < total; k++) {
+                    if (!gone[k]) continue;
+                    hidden++;
+                    arr.fill(0, k * 16, k * 16 + 15);
+                }
+                mesh.instanceMatrix.needsUpdate = true;
+                return hidden;
+            },
+        };
     };
     const clearRadius = options.clearRadius ?? Infinity;
 
@@ -1327,49 +1485,54 @@ export function buildCrowd(
         return out;
     };
 
-    /** The people hidden because they block the floor's view (`keepInView`). */
-    const blocking = new Uint8Array(total);
     const view = options.keepInView;
-    /**
-     * Marks in `blocking` everyone whose head hides part of `keepInView`
-     * from an eye at `eye`: the line from the eye over the top of their head
-     * reaches the ground inside it. `inSeat` is false when the camera isn't
-     * in the stands (nobody near it), and then nobody is marked.
-     */
-    let blockingEye: Vector3Tuple | null = null;
-    const markBlocking = (eye: Vector3Tuple | null, inSeat: boolean) => {
-        blocking.fill(0);
-        blockingEye = null;
-        if (!view || !eye || !inSeat) return;
-        blockingEye = [...eye];
-        const [ex, ey, ez] = eye;
-        placed.forEach((p, k) => {
-            // `p.y` is already raised for the people standing.
-            const top = p.y + p.scale * p.height;
-            if (top >= ey) return;
-            const t = ey / (ey - top);
-            const gx = ex + (p.x - ex) * t;
-            const gz = ez + (p.z - ez) * t;
-            if (
-                gx >= view.minX &&
-                gx <= view.maxX &&
-                gz >= view.minZ &&
-                gz <= view.maxZ
-            )
-                blocking[k] = 1;
-        });
+    /** One view's people hidden because they block the floor's view (`keepInView`). */
+    const createBlockers = () => {
+        const blocking = new Uint8Array(total);
+        let blockingEye: Vector3Tuple | null = null;
+        return {
+            /** 1 for each person hidden. */
+            blocking,
+            /**
+             * Marks in `blocking` everyone whose head hides part of `keepInView`
+             * from an eye at `eye`: the line from the eye over the top of their head
+             * reaches the ground inside it. `inSeat` is false when the camera isn't
+             * in the stands (nobody near it), and then nobody is marked.
+             */
+            mark(eye: Vector3Tuple | null, inSeat: boolean) {
+                blocking.fill(0);
+                blockingEye = null;
+                if (!view || !eye || !inSeat) return;
+                blockingEye = [...eye];
+                const [ex, ey, ez] = eye;
+                placed.forEach((p, k) => {
+                    // `p.y` is already raised for the people standing.
+                    const top = p.y + p.scale * p.height;
+                    if (top >= ey) return;
+                    const t = ey / (ey - top);
+                    const gx = ex + (p.x - ex) * t;
+                    const gz = ez + (p.z - ez) * t;
+                    if (
+                        gx >= view.minX &&
+                        gx <= view.maxX &&
+                        gz >= view.minZ &&
+                        gz <= view.maxZ
+                    )
+                        blocking[k] = 1;
+                });
+            },
+            /**
+             * Whether the camera at `point` has left the seat `blocking` was marked
+             * from (orbit, zoom, a fly without a seat): then those people return.
+             */
+            leftSeat: (point: Vector3Tuple): boolean =>
+                !!blockingEye &&
+                (point[0] - blockingEye[0]) ** 2 +
+                    (point[1] - blockingEye[1]) ** 2 +
+                    (point[2] - blockingEye[2]) ** 2 >
+                    KEEP_IN_VIEW_LEAVE ** 2,
+        };
     };
-
-    /**
-     * Whether the camera at `point` has left the seat `blocking` was marked
-     * from (orbit, zoom, a fly without a seat): then those people return.
-     */
-    const leftSeat = (point: Vector3Tuple): boolean =>
-        !!blockingEye &&
-        (point[0] - blockingEye[0]) ** 2 +
-            (point[1] - blockingEye[1]) ** 2 +
-            (point[2] - blockingEye[2]) ** 2 >
-            KEEP_IN_VIEW_LEAVE ** 2;
 
     if (!people) {
         const geometry = crowdBlockGeometry();
@@ -1377,61 +1540,50 @@ export function buildCrowd(
             uCrowdHead: { value: colorsOf(HEADS) },
             uCrowdMean: { value: mean },
         });
-        const mesh = new InstancedMesh(geometry, material, Math.max(1, total));
-        mesh.name = "crowd";
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.userData.crowd = true;
-        fill(mesh);
-        const base = new Float32Array(mesh.instanceMatrix.array); // copy
-        let hidden = 0;
-        let last: { point: Vector3Tuple | null; radius: number } = {
-            point: null,
-            radius: 0,
+        const everyone = createEveryone(geometry, material);
+        const makeView = (): BuiltView => {
+            const mesh = everyone.mesh();
+            const { blocking, mark, leftSeat } = createBlockers();
+            let hidden = 0;
+            let last: { point: Vector3Tuple | null; radius: number } = {
+                point: null,
+                radius: 0,
+            };
+            const apply = (
+                point: Vector3Tuple | null,
+                radius: number,
+                withView = true,
+            ): number => {
+                last = { point: point && [...point], radius };
+                const near = nearOf(point, radius);
+                mark(point, withView && near.length > 0);
+                const gone = new Uint8Array(blocking);
+                near.forEach((k) => (gone[k] = 1));
+                hidden = everyone.hide(mesh, gone);
+                return hidden;
+            };
+            return {
+                mesh,
+                near: null,
+                ...clearing(apply, clearRadius),
+                follow(point) {
+                    if (leftSeat(point)) apply(last.point, last.radius, false);
+                    return false;
+                },
+                hidden: () => hidden,
+                bind() {},
+                dispose: () => void mesh.dispose(),
+            };
         };
-        const apply = (
-            point: Vector3Tuple | null,
-            radius: number,
-            withView = true,
-        ): number => {
-            last = { point, radius };
-            const arr = mesh.instanceMatrix.array as Float32Array;
-            const near = nearOf(point, radius);
-            markBlocking(point, withView && near.length > 0);
-            const gone = new Uint8Array(blocking);
-            near.forEach((k) => (gone[k] = 1));
-            hidden = 0;
-            for (let k = 0; k < total; k++) {
-                const i = k * 16;
-                if (gone[k]) hidden++;
-                for (let e = 0; e < 16; e++) {
-                    arr[i + e] = gone[k] && e !== 15 ? 0 : base[i + e];
-                }
-            }
-            mesh.instanceMatrix.needsUpdate = true;
-            return hidden;
-        };
-        return {
-            object: mesh,
-            mesh,
-            near: null,
+        return crowdOf(makeView, {
             count: total,
-            clearAround: (point, radius) =>
-                apply(point, Math.min(radius, clearRadius)),
-            follow(point) {
-                if (leftSeat(point)) apply(last.point, last.radius, false);
-                return false;
-            },
-            reset: () => void apply(null, 0),
-            visibleCount: () => total - hidden,
             setLevel: (level) =>
                 void material.color.setHex(BLOCK_TINT).multiplyScalar(level),
             dispose() {
                 geometry.dispose();
                 material.dispose();
-                mesh.dispose();
             },
-        };
+        });
     }
 
     // The people style: everyone as a card, and the people nearest the
@@ -1455,156 +1607,172 @@ export function buildCrowd(
     const cardGeometry = crowdCardGeometry();
     cardGeometry.setAttribute("aLook", new InstancedBufferAttribute(look, 2));
     const cardMat = cardMaterial(uniforms);
-    const mesh = new InstancedMesh(cardGeometry, cardMat, Math.max(1, total));
-    mesh.name = "crowd";
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.userData.crowd = true;
-    fill(mesh);
-    // A copy: the mesh's own matrices are zeroed for the people `blocking` hides.
-    const base = new Float32Array(mesh.instanceMatrix.array);
-    const baseColor = mesh.instanceColor!.array as Float32Array;
+    const everyone = createEveryone(cardGeometry, cardMat);
+    const { base, colors: baseColor } = everyone;
 
     const reach = fullDetail() ? CROWD_NEAR_FULL : CROWD_NEAR[quality];
     const cap = Math.max(1, Math.min(reach.count, total));
-    const nearGeometry = crowdPersonGeometry(quality);
-    const nearLook = new InstancedBufferAttribute(new Float32Array(cap * 2), 2);
-    nearLook.setUsage(DynamicDrawUsage);
-    nearGeometry.setAttribute("aLook", nearLook);
     const nearMat = peopleMaterial(uniforms);
-    const near = new InstancedMesh(nearGeometry, nearMat, cap);
-    near.name = "crowd.near";
-    near.castShadow = false;
-    near.receiveShadow = false;
-    near.userData.crowd = true;
-    near.instanceMatrix.setUsage(DynamicDrawUsage);
-    near.instanceColor = new InstancedBufferAttribute(
-        new Float32Array(cap * 3),
-        3,
-    );
-    near.instanceColor.setUsage(DynamicDrawUsage);
-    near.count = 0;
-
-    const object = new Group();
-    object.name = "crowd";
-    object.add(mesh, near);
-
-    let center: Vector3Tuple | null = null;
-    let clearPoint: Vector3Tuple | null = null;
-    let clearR2 = 0;
-    let hidden = 0;
+    const step2 = CROWD_FOLLOW_STEP * CROWD_FOLLOW_STEP;
+    // Scratch for `choose`, whichever view it is for
     const d2 = new Float64Array(total);
     const order: number[] = [];
+    let bound: BuiltView | null = null;
 
-    /** Puts the people nearest `point` (and not cleared) into `near`. */
-    const choose = (point: Vector3Tuple) => {
-        center = [...point];
-        const r2 = reach.radius * reach.radius;
-        order.length = 0;
-        for (let k = 0; k < total; k++) {
-            const i = k * 16;
-            const x = base[i + 12];
-            const y = base[i + 13];
-            const z = base[i + 14];
-            d2[k] =
-                (x - point[0]) ** 2 + (y - point[1]) ** 2 + (z - point[2]) ** 2;
-            if (d2[k] >= r2 || blocking[k]) continue;
-            if (
-                clearPoint &&
-                (x - clearPoint[0]) ** 2 +
-                    (y - clearPoint[1]) ** 2 +
-                    (z - clearPoint[2]) ** 2 <
-                    clearR2
-            )
-                continue;
-            order.push(k);
-        }
-        // Too many for the full figures: the nearest, and the cards take
-        // over halfway to the next one out. People at the same distance
-        // (a stand is symmetric) go together, so none is drawn twice.
-        let reachR2 = r2;
-        if (order.length > cap) {
-            order.sort((a, b) => d2[a] - d2[b]);
-            let keep = cap;
-            while (keep > 0 && d2[order[keep - 1]] >= d2[order[keep]]) keep--;
-            reachR2 =
-                ((Math.sqrt(d2[order[keep - 1]] ?? 0) +
-                    Math.sqrt(d2[order[keep]])) /
-                    2) **
-                2;
-            order.length = keep;
-        }
-        const matrices = near.instanceMatrix.array as Float32Array;
-        const colors = near.instanceColor!.array as Float32Array;
-        const looks = nearLook.array as Float32Array;
-        order.forEach((k, slot) => {
-            matrices.set(base.subarray(k * 16, k * 16 + 16), slot * 16);
-            colors.set(baseColor.subarray(k * 3, k * 3 + 3), slot * 3);
-            looks[slot * 2] = look[k * 2];
-            looks[slot * 2 + 1] = look[k * 2 + 1];
-        });
-        near.count = order.length;
-        near.instanceMatrix.needsUpdate = true;
-        near.instanceColor!.needsUpdate = true;
-        nearLook.needsUpdate = true;
-        near.computeBoundingSphere();
-        uniforms.uCrowdNear.value.set(...point);
-        uniforms.uCrowdNearR2.value = reachR2;
-    };
+    const makeView = (): BuiltView => {
+        const mesh = everyone.mesh();
+        const { blocking, mark, leftSeat } = createBlockers();
+        const nearGeometry = crowdPersonGeometry(quality);
+        const nearLook = new InstancedBufferAttribute(
+            new Float32Array(cap * 2),
+            2,
+        );
+        nearLook.setUsage(DynamicDrawUsage);
+        nearGeometry.setAttribute("aLook", nearLook);
+        const near = new InstancedMesh(nearGeometry, nearMat, cap);
+        near.name = "crowd.near";
+        near.castShadow = false;
+        near.receiveShadow = false;
+        near.userData.crowd = true;
+        near.instanceMatrix.setUsage(DynamicDrawUsage);
+        near.instanceColor = new InstancedBufferAttribute(
+            new Float32Array(cap * 3),
+            3,
+        );
+        near.instanceColor.setUsage(DynamicDrawUsage);
+        near.count = 0;
 
-    const clear = (
-        point: Vector3Tuple | null,
-        radius: number,
-        withView = true,
-    ): number => {
-        clearPoint = point ? [...point] : null;
-        clearR2 = point ? radius * radius : 0;
-        const inside = nearOf(point, radius);
-        hidden = inside.length;
-        markBlocking(point, withView && inside.length > 0);
-        inside.forEach((k) => (hidden -= blocking[k]));
-        const arr = mesh.instanceMatrix.array as Float32Array;
-        for (let k = 0; k < total; k++) {
-            const i = k * 16;
-            hidden += blocking[k];
-            for (let e = 0; e < 16; e++)
-                arr[i + e] = blocking[k] && e !== 15 ? 0 : base[i + e];
-        }
-        mesh.instanceMatrix.needsUpdate = true;
-        uniforms.uCrowdClear.value.set(...(point ?? [0, 0, 0]));
-        uniforms.uCrowdClearR2.value = clearR2;
-        const at = point ?? center;
-        if (at) choose(at);
-        return hidden;
-    };
+        // What the cards' shader needs to know of this view (`bind`)
+        const nearAt = new Vector3();
+        let nearR2 = 0;
+        const clearAt = new Vector3();
+        let clearR2 = 0;
 
-    const step2 = CROWD_FOLLOW_STEP * CROWD_FOLLOW_STEP;
-    return {
-        object,
-        mesh,
-        near,
-        count: total,
-        clearAround: (point, radius) =>
-            clear(point, Math.min(radius, clearRadius)),
-        follow(point) {
-            if (leftSeat(point)) {
-                clear(clearPoint, Math.sqrt(clearR2), false);
+        let center: Vector3Tuple | null = null;
+        let clearPoint: Vector3Tuple | null = null;
+        let hidden = 0;
+
+        /** Puts the people nearest `point` (and not cleared) into `near`. */
+        const choose = (point: Vector3Tuple) => {
+            center = [...point];
+            const r2 = reach.radius * reach.radius;
+            order.length = 0;
+            for (let k = 0; k < total; k++) {
+                const i = k * 16;
+                const x = base[i + 12];
+                const y = base[i + 13];
+                const z = base[i + 14];
+                d2[k] =
+                    (x - point[0]) ** 2 +
+                    (y - point[1]) ** 2 +
+                    (z - point[2]) ** 2;
+                if (d2[k] >= r2 || blocking[k]) continue;
+                if (
+                    clearPoint &&
+                    (x - clearPoint[0]) ** 2 +
+                        (y - clearPoint[1]) ** 2 +
+                        (z - clearPoint[2]) ** 2 <
+                        clearR2
+                )
+                    continue;
+                order.push(k);
+            }
+            // Too many for the full figures: the nearest, and the cards take
+            // over halfway to the next one out. People at the same distance
+            // (a stand is symmetric) go together, so none is drawn twice.
+            let reachR2 = r2;
+            if (order.length > cap) {
+                order.sort((a, b) => d2[a] - d2[b]);
+                let keep = cap;
+                while (keep > 0 && d2[order[keep - 1]] >= d2[order[keep]])
+                    keep--;
+                reachR2 =
+                    ((Math.sqrt(d2[order[keep - 1]] ?? 0) +
+                        Math.sqrt(d2[order[keep]])) /
+                        2) **
+                    2;
+                order.length = keep;
+            }
+            const matrices = near.instanceMatrix.array as Float32Array;
+            const colors = near.instanceColor!.array as Float32Array;
+            const looks = nearLook.array as Float32Array;
+            order.forEach((k, slot) => {
+                matrices.set(base.subarray(k * 16, k * 16 + 16), slot * 16);
+                colors.set(baseColor.subarray(k * 3, k * 3 + 3), slot * 3);
+                looks[slot * 2] = look[k * 2];
+                looks[slot * 2 + 1] = look[k * 2 + 1];
+            });
+            near.count = order.length;
+            near.instanceMatrix.needsUpdate = true;
+            near.instanceColor!.needsUpdate = true;
+            nearLook.needsUpdate = true;
+            near.computeBoundingSphere();
+            nearAt.set(...point);
+            nearR2 = reachR2;
+            if (bound === built) built.bind();
+        };
+
+        const clear = (
+            point: Vector3Tuple | null,
+            radius: number,
+            withView = true,
+        ): number => {
+            clearPoint = point ? [...point] : null;
+            clearR2 = point ? radius * radius : 0;
+            const inside = nearOf(point, radius);
+            hidden = inside.length;
+            mark(point, withView && inside.length > 0);
+            inside.forEach((k) => (hidden -= blocking[k]));
+            hidden += everyone.hide(mesh, blocking);
+            clearAt.set(...(point ?? [0, 0, 0]));
+            if (bound === built) built.bind();
+            const at = point ?? center;
+            if (at) choose(at);
+            return hidden;
+        };
+
+        const built: BuiltView = {
+            mesh,
+            near,
+            ...clearing(clear, clearRadius),
+            follow(point) {
+                if (leftSeat(point)) {
+                    clear(clearPoint, Math.sqrt(clearR2), false);
+                    choose(point);
+                    return true;
+                }
+                if (
+                    center &&
+                    (point[0] - center[0]) ** 2 +
+                        (point[1] - center[1]) ** 2 +
+                        (point[2] - center[2]) ** 2 <
+                        step2
+                )
+                    return false;
                 choose(point);
                 return true;
-            }
-            if (
-                center &&
-                (point[0] - center[0]) ** 2 +
-                    (point[1] - center[1]) ** 2 +
-                    (point[2] - center[2]) ** 2 <
-                    step2
-            )
-                return false;
-            choose(point);
-            return true;
-        },
-        reset: () => void clear(null, 0),
-        visibleCount: () => total - hidden,
+            },
+            hidden: () => hidden,
+            bind() {
+                bound = built;
+                uniforms.uCrowdNear.value = nearAt;
+                uniforms.uCrowdNearR2.value = nearR2;
+                uniforms.uCrowdClear.value = clearAt;
+                uniforms.uCrowdClearR2.value = clearR2;
+            },
+            dispose() {
+                mesh.dispose();
+                nearGeometry.dispose();
+                near.dispose();
+            },
+        };
+        // The first view is the main one, drawn unless told otherwise
+        if (!bound) built.bind();
+        return built;
+    };
+
+    return crowdOf(makeView, {
+        count: total,
         setLevel(level) {
             cardMat.color.setScalar(level);
             nearMat.color.setScalar(level);
@@ -1612,10 +1780,7 @@ export function buildCrowd(
         dispose() {
             cardGeometry.dispose();
             cardMat.dispose();
-            mesh.dispose();
-            nearGeometry.dispose();
             nearMat.dispose();
-            near.dispose();
         },
-    };
+    });
 }

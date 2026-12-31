@@ -58,8 +58,13 @@ export async function saveBeforeQuit(
 /** The renderer answers with an error message when it can't draw the show (yet). */
 export const isPreviewSvg = (answer: string) => answer.includes("<svg");
 
-/** The thumbnail, or null when the renderer couldn't draw it in time; the old one then stays. */
-async function drawPreview(deps: SaveBeforeQuitDeps): Promise<string | null> {
+/**
+ * The thumbnail, or null when the renderer couldn't draw it in time; the old one then stays. The
+ * renderer saves what is still being typed before it answers.
+ */
+export async function drawPreview(
+    deps: Pick<SaveBeforeQuitDeps, "requestPreview">,
+): Promise<string | null> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(
@@ -71,7 +76,7 @@ async function drawPreview(deps: SaveBeforeQuitDeps): Promise<string | null> {
         const answer = await Promise.race([deps.requestPreview(), timeout]);
         return isPreviewSvg(answer) ? answer : null;
     } catch (error) {
-        console.error("Error getting the thumbnail before quitting:", error);
+        console.error("Error getting the thumbnail before closing:", error);
         return null;
     } finally {
         clearTimeout(timer);

@@ -10,7 +10,13 @@ import "@/styles/base.css";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer.astro";
 
-const { title, noindex = false } = Astro.props;
+const {
+    title,
+    /** The whole search title, for a page that shouldn't read "<title> | OpenMarch". */
+    fullTitle = `${title} | OpenMarch`,
+    description,
+    noindex = false,
+} = Astro.props;
 ---
 
 <html lang="en">
@@ -20,18 +26,28 @@ const { title, noindex = false } = Astro.props;
         {noindex && <meta name="robots" content="noindex, nofollow" />}
         <link rel="icon" href="/favicon.png" type="image/png" />
         <link rel="sitemap" href="/sitemap-index.xml" />
-        <title>{title} | OpenMarch</title>
+        <title>{fullTitle}</title>
+        {description && <meta name="description" content={description} />}
     </head>
     <body
         class="overflow-x-hidden bg-bg-1 text-text flex justify-center items-start px-8"
     >
         <main class="w-full py-8 flex flex-col gap-96 items-center">
-            <div class="flex w-full max-w-1200 flex-col items-center gap-96">
-                <Nav client:load pathname={Astro.url.pathname} />
-                <slot />
-            </div>
+            {
+                Astro.url.pathname === "/" ? (
+                    <div class="flex flex-col gap-16">
+                        <Nav client:load pathname={Astro.url.pathname} />
+                        <slot />
+                    </div>
+                ) : (
+                    <>
+                        <Nav client:load pathname={Astro.url.pathname} />
+                        <slot />
+                    </>
+                )
+            }
             <Footer
-                hideDownloadCta={Astro.url.pathname === "/download" ||
+                hideGetStartedCta={Astro.url.pathname === "/get-started" ||
                     Astro.url.pathname === "/mobile"}
             />
         </main>

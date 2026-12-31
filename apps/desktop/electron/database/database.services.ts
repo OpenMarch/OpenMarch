@@ -75,6 +75,9 @@ let persistentConnectionPath: string | null = null;
 export function closePersistentConnection() {
     if (editIsOpen()) cutOffPage = editPage;
     editPage = null;
+    // The next connection starts with them on
+    foreignKeysOffFor.clear();
+    foreignKeysLeftOff = false;
     if (persistentConnection) closeStatementCache(persistentConnection);
     persistentConnection?.close();
     persistentConnection = null;
@@ -389,7 +392,10 @@ export function resumeSqlProxy(token: number): boolean {
     return true;
 }
 
-/** Lifts any suspension. For tests and for recovering from an unexpected error. */
+/**
+ * Lifts any suspension. For the web worker, when its page goes on with the show now open, for tests
+ * and for recovering from an unexpected error.
+ */
 export function forceResumeSqlProxy() {
     sqlProxySuspension = null;
 }
@@ -464,16 +470,49 @@ let editPage: WebContents | null = null;
 let cutOffPage: WebContents | null = null;
 const watchedPages = new WeakSet<WebContents>();
 
+/** The pages in the middle of an undo or redo, which turns the foreign keys off while it runs */
+const foreignKeysOffFor = new Set<WebContents>();
+/** A page went before turning the foreign keys on again, and nothing has since */
+let foreignKeysLeftOff = false;
+
+/** Notes who turns the shared connection's foreign keys off. SQLite ignores it in a transaction. */
+function noteForeignKeys(page: WebContents, sql: string) {
+    const setting = /^\s*PRAGMA\s+foreign_keys\s*=\s*(ON|OFF)\b/i.exec(
+        sql,
+    )?.[1];
+    if (!setting) return;
+    if (setting.toUpperCase() === "ON") {
+        // SQLite ignores it while another page's edit is open; `restoreForeignKeys` sees to it then
+        if (foreignKeysOffFor.delete(page) && editIsOpen())
+            foreignKeysLeftOff = true;
+        return;
+    }
+    foreignKeysOffFor.add(page);
+    watchPage(page);
+}
+
+/**
+ * Turns the foreign keys on again for a page that went during its undo or redo: later deletes
+ * would leave rows behind (#1329). Waits for an open transaction, in which SQLite ignores the
+ * setting, and for another page's undo or redo, which still needs them off.
+ */
+function restoreForeignKeys() {
+    if (!foreignKeysLeftOff || foreignKeysOffFor.size > 0 || editIsOpen())
+        return;
+    persistentConnection?.exec("PRAGMA foreign_keys = ON");
+    foreignKeysLeftOff = false;
+}
+
 /**
  * Rolls back the edit `page` leaves open when it reloads, crashes or closes: nothing else can end
- * it, and it would block every later edit (#1238). `did-navigate` is when the new document takes
- * over. Until then, the old one still runs, and may stay if the navigation comes to nothing.
+ * it, and it would block every later edit (#1238). Then turns the foreign keys on again if `page`
+ * had them off. `did-navigate` is when the new document takes over. Until then, the old one still
+ * runs, and may stay if the navigation comes to nothing.
  */
 function watchPage(page: WebContents) {
     if (watchedPages.has(page)) return;
     watchedPages.add(page);
-    const gone = () => {
-        if (cutOffPage === page) cutOffPage = null;
+    const rollBack = () => {
         if (editPage !== page) return;
         editPage = null;
         if (!persistentConnection?.isTransaction) return;
@@ -489,6 +528,12 @@ function watchPage(page: WebContents) {
         }
         tellEditWaiters();
         noteDatabaseActivity();
+    };
+    const gone = () => {
+        if (cutOffPage === page) cutOffPage = null;
+        if (foreignKeysOffFor.delete(page)) foreignKeysLeftOff = true;
+        rollBack();
+        restoreForeignKeys();
     };
     page.on("did-navigate", gone);
     page.on("render-process-gone", gone);
@@ -609,6 +654,8 @@ export async function handleSqlProxy(
             editPage = event?.sender ?? null;
             if (editPage) watchPage(editPage);
         }
+        if (event?.sender) noteForeignKeys(event.sender, sql);
+        restoreForeignKeys();
         return await result;
     } catch (error: any) {
         console.error("Error from SQL proxy:", error);
