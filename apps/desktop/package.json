@@ -42,6 +42,8 @@
         "e2e:browser": "playwright test --project=browser --workers=4",
         "e2e:browser:touch": "playwright test --project=browser-touch --workers=4",
         "e2e:scenarios:electron": "cross-env VITE_PUBLIC_PLAYWRIGHT_SESSION=true playwright test --project=electron-scenarios --workers=4",
+        "build:web-offline": "node e2e/web-offline/build.mjs",
+        "e2e:web-offline": "playwright test --project=web-offline --workers=3",
         "e2e:codegen": "node e2e/_codegen.mjs",
         "view3d-web:dev": "vite --config view3d-web/vite.config.mts",
         "view3d-web:build": "vite build --config view3d-web/vite.config.mts",

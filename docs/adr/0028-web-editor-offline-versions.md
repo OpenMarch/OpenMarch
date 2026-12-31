@@ -89,7 +89,15 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - `web/offline/__test__/updateSpace.test.ts`: a save and an update on one nearly full device.
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
   removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
-- By hand, with two builds and a server that can be stopped: open a show offline, cut an update off
-  and resume it, Update now with the 3D View open, a second tab, closing every window, a full
-  device, and the off switch. For 3D: open it offline, cut its download off and resume it, two tabs,
-  an edit on a device that is full.
+- `e2e/web-offline` ([README](../../apps/desktop/e2e/web-offline/README.md)), in CI: the real build
+  and service worker in headless Chromium, against a site that can be stopped. It opens the editor
+  with the site unreachable and saves an edit there, cuts an update off and resumes it, opens the
+  version before after a cut-off, uses Update now, turns offline use off, and compares the service
+  worker's file list with the build.
+  One test is marked as failing: files a cut-off update stored are removed when the editor is
+  reopened, so it starts over (#1363).
+- By hand, with two builds and a server that can be stopped: a device that is itself offline (the
+  suite only stops the site), Update now with the 3D View open, a second tab, closing every window,
+  and a full device. For 3D: open it offline, cut its download off and resume it, two tabs, an edit
+  on a device that is full. And everything above in Safari (an iPad, in the browser and from the
+  Home Screen), Firefox and an installed app: the suite is only Chromium.
