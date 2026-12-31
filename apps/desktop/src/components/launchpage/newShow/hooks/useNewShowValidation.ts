@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { castGroups, castIsSettled } from "@/drillImport/castMapping";
 import {
     isTempoOnlyTimeSignature,
     type NewShowStepId,
@@ -37,6 +38,13 @@ export function newShowStepBlocker(
             if (project.fileLocation.trim().length === 0)
                 return "launchpage.newShow.blocked.fileLocation";
             return null;
+        }
+        case "sections": {
+            const drill = state.drillImport;
+            return drill &&
+                castIsSettled(castGroups(drill.show), drill.castPicks ?? {})
+                ? null
+                : "launchpage.newShow.blocked.sections";
         }
         case "ensemble":
             return state.ensemble !== null

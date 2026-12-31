@@ -38,6 +38,7 @@ Show settings are saved in the show file, so they travel with it. Settings that 
 ## Numbers and timing
 
 - <Ui k="workspaceSettings.pageNumberOffset" />: the first page's number. The default, 0, numbers pages 0, 1, 2 and so on; enter 1 to start at page 1. Every later page, subsets included, counts on from it.
+- <Ui k="workspaceSettings.firstPageLetter" />: a letter for the first page, for a show that starts partway through a lettered set. With an offset of 43 and the letter A, the first page is 43A and a subset after it is 43B. Leave it empty for a plain number.
 - <Ui k="workspaceSettings.measurementOffset" />: the first <Term id="measure">measure</Term>'s number. The default is 1; enter 0 to call a pickup measure 0. To renumber from a measure partway through, see [Set the tempo to match the music](/guides/music/tempo/#renumber-measures).
 - <Ui k="workspaceSettings.audioOffsetSeconds" />: how many seconds after count 1 the music starts, the same number as the music offset in Edit music. See [Add the show's music](/guides/music/audio/#set-where-the-music-starts).
 - <Ui k="workspaceSettings.defaultNewPageCounts" />: how long each page is when an export adds pages to the end of the show for moves that run past it (<Ui k="exportCoordinates.addPagesToEnd" />). The add-page button on the timeline doesn't use it: its page runs from the last page to the playhead.

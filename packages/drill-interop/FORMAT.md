@@ -107,7 +107,7 @@ u64 id            // stable performer id (see §3, join key)
 u32 labelLen
 labelLen bytes    // drill label, ASCII, e.g. "T3", "G10"
 u16 nameLen
-nameLen bytes     // instrument/section name, UTF-8, e.g. "Piccolo", "Guard"
+nameLen bytes     // free text, UTF-8: an instrument or section, or the performer's name
 6 bytes           // reserved / unused
 ```
 
@@ -124,12 +124,18 @@ builds always write `nameLen == 0`, which collapses this shape to exactly the
 old flat "8 reserved bytes" reading, so a performer from such a file has no
 `section` — a strict generalization, not a breaking change.
 
+Designers type performers' own names into this text: in all 8 of the 88 corpus files that
+fill it, every text is one person's name. The reader can't tell the two apart from the
+bytes, so it leaves the text in `section`; the desktop importer takes a text for a name
+when it names no section or role and isn't shared by a group (`performerNames` in
+`apps/desktop/src/drillImport/castMapping.ts`).
+
 ### 2.4 `PTB7` — set list (named formations)
 
 Payload:
 
 ```
-u16 version           // NOT a reliable layout key (see below)
+u16 firstSetNumber    // the number printed for the first set (see below)
 u16 count             // number of set records that follow
 ```
 
@@ -148,6 +154,19 @@ note1Len bytes        // move note (UTF-8)
 trailer bytes         // reserved
 ```
 
+**The first set's number.** Nothing else in the file says where a part's numbering starts:
+most parts leave their first set unnamed. The header's first `u16` is the number of the
+first set (`13` for a part that opens on 13). When the first set is lettered, its trailer's
+marker byte holds which letter (`1` A, `2` B) and the header holds the number _after_ it:
+`44` with letter `1` prints as `43A`. Checked against the printed coordinate sheets beside
+the corpus files: all 25 whose part starts past 1 agree. An earlier revision read this field
+as a version. `DrillShow.firstSetNumber` gives it without the letter, and
+`DrillShow.firstSetLetter` gives the letter. Only the first set's marker counts letters; a
+later lettered set holds `1` whatever its letter. A marker past 26 is no letter: in files
+whose record shape is only nearly right, the byte is one of a note's characters. The markers
+9, 10 and 13 (`I`, `J`, `M`) aren't read as letters either, since they are more often a note's
+tab or line break, so a part that opens on `43I` reads as opening on a plain 44.
+
 `note1` is the set's move note. The later slots are secondary staging
 annotations and are usually empty — but there are **up to five notes per set**:
 `PTU1` names them `Note 1`…`Note 5` (§2.7), and real exports do fill three
@@ -158,8 +177,8 @@ while the later ones are `u16`, so the two widths are detected separately.
 **Layout detection.** The record _shape_ drifts between exporter builds —
 and occasionally between records _within one file_: the pre-title `skip`, the
 width of the note length prefixes, how many note slots are present, and
-the trailer size all vary, and the `version` byte does **not** identify which.
-Rather than key off `version` or a fixed skip, the parser **detects the layout
+the trailer size all vary, and nothing in the header says which.
+Rather than key off a fixed skip, the parser **detects the layout
 by tiling**: it tries every shape in a small grid and keeps the one that reads
 exactly `count` records while consuming the whole payload. When more than one
 shape tiles (a wrong one can, because `skip` and `trailer` bytes are both
@@ -1089,7 +1108,9 @@ step of its own spot on the final frame. It is measured against the final frame,
 not frame to frame, so slow creep that adds up past 0.1 step is a move. A marker
 with no record on a frame is not compared there. When the hold starts after the
 last record, the reader adds a set named `END` on the hold's first frame, so the
-move there is fitted like any other, and the hold follows it; otherwise the
+move there is fitted like any other, and the hold follows it. The file has no
+number for that set, so it is a subset of the last record's (`72` → `72A`, with
+the hold `72B`) and the next part's numbers go on from the file's own. Otherwise the
 hold follows the last record. The hold ends where the file's own count timing
 ends: counts after the last `SYNC` timestamp are not part of the show, and with
 no `SYNC` at all the hold is at most 8 counts. Its counts are `trailingCounts`.
@@ -1126,7 +1147,7 @@ can also be added after an existing show's last page (`appendDrillImport.ts`).
   count and lasts the set's counts, keeping its subset flag. A later
   zero-count set shares the page before it, whose move then lands on the
   zero-count set's spots. Counts after the last set become a lettered page
-  (`72` → `72A`) where everyone holds; the last page's length is
+  (`72` → `72A`, or `72B` after an added `END`) where everyone holds; the last page's length is
   `last_page_counts`. Pages are named as OpenMarch numbers them, from the
   drill's first set number.
 - **Page notes.** Pages have no name, so a set's name goes on the first line of

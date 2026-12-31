@@ -135,6 +135,10 @@ export const _combineTimingObjects = (
         workspaceSettingsLoading || workspaceSettingsError
             ? 0
             : (workspaceSettings?.pageNumberOffset ?? 0);
+    const firstPageLetter =
+        workspaceSettingsLoading || workspaceSettingsError
+            ? undefined
+            : workspaceSettings?.firstPageLetter;
     const measurementNumberOffset =
         workspaceSettingsLoading || workspaceSettingsError
             ? 1
@@ -198,6 +202,7 @@ export const _combineTimingObjects = (
         beats,
         utility,
         pageNumberOffset,
+        firstPageLetter,
         measurementNumberOffset,
     ];
     if (
@@ -227,6 +232,7 @@ export const _combineTimingObjects = (
         allBeats: createdBeats,
         lastPageCounts,
         pageNumberOffset: pageNumberOffset,
+        firstPageLetter,
     });
 
     const processedData = {

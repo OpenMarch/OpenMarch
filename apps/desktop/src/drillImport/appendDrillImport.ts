@@ -9,14 +9,22 @@
  *   have holds. Each of these is a notice. A prop the show doesn't have is created the same way.
  * - The new counts are inserted straight after the show's last page; counts already stored past
  *   it move later, with nothing on them.
+ * - A drill that opens on the number the show ends on, with a letter or without (45A or 45 after
+ *   45), opens on a lettered page here, so the numbers after it stay the drill's own
+ *   ({@link letteredOpening}).
  * - The drill's cues come too. Its performers' state at the first set (facing, equipment) is cued
  *   on the lead-in's first count, since the show may leave them otherwise.
  *
  * Refused, before anything is written, when a move runs past the show's last page (new counts
  * would cut it) or when a drill number the drill uses names two marchers in the show.
  */
+import type { CastPicks } from "./castMapping";
 import { asc, eq, sql } from "drizzle-orm";
-import { createResolver, generatePageNames } from "@openmarch/core";
+import {
+    createResolver,
+    generatePageNames,
+    getLastPageNumber,
+} from "@openmarch/core";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { schema } from "@/global/database/db";
 import { createBeatsInTransaction } from "@/db-functions/beat";
@@ -27,7 +35,7 @@ import {
 } from "@/db-functions/page";
 import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
 import {
-    pageNumberOffsetInTransaction,
+    pageNumberingInTransaction,
     readPageGrid,
     withTimelinePageRipple,
 } from "@/db-functions/timelineRipple";
@@ -39,6 +47,7 @@ import {
     makePropPictureModels,
     type PropPictureModelDeps,
 } from "./drillPropPictures";
+import { pageNumberingOf } from "./importDrill";
 import {
     pictureNotices,
     planDrillImport,
@@ -48,6 +57,7 @@ import {
     shapeNotMadeNotices,
     standInNotices,
     type DrillImportNotice,
+    type DrillImportField,
     type DrillImportPlan,
     type PlannedPage,
     type XY,
@@ -70,6 +80,8 @@ export interface DrillAppendOptions {
     propModels?: ReadonlyMap<string, string>;
     /** The props in `propModels` whose picture couldn't be put on their model */
     withoutPicture?: ReadonlySet<string>;
+    /** The sections and starting equipment picked for the drill's labels */
+    castPicks?: CastPicks;
 }
 
 export interface DrillAppendPlan {
@@ -84,13 +96,39 @@ export interface DrillAppendPlan {
     firstPage: string;
 }
 
+/**
+ * Which of the drill's opening pages become lettered ones after a show whose last page's number is
+ * `lastNumber`, so the drill's next number is the show's next number too. A drill that opens on
+ * that same number repeats it, whether its first set has a letter (45A after 45) or not (45 after
+ * 45), so its first page is lettered. When the opening page is one the reader added, the first set
+ * of the file's own comes after it: if that is the one that repeats the number, both are lettered.
+ * The letter is the next free one, so it is a later one than the file's where the show already has
+ * the file's.
+ */
+function letteredOpening(
+    show: DrillShow,
+    lastNumber: number,
+): { firstPage: boolean; ownFirstSet: boolean } {
+    const { pageNumberOffset } = pageNumberingOf(show);
+    const [first, second] = show.sets;
+    const ownFirstSet =
+        first?.added === true &&
+        second !== undefined &&
+        !second.isSubset &&
+        pageNumberOffset + 1 === lastNumber;
+    return {
+        firstPage: ownFirstSet || pageNumberOffset === lastNumber,
+        ownFirstSet,
+    };
+}
+
 const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
 
-/** Plans adding `show` after the last page of the show in `tx`. Reads only. */
+/** Plans adding `drillShow` after the last page of the show in `tx`. Reads only. */
 export async function planDrillAppendInTransaction(
     tx: DbConnection | DbTransaction,
-    show: DrillShow,
-    { leadInCounts, propModels, withoutPicture }: DrillAppendOptions,
+    drillShow: DrillShow,
+    { leadInCounts, propModels, withoutPicture, castPicks }: DrillAppendOptions,
 ): Promise<DrillAppendPlan> {
     if (!Number.isInteger(leadInCounts) || leadInCounts < 1)
         throw new Error("The drill needs at least one count to walk in");
@@ -104,11 +142,26 @@ export async function planDrillAppendInTransaction(
     const subsetOf = new Map(pageRows.map((p) => [p.id, !!p.isSubset]));
     const end = showEndBeat(grid);
     const pagesBefore = grid.pages.map((p) => subsetOf.get(p.id) ?? false);
-    const offset = await pageNumberOffsetInTransaction(t);
-    const pageName =
-        generatePageNames([...pagesBefore, false], offset)[
-            pagesBefore.length
-        ] ?? "";
+    const numbering = await pageNumberingInTransaction(t);
+    const nextPageName = (isSubset: boolean) =>
+        generatePageNames(
+            [...pagesBefore, isSubset],
+            numbering.pageNumberOffset,
+            numbering.firstPageLetter,
+        )[pagesBefore.length] ?? "";
+    const { firstPage: firstPageIsSubset, ownFirstSet } = letteredOpening(
+        drillShow,
+        getLastPageNumber(pagesBefore, numbering.pageNumberOffset),
+    );
+    const show: DrillShow = ownFirstSet
+        ? {
+              ...drillShow,
+              sets: drillShow.sets.map((set, i) =>
+                  i === 1 ? { ...set, isSubset: true } : set,
+              ),
+          }
+        : drillShow;
+    const pageName = nextPageName(firstPageIsSubset);
     const lastProp = await t
         .select({
             max: sql<number>`coalesce(max(${schema.marchers.drill_order}), 0)`,
@@ -117,7 +170,9 @@ export async function planDrillAppendInTransaction(
         .where(eq(schema.marchers.drill_prefix, PROP_DRILL_PREFIX))
         .get();
     const firstPropNumber = (lastProp?.max ?? 0) + 1;
-    const drill = withPropModels(
+    const planWith = (
+        cast: Pick<DrillImportField, "castPicks" | "castPicksFor">,
+    ) =>
         planDrillImport(show, {
             centerFront: [
                 field.centerFrontPoint.xPixels,
@@ -125,16 +180,36 @@ export async function planDrillAppendInTransaction(
             ],
             pixelsPerStep: field.pixelsPerStep,
             stepSizeInches: field.stepSizeInches,
-            pageNumberOffset: offset,
+            pageNumberOffset: numbering.pageNumberOffset,
+            firstPageLetter: numbering.firstPageLetter,
             pagesBefore,
+            firstPageIsSubset,
             firstPropNumber,
-        }),
+            ...cast,
+        });
+    // The picks are for the performers the show doesn't have, so who it has is found first
+    const pickedFor = async () => {
+        const { matched } = await matchByDrillNumber(t, planWith({}), pageName);
+        return new Set(
+            show.performers.map((p) => p.id).filter((id) => !matched.has(id)),
+        );
+    };
+    const drill = withPropModels(
+        planWith(
+            castPicks && Object.keys(castPicks).length > 0
+                ? { castPicks, castPicksFor: await pickedFor() }
+                : {},
+        ),
         show,
         propModels ?? new Map(),
         firstPropNumber,
         withoutPicture,
     );
-    const plan = landAfter(drill, end, leadInCounts);
+    const plan = landAfter(drill, {
+        end,
+        leadInCounts,
+        firstPageIsSubset,
+    });
 
     const match = await matchByDrillNumber(t, drill, pageName);
     const { matched, refusals } = match;
@@ -262,8 +337,11 @@ async function matchByDrillNumber(
 /** The drill's pages moved to start at `end`, after a new page for its first set. */
 function landAfter(
     drill: DrillImportPlan,
-    end: number,
-    leadInCounts: number,
+    {
+        end,
+        leadInCounts,
+        firstPageIsSubset,
+    }: { end: number; leadInCounts: number; firstPageIsSubset: boolean },
 ): DrillImportPlan {
     const shift = end + leadInCounts - 1;
     const first: PlannedPage = {
@@ -271,7 +349,7 @@ function landAfter(
         name: drill.firstPageName,
         startBeat: end,
         endBeat: end + leadInCounts,
-        isSubset: false,
+        isSubset: firstPageIsSubset,
         notes: drill.firstPageNotes,
         spots: new Map<string, XY>([
             ...drill.marchers.map((m) => [m.key, m.home] as const),
@@ -390,10 +468,16 @@ export async function addDrillToShow(
     {
         leadInCounts,
         pictureDeps,
-    }: { leadInCounts: number; pictureDeps?: PropPictureModelDeps },
+        castPicks,
+    }: {
+        leadInCounts: number;
+        pictureDeps?: PropPictureModelDeps;
+        castPicks?: CastPicks;
+    },
 ): Promise<DrillImportResult & DrillAppendPlan> {
     const planned = await planDrillAppendInTransaction(db, show, {
         leadInCounts,
+        castPicks,
     });
     if (planned.refusals.length > 0)
         throw new Error(planned.refusals.join("\n"));
@@ -406,6 +490,7 @@ export async function addDrillToShow(
             leadInCounts,
             propModels: models,
             withoutPicture,
+            castPicks,
         }),
     );
 }

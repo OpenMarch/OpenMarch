@@ -12,7 +12,14 @@ describe("getWizardSteps for a drill", () => {
                 start: { mode: "importDrill" },
                 ensemble: { activity: "Marching Band" },
             }),
-        ).toEqual(["start", "project", "field", "frontEnsemble", "audio"]);
+        ).toEqual([
+            "start",
+            "project",
+            "sections",
+            "field",
+            "frontEnsemble",
+            "audio",
+        ]);
     });
 
     it("skips the Front ensemble step for a Winter Guard drill", () => {
@@ -22,6 +29,6 @@ describe("getWizardSteps for a drill", () => {
                 start: { mode: "importDrill" },
                 ensemble: { activity: "Winter Guard" },
             }),
-        ).toEqual(["start", "project", "field", "audio"]);
+        ).toEqual(["start", "project", "sections", "field", "audio"]);
     });
 });

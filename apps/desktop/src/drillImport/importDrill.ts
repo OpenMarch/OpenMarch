@@ -6,11 +6,13 @@ import {
 import { db } from "@/global/database/db";
 import { transactionWithHistory } from "@/db-functions/history";
 import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
+import type { PageNumbering } from "@/db-functions/timelinePageGrid";
 import {
     planDrillImport,
     withPropModels,
     type DrillImportPlan,
 } from "./planDrillImport";
+import type { CastPicks } from "./castMapping";
 import { writeDrillImportInTransaction } from "./writeDrillImport";
 import {
     makePropPictureModels,
@@ -30,10 +32,20 @@ export async function readDrillFile(
     return parseDrlDocument(bytes);
 }
 
-/** The drill's first set number, for page numbering: page 0 is named by the offset itself. */
-export function pageNumberOffsetOf(show: DrillShow): number {
+/**
+ * What the drill's first set is called, for page numbering: page 0 is named by these alone. The
+ * file's own number and letter when it has them, else the number the first set's name starts with.
+ */
+export function pageNumberingOf(show: DrillShow): PageNumbering {
+    if (show.firstSetNumber !== undefined)
+        return {
+            pageNumberOffset: show.firstSetNumber,
+            firstPageLetter: show.firstSetLetter,
+        };
     const first = parseInt(show.sets[0]?.name ?? "", 10);
-    return Number.isFinite(first) && first > 0 ? first : 0;
+    return {
+        pageNumberOffset: Number.isFinite(first) && first > 0 ? first : 0,
+    };
 }
 
 /**
@@ -45,7 +57,10 @@ export function pageNumberOffsetOf(show: DrillShow): number {
  */
 export async function importDrillShow(
     show: DrillShow,
-    { pictureDeps }: { pictureDeps?: PropPictureModelDeps } = {},
+    {
+        pictureDeps,
+        castPicks,
+    }: { pictureDeps?: PropPictureModelDeps; castPicks?: CastPicks } = {},
 ): Promise<DrillImportPlan> {
     const field = await getFieldPropertiesInTransaction({ tx: db });
     const planned = planDrillImport(show, {
@@ -55,7 +70,8 @@ export async function importDrillShow(
         ],
         pixelsPerStep: field.pixelsPerStep,
         stepSizeInches: field.stepSizeInches,
-        pageNumberOffset: pageNumberOffsetOf(show),
+        ...pageNumberingOf(show),
+        castPicks,
     });
     // Every prop of a new show is created, so every one wears its picture
     const { models, withoutPicture } = await makePropPictureModels(show, {

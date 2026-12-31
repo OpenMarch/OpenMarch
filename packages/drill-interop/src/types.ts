@@ -20,6 +20,14 @@ export interface DrillShow {
     supplemental: DrillPerformer[];
     /** Ordered formations ("sets"), each with the coordinates that define it. */
     sets: DrillSet[];
+    /**
+     * The number the source prints for the first set, less any letter (`43` for `43A`): a show in
+     * parts starts each part where the last left off, and some shows open on a set 0. Undefined
+     * when the file holds none.
+     */
+    firstSetNumber?: number;
+    /** The first set's letter (`A` for `43A`), when it has one. */
+    firstSetLetter?: string;
     /** The field boundary rectangle the coordinates are measured against. */
     field: DrillFieldBorder;
     /**
@@ -67,6 +75,11 @@ export interface DrillShow {
      * first set comes first, at count 0.
      */
     changes?: DrillPerformerChange[];
+    /**
+     * The source keeps performers' names apart from their instruments, so
+     * {@link DrillPerformer.section} is never a person's name (a `.drl`).
+     */
+    namesKeptApart?: true;
     /** Every picture in the package except the field surface. */
     images?: DrillShowImage[];
     /** The show's palette as CSS rgb() strings, in file order. */
@@ -225,7 +238,10 @@ export interface DrillPerformer {
     drill_prefix: string;
     /** Parsed numeric suffix from {@link label}, e.g. `3`. */
     drill_order: number;
-    /** Instrument or role as the source names it, e.g. `"Alto Sax"`, when known. */
+    /**
+     * Instrument or role as the source names it, e.g. `"Alto Sax"`, when known. A `.3dz` has one
+     * text for this that designers also type the performer's own name into.
+     */
     section?: string;
     /** Performer's name, when the source stores one. */
     name?: string;
@@ -277,15 +293,15 @@ export interface DrillSet {
     counts: number;
     /**
      * When true, this set is a lettered page after the set before it (`1A`, `54B`): OpenMarch's
-     * `pages.is_subset`. In `.3dz` files it marks a labeled hold; in `.drl` files a subset can
-     * move.
+     * `pages.is_subset`. In `.3dz` files it marks a labeled hold, or the set the reader adds for a
+     * move after the last named set; in `.drl` files a subset can move.
      */
     isSubset: boolean;
     /** Optional director note attached to the set. */
     notes?: string;
     /**
-     * Set by the reader when the file names no set here: the last frame anyone moves after the
-     * last named set.
+     * Set by the reader when the file has no set here: the opening formation when the first set
+     * comes later, or the last frame anyone moves after the last named set.
      */
     added?: true;
     /** Performer id -> position at this set, in source field units. */

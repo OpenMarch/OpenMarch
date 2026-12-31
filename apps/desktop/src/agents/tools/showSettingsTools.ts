@@ -110,6 +110,14 @@ const params = z
             .describe(
                 "The first page's number: 0 (the default) numbers pages 0, 1, 2; 1 starts at page 1.",
             ),
+        first_page_letter: z
+            .string()
+            .regex(/^[A-Z]{0,2}$/)
+            .nullable()
+            .optional()
+            .describe(
+                "The first page's letter after its number, for a show that opens on a lettered page: A with number 43 names the first pages 43A, 43B. Empty or null for none.",
+            ),
         measure_number_offset: z
             .number()
             .int()
@@ -211,6 +219,12 @@ const TOP_LEVEL: Record<Exclude<keyof Params, "performer_defaults">, Entry> = {
         "page_number_offset",
         "pageNumberOffset",
         "workspaceSettings.pageNumberOffset",
+        true,
+    ),
+    first_page_letter: topLevel(
+        "first_page_letter",
+        "firstPageLetter",
+        "workspaceSettings.firstPageLetter",
         true,
     ),
     measure_number_offset: topLevel(

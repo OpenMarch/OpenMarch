@@ -251,6 +251,7 @@ export function drlToDrillShow(doc: DrlDocument): DrillShow {
     return {
         title: doc.title || undefined,
         performers,
+        namesKeptApart: true,
         props,
         supplemental: [],
         sets,

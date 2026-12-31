@@ -196,7 +196,7 @@ The `.om` show itself is unchanged.
 - Where one arc runs into another in a trail, the join is marked smooth even
   when the two arcs meet at a cusp.
 - Shows move to their last frame. When someone is still moving after the last
-  named set, the reader adds a set `END` where the closing hold starts; the
+  named set, the reader adds a lettered set `END` where the closing hold starts; the
   hold is `trailingCounts`, a lettered page where everyone stands still on
   their spot at the hold's first frame. The hold ends where the file's `SYNC`
   count timing ends (at most 8 counts when the file has no `SYNC`), not on the

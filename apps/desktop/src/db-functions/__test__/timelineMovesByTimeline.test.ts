@@ -14,6 +14,7 @@ import {
 } from "@/timeline/timelineStore";
 import { performUndo, transactionWithHistory } from "../history";
 import { TimelineWriteError } from "../timelineErrors";
+import { readPageGrid } from "../timelinePageGrid";
 import { createTimelinesInTransaction } from "../timelines";
 import { createTimelineAssignmentsInTransaction } from "../timelineAssignments";
 import { createTimelineTransitionsInTransaction } from "../timelineTransitions";
@@ -703,6 +704,27 @@ describeDbTests("moving marchers in an edit window (UI-10)", (it) => {
                     moves: [{ marcherId: 6, x: 10, y: 10 }],
                 }),
         );
+    });
+
+    it("names a lettered first page, and letters on from it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await setUp(db);
+        const letter = async (firstPageLetter: string) => {
+            await db.delete(schema.workspace_settings);
+            await db.insert(schema.workspace_settings).values({
+                id: 1,
+                json_data: JSON.stringify({
+                    pageNumberOffset: 43,
+                    firstPageLetter,
+                }),
+            });
+            return (await readPageGrid(db)).pages[0]!.name;
+        };
+        expect(await letter("A")).toBe("43A");
+        // A stored value that isn't a letter is no letter, and keeps the number
+        expect(await letter("a1")).toBe("43");
     });
 
     /** Marcher 5's assignments in `timelineIds`, to check that a pass-through keeps them. */
