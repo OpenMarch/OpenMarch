@@ -37,9 +37,8 @@ export function recordingClip(
     };
 }
 
-/** A clip with its samples, in whole show samples */
-export interface PlacedClip {
-    readonly channels: readonly Float32Array[];
+/** Where a clip is heard, in whole show samples */
+export interface ClipSpan {
     /** The show sample of the recording's first sample */
     readonly start: number;
     /** The show samples it is heard at: `begin` up to, not including, `end` */
@@ -49,25 +48,30 @@ export interface PlacedClip {
     readonly fade: number;
 }
 
+/** A span with its recording's samples */
+export interface PlacedClip extends ClipSpan {
+    readonly channels: readonly Float32Array[];
+}
+
 /**
- * A clip in samples, or null when none of it is heard. Times round toward show time zero, so an
- * offset moves a recording by as many samples later as it does earlier.
+ * A clip of a recording `length` samples long, in show samples, or null when none of it is
+ * heard. Times round toward show time zero, so an offset moves a recording by as many samples
+ * later as it does earlier.
  */
 export function placeClip(
     clip: AudioClip,
-    channels: readonly Float32Array[],
+    length: number,
     sampleRate: number,
-): PlacedClip | null {
+): ClipSpan | null {
     const sample = (seconds: number) => Math.trunc(seconds * sampleRate);
     const start = sample(clip.start);
-    const recordingEnd = start + (channels[0]?.length ?? 0);
+    const recordingEnd = start + length;
     const to = sample(clip.to);
     const cut = to < recordingEnd;
     const begin = Math.max(start, sample(clip.from));
     const end = cut ? to : recordingEnd;
     if (end <= begin) return null;
     return {
-        channels,
         start,
         begin,
         end,

@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AudioFile from "@/global/classes/AudioFile";
 import { recordingClip } from "@/timeline/audioClips";
+import { clipsEnvelope, loudness } from "@/timeline/audioEnvelope";
 import { useShowMusic } from "../audio/useShowMusic";
 
 const { workers } = vi.hoisted(() => ({ workers: [] as FakeWorker[] }));
@@ -37,13 +38,16 @@ vi.mock("@/workers/audioEnvelope.worker.ts?worker", () => ({
     },
 }));
 
-const envelope = (seconds: number) => ({
-    peaks: new Float32Array(1),
-    rate: 200,
-    seconds,
-});
-
 const channels = [new Float32Array([0.5]), new Float32Array([0.25])];
+const measured = loudness(channels, 44100);
+/** The envelope of those samples placed at `offset` */
+const envelope = (offset: number, minimumDuration = 20, key = 1) =>
+    clipsEnvelope({
+        clips: [recordingClip(key, offset)],
+        recordings: new Map([[key, measured]]),
+        sampleRate: 44100,
+        minimumDuration,
+    });
 const decoded = {
     numberOfChannels: 2,
     sampleRate: 44100,
@@ -96,8 +100,8 @@ async function worker(n = 0): Promise<FakeWorker> {
 }
 const answer = (from: FakeWorker, data: unknown) =>
     act(async () => from.onmessage!({ data }));
-const loaded = (from: FakeWorker, seconds = 1) =>
-    answer(from, { type: "loaded", channels, envelope: envelope(seconds) });
+const loaded = (from: FakeWorker) =>
+    answer(from, { type: "loaded", channels, loudness: measured });
 const sent = (engine: ReturnType<typeof newEngine>) =>
     engine.send.mock.calls.map(([message]) => message);
 
@@ -114,14 +118,7 @@ describe("useShowMusic", () => {
     it("reads and decodes the music once, then sends it and where it goes", async () => {
         const { engine, result } = show();
         const first = await worker();
-        expect(first.requests[0]).toEqual({
-            type: "load",
-            key: 1,
-            channels,
-            sampleRate: 44100,
-            clips: [recordingClip(1, 0.5)],
-            minimumDuration: 20,
-        });
+        expect(first.requests[0]).toEqual({ channels, sampleRate: 44100 });
         expect(result.current.loaded).toBe(false);
         expect(result.current.processing).toBe(true);
         await loaded(first);
@@ -132,41 +129,40 @@ describe("useShowMusic", () => {
         expect(result.current).toEqual({
             loaded: true,
             processing: false,
-            envelope: envelope(1),
+            envelope: envelope(0.5),
             failed: false,
         });
+        expect(first.terminated).toBe(true);
         expect(read).toHaveBeenCalledOnce();
         expect(decode).toHaveBeenCalledOnce();
     });
 
     it("moves the music without reading, decoding or copying it again", async () => {
-        const { engine, change, result, first } = await playing();
+        const { engine, change, result } = await playing();
         await change({ offsetSeconds: -1 });
         expect(sent(engine)).toEqual([
             { type: "clips", clips: [recordingClip(1, -1)] },
         ]);
         expect(result.current.processing).toBe(false);
-        expect(first.requests[1]).toEqual({
-            type: "measure",
-            clips: [recordingClip(1, -1)],
-            minimumDuration: 20,
-        });
-        await answer(first, { type: "measured", envelope: envelope(2) });
-        expect(result.current.envelope).toEqual(envelope(2));
+        expect(result.current.envelope).toEqual(envelope(-1));
         expect(read).toHaveBeenCalledOnce();
         expect(decode).toHaveBeenCalledOnce();
         expect(workers).toHaveLength(1);
     });
 
-    it("only measures again when the show gets longer", async () => {
-        const { engine, change, first } = await playing();
+    it("only lengthens the envelope when the show gets longer", async () => {
+        const { engine, change, result } = await playing();
         await change({ minimumDuration: 30 });
         expect(sent(engine)).toEqual([]);
-        expect(first.requests[1]).toMatchObject({
-            type: "measure",
-            minimumDuration: 30,
-        });
+        expect(result.current.envelope).toEqual(envelope(0.5, 30));
         expect(read).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the same envelope while nothing about it changes", async () => {
+        const { change, result } = await playing();
+        const before = result.current.envelope;
+        await change({ onUnreadable: vi.fn() });
+        expect(result.current.envelope).toBe(before);
     });
 
     it("uses where the music moved to while it was being read", async () => {
@@ -178,31 +174,23 @@ describe("useShowMusic", () => {
             type: "clips",
             clips: [recordingClip(1, 3)],
         });
-        // Measured where it no longer is, so not shown
-        expect(result.current.envelope).toBeNull();
-        expect(first.requests[1]).toMatchObject({
-            type: "measure",
-            clips: [recordingClip(1, 3)],
-        });
-        await answer(first, { type: "measured", envelope: envelope(4) });
-        expect(result.current.envelope).toEqual(envelope(4));
+        expect(result.current.envelope).toEqual(envelope(3));
     });
 
     it("lets go of the file before when another is picked", async () => {
-        const { engine, change, result, first } = await playing();
+        const { engine, change, result } = await playing();
         await change({ selectedAudioFile: file(2) });
         const second = await worker(1);
         // The music and lane before stay until the new one is in
-        expect(first.terminated).toBe(false);
-        expect(result.current.envelope).toEqual(envelope(1));
-        await loaded(second, 7);
+        expect(sent(engine)).toEqual([]);
+        expect(result.current.envelope).toEqual(envelope(0.5));
+        await loaded(second);
         expect(sent(engine)).toEqual([
             { type: "removeSource", key: 1 },
             { type: "source", key: 2, channels },
             { type: "clips", clips: [recordingClip(2, 0.5)] },
         ]);
-        expect(first.terminated).toBe(true);
-        expect(result.current.envelope).toEqual(envelope(7));
+        expect(result.current.envelope).toEqual(envelope(0.5, 20, 2));
     });
 
     it("sends nothing from a file another has replaced before it was read", async () => {
@@ -219,12 +207,11 @@ describe("useShowMusic", () => {
     });
 
     it("plays a file that can't be decoded as silence, and says so once", async () => {
-        const { engine, change, result, first } = await playing();
+        const { engine, change, result } = await playing();
         decode.mockRejectedValue(new Error("not audio"));
         await change({ selectedAudioFile: file(2) });
         await waitFor(() => expect(result.current.failed).toBe(true));
         expect(sent(engine)).toEqual([{ type: "removeSource", key: 1 }]);
-        expect(first.terminated).toBe(true);
         expect(result.current).toMatchObject({
             loaded: true,
             processing: false,
@@ -246,7 +233,7 @@ describe("useShowMusic", () => {
     });
 
     it("keeps the music when the same file can't be read again", async () => {
-        const { engine, change, result, first } = await playing();
+        const { engine, change, result } = await playing();
         read.mockRejectedValue(new Error("busy"));
         await change({ selectedAudioFile: file(1) });
         await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
@@ -254,25 +241,31 @@ describe("useShowMusic", () => {
         expect(sent(engine)).toEqual([
             { type: "clips", clips: [recordingClip(1, 1)] },
         ]);
-        expect(first.terminated).toBe(false);
-        expect(first.requests[1]).toMatchObject({ type: "measure" });
+        expect(result.current.envelope).toEqual(envelope(1));
         expect(result.current.failed).toBe(false);
         expect(unreadable).not.toHaveBeenCalled();
     });
 
     it("sends the music to a new engine, which has none", async () => {
-        const { change, result, first } = await playing();
+        const { change, result } = await playing();
         await change({ engine: null as never });
-        expect(first.terminated).toBe(true);
         expect(result.current.loaded).toBe(false);
+        expect(result.current.envelope).toEqual(envelope(0.5));
         const engine = newEngine();
         await change({ engine });
         await loaded(await worker(1));
-        expect(sent(engine)[0]).toMatchObject({ type: "source", key: 1 });
+        // Clips of a recording it hasn't been sent are silent; then both arrive
+        const clips = { type: "clips", clips: [recordingClip(1, 0.5)] };
+        expect(sent(engine)).toEqual([
+            clips,
+            { type: "source", key: 1, channels },
+            clips,
+        ]);
     });
 
-    it("lets go of its worker when the player goes", async () => {
-        const { unmount, first } = await playing();
+    it("ends a worker still measuring when the player goes", async () => {
+        const { unmount } = show();
+        const first = await worker();
         unmount();
         expect(first.terminated).toBe(true);
     });

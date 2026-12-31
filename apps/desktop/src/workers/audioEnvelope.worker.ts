@@ -1,65 +1,34 @@
 /**
- * Web Worker that measures the waveform lane's envelope off the main thread. It keeps each
- * recording's loudness, so a recording that moves is measured again without its samples.
+ * Web Worker that measures a decoded recording's loudness off the main thread, for the waveform
+ * lane's envelope. It answers once; whoever started it ends it.
  */
-import type { AudioClip } from "@/timeline/audioClips";
-import {
-    clipsEnvelope,
-    loudness,
-    type AudioEnvelope,
-} from "@/timeline/audioEnvelope";
+import { loudness, type Loudness } from "@/timeline/audioEnvelope";
 
-/** Where the recordings go and how long the show is, at least */
-interface Placement {
-    clips: AudioClip[];
-    minimumDuration: number;
+export interface LoudnessRequest {
+    /** A decoded recording. Its samples come back with its loudness */
+    channels: Float32Array[];
+    sampleRate: number;
 }
 
-export type EnvelopeRequest = Placement &
-    (
-        | {
-              /** A decoded recording. Its samples come back with the envelope */
-              type: "load";
-              key: number;
-              channels: Float32Array[];
-              sampleRate: number;
-          }
-        | { type: "measure" }
-    );
-
-export type EnvelopeResponse =
-    | { type: "loaded"; channels: Float32Array[]; envelope: AudioEnvelope }
-    | { type: "measured"; envelope: AudioEnvelope }
+export type LoudnessResponse =
+    | { type: "loaded"; channels: Float32Array[]; loudness: Loudness }
     | { type: "error"; message: string };
 
-const recordings = new Map<number, Float32Array>();
-let sampleRate = 0;
-
-onmessage = (e: MessageEvent<EnvelopeRequest>) => {
+onmessage = (e: MessageEvent<LoudnessRequest>) => {
     try {
-        const request = e.data;
-        if (request.type === "load") {
-            sampleRate = request.sampleRate;
-            recordings.set(request.key, loudness(request.channels));
-        }
-        const envelope = clipsEnvelope({
-            clips: request.clips,
-            loudness: recordings,
-            sampleRate,
-            minimumDuration: request.minimumDuration,
-        });
-        const response: EnvelopeResponse =
-            request.type === "load"
-                ? { type: "loaded", channels: request.channels, envelope }
-                : { type: "measured", envelope };
+        const { channels, sampleRate } = e.data;
+        const measured = loudness(channels, sampleRate);
+        const response: LoudnessResponse = {
+            type: "loaded",
+            channels,
+            loudness: measured,
+        };
         // Transfer the buffers to avoid copying
-        const transfer: Transferable[] = [envelope.peaks.buffer];
-        if (request.type === "load")
-            for (const channel of request.channels)
-                transfer.push(channel.buffer);
-        postMessage(response, { transfer });
+        postMessage(response, {
+            transfer: [measured.peaks.buffer, ...channels.map((c) => c.buffer)],
+        });
     } catch (error) {
-        const response: EnvelopeResponse = {
+        const response: LoudnessResponse = {
             type: "error",
             message: error instanceof Error ? error.message : "Unknown error",
         };

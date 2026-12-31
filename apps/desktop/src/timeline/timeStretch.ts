@@ -210,11 +210,10 @@ export class StretchPlayer {
     private place(): void {
         this.placed = this.clips.flatMap((clip) => {
             const channels = this.sources.get(clip.source);
-            return (
-                (channels?.length &&
-                    placeClip(clip, channels, this.sampleRate)) ||
-                []
-            );
+            const span =
+                channels?.length &&
+                placeClip(clip, channels[0]!.length, this.sampleRate);
+            return span ? { ...span, channels } : [];
         });
         let channels = 1;
         for (const source of this.sources.values())

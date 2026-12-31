@@ -1,23 +1,25 @@
 /**
  * The show's music in the playback engine: the selected file read, decoded and sent once, and
  * where it goes sent again each time it moves, which reads and copies nothing. Also the waveform
- * lane's envelope, measured by a worker that lives as long as the music does.
+ * lane's envelope, joined again from the music's loudness each time it moves.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type AudioFile from "@/global/classes/AudioFile";
 import { recordingClip } from "@/timeline/audioClips";
-import type { AudioEnvelope } from "@/timeline/audioEnvelope";
+import { clipsEnvelope } from "@/timeline/audioEnvelope";
 import type { StretchMessage } from "@/timeline/timeStretchMessages";
-import type { EnvelopeRequest } from "@/workers/audioEnvelope.worker";
-import { readMusic, type Placement } from "./readMusic";
+import { readMusic, type LoadedMusic } from "./readMusic";
 
-/** The music the engine has, and the worker that keeps its loudness */
-interface Music {
-    /** The audio file's id, which the engine and the worker hold its samples under */
+/** The music last read, but for its samples, which the engine has */
+interface Music extends Omit<LoadedMusic, "channels"> {
+    /** The audio file's id, which the engine holds the samples under */
     key: number;
-    worker: Worker;
-    /** Where it was to go when it was read, which its first envelope is for */
-    measured: Placement;
+}
+
+/** Where the music goes and how long the show is: a change to these reads nothing again */
+interface Placement {
+    offsetSeconds: number;
+    minimumDuration: number;
 }
 
 interface Engine {
@@ -48,10 +50,10 @@ export function useShowMusic({
     // The engine has the music, or plays it as silence
     const [loaded, setLoaded] = useState(false);
     const [processing, setProcessing] = useState(false);
-    const [envelope, setEnvelope] = useState<AudioEnvelope | null>(null);
     const [failed, setFailed] = useState(false);
     const [music, setMusic] = useState<Music | null>(null);
-    const musicRef = useRef<Music | null>(null);
+    // The recording the engine has
+    const sourceRef = useRef<number | null>(null);
     // The file whose music the engine has, or plays as silence
     const loadedFileId = useRef<number | null>(null);
 
@@ -66,22 +68,14 @@ export function useShowMusic({
         onUnreadableRef.current = onUnreadable;
     }, [placement, onUnreadable]);
 
-    // Takes `next` as the music, ending the worker of the one before
-    const keep = useCallback((next: Music | null) => {
-        if (musicRef.current?.worker !== next?.worker)
-            musicRef.current?.worker.terminate();
-        musicRef.current = next;
-        setMusic(next);
-    }, []);
-
-    // Another engine has none of it
+    // Another engine has none of it. The envelope stays until the file is read again
     useEffect(
         () => () => {
-            keep(null);
+            sourceRef.current = null;
             loadedFileId.current = null;
             setLoaded(false);
         },
-        [engine, keep],
+        [engine],
     );
 
     // The file already reported as one that can't play: one message is enough however often it
@@ -101,11 +95,12 @@ export function useShowMusic({
         const asked = placementRef.current;
         unread.current = null;
 
-        // Lets the engine drop the file before, once it isn't `next`
-        const removeBefore = (next: number | null) => {
-            const before = musicRef.current;
-            if (before && before.key !== next)
-                engine.send({ type: "removeSource", key: before.key });
+        // Has the engine drop the recording it had, when `next` isn't the same one
+        const replaceSource = (next: number | null) => {
+            const before = sourceRef.current;
+            if (before !== null && before !== next)
+                engine.send({ type: "removeSource", key: before });
+            sourceRef.current = next;
         };
 
         // Music that can't play is silent: Play still runs the show and its metronome, and the
@@ -115,45 +110,46 @@ export function useShowMusic({
             if (reportedFileId.current !== key) onUnreadableRef.current();
             reportedFileId.current = key;
             loadedFileId.current = key;
-            removeBefore(null);
-            keep(null);
+            replaceSource(null);
+            setMusic(null);
             unread.current = asked;
-            setEnvelope(null);
             setFailed(true);
             setLoaded(true);
             setProcessing(false);
         };
 
-        const cancel = readMusic(audioContext, selectedAudioFile, asked, {
-            decoding: () => setProcessing(true),
-            loaded: (worker, { channels, envelope }) => {
-                removeBefore(key);
-                engine.send(
-                    { type: "source", key, channels },
-                    channels.map((c) => c.buffer as ArrayBuffer),
-                );
-                keep({ key, worker, measured: asked });
-                // If the music moved while it was read, the measure that follows is the one to show
-                if (asked === placementRef.current) setEnvelope(envelope);
-                loadedFileId.current = key;
-                setLoaded(true);
-                setProcessing(false);
+        const cancel = readMusic(
+            audioContext,
+            selectedAudioFile,
+            asked.minimumDuration,
+            {
+                decoding: () => setProcessing(true),
+                loaded: ({ channels, ...measured }) => {
+                    replaceSource(key);
+                    engine.send(
+                        { type: "source", key, channels },
+                        channels.map((c) => c.buffer as ArrayBuffer),
+                    );
+                    setMusic({ key, ...measured });
+                    loadedFileId.current = key;
+                    setLoaded(true);
+                    setProcessing(false);
+                },
+                unplayable: playWithoutMusic,
+                // A failed read of the file already loaded keeps its music. Another file's
+                // must not play on under this one's name
+                unread: (error) => {
+                    if (loadedFileId.current !== key) playWithoutMusic(error);
+                    else console.error("Audio read error", error);
+                },
             },
-            measured: setEnvelope,
-            unplayable: playWithoutMusic,
-            // A failed read of the file already loaded keeps its music. Another file's must
-            // not play on under this one's name
-            unread: (error) => {
-                if (loadedFileId.current !== key) playWithoutMusic(error);
-                else console.error("Audio read error", error);
-            },
-        });
+        );
 
         return () => {
             cancel();
             setProcessing(false);
         };
-    }, [audioContext, engine, selectedAudioFile, ready, retries, keep]);
+    }, [audioContext, engine, selectedAudioFile, ready, retries]);
 
     // A file that couldn't be read is tried again after an offset or length change
     useEffect(() => {
@@ -164,6 +160,7 @@ export function useShowMusic({
 
     // Moving the music sends only where it goes
     useEffect(() => {
+        // A new engine gets these before the file is read for it again: silent until then
         if (engine && music)
             engine.send({
                 type: "clips",
@@ -171,16 +168,18 @@ export function useShowMusic({
             });
     }, [engine, music, offsetSeconds]);
 
-    // ...and measures the envelope again
-    useEffect(() => {
-        if (!music || music.measured === placement) return;
-        const request: EnvelopeRequest = {
-            type: "measure",
-            clips: [recordingClip(music.key, placement.offsetSeconds)],
-            minimumDuration: placement.minimumDuration,
-        };
-        music.worker.postMessage(request);
-    }, [music, placement]);
+    // ...and joins the envelope again
+    const envelope = useMemo(
+        () =>
+            music &&
+            clipsEnvelope({
+                clips: [recordingClip(music.key, offsetSeconds)],
+                recordings: new Map([[music.key, music.loudness]]),
+                sampleRate: music.sampleRate,
+                minimumDuration,
+            }),
+        [music, offsetSeconds, minimumDuration],
+    );
 
     return { loaded, processing, envelope, failed };
 }

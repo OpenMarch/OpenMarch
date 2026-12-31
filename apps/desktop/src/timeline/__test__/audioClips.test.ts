@@ -28,12 +28,14 @@ function read(
 const place = (
     clip: { start?: number; from?: number; to?: number },
     channels: Float32Array[],
-) =>
-    placeClip(
+): PlacedClip | null => {
+    const span = placeClip(
         { source: 1, start: 0, from: 0, to: Infinity, ...clip },
-        channels,
+        channels[0]?.length ?? 0,
         RATE,
     );
+    return span && { ...span, channels };
+};
 
 describe("recordingClip", () => {
     it("places the whole recording at its offset, heard from the show's start", () => {

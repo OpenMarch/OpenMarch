@@ -42,13 +42,15 @@ const envelopeOf = (
 ) =>
     clipsEnvelope({
         clips: [recordingClip(1, 0)],
-        loudness: new Map([
+        recordings: new Map([
             [
                 1,
                 loudness(
                     Array.from({ length: buffer.numberOfChannels }, (_, c) =>
                         buffer.getChannelData(c),
                     ),
+                    buffer.sampleRate,
+                    rate,
                 ),
             ],
         ]),
