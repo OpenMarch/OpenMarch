@@ -183,7 +183,7 @@ describe("a prop's turn is its Facing (ADR 0015, 2026-12-05)", () => {
             });
         });
 
-        it("has nowhere to go past the stored beats", () => {
+        it("has nowhere to go past the last beat it is given", () => {
             expect(propTurnTarget(beats, 40, 5)).toBeNull();
         });
     });
@@ -255,6 +255,42 @@ describe("a prop's turn is its Facing (ADR 0015, 2026-12-05)", () => {
                             );
                             expect(turned).toBeLessThanOrEqual(195 + 1e-6);
                         });
+
+        for (const perCount of [22.5, -22.5, 9])
+            it(`turns 15° on a ${perCount}° a count circle one count past the last stored one, without spinning (#1382)`, () => {
+                const shownShow = setup(perCount, 40);
+                const longer = setup(perCount, 41);
+                const at = shownShow.beats.length;
+                const shown = -propTurns(
+                    shownShow.beats,
+                    [shownShow.travel],
+                    [PROP],
+                    shownShow.travelHeadings,
+                ).get(PROP)!(at);
+                const degrees = handTurnDegrees({
+                    beats: longer.beats,
+                    shownBeats: shownShow.beats,
+                    cues: [shownShow.travel],
+                    travelHeadings: shownShow.travelHeadings,
+                    marcherId: PROP,
+                    playhead: at,
+                    beatId: longer.beats[at]!.id,
+                    transition: 8,
+                    degrees: shown + 15,
+                });
+                const after = propTurns(
+                    longer.beats,
+                    [
+                        longer.travel,
+                        cue(2, longer.beats[at]!.id, degrees, [PROP], 8),
+                    ],
+                    [PROP],
+                    longer.travelHeadings,
+                ).get(PROP)!;
+                expect(Math.abs(after(at) - after(at - 7))).toBeLessThanOrEqual(
+                    195 + 1e-6,
+                );
+            });
 
         it("keeps the spins of a prop that isn't following its path", () => {
             const s = setup(22.5);
