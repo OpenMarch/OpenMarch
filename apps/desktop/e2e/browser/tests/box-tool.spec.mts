@@ -5,6 +5,7 @@ import {
     drawnMarchers,
     emulateTouchScreen,
     openSettings,
+    openToolbarTab,
     expectCanvasMatchesShow,
     goTo,
     penDrag,
@@ -931,7 +932,12 @@ const editorOpacity = (page: Page) =>
 
 test("change: the floating editor fades with the pointer away, and is solid over the box, over the editor, with focus inside it and with its menu open", async ({
     show,
+    touchScreen,
 }) => {
+    test.skip(
+        touchScreen,
+        "Fades by hover: nothing fades where nothing can hover",
+    );
     const { page } = show;
     const { pressed, released } = await drawBox(show);
     await page.mouse.move(5, 500);
@@ -1107,7 +1113,12 @@ test("change: the knob turns in 15° steps, as the field's rotate handle does, i
 
 test("change: the open box's controls fade while the pointer is away from it, and come back over it or a handle", async ({
     show,
+    touchScreen,
 }) => {
+    test.skip(
+        touchScreen,
+        "Fades by hover: nothing fades where nothing can hover",
+    );
     const { page } = show;
     const { grid } = await drawBox(show);
     const S = grid.pixelsPerStep;
@@ -1359,7 +1370,7 @@ for (const [how, start] of [
     [
         "the Shapes tab",
         async (page: Page) => {
-            await page.getByRole("tab", { name: "Shapes" }).click();
+            await openToolbarTab(page, "Shapes");
             await page.getByTestId("shapes-tab-block").click();
         },
     ],
@@ -1736,7 +1747,12 @@ test("a selected box's handle stretches it and saves at once, as one undo step",
 
 test("change: a selected placed box is calm with the pointer away, shows its controls over it, during a handle drag and with keyboard focus in its editor, and its editor fades as the open box's does (#430)", async ({
     show,
+    touchScreen,
 }) => {
+    test.skip(
+        touchScreen,
+        "Fades by hover: nothing fades where nothing can hover",
+    );
     const { page } = show;
     await placeBox(show);
     const grid = await fieldGrid(show);
@@ -4290,10 +4306,10 @@ async function settledPan(page: Page): Promise<Point> {
     }
 }
 
-/** Right-drags the field by (dx, dy) from near its bottom left, away from the box */
+/** Right-drags the field by (dx, dy) from its bottom left, away from the box and above the touch pill */
 async function panField(page: Page, dx: number, dy: number) {
     const field = await fieldRect(page);
-    const from = { x: field.x + 40, y: field.y + field.height - 40 };
+    const from = { x: field.x + 40, y: field.y + field.height - 90 };
     await page.mouse.move(from.x, from.y);
     await page.mouse.down({ button: "right" });
     await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
