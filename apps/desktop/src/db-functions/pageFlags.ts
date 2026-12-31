@@ -356,7 +356,10 @@ export async function deletePageFlagsInTransaction({
     return deleted;
 }
 
-/** Deletes page flags (UI-9) as one undoable edit. See `deletePageFlagsInTransaction`. */
+/**
+ * Deletes page flags (UI-9) as one undoable edit, after the flag moves sent before it. See
+ * `deletePageFlagsInTransaction`.
+ */
 export async function deletePageFlags({
     db,
     pageIds,
@@ -365,6 +368,7 @@ export async function deletePageFlags({
     pageIds: ReadonlySet<number>;
 }): Promise<DatabasePage[]> {
     if (![...pageIds].some((id) => id !== FIRST_PAGE_ID)) return [];
+    askToWriteWaitingFlagMoves();
     return await transactionWithHistory(
         db,
         "deletePageFlags",
@@ -762,6 +766,17 @@ class NoFlagMove extends Error {
 const waitingFlagMoves: { askToWrite: () => void }[] = [];
 /** How many flag moves have asked for their turn to write and aren't over */
 let flagMovesBeingWritten = 0;
+
+/**
+ * Asks for the writes of the flag moves still waiting for a turn, in the order they were sent. A
+ * page delete calls it right before asking for its own: arrow key steps are saved one at a time, so
+ * the delete would get in front of the last of them, and an undo pressed after it would take back a
+ * step instead of the delete. It doesn't wait for them, as an undo pressed meanwhile would then get
+ * in front of the delete.
+ */
+export const askToWriteWaitingFlagMoves = (): void => {
+    for (const { askToWrite } of waitingFlagMoves.splice(0)) askToWrite();
+};
 
 /**
  * Runs a flag move as one undoable edit, after a turn in the edit queue for each of `reads`. A

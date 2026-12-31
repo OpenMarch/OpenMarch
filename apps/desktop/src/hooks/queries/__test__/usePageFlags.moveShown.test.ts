@@ -23,7 +23,11 @@ vi.mock("@/db-functions", async (original) => ({
     ...(await original<object>()),
     getPages: async () => [{ flag: rows.flag }],
     getBeats: async () => [],
-    getUtility: async () => ({}),
+}));
+// The refresh reads the utility row itself, as `getUtility` would wait for the lock it holds
+vi.mock("@/global/database/db", async (original) => ({
+    ...(await original<object>()),
+    db: { query: { utility: { findFirst: async () => ({}) } } },
 }));
 
 /** A dragged flag is drawn at its drop until the move settles, so the pages have to be there first */
