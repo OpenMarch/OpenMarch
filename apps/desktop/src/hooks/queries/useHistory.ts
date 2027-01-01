@@ -8,6 +8,7 @@ import {
 import { db } from "@/global/database/db";
 import { useEffect } from "react";
 import {
+    type Query,
     QueryClient,
     queryOptions,
     useMutation,
@@ -16,7 +17,10 @@ import {
 } from "@tanstack/react-query";
 import { safelyInvalidateQueries } from "./utils";
 import { takeStoredCounts } from "@/db-functions/endlessCounts";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    subscribeRollbacks,
+} from "@/db-functions/history";
 import { invalidatePageQueries } from "./usePages";
 import { measureKeys } from "./useMeasures";
 import { allMarcherRowsQueryOptions } from "./useMarchers";
@@ -33,7 +37,10 @@ import { getSelectedPage, selectedPageSync } from "@/stores/SelectedPageStore";
 import { setSelectedMarchers as setStoreSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     type HistoryIssue,
+    historyWentToSince,
     issueHistoryAction,
+    type PendingHistoryFocus,
+    recordHistoryWentTo,
     setPendingHistoryFocus,
     useHistoryFocusStore,
     userActedSince,
@@ -44,7 +51,11 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { getIsPlaying } from "@/stores/IsPlayingStore";
-import { pageFlags, type FlagPage } from "@/timeline/timelinePlayhead";
+import {
+    pageAtPlayhead,
+    pageFlags,
+    type FlagPage,
+} from "@/timeline/timelinePlayhead";
 
 const KEY_BASE = "history";
 
@@ -84,6 +95,40 @@ export const refreshAfterStoredCounts = (qc: QueryClient): (() => void) =>
         if (takeStoredCounts())
             void invalidatePageQueries(qc).then(() =>
                 qc.invalidateQueries({ queryKey: measureKeys.all() }),
+            );
+    });
+
+/**
+ * Reads again each query that was read while an edit was open that then rolled back
+ * (`subscribeRollbacks`). One not on screen is read when it next shows. Returns the unsubscribe.
+ */
+export const rereadAfterRollbacks = (qc: QueryClient): (() => void) =>
+    subscribeRollbacks((since) => {
+        const reread = (queries: readonly Query[]) => {
+            // All are stale before any is read, as one built from others takes theirs from the cache
+            for (const query of queries) query.invalidate();
+            // Each by its own key: the 3D View reads everything again for a call without one
+            for (const { queryKey } of queries)
+                void qc.invalidateQueries({ queryKey, exact: true });
+        };
+        const queries = qc.getQueryCache().getAll();
+        const read = queries.filter(
+            ({ state }) =>
+                state.fetchStatus === "idle" &&
+                (state.dataUpdatedAt >= since || state.errorUpdatedAt >= since),
+        );
+        // One still reading is left to answer first: started over now, one built from others could
+        // join a read of theirs that began in the edit
+        const reading = queries.filter((q) => q.state.fetchStatus !== "idle");
+        for (const query of reading) {
+            const answered = () => reread([query]);
+            query.promise?.then(answered, answered);
+        }
+        reread(read);
+        // Once more after those, as one of these built from them has just joined such a read
+        if (reading.length > 0)
+            void Promise.allSettled(reading.map((q) => q.promise)).then(() =>
+                reread(read),
             );
     });
 
@@ -184,23 +229,40 @@ const selectedPageBoxNow = (
 };
 
 /**
- * An undo or redo that goes to the page already selected and grows or shrinks it (a page deleted
- * next to it, or brought back): when that page's box was the window as the action started, its
- * box at the new size is selected, as the edit itself selected it (#1553). The timeline page
- * bridge goes to a page only when another one is selected, so it doesn't here, and the old
- * window would match no page box. A window changed since, playback and an isolated move are left
- * alone, as the bridge leaves them.
+ * When the selected page's box was the window as an undo or redo started, the box of the page it
+ * goes to is selected, at its size now. The timeline page bridge goes to a page only when another
+ * one is selected and the playhead isn't already on it, so without this the old window stays:
+ *
+ * - The same page, grown or shrunk (a page deleted next to it, or brought back), keeps its box
+ *   selected, as the edit itself selected it (#1553).
+ * - A page brought back with the playhead already on its flag is selected whole, not left inside
+ *   the window of the page before it that had grown over it.
+ *
+ * In a quick run of them, the window can instead be the box an earlier one selected after this one
+ * was asked for. Any other window (a move's clip over the same counts too), playback and an
+ * isolated move are left alone, as the bridge leaves them.
  */
 const followSelectedPageBox = (
     pages: readonly FlagPage[],
-    before: SelectedPageBox,
+    { pageId, pageBox, issued }: PendingHistoryFocus,
+    /** Whether another page was selected, so the bridge may go to this one */
+    pageChanged: boolean,
 ) => {
+    const box = pageBoxOf(pages, pageId);
+    if (!box) return;
     const store = useTimelineSelectionStore.getState();
     if (getIsPlaying() || store.isolation) return;
-    if (!selectionIsRange(store.selection, before.start, before.end)) return;
-    const box = pageBoxOf(pages, before.pageId);
-    if (!box || (box.start === before.start && box.end === before.end)) return;
-    store.selectRange(box.start, box.end);
+    const earlier = issued && historyWentToSince(issued);
+    const isWindow = (b: SelectedPageBox | undefined) =>
+        b !== undefined &&
+        store.windowTimelineId === null &&
+        selectionIsRange(store.selection, b.start, b.end);
+    const follows = isWindow(pageBox) || isWindow(earlier);
+    const bridgeGoes =
+        pageChanged && pageAtPlayhead(pages, store.playheadBeat)?.id !== pageId;
+    // Only a box an undo or redo selects: a window the user chose over the same counts isn't its
+    if (follows || bridgeGoes) recordHistoryWentTo(box);
+    if (follows && !isWindow(box)) store.selectRange(box.start, box.end);
 };
 
 /** Undoes or redoes one step in the database (an open Set order closes instead). */
@@ -349,10 +411,9 @@ export const usePerformHistoryAction = () => {
         const page = pages?.find((p) => p.id === focus.pageId);
         if (!page) return;
         setPendingHistoryFocus(null);
-        if (selectedPageContext?.selectedPage?.id !== page.id)
-            setSelectedPage(page);
-        else if (focus.pageBox?.pageId === page.id)
-            followSelectedPageBox(pages, focus.pageBox);
+        const pageChanged = selectedPageContext?.selectedPage?.id !== page.id;
+        if (pageChanged) setSelectedPage(page);
+        followSelectedPageBox(pages, focus, pageChanged);
         if (focus.marcherIds)
             selectHistoryMarchers(focus.marcherIds, qc, ports);
         // eslint-disable-next-line react-hooks/exhaustive-deps

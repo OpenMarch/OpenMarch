@@ -7,6 +7,11 @@ import {
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
+import {
+    listHistorySteps,
+    resetHistorySteps,
+} from "@/db-functions/historySteps";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
 import { usePreviewModeStore } from "@/stores/PreviewModeStore";
@@ -18,6 +23,8 @@ afterEach(() => {
     useEditorModeStore.setState({ mode: "expert" });
     useIsPlayingStore.setState({ isPlaying: false });
     usePreviewModeStore.setState({ isPreview: false });
+    setSelectedMarchers([]);
+    resetHistorySteps();
 });
 
 const params = z.object({ name: z.string(), count: z.number() }).strict();
@@ -318,6 +325,35 @@ describe("runCommand's results before a commit", () => {
 });
 
 describeDbTests("runCommand's commit boundary", (it) => {
+    it("what a toast writes later through its connection is a step of the person's own", async ({
+        db,
+    }) => {
+        let left: CommandContext | undefined;
+        setSelectedMarchers([{ id: 1 }, { id: 2 }] as never);
+        await runCommand(
+            commandOf(
+                async (_, ctx) => {
+                    left = ctx;
+                    await renameField(ctx, "By the command");
+                    return succeed("Done.");
+                },
+                { stepLabel: () => "The command" },
+            ),
+            good,
+            { surface: "person", db },
+        );
+        setSelectedMarchers([{ id: 3 }] as never);
+        await renameField(left!, "By the toast");
+        expect(
+            listHistorySteps().undo.map((s) => [s.label, s.selection]),
+        ).toEqual(
+            expect.arrayContaining([
+                ["The command", [1, 2]],
+                [null, [3]],
+            ]),
+        );
+    });
+
     it("a write is one undo step, and the outcome says it committed", async ({
         db,
     }) => {

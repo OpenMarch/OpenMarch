@@ -209,6 +209,12 @@ export interface PathParams {
      * to the spot. Absent for R-13′.
      */
     ends?: "along";
+    /**
+     * Follow-the-leader only (R-9″, ADR 0030): the line the marchers stood along when the trail
+     * was drawn, as a polyline with the corners an earlier trail turned between them. The line-up
+     * keeps those corners while the marchers still stand along it. Absent when there were none.
+     */
+    lineUp?: XY[];
 }
 
 /** One inner point of a route (spec 5.2, v0.9): a corner, or smooth with a tension (step 2). */
@@ -356,8 +362,10 @@ export interface DestPath {
 }
 
 export interface FtlTrail {
-    /** Cumulative length at each vertex of the trail's polyline part; `cum[q]` is `startDist[q]` */
+    /** Cumulative length at each vertex of the trail's polyline part, the line-up first */
     cum: number[];
+    /** Each member's start along the trail, tail first (a kept corner is a vertex of its own) */
+    startDist: number[];
     destOffset: number;
     at(d: number): XY;
     /**
@@ -365,9 +373,6 @@ export interface FtlTrail {
      * point. It starts at trail distance `start` (the leader's origin) and runs to `destOffset`.
      */
     drawn?: { start: number; path: import("./geom").RoutePath };
-    /**
-     * R-13″ (pathways step 4b): on a way with its ends along it, the line-up's vertices (the
-     * member origins, tail first). `destOffset` is then the way's whole length.
-     */
-    lineUp?: XY[];
+    /** The line-up's vertices: the member origins, tail first, and its kept corners (R-9″) */
+    lineUp: XY[];
 }

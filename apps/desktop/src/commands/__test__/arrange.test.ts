@@ -3,9 +3,11 @@ import { eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     getCurrentUndoGroup,
+    performHistoryAction,
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
+import { resetHistorySteps } from "@/db-functions/historySteps";
 import { queryClient } from "@/global/queryClient";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
@@ -45,6 +47,7 @@ afterEach(() => {
     useTimelineSelectionStore.getState().reset();
     useEditorModeStore.setState({ mode: "expert" });
     setSelectedMarchers([]);
+    resetHistorySteps();
 });
 
 const positionAt = (marcherId: number, beat: number) =>
@@ -116,6 +119,25 @@ describeDbTests("position commands", (it) => {
         });
         expect(positionAt(8, 17)[0]).toBeCloseTo((x8 + x9) / 2);
         expect(positionAt(9, 17)[0]).toBeCloseTo((x8 + x9) / 2);
+    });
+
+    it("the person's Align is undone to who was selected as they pressed it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        useTimelineSelectionStore.getState().selectRange(9, 17);
+        setSelectedMarchers([{ id: 8 }, { id: 9 }] as never);
+        const running = runCommand(
+            arrangePerformersCommand,
+            { op: "line_front_to_back" },
+            { surface: "person", db },
+        );
+        // Everyone else joins them before it's written
+        setSelectedMarchers([{ id: 8 }, { id: 9 }, { id: 10 }] as never);
+        expect((await running).result).toMatchObject({ ok: true });
+        const undo = await performHistoryAction("undo", db);
+        expect(undo.marcherIdsToSelect).toEqual(new Set([8, 9]));
     });
 
     it("move goes a number of steps toward a sideline or side; place puts them on exact spots", async ({

@@ -96,7 +96,7 @@ export default function RecoverableShows({
                     key={show.id}
                     className="flex items-center justify-between gap-12"
                 >
-                    {/* ph-no-capture: the paths in `title` would name the user in replays */}
+                    {/* ph-no-capture: the paths in `title` would name the user in analytics */}
                     <div className="ph-no-capture flex min-w-0 flex-col">
                         <p className="text-body truncate" title={show.showPath}>
                             {fileNameOf(show.showPath)}

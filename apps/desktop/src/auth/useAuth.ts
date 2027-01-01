@@ -10,6 +10,8 @@ import { isSignInEnabled } from "@/global/auth/constants";
 import type { AuthState } from "../../electron/main/auth/types";
 import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
+import { isOffline } from "@/utilities/isOffline";
+import { isWebBuild } from "@/utilities/webBuild";
 
 const KEY_BASE = "auth";
 export const NEEDS_AUTH_BASE_QUERY_KEY = "needs-auth" as const;
@@ -172,13 +174,29 @@ export function useAuth() {
         mutationFn: async () => {
             const attempt = ++signInAttempt;
             setError(null);
+            // In the browser the sign-in page couldn't load, so don't open it.
+            // The desktop tries anyway: `onLine` can be wrongly false (VPNs,
+            // virtual adapters). A sign-in under way is never ended for this.
+            if (
+                isWebBuild &&
+                isOffline() &&
+                !useAuthStore.getState().isSigningIn
+            ) {
+                endSignIn({ code: "OFFLINE", message: "Offline" });
+                return;
+            }
             startSignIn();
             let failure: string | null = null;
+            let failureCode = "LOGIN_FAILED";
             let authUrl: string | null = null;
             try {
                 const result = await window.electron.auth.login();
-                if (!result.success && result.error)
+                if (!result.success && result.error) {
                     failure = result.error.message;
+                    // Told apart: the message says to check the connection
+                    if (result.error.code === "AUTH_UNAVAILABLE")
+                        failureCode = result.error.code;
+                }
                 authUrl = result.authUrl ?? null;
             } catch (error) {
                 failure =
@@ -187,7 +205,7 @@ export function useAuth() {
             // Cancelled (or started over) meanwhile: not this one's to end.
             if (attempt !== signInAttempt) return;
             if (failure !== null) {
-                const loginError = { code: "LOGIN_FAILED", message: failure };
+                const loginError = { code: failureCode, message: failure };
                 endSignIn(loginError);
                 setError(loginError);
             } else if (useAuthStore.getState().isSigningIn) {

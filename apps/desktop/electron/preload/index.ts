@@ -573,8 +573,9 @@ const APP_API = {
         return () => ipcRenderer.removeListener("load-file-response", listener);
     },
     /**
-     * The status of a refused open that closed the show that was open and reloaded the window
-     * to the launch page, or null. Taking it clears it.
+     * The status of an open refused before this page loaded (at startup, or one that closed the
+     * open show and so reloaded the page), or null. Taking it clears it; later ones are sent
+     * (`onLoadFileResponse`).
      */
     takeLoadFileRefusal: () =>
         ipcRenderer.invoke("load-file:takeRefusal") as Promise<number | null>,

@@ -162,6 +162,32 @@ test("distribute evenly, across and down", async ({ show }) => {
         y: top + (bottom - top) / 3,
     });
     await expectCanvasMatchesShow(show);
+
+    // Undo and redo select everyone who was selected, the outer two that stayed put included.
+    // Nobody is selected before each, so only the undo or redo can select them
+    const selectsEveryone = async (
+        key: string,
+        id: number,
+        at: { x: number; y: number },
+    ) => {
+        await press(page, "Escape");
+        await expect.poll(() => selectedDrillNumbers(page)).toEqual([]);
+        await press(page, key);
+        await expectAt(show, id, at);
+        await expect
+            .poll(() => selectedDrillNumbers(page))
+            .toEqual(["T1", "T2", "T3", "T4"]);
+        await expectCanvasMatchesShow(show);
+    };
+    await selectsEveryone("ControlOrMeta+z", 1, { x: x1, y: PAGE_0[0][2] });
+    await selectsEveryone("ControlOrMeta+z", 2, {
+        x: PAGE_0[1][1],
+        y: PAGE_0[1][2],
+    });
+    await selectsEveryone("ControlOrMeta+Shift+z", 2, {
+        x: x1 + (x4 - x1) / 3,
+        y: PAGE_0[1][2],
+    });
 });
 
 test("flip across and down", async ({ show }) => {

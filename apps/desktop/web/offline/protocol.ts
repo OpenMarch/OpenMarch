@@ -25,9 +25,15 @@ export interface AppBuild {
 /** The version without its file lists, for messages */
 export type BuildName = Pick<AppBuild, "id" | "version">;
 
+/**
+ * A service worker's version. `retired`: it's the site's, which keeps nothing on this device
+ * (`retiredServiceWorker.ts`), so a reload gets that version from the site.
+ */
+export type WorkerBuild = BuildName & { retired?: true };
+
 /** Page to service worker */
 export type ToServiceWorker =
-    /** Which version are you? Answered with a `BuildName` on the message's port. */
+    /** Which version are you? Answered with a `WorkerBuild` on the message's port. */
     | { type: "which-build" }
     /** What does your version's 3D View need? Answered with its `AppFile[]` on the port. */
     | { type: "which-3d-files" }
