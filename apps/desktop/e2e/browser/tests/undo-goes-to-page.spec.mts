@@ -3,6 +3,7 @@ import { test, expect } from "../fixtures.mjs";
 import {
     dragMarcher,
     drawnMarchers,
+    expectCanvasMatchesShow,
     waitForField,
     waitForIdle,
 } from "../app.mjs";
@@ -140,6 +141,7 @@ for (const mode of ["expert", "basic"] as const)
                             "aria-pressed",
                             "true",
                         );
+                        await expectCanvasMatchesShow(show);
                     };
 
                     // Page 3 goes, and page 2 takes its counts: 8–24
