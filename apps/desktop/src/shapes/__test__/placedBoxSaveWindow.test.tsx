@@ -9,17 +9,22 @@ import {
     saveShapeRecipeInTransaction,
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
+import { performHistoryAction } from "@/db-functions/history";
+import { resetHistorySteps } from "@/db-functions/historySteps";
+import { setLocked } from "@/db-functions/lockedItems";
 import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { NO_KEYS } from "@/input/modifierRoles";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     displayedBeat,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
-import { DbConnection, describeDbTests } from "@/test/base";
+import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import { readShowTiming } from "@/timeline/showTiming";
+import { moveMarchersAndOfferFollowUp } from "@/timeline/timelineMoveThemToo";
 import {
     startTimelineResolver,
     stopTimelineResolver,
@@ -40,12 +45,15 @@ import {
 import { commitBox } from "../placed/commitBox";
 import type { LiveBoxMode } from "../placed/liveBoxMode";
 import type { PlacedBox } from "../placed/placedBox";
+import { splitShape } from "../placed/splitShape";
+import { ungroupShape } from "../placed/ungroupShape";
 import {
     invalidatePlacedBoxes,
     placedBoxesAt,
     placedBoxesRead,
     usePlacedBoxStore,
 } from "../placed/placedBoxStore";
+import { stopPicking, togglePicking, usePickStore } from "../tool/pickByHand";
 import { toolEnvFor } from "../tool/toolEnv";
 import type { XY } from "../types";
 
@@ -54,6 +62,12 @@ import type { XY } from "../types";
  * change, and another drag can start. Everything here is the real save, database and resolver;
  * only the selection's React context stands in, as it needs a provider.
  */
+
+const toasts = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
+vi.mock("sonner", async (original) => {
+    const { toast } = await original<typeof import("sonner")>();
+    return { toast: Object.assign(toast, toasts) };
+});
 
 const selection = vi.hoisted(() => ({
     now: [] as { id: number }[],
@@ -183,6 +197,8 @@ afterEach(() => {
     stopTimelineResolver();
     setShapeField(null);
     selection.now = [];
+    setSelectedMarchers([]);
+    resetHistorySteps();
     useIsolationPlanStore.setState({ current: null });
     useBoxSelectionStore.setState({ selected: null, inside: null });
     useSavingBoxStore.setState({ box: null, beats: [] });
@@ -212,6 +228,21 @@ describeDbTests("a placed shape while its save is under way", (it) => {
         expect(useTimelineSelectionStore.getState().playheadBeat).toBe(
             PAGE3.end,
         );
+    });
+
+    it("is undone to who was selected as it was edited, though the selection changed before the save ran", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE2);
+        const other = resolver().marcherIds()[4];
+        setSelectedMarchers([...ids, other].map((id) => ({ id })) as never);
+        const saved = edit(shownAt(PAGE2.end), 4);
+        setSelectedMarchers([]);
+        await saved;
+        const undo = await performHistoryAction("undo", db);
+        expect(undo.marcherIdsToSelect).toEqual(new Set([...ids, other]));
     });
 
     it("is shown at the beat it was edited at and the beat the edit lands on", async ({
@@ -305,6 +336,152 @@ describeDbTests("a placed shape while its save is under way", (it) => {
             await saved;
             expect(playhead()).toBe(MID);
         });
+    });
+});
+
+/** Everything an edit of a shape writes, and the undo steps */
+const stored = async (db: DbConnection) => ({
+    recipes: await readAllShapeRecipes(db),
+    moves: await db.select().from(schema.timeline_assignments).all(),
+    undo: await db.select().from(schema.history_undo).all(),
+});
+
+/** Locks `ids`, and expects `edit` to change nothing and say so once */
+async function expectRefused(
+    db: DbConnection,
+    ids: readonly number[],
+    edit: () => Promise<void>,
+) {
+    await setLocked({ db, marcherIds: ids, locked: true });
+    const before = await stored(db);
+    toasts.error.mockClear();
+    await edit();
+    await settled();
+    expect(await stored(db)).toEqual(before);
+    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(toasts.error.mock.lastCall![1]).toMatchObject({
+        id: "timeline-refused-shapeLocked",
+    });
+}
+
+describeDbTests("a placed shape with a locked marcher in it (#1282)", (it) => {
+    for (const { name, page } of [
+        { name: "its own page", page: PAGE2 },
+        { name: "a page it's carried onto", page: PAGE3 },
+    ]) {
+        it(`isn't moved on ${name}, and is still a shape`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { ids } = await placeBox(db);
+            showBeat(page);
+            const box = shownAt(page.end);
+            await expectRefused(db, [ids[1]!], () => edit(box, 4));
+            expect(shownAt(page.end)).toEqual(box);
+
+            await setLocked({ db, marcherIds: [ids[1]!], locked: false });
+            await edit(box, 4);
+            await settled();
+            expect(shownAt(page.end).params).toEqual(across(box, 4));
+        });
+
+        it(`isn't split on ${name}`, async ({ db, marchersAndPages: _ }) => {
+            const { ids } = await placeBox(db);
+            showBeat(page);
+            const box = shownAt(page.end);
+            await expectRefused(db, [ids[1]!], () =>
+                splitShape(
+                    box,
+                    { kind: "box", way: "x", at: 1 },
+                    new QueryClient(),
+                ),
+            );
+        });
+
+        it(`can still be ungrouped on ${name}`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { ids } = await placeBox(db);
+            showBeat(page);
+            await setLocked({ db, marcherIds: [ids[1]!], locked: true });
+            await ungroupShape(shownAt(page.end), new QueryClient());
+            await settled();
+            expect(placedBoxesAt(page.end)).toEqual([]);
+        });
+    }
+
+    describe("after a marcher left it", () => {
+        /** Drags the first marcher out, and returns the buttons of the toast that says so */
+        async function takeOneOut(db: DbConnection, id: number) {
+            showBeat(PAGE2);
+            toasts.info.mockClear();
+            await moveMarchersAndOfferFollowUp({
+                database: db,
+                target: { kind: "range", ...PAGE2 },
+                moves: [{ marcherId: id, x: 5 * STEP, y: 5 * STEP }],
+            });
+            await timelineResolverSettled();
+            // As the field's overlay does when the resolver changes
+            invalidatePlacedBoxes();
+            await placedBoxesRead();
+            const { action, cancel } = toasts.info.mock.calls.find(([, o]) =>
+                String(o?.id).startsWith("shape-left-box-"),
+            )![1] as Record<"action" | "cancel", { onClick: () => void }>;
+            return { "Close up": action, "Re-split": cancel };
+        }
+
+        for (const name of ["Close up", "Re-split"] as const) {
+            it(`isn't filled by ${name}, and is still a shape`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                const button = (await takeOneOut(db, ids[0]!))[name];
+                await expectRefused(db, [ids[1]!], async () => {
+                    button.onClick();
+                    await vi.waitFor(() =>
+                        expect(toasts.error).toHaveBeenCalled(),
+                    );
+                });
+                expect(shownAt(PAGE2.end).recipe.members).toHaveLength(3);
+            });
+
+            it(`is filled by ${name} when only the marcher who left is locked`, async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                const button = (await takeOneOut(db, ids[0]!))[name];
+                await setLocked({ db, marcherIds: [ids[0]!], locked: true });
+                toasts.error.mockClear();
+                button.onClick();
+                await vi.waitFor(async () => {
+                    const [recipe] = await readAllShapeRecipes(db);
+                    expect(recipe!.params).toMatchObject({ spots: 3 });
+                });
+                await settled();
+                expect(shownAt(PAGE2.end).recipe.members).toHaveLength(3);
+                expect(toasts.error).not.toHaveBeenCalled();
+            });
+        }
+    });
+
+    it("refuses a change that moves nobody, and one with everyone locked", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE2);
+        const box = shownAt(PAGE2.end);
+        await expectRefused(db, [ids[0]!], () =>
+            commitBox(
+                box,
+                { ...(box.params as object), pivot: "se" },
+                new QueryClient(),
+            ),
+        );
+        await expectRefused(db, ids, () => edit(box, 4));
     });
 });
 
@@ -407,6 +584,52 @@ describeDbTests("the selected shape during a save", (it) => {
         expect(stepsMoved(ids[0], PAGE3.end, from)).toBe(8);
         expect(stepsMoved(ids[0], PAGE2.end, from)).toBe(0);
         expect((await readAllShapeRecipes(db)).length).toBe(2);
+    });
+
+    it("goes back to where it was when a drag is refused for a locked marcher (#1282)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        await setLocked({ db, marcherIds: [ids[1]!], locked: true });
+        showBeat(PAGE2);
+        const { mode } = mount();
+        const box = selected()!;
+        act(() => {
+            drag(mode, GRAB, 4);
+            letGo(mode, { x: GRAB.x + 4 * STEP, y: GRAB.y });
+        });
+        await saveDone();
+        expect(selected()!.params).toEqual(box.params);
+        expect(mode.pickBox().params).toEqual(box.params);
+    });
+
+    it("ends picking by hand when a pick is refused, so its undo can't take back an earlier step (#1282)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE2);
+        const { mode } = mount();
+        /** The first two marchers trade spots, as picking them by hand saves it */
+        const trade = () => {
+            const slots = new Map(
+                mode.pickBox().recipe.members.map((m) => [m.marcherId, m.slot]),
+            );
+            const [a, b] = [slots.get(ids[0]!)!, slots.get(ids[1]!)!];
+            mode.saveSlots(slots.set(ids[0]!, b).set(ids[1]!, a));
+        };
+        act(() => togglePicking());
+        act(trade);
+        await saveDone();
+        expect(usePickStore.getState().session).not.toBeNull();
+
+        await setLocked({ db, marcherIds: [ids[1]!], locked: true });
+        act(trade);
+        await saveDone();
+        const { session } = usePickStore.getState();
+        stopPicking();
+        expect(session).toBeNull();
     });
 
     it("gets a new mode for this page's copy once no drag is held", async ({

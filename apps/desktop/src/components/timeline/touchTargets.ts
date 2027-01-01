@@ -45,8 +45,8 @@ export interface TouchHitCandidate<K> {
     /** The start flag's or the playhead's line (`data-touch-line`) */
     readonly line?: boolean;
     /**
-     * The selected clip's start or end (`data-touch-over-lines`): where a line sits on it, it takes
-     * the press from the line (#593)
+     * The selected clip's start or end, or the selected page's own flag (`data-touch-over-lines`):
+     * where a line sits on it, it takes the press from the line (#593, #1468)
      */
     readonly overLines?: boolean;
 }
@@ -69,10 +69,11 @@ export const distanceToRect = (rect: TouchRect, x: number, y: number) =>
  * Which target a finger's press at (`x`, `y`) belongs to, where hit areas overlap (tablet plan
  * 3.3). Of the targets whose hit area holds the press:
  *
- * 0. Where the start flag's line or the playhead sits on the selected clip's start or end
- *    (`overLines`), and the press is in that edge's hit area, the edge takes it from the line
- *    (#593): selecting a move parks the start flag on its start and the playhead on its end. A line
- *    on any other target still wins it (UI-21).
+ * 0. Where the start flag's line or the playhead sits on the selected clip's start or end, or on
+ *    the selected page's own flag (`overLines`), and the press is in that edge's hit area, the edge
+ *    takes it from the line (#593, #1468): selecting a move parks the start flag on its start and
+ *    the playhead on its end, and selecting a page parks the playhead on its flag. A line on any
+ *    other target still wins it (UI-21).
  * 1. A target the press is right on (`on`) wins, as it would for a mouse: of those, the nearest
  *    mark, then the one on top.
  * 2. A press on an object that keeps its presses (`keep`: a clip's body or another control under

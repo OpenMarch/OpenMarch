@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { workerPolicyFor } from "../../src/security/appCsp";
 
-/** The types of the files `build:browser` writes; anything else is sent as bytes */
-const CONTENT_TYPES: Record<string, string> = {
+/** The types of the files the app's builds write; anything else is sent as bytes */
+export const CONTENT_TYPES: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",

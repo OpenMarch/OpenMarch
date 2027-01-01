@@ -41,22 +41,37 @@ export function readToken(folder: string): string | null {
     }
 }
 
+/**
+ * One of Windows's own tools, by its full path: a `whoami` earlier on `PATH`, such as the one Git for
+ * Windows installs, takes other arguments
+ */
+const system32 = (tool: string) =>
+    join(process.env.SystemRoot ?? "C:\\Windows", "System32", tool);
+
 /** Restricts `path` to its owner on Windows, as Jupyter does its runtime files */
 function ownerOnlyOnWindows(path: string): void {
-    const sid = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], {
-        encoding: "utf8",
-        windowsHide: true,
-    })
+    const sid = execFileSync(
+        system32("whoami.exe"),
+        ["/user", "/fo", "csv", "/nh"],
+        {
+            encoding: "utf8",
+            windowsHide: true,
+        },
+    )
         .trim()
         .split(",")
         .pop()
         ?.replace(/"/g, "");
     if (!sid || !/^S-\d-(\d+-){1,14}\d+$/.test(sid))
         throw new Error("Couldn't read the user's SID");
-    execFileSync("icacls", [path, "/inheritance:r", "/grant:r", `*${sid}:F`], {
-        windowsHide: true,
-        stdio: "ignore",
-    });
+    execFileSync(
+        system32("icacls.exe"),
+        [path, "/inheritance:r", "/grant:r", `*${sid}:F`],
+        {
+            windowsHide: true,
+            stdio: "ignore",
+        },
+    );
 }
 
 /**

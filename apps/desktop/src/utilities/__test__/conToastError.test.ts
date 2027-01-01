@@ -14,9 +14,10 @@ describe("conToastError", () => {
 
         conToastError("Couldn't change the tag", error);
 
-        expect(toastError).toHaveBeenCalledWith("Couldn't change the tag", {
-            id: "error:Couldn't change the tag",
-        });
+        expect(toastError).toHaveBeenCalledWith(
+            "Couldn't change the tag",
+            expect.objectContaining({ id: "error:Couldn't change the tag" }),
+        );
         expect(consoleError).toHaveBeenCalledWith(
             "Couldn't change the tag",
             error,

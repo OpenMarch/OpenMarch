@@ -1,7 +1,10 @@
 import { and, gt, inArray, lt } from "drizzle-orm";
-import { createResolver, validateDestination, type XY } from "@openmarch/core";
+import { validateDestination, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import {
+    readEditPositions,
+    type EditPositions,
+} from "@/timeline/committedResolver";
 import { marcherSimpleOnBox, type BasicRow } from "@/timeline/basicSimple";
 import { basicLockedRefusal } from "@/timeline/timelineEditRefusals";
 import type { DbConnection, DbTransaction } from "./types";
@@ -208,15 +211,13 @@ const readBoxState = async (
     const heldStarts = new Set(marks.map((m) => `${m.marcherId}:${m.start}`));
     // Where the marchers are now, from the rows this edit sees: read once and only when needed,
     // always before the plan writes anything
-    let resolver: ReturnType<typeof createResolver> | undefined;
+    let positions: EditPositions | undefined;
     return {
         rowsOf: (id) =>
             [...(inBox.get(id) ?? [])].sort((x, y) => x.start - y.start),
         positionAt: async (id, beat) => {
-            resolver ??= createResolver(
-                (await readTimelineTables(tx)).snapshot,
-            );
-            return resolver.positionAt(id, beat);
+            positions ??= await readEditPositions(tx);
+            return positions.positionAt(id, beat);
         },
         timelineRange,
         locked: new Set(locked),

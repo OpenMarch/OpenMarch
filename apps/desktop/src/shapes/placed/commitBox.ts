@@ -1,4 +1,7 @@
 import tolgee from "@/global/singletons/Tolgee";
+import { db } from "@/global/database/db";
+import { forEditAskedNow } from "@/db-functions/history";
+import type { DbConnection } from "@/db-functions/types";
 import type { QueryClient } from "@tanstack/react-query";
 import {
     orderFields,
@@ -21,6 +24,7 @@ import {
     displayedBeat,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
+import { pickSubject, stopPicking } from "../tool/pickByHand";
 import { partlyHeldAt, writePlacement } from "../tool/shapePlacement";
 import { useHeldMarksStore } from "@/timeline/useHeldMarks";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
@@ -131,6 +135,7 @@ export function commitBox(
         plan: planCanvasEdit(),
         beat: displayedBeat(useTimelineSelectionStore.getState()),
         waits: unsaved > 0 || historyStepsPending(),
+        database: forEditAskedNow(db),
     };
     const memberIds = box.recipe.members.map((m) => m.marcherId);
     if (partlyHeldAt(memberIds, at.plan, useHeldMarksStore.getState().marks)) {
@@ -205,6 +210,8 @@ interface SaveAt {
     readonly beat: number;
     /** It waits for an earlier save, so the timeline may have moved on by the time it runs */
     readonly waits: boolean;
+    /** Its undo step remembers who was selected as it was made */
+    readonly database: DbConnection;
 }
 
 /** `box` drawn with `params`, its members on the spots `targets` gives them, laid out by `order` */
@@ -275,7 +282,7 @@ async function saveBox(
         sources,
     );
     const next = { ...(params as object), spots };
-    await writePlacement(
+    const wrote = await writePlacement(
         {
             recipe: {
                 ...box.recipe,
@@ -297,7 +304,11 @@ async function saveBox(
         // One that waited or was overtaken leaves the playhead where it was moved to
         at.waits ||
             displayedBeat(useTimelineSelectionStore.getState()) !== at.beat,
+        at.database,
     );
+    // A pair picked by hand that wasn't saved isn't an undo step: picking ends, or its undo would
+    // take back the step before it instead
+    if (!wrote && pickSubject()?.about === "placed") stopPicking();
     // Read back, positions and recipe both, before the next save starts from it
     await timelinePositionsSettled();
     await placedBoxesRead();

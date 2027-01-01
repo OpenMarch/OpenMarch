@@ -174,6 +174,13 @@ export class TextArchive {
         const at = this.pos;
         const tracking = this.int();
         const version = this.int();
+        // The flag is only ever 0 or 1: anything else means the fields before it were misread
+        if (tracking !== 0 && tracking !== 1) {
+            throw new TextArchiveError(
+                `Expected the header of class ${name}, got "${tracking} ${version}"`,
+                at,
+            );
+        }
         if (tracking !== 0) {
             throw new TextArchiveError(
                 `Class ${name} uses object tracking, which this reader does not support`,

@@ -32,6 +32,13 @@ export interface CountContinuation {
     isDownbeat(k: number): boolean;
 }
 
+/** A count as the ones after the end repeat it */
+export interface RepeatedCount {
+    readonly duration: number;
+    /** A fermata: its length isn't the tempo, so it's never repeated */
+    readonly fermata?: boolean;
+}
+
 const usable = (duration: number | undefined): duration is number =>
     duration !== undefined && Number.isFinite(duration) && duration > 0;
 
@@ -47,6 +54,10 @@ const usable = (duration: number | undefined): duration is number =>
  *   longer than the one before it sets the meter itself, so storing counts (which puts a measure
  *   line after it) changes none of the counts after them.
  *
+ * A fermata isn't tempo, so it counts as long as the nearest count that isn't one, before it or
+ * else after, as a count added beside it does (`newCountLength`). With nothing but fermatas, the
+ * last one is all there is to go by.
+ *
  * `measureStarts` are ordinals of measures' first beats, in any order. A count with no usable
  * length (zero, or none at all) takes the last usable one, else `fallbackDuration`.
  */
@@ -55,16 +66,33 @@ export function countContinuation({
     measureStarts,
     fallbackDuration = FALLBACK_BEAT_DURATION,
 }: {
-    beats: readonly { readonly duration: number }[];
+    beats: readonly RepeatedCount[];
     measureStarts: readonly number[];
     fallbackDuration?: number;
 }): CountContinuation {
-    let lastDuration = fallbackDuration;
-    for (let b = beats.length - 1; b >= 1; b--)
-        if (usable(beats[b]!.duration)) {
-            lastDuration = beats[b]!.duration;
-            break;
+    /** Whether count `b` has a length that is the tempo */
+    const inTempo = (b: number) =>
+        usable(beats[b]?.duration) && !beats[b]!.fermata;
+    /** How long count `b` is without its fermata, or undefined if no count says */
+    const lengthOf = (b: number): number | undefined => {
+        if (!beats[b]?.fermata) return beats[b]?.duration;
+        let n = b - 1;
+        while (n >= 1 && !inTempo(n)) n--;
+        if (n < 1) {
+            n = b + 1;
+            while (n < beats.length && !inTempo(n)) n++;
         }
+        return beats[n]?.duration;
+    };
+    const lastWhere = (is: (b: number) => boolean) => {
+        let b = beats.length - 1;
+        while (b >= 1 && !is(b)) b--;
+        return b >= 1 ? beats[b]!.duration : undefined;
+    };
+    const lastDuration =
+        lastWhere(inTempo) ??
+        lastWhere((b) => usable(beats[b]!.duration)) ??
+        fallbackDuration;
 
     const starts = [...new Set(measureStarts)]
         .filter((s) => s >= 1 && s < beats.length)
@@ -87,8 +115,9 @@ export function countContinuation({
     );
     // The newest lengths: the last measure's own counts, then the measure before it for the rest
     const pattern = Array.from({ length: meter }, (_, i) => {
-        const duration =
-            beats[i < lastMeasureCounts ? last + i : reference + i]?.duration;
+        const duration = lengthOf(
+            i < lastMeasureCounts ? last + i : reference + i,
+        );
         return usable(duration) ? duration : lastDuration;
     });
     const phase = lastMeasureCounts < meter ? lastMeasureCounts : 0;

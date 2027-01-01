@@ -5,10 +5,14 @@ import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { createLastPage } from "@/db-functions/page";
 import { createMarchers } from "@/db-functions/marcher";
 import {
+    forEditAskedNow,
+    performHistoryAction,
     performRedo,
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
+import { resetHistorySteps } from "@/db-functions/historySteps";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     moveMarchersInTarget,
     shiftSlotDestinations,
@@ -47,6 +51,8 @@ afterEach(() => {
     forgetEditRun();
     stopTimelineResolver();
     useTimelineSelectionStore.getState().reset();
+    setSelectedMarchers([]);
+    resetHistorySteps();
     vi.restoreAllMocks();
 });
 
@@ -409,6 +415,34 @@ describeDbTests("timeline mode: Move them too", (it) => {
         expect(info.mock.calls.map((c) => c[0])).toEqual([
             `Pages ${pages[2]!.name}–${pages[3]!.name} had no positions of their own for these marchers, so they changed too`,
         ]);
+    });
+
+    it("Keep Pages 2–3 is undone to who it changed, not to who was selected as the edit before it was made", async ({
+        db,
+    }) => {
+        const { pages, marchers } = await studyShow(db, { stepOut: false });
+        const info = vi.spyOn(toast, "info").mockImplementation(() => 0);
+        const select = (ids: readonly number[]) =>
+            setSelectedMarchers(ids.map((id) => ({ id })) as never);
+        const moved = marchers.slice(0, 3);
+        select(marchers.slice(0, 4));
+        await moveMarchersAndOfferFollowUp({
+            database: forEditAskedNow(db),
+            target: box(pages[1]!),
+            moves: shortenMoves(marchers).slice(0, 3),
+        });
+        await vi.waitFor(() => expect(info).toHaveBeenCalledOnce());
+        const { action } = info.mock.calls[0]![1] as {
+            action: { onClick: () => void };
+        };
+        const followed = at(moved[0]!, pages[2]!);
+        select([]);
+        action.onClick();
+        await vi.waitFor(() =>
+            expect(at(moved[0]!, pages[2]!)).not.toEqual(followed),
+        );
+        const undo = await performHistoryAction("undo", db);
+        expect(undo.marcherIdsToSelect).toEqual(new Set(moved));
     });
 
     it("a fully written show (every marcher moves on every page): an ordinary drag and a nudge on page 2 offer nothing", async ({
