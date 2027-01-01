@@ -100,6 +100,11 @@ export interface ChannelBakeOptions {
     /** What the CPU keeps; `full` when omitted. */
     cpuCopy?: CpuCopy;
     /**
+     * Bones an excerpt keeps besides those every show's CPU readers need
+     * (`excerptBones`), by name, the prop bone as "prop": the silks' (`SILK_BONES`).
+     */
+    keep?: readonly string[];
+    /**
      * Slots kept free after the rows for built direction changes
      * (`livePool.ts`, fork #1682), as many as `poolSlotCount` gives; none
      * when omitted.
@@ -446,7 +451,9 @@ export function bakeChannelData(
                       boneNames,
                       turn?.root ?? null,
                       layout.channels.body.rows > 0,
+                      opts.keep,
                   ),
+                  turn?.root ?? null,
               )
             : null;
     return { data, layout, limits, cpuCopy, excerpt, stride, prop };

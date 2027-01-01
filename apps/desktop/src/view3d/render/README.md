@@ -84,7 +84,11 @@ Otherwise it keeps an excerpt (`bakeExcerpt`) of the bones the CPU readers
 need, `excerptBones`: the neck and head (the performer's-eye camera composes
 only the head, `eyeInto`), the chest (also the upper body's sway), the waist
 when there are Body rows, and the bone carrying the leg turn's data. That is
-4 of 24 bones, a sixth of the texture. Composing from the excerpt is float
+4 of 24 bones. Of their matrices it leaves out the fourth row, always 0, 0, 0, 1,
+and keeps the turn data that sits there once a row, so it is about an eighth of
+the texture. A show with a flag also keeps the
+bones its silks replay (`ChannelBakeOptions.keep`, `SILK_BONES`: the prop,
+and each upper arm and hand), 9 of 24, under a third of the texture. Composing from the excerpt is float
 for float what composing from every texel gives (`bakeParity.test.ts`).
 
 A restored WebGL context gets a blank texture, since its texels are gone, so

@@ -97,27 +97,26 @@ export function mul4(
 }
 
 /** General 4×4 inverse, column-major (three's Matrix4.invert). */
+// eslint-disable-next-line max-lines-per-function -- one formula
 export function invert4(m: Float32Array, out: Float32Array): Float32Array {
-    const [n11, n21, n31, n41, n12, n22, n32, n42] = [
-        m[0],
-        m[1],
-        m[2],
-        m[3],
-        m[4],
-        m[5],
-        m[6],
-        m[7],
-    ];
-    const [n13, n23, n33, n43, n14, n24, n34, n44] = [
-        m[8],
-        m[9],
-        m[10],
-        m[11],
-        m[12],
-        m[13],
-        m[14],
-        m[15],
-    ];
+    // (one by one: this runs for every past count a silk reads, and a
+    // destructured list is a list made)
+    const n11 = m[0],
+        n21 = m[1],
+        n31 = m[2],
+        n41 = m[3];
+    const n12 = m[4],
+        n22 = m[5],
+        n32 = m[6],
+        n42 = m[7];
+    const n13 = m[8],
+        n23 = m[9],
+        n33 = m[10],
+        n43 = m[11];
+    const n14 = m[12],
+        n24 = m[13],
+        n34 = m[14],
+        n44 = m[15];
     const t11 =
         n23 * n34 * n42 -
         n24 * n33 * n42 +
@@ -355,7 +354,8 @@ const S = {
 /**
  * Composes slot `slot`'s bones at count clock `count` into `out` from
  * `outOffset`: `setup.bones` column-major matrices, one after another.
- * With `only`, just those bones are written (each where it goes), and only
+ * With `only`, just those bones are written, each where it goes or, `packed`,
+ * one after another, and only
  * what they need is read: an excerpt holding {@link excerptBones} composes
  * the neck and head.
  */
@@ -369,6 +369,7 @@ export function composeSlot(
     out: Float32Array,
     outOffset: number,
     only?: readonly number[],
+    packed = false,
 ): void {
     const nb = setup.bones;
     const sample = (bone: number, p: At, into: Float32Array) =>
@@ -543,7 +544,7 @@ export function composeSlot(
                 res[14] += thz - hz;
             }
         }
-        out.set(res, outOffset + bone * 16);
+        out.set(res, outOffset + (packed ? i : bone) * 16);
     }
 }
 
@@ -553,14 +554,16 @@ export function composeSlot(
  * compose the neck and head (the performer's-eye camera, `eyeInto`), which
  * are the neck and head themselves, the chest (also the upper body's sway,
  * `feetBoneOrigin`), the waist when the bake has Body rows, and the bone
- * carrying the leg turn's data. Names a skeleton lacks are skipped.
+ * carrying the leg turn's data; and `more`, by name (`ChannelBakeOptions.keep`).
+ * Names a skeleton lacks are skipped.
  */
 export function excerptBones(
     boneNames: readonly string[],
     turnRoot: number | null,
     withBody: boolean,
+    more: readonly string[] = [],
 ): number[] {
-    const names = [...HEAD_BONES, "DEF-spine003"];
+    const names = [...HEAD_BONES, "DEF-spine003", ...more];
     if (withBody) names.push("DEF-spine002");
     const keep = new Set(names.map((n) => boneNames.indexOf(n)));
     if (turnRoot !== null) keep.add(turnRoot);

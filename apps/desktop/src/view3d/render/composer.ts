@@ -30,6 +30,7 @@ import {
 } from "./composeMath";
 import {
     emptyState,
+    stateOffset,
     stateSize,
     STATE_PER_ROW,
     STATE_TEXELS,
@@ -224,6 +225,10 @@ export class Composer {
     private outTexture: THREE.DataTexture | null = null;
     private dirty = true;
     private lastCount = Number.NaN;
+    /** The one bone {@link Composer.boneInto} asks {@link Composer.bonesInto} for. */
+    private readonly one: number[] = [0];
+    /** One slot's state, as {@link Composer.bonesInto} reads it. */
+    private oneSlot: Float32Array | null = null;
 
     constructor(
         readonly bake: ChannelBake,
@@ -454,6 +459,56 @@ export class Composer {
             out,
             0,
             only,
+        );
+    }
+
+    /**
+     * One bone of slot `slot` at count clock `count`, composed on the CPU
+     * into `out` (a column-major matrix from 0). `horn` is what its
+     * Horn/Equipment channel plays there instead of what it plays now (null
+     * for nothing of its own); left out, the channel is as it is now. `feet`
+     * is the same for its Feet. For reading where a bone was at another count
+     * (the silks, `silkSet.ts`), so without the slot's upper shift, which is
+     * only ever the one of the count now: a bake keeping an excerpt gives those of
+     * `SILK_BONES` when it was made to keep them (`ChannelBakeOptions.keep`).
+     */
+    boneInto(
+        slot: number,
+        count: number,
+        bone: number,
+        out: Float32Array,
+        horn?: ChannelPlay | null,
+        feet?: FeetPlay,
+    ): void {
+        this.one[0] = bone;
+        this.bonesInto(slot, count, this.one, out, horn, feet);
+    }
+
+    /** {@link boneInto} for several bones at once: their matrices in `out` one after another. */
+    bonesInto(
+        slot: number,
+        count: number,
+        bones: readonly number[],
+        out: Float32Array,
+        horn?: ChannelPlay | null,
+        feet?: FeetPlay,
+    ): void {
+        const o = stateOffset(slot);
+        const state = (this.oneSlot ??= new Float32Array(STATE_TEXELS * 4));
+        for (let k = 0; k < state.length; k++) state[k] = this.state[o + k];
+        writeUpperShift(state, 0, 0, 0, 0);
+        if (horn !== undefined) writeChannelState(state, 0, "horn", horn);
+        if (feet) writeFeetState(state, 0, feet);
+        composeSlot(
+            this.animSource(),
+            this.setup,
+            state,
+            0,
+            count,
+            out,
+            0,
+            bones,
+            true,
         );
     }
 

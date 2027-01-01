@@ -489,6 +489,7 @@ function flag(
             {
                 fly: silk.fly,
                 header: silk.header,
+                bare: bottom - butt,
                 ...(silk.cut ? { cut: silk.cut } : {}),
                 basis: [...SILK_BASIS],
                 origin: [radius, 0, tip],

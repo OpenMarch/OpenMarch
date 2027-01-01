@@ -16,7 +16,9 @@ import {
     ClipSet,
     useMarcherBodies,
     type MarcherAssets,
+    type WindowBakeOptions,
 } from "../marchers/useMarcherBodies";
+import { SILK_BONES } from "../marchers/silkNets";
 import { bakeJobData } from "../marchers/bakeClips";
 import type { MarcherFlats } from "../marchers/useMarcherFlats";
 import type { FlatsResources } from "../marchers/marcherBodies";
@@ -122,7 +124,10 @@ describe("useMarcherBodies with a motion worker", () => {
     }
 
     /** The hook with a worker that answers when told to. */
-    async function setup(initial: Partial<Props> = {}) {
+    async function setup(
+        initial: Partial<Props> = {},
+        options?: WindowBakeOptions,
+    ) {
         const a: MarcherAssets = {
             ...(await assets()),
             spec: {
@@ -160,7 +165,7 @@ describe("useMarcherBodies with a motion worker", () => {
                     [holdRowName(`trumpet:${hold}`)],
                     art,
                     undefined,
-                    undefined,
+                    options,
                     { motion, keep },
                 ),
             { initialProps: { hold: "up", keep: "one", ...initial } as Props },
@@ -193,6 +198,27 @@ describe("useMarcherBodies with a motion worker", () => {
             "hold:trumpet:carry",
         ]);
         expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the silks' bones on the CPU from either thread", async () => {
+        const { result, rerender, answer } = await setup(
+            {},
+            { cpuCopy: "excerpt", keep: SILK_BONES },
+        );
+        const keptBones = () => {
+            const { cpu, boneNames } = result.current.bodies!.bake;
+            if (!("slot" in cpu)) throw new Error("not an excerpt");
+            return SILK_BONES.map(
+                (name) => cpu.slot[boneNames.indexOf(name)] >= 0,
+            );
+        };
+        expect(keptBones()).toEqual(SILK_BONES.map(() => true));
+        rerender({ hold: "carry", keep: "one" });
+        await answer(0);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:carry",
+        ]);
+        expect(keptBones()).toEqual(SILK_BONES.map(() => true));
     });
 
     it("lets a bake go that a newer one replaced", async () => {
