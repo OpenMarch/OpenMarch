@@ -600,6 +600,11 @@ export type HistoryResponse = {
      * timeline rows).
      */
     timelineBatch?: ChangeBatch;
+    /**
+     * The pages before the action, read only when it changed `pages`, to tell which pages it
+     * brought back (#1551).
+     */
+    pageIdsBefore?: ReadonlySet<number>;
 };
 
 /**
@@ -979,6 +984,10 @@ async function executeHistoryActionUnlocked(
             }
         }
 
+        const pageIdsBefore = tableNames.has(getTableName(schema.pages))
+            ? await readPageIds(db)
+            : undefined;
+
         let error: Error | undefined;
         let committedBatch: ChangeBatch | undefined;
         // Where the group went (its number on the other stack) and the groups left, for historySteps
@@ -1076,6 +1085,7 @@ async function executeHistoryActionUnlocked(
             tableNames,
             sqlStatements,
             timelineBatch: committedBatch,
+            pageIdsBefore,
         };
     } catch (err: any) {
         console.error(err);
@@ -1438,12 +1448,21 @@ export async function performHistoryAction(
     });
 }
 
+const readPageIds = async (db: DB | DbConnection): Promise<Set<number>> => {
+    const rows = await (db as DbTransaction)
+        .select({ id: schema.pages.id })
+        .from(schema.pages)
+        .all();
+    return new Set(rows.map((p) => p.id));
+};
+
 async function performHistoryActionUnlocked(
     type: "undo" | "redo",
     db: DB | DbConnection,
     options: { currentPageId?: number },
 ): Promise<PerformHistoryActionResponse> {
     const response = await executeHistoryActionUnlocked(db, type);
+    const { pageIdsBefore } = response;
     const timelineFocus = response.success
         ? await timelineHistoryFocus(
               db,
@@ -1453,6 +1472,13 @@ async function performHistoryActionUnlocked(
                   beatsChanged: response.tableNames.has(
                       getTableName(schema.beats),
                   ),
+                  restoredPageIds: pageIdsBefore
+                      ? new Set(
+                            [...(await readPageIds(db))].filter(
+                                (id) => !pageIdsBefore.has(id),
+                            ),
+                        )
+                      : undefined,
               },
           )
         : undefined;
