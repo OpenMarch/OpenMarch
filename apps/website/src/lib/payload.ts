@@ -210,6 +210,34 @@ export async function getPayloadPosts(): Promise<PayloadPost[]> {
     }
 }
 
+/** An Instagram post picked for the app's start page */
+export interface PayloadInstagramPost {
+    id: number;
+    url: string;
+    title: string;
+    date: string;
+    picture: PayloadMedia | number | null;
+}
+
+/** The newest published Instagram posts; [] when the CMS is unavailable. */
+export async function getPayloadInstagramPosts(): Promise<
+    PayloadInstagramPost[]
+> {
+    const base = getPayloadCmsUrl()?.replace(/\/$/, "");
+    if (!base) return [];
+    try {
+        const res = await fetch(
+            `${base}/api/instagram-posts?limit=8&depth=1&sort=-date&where[status][equals]=published`,
+        );
+        if (!res.ok) return [];
+        const data =
+            (await res.json()) as PayloadFindResponse<PayloadInstagramPost>;
+        return data.docs ?? [];
+    } catch {
+        return [];
+    }
+}
+
 /**
  * Fetch a single post by ID from Payload CMS.
  */

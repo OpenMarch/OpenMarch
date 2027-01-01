@@ -70,6 +70,7 @@ export interface Config {
     users: User
     media: Media
     posts: Post
+    'instagram-posts': InstagramPost
     'payload-kv': PayloadKv
     'payload-locked-documents': PayloadLockedDocument
     'payload-preferences': PayloadPreference
@@ -80,6 +81,7 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>
     media: MediaSelect<false> | MediaSelect<true>
     posts: PostsSelect<false> | PostsSelect<true>
+    'instagram-posts': InstagramPostsSelect<false> | InstagramPostsSelect<true>
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>
     'payload-locked-documents':
       | PayloadLockedDocumentsSelect<false>
@@ -208,6 +210,20 @@ export interface Post {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "instagram-posts".
+ */
+export interface InstagramPost {
+  id: number
+  url: string
+  title: string
+  date: string
+  picture: number | Media
+  status: 'draft' | 'published'
+  updatedAt: string
+  createdAt: string
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -241,6 +257,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'posts'
         value: number | Post
+      } | null)
+    | ({
+        relationTo: 'instagram-posts'
+        value: number | InstagramPost
       } | null)
   globalSlug?: string | null
   user: {
@@ -337,6 +357,19 @@ export interface PostsSelect<T extends boolean = true> {
   content?: T
   coverImage?: T
   author?: T
+  status?: T
+  updatedAt?: T
+  createdAt?: T
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "instagram-posts_select".
+ */
+export interface InstagramPostsSelect<T extends boolean = true> {
+  url?: T
+  title?: T
+  date?: T
+  picture?: T
   status?: T
   updatedAt?: T
   createdAt?: T

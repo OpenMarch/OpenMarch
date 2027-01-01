@@ -1,5 +1,34 @@
-import type { CollectionAfterChangeHook } from 'payload'
-import type { Post } from '../payload-types'
+import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, PayloadRequest } from 'payload'
+import type { InstagramPost, Post } from '../payload-types'
+
+const LOG_PREFIX = '[triggerWebsiteRebuild]'
+
+async function rebuildWebsite(req: PayloadRequest): Promise<void> {
+  const url =
+    typeof process.env.WEBSITE_DEPLOY_HOOK_URL === 'string'
+      ? process.env.WEBSITE_DEPLOY_HOOK_URL.trim()
+      : ''
+  if (!url) {
+    console.error(LOG_PREFIX, 'WEBSITE_DEPLOY_HOOK_URL is not set')
+    throw new Error('WEBSITE_DEPLOY_HOOK_URL is not set')
+  }
+
+  const logger = req.payload?.logger
+  console.log(LOG_PREFIX, 'calling deploy hook', url.replace(/\/[^/]+$/, '/…'))
+  try {
+    const res = await fetch(url, { method: 'POST' })
+    const msg = `deploy hook ${res.ok ? 'ok' : 'failed'}: ${res.status} ${res.statusText}`
+    console.log(LOG_PREFIX, msg)
+    if (!res.ok) {
+      logger?.error?.(`Website deploy hook failed: ${res.status} ${res.statusText}`)
+    } else {
+      logger?.info?.('Website deploy hook succeeded')
+    }
+  } catch (err) {
+    console.error(LOG_PREFIX, 'deploy hook request failed', err)
+    logger?.error?.(`Website deploy hook request failed: ${err}`)
+  }
+}
 
 /**
  * Triggers a Cloudflare Pages deploy hook when a post's status changes,
@@ -12,8 +41,6 @@ import type { Post } from '../payload-types'
  * Validate logs (production): From apps/cms run `pnpm exec wrangler tail --env=$CLOUDFLARE_ENV`,
  * then change a post status in the admin; look for "[triggerWebsiteRebuild]" in the stream.
  */
-const LOG_PREFIX = '[triggerWebsiteRebuild]'
-
 export const triggerWebsiteRebuild: CollectionAfterChangeHook<Post> = async ({
   doc,
   previousDoc,
@@ -43,30 +70,27 @@ export const triggerWebsiteRebuild: CollectionAfterChangeHook<Post> = async ({
     return doc
   }
 
-  const url =
-    typeof process.env.WEBSITE_DEPLOY_HOOK_URL === 'string'
-      ? process.env.WEBSITE_DEPLOY_HOOK_URL.trim()
-      : ''
-  if (!url) {
-    console.error(LOG_PREFIX, 'WEBSITE_DEPLOY_HOOK_URL is not set')
-    throw new Error('WEBSITE_DEPLOY_HOOK_URL is not set')
-  }
+  await rebuildWebsite(req)
+  return doc
+}
 
-  const logger = req.payload?.logger
-  console.log(LOG_PREFIX, 'calling deploy hook', url.replace(/\/[^/]+$/, '/…'))
-  try {
-    const res = await fetch(url, { method: 'POST' })
-    const msg = `deploy hook ${res.ok ? 'ok' : 'failed'}: ${res.status} ${res.statusText}`
-    console.log(LOG_PREFIX, msg)
-    if (!res.ok) {
-      logger?.error?.(`Website deploy hook failed: ${res.status} ${res.statusText}`)
-    } else {
-      logger?.info?.('Website deploy hook succeeded')
-    }
-  } catch (err) {
-    console.error(LOG_PREFIX, 'deploy hook request failed', err)
-    logger?.error?.(`Website deploy hook request failed: ${err}`)
-  }
+/** Any edit to a published Instagram post shows on the site, and so does taking it down. */
+export const rebuildAfterInstagramChange: CollectionAfterChangeHook<InstagramPost> = async ({
+  doc,
+  previousDoc,
+  req,
+  context,
+}) => {
+  const affectsSite = doc.status === 'published' || previousDoc?.status === 'published'
+  if (affectsSite && !context?.skipDeployHook) await rebuildWebsite(req)
+  return doc
+}
 
+export const rebuildAfterInstagramDelete: CollectionAfterDeleteHook<InstagramPost> = async ({
+  doc,
+  req,
+  context,
+}) => {
+  if (doc.status === 'published' && !context?.skipDeployHook) await rebuildWebsite(req)
   return doc
 }
