@@ -316,24 +316,6 @@ async function cmdPush(client, flags) {
         }
     }
 
-    if (enableProtection) {
-        console.log(
-            `${dryRun ? "[dry-run] " : ""}Enabling suggestionsMode=ENABLED and translationProtection=PROTECT_REVIEWED`,
-        );
-        if (!dryRun) {
-            await client.request("PUT", `/v2/projects/${client.projectId}`, {
-                name: project.name,
-                description:
-                    project.description ||
-                    "Desktop app localization for OpenMarch. English keys and context notes are maintained in Git; native speakers review and suggest improvements here.",
-                baseLanguageId: project.baseLanguage?.id,
-                suggestionsMode: "ENABLED",
-                translationProtection: "PROTECT_REVIEWED",
-                icuPlaceholders: true,
-            });
-        }
-    }
-
     const activeLangs = APP_LANGUAGE_META.map((m) => m.tag).filter(
         (tag) => remoteLangTags.has(tag) || (dryRun && syncLanguages),
     );
@@ -495,6 +477,22 @@ async function cmdPush(client, flags) {
                     description: item.description,
                 },
             );
+        });
+    }
+
+    if (enableProtection) {
+        console.log(
+            "Enabling suggestionsMode=ENABLED and translationProtection=PROTECT_REVIEWED…",
+        );
+        await client.request("PUT", `/v2/projects/${client.projectId}`, {
+            name: project.name,
+            description:
+                project.description ||
+                "Desktop app localization for OpenMarch. English keys and context notes are maintained in Git; native speakers review and suggest improvements here.",
+            baseLanguageId: project.baseLanguage?.id,
+            suggestionsMode: "ENABLED",
+            translationProtection: "PROTECT_REVIEWED",
+            icuPlaceholders: true,
         });
     }
 
