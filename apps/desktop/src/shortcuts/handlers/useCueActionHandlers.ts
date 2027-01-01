@@ -32,7 +32,7 @@ import {
     useSideNamesStore,
     useTurnPopoverStore,
 } from "@/cues/turnPopoverStore";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import type { DatabaseCue } from "@/db-functions/cues";
 import {
     cuesToMove,
@@ -359,7 +359,8 @@ export function useCueActionHandlers() {
             disabledReason: setReason(commands, isPlaying, true),
         },
     );
-    useEffect(() => {
+    // With the handlers, so a menu opened by the key that caught them up (`catchUpPlayhead`) reads these
+    useLayoutEffect(() => {
         publishCueCommands(commands);
         return () => publishCueCommands(null);
     }, [commands]);

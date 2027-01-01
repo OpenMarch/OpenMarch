@@ -46,6 +46,7 @@ import TimelineIsolationBar, {
 import {
     fieldBeat,
     isMarcherDimmed,
+    timelineMoving,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
@@ -278,6 +279,9 @@ function ThreeFieldView() {
     const { selectedPage } = useSelectedPage()!;
     const { selectedMarchers, setSelectedMarchers } = useSelectedMarchers()!;
     const { isPlaying } = useIsPlaying()!;
+    const scrubbing = useTimelineSelectionStore(timelineMoving);
+    // The size the labels are drawn at, for the order line to use while it's held
+    const drawnLabelSize = useRef<number | null>(null);
     const { beats, pages, countGrid } = useTimingObjects()!;
     const preview = useIsPreviewMode();
     const panning = useFieldViewStore((s) => s.panning);
@@ -495,6 +499,7 @@ function ThreeFieldView() {
             style: labelStyle,
             atlas: atlases.label,
             fadeFrom: labelFadeFrom,
+            drawnSize: drawnLabelSize,
         }),
         [labels, labelStyle, atlases, labelFadeFrom],
     );
@@ -1073,7 +1078,8 @@ function ThreeFieldView() {
                             theme={fieldProperties.theme}
                             atlas={atlases.label}
                             style={labelStyle}
-                            holdAutoSize={isPlaying}
+                            holdAutoSize={isPlaying || scrubbing}
+                            drawnSize={drawnLabelSize}
                             icons={equipmentIcons}
                             pictures={flagPictures}
                             iconPlace={equipmentIconPlace}

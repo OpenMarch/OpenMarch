@@ -214,6 +214,7 @@ export default function LabelsLayer({
     atlas,
     style = DEFAULT_STYLE,
     holdAutoSize = false,
+    drawnSize = null,
     icons = null,
     pictures = null,
     iconPlace = "beside",
@@ -233,8 +234,10 @@ export default function LabelsLayer({
     atlas: GlyphAtlas;
     /** The View tab's label form and Settings › Field's label size and position; exports keep the default. */
     style?: LabelStyle;
-    /** Keeps Auto's size as it is (during playback), so labels don't change size as marchers pass. */
+    /** Keeps Auto's size as it is (during playback or a scrub), so labels don't change size as marchers pass. */
     holdAutoSize?: boolean;
+    /** The size the labels are drawn at, written each frame */
+    drawnSize?: { current: number | null } | null;
     /**
      * An icon after some drill numbers at the beat drawn: what a performer holds (fork #992), for
      * whom the Equipment icons setting says. Read every frame; laid out again only when the icons
@@ -306,6 +309,8 @@ export default function LabelsLayer({
         theme,
         style,
         size: labelSizeOf(style),
+        /** Something Auto's size depends on changed while it was held */
+        sizeStale: false,
         shown: new Uint8Array(0) as Uint8Array,
         iconKey: "",
         iconBatch: null as IconBatch | null,
@@ -347,7 +352,18 @@ export default function LabelsLayer({
     // New labels, a new theme or style lay the text out again on the next frame
     useEffect(
         () => invalidate(),
-        [labels, theme, style, icons, iconPlace, facing, figures, invalidate],
+        [
+            labels,
+            theme,
+            style,
+            icons,
+            iconPlace,
+            facing,
+            figures,
+            // Let go of, Auto's size is worked out again
+            holdAutoSize,
+            invalidate,
+        ],
     );
     useEffect(() => hovered?.subscribe(invalidate), [hovered, invalidate]);
     // The icons carry the label's offset themselves: one in place of a dot has none
@@ -375,7 +391,12 @@ export default function LabelsLayer({
         const last = drawn.current;
         const iconsNow = icons?.at(marchers.drawnBeat) ?? null;
         const iconKey = iconsNow?.key ?? "";
-        const size = labelSize(last.size, iconsNow?.icons, iconKey);
+        const { size, sizeStale } = labelSize(
+            last.size,
+            iconsNow?.icons,
+            iconKey,
+        );
+        if (drawnSize) drawnSize.current = size;
         const opacity = Math.min(
             1,
             Math.max(
@@ -556,6 +577,7 @@ export default function LabelsLayer({
             theme,
             style,
             size,
+            sizeStale,
             shown,
             iconKey,
             iconBatch,
@@ -736,32 +758,35 @@ export default function LabelsLayer({
 
     /**
      * The size labels are drawn at: the style's, or Auto's for where the
-     * marchers stand, worked out again when they move unless it's held.
+     * marchers stand, worked out again when they move, or once it's let go of if it's held.
      */
     function labelSize(
         before: number,
         withIcons: ReadonlyMap<number, unknown> | undefined,
         iconKey: string,
-    ) {
-        const fixed = labelSizeOf(style);
-        if (style.form !== "auto") return fixed;
+    ): { size: number; sizeStale: boolean } {
+        if (style.form !== "auto")
+            return { size: labelSizeOf(style), sizeStale: false };
         const last = drawn.current;
-        const moved =
+        const stale =
+            last.sizeStale ||
             marchers.version !== last.version ||
             marchers.idsVersion !== last.idsVersion ||
             labels !== last.labels ||
             style !== last.style ||
             iconKey !== last.iconKey ||
             iconPlace !== last.iconPlace;
-        if (!moved || (holdAutoSize && style === last.style)) return before;
+        if (!stale || (holdAutoSize && style === last.style))
+            return { size: before, sizeStale: stale };
         // Only after the number does an icon make a label wider
-        return autoLabelSizeOf(
+        const size = autoLabelSizeOf(
             style,
             marchers,
             labels,
             atlas,
             iconPlace === "beside" ? withIcons : undefined,
         );
+        return { size, sizeStale: false };
     }
 
     return (

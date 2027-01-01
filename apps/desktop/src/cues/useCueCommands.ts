@@ -8,7 +8,7 @@ import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useLockedIds } from "@/items/lockedItems";
 import { isPerformer } from "@/global/classes/Marcher";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { useSettledPlayheadBeat } from "@/timeline/settledPlayhead";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { setLaneShown, type TimelineLaneId } from "@/timeline/timelineLanes";
 import { requestLaneReveal } from "@/timeline/laneReveal";
@@ -199,7 +199,8 @@ export function useCueCommands(): CueCommands {
     const show = useShowCues();
     const selected = useSelectedMarchers()?.selectedMarchers;
     const beats = useTimingObjects()?.beats;
-    const playheadBeat = useTimelineSelectionStore((s) => s.playheadBeat);
+    // A scrub works them out once, where it ends
+    const playheadBeat = useSettledPlayheadBeat();
     const pickedId = useCueSelectionStore((s) => s.cueId);
     const pickedAt = useCueSelectionStore((s) => s.createdAt);
     const { mutate: edit } = useMutation(editCuesMutationOptions(queryClient));

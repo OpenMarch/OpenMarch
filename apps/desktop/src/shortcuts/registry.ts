@@ -3,6 +3,7 @@ import {
     type ActionArgs,
     type ActionId,
 } from "./definitions";
+import { catchUpPlayhead } from "@/timeline/settledPlayhead";
 import { isActionOffInWorkspace, workspaceOffReason } from "./workspaceActions";
 
 /**
@@ -150,6 +151,7 @@ function runHandler(
     args?: ActionArgs,
     source: ActionRunSource = "other",
 ): ActionHandler | null {
+    catchUpPlayhead();
     const handler = top(id);
     if (!handler || !handler.isEnabled() || isActionOffInWorkspace(id))
         return null;

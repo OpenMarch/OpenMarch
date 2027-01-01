@@ -43,6 +43,7 @@ import {
 } from "@/shortcuts/definitions";
 import { equipmentCatalog } from "@openmarch/core";
 import { itemKeyOf } from "@/cues/equipmentItems";
+import { catchUpPlayhead } from "@/timeline/settledPlayhead";
 import { latestCueCommands } from "@/cues/latestCueCommands";
 import type { ShowFlag } from "@/showAssets/flags";
 import { FlagPicture } from "@/components/assets/FlagPicture";
@@ -1043,6 +1044,8 @@ export function useFieldMenu({
             actions?: readonly string[],
             kind: PointerKind = "mouse",
         ) => {
+            // An arrow-key step of the playhead may not have settled yet
+            catchUpPlayhead();
             useFieldMenuPointStore.setState({
                 at: elementToField(
                     useFieldViewStore.getState(),
