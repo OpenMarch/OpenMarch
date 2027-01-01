@@ -1,9 +1,12 @@
 /* eslint-disable no-console -- a command-line script: it reports progress */
-// Draws the rounded-square Windows and Linux app icon at every size those systems show, from the
-// marcher in the macOS icon (build/icon.icon/Assets), and writes:
-//   build/icon.ico             Windows app and installer (electron-builder's default)
-//   web/public/favicon.ico     the same file: Windows' window icon and the web editor's tab
-//   build/icons/<n>x<n>.png    Linux, one file a size, with a clear margin around the tile
+// Draws the rounded-square Windows and Linux app icon at every size those systems show, plus the
+// web editor's PWA icons, from the marcher in the macOS icon (build/icon.icon/Assets), and writes:
+//   build/icon.ico                   Windows app and installer (electron-builder's default)
+//   web/public/favicon.ico           the same file: Windows' window icon and the web editor's tab
+//   build/icons/<n>x<n>.png          Linux, one file a size, with a clear margin around the tile
+//   web/public/icon-{192,512}.png    desktop PWA icons (rounded square, matching Windows/Linux)
+//   web/public/apple-touch-icon.png  iOS/iPadOS home screen (opaque square; iOS masks it)
+//   web/public/icon-maskable-512.png Android/ChromeOS adaptive icon (opaque square, safe-zone top)
 //
 // Each size is drawn on its own rather than scaled down, as a button row is thinner than a pixel
 // at small sizes and would blur away. Up to 48 px the gap between hat and visor is snapped to one
@@ -162,16 +165,15 @@ function marcherSvg(size, { scaleX, scaleY, top, body }) {
 <g transform="translate(${x} ${y}) scale(${scaleX} ${scaleY})"><g clip-path="url(#hat)">${hat}</g><g clip-path="url(#visor)">${visor}</g>${strap}${body}</g>`;
 }
 
-function figureSvg(size) {
+function figureSvg(size, { scale = 4.1877, top = 92 } = {}) {
     const small = SMALL[size];
     if (!small) {
         if (size < 40) throw new Error(`no small drawing for ${size} px`);
-        const scale = 4.1877;
         const snapped = BUTTON_ROWS[size];
         const marcher = marcherSvg(size, {
             scaleX: scale,
             scaleY: scale,
-            top: 92,
+            top,
             body: snapped ? jacket : jacketWithButtons,
         });
         if (!snapped) return marcher;
@@ -183,14 +185,21 @@ function figureSvg(size) {
         );
     }
     const pixel = CANVAS / size;
-    const { top, hat: hatPixels, width, cells, cellsTop, buttons = [] } = small;
+    const {
+        top: topPixels,
+        hat: hatPixels,
+        width,
+        cells,
+        cellsTop,
+        buttons = [],
+    } = small;
     const cellsSvg = cells ? cellRects(size, cells, cellsTop) : "";
     if (!hatPixels) return cellsSvg;
     const scaleY = (hatPixels * pixel) / HAT_HEIGHT;
     const marcher = marcherSvg(size, {
         scaleX: width ? (width * pixel) / MARCHER.hatWidth : scaleY,
         scaleY,
-        top: top * pixel,
+        top: topPixels * pixel,
         body: cells ? "" : jacket,
     });
     return (
@@ -200,20 +209,24 @@ function figureSvg(size) {
     );
 }
 
-function tileSvg(size) {
+function tileSvg(size, { rounded = true, scale, top = 92 } = {}) {
+    const clip = rounded
+        ? `<clipPath id="tile"><rect width="${CANVAS}" height="${CANVAS}" rx="${CORNER_RADIUS}" ry="${CORNER_RADIUS}"/></clipPath>`
+        : "";
+    const groupOpen = rounded ? `<g clip-path="url(#tile)">` : "<g>";
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${CANVAS} ${CANVAS}">
 <defs>
-<clipPath id="tile"><rect width="${CANVAS}" height="${CANVAS}" rx="${CORNER_RADIUS}" ry="${CORNER_RADIUS}"/></clipPath>
+${clip}
 <linearGradient id="background" x2="0" y2="1"><stop stop-color="#7655ff"/><stop offset="1" stop-color="#5a35f6"/></linearGradient>
-<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="92" x2="0" y2="${CANVAS}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
-<mask id="figure" maskUnits="userSpaceOnUse" x="0" y="0" width="${CANVAS}" height="${CANVAS}"><g fill="#fff">${figureSvg(size)}</g></mask>
+<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${CANVAS}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
+<mask id="figure" maskUnits="userSpaceOnUse" x="0" y="0" width="${CANVAS}" height="${CANVAS}"><g fill="#fff">${figureSvg(size, { scale, top })}</g></mask>
 </defs>
-<g clip-path="url(#tile)"><rect width="${CANVAS}" height="${CANVAS}" fill="url(#background)"/>
+${groupOpen}<rect width="${CANVAS}" height="${CANVAS}" fill="url(#background)"/>
 <rect width="${CANVAS}" height="${CANVAS}" fill="url(#marcher)" mask="url(#figure)"/></g></svg>`;
 }
 
-/** Draws the rounded tile centered in a transparent square: its RGBA pixels and its PNG */
-async function draw(page, iconSize, tileSize) {
+/** Draws the tile centered in a transparent square: its RGBA pixels and its PNG */
+async function draw(page, iconSize, tileSize, options) {
     const { rgba, png } = await page.evaluate(
         async ({ svg, iconSize, offset }) => {
             const image = new Image();
@@ -231,7 +244,7 @@ async function draw(page, iconSize, tileSize) {
             };
         },
         {
-            svg: tileSvg(tileSize),
+            svg: tileSvg(tileSize, options),
             iconSize,
             offset: (iconSize - tileSize) / 2,
         },
@@ -299,7 +312,23 @@ try {
         const { png } = await draw(page, Number(size), tile);
         await writeFile(new URL(`${size}x${size}.png`, linux), png);
     }
+
+    const webPublic = new URL("web/public/", desktop);
+    for (const size of [192, 512]) {
+        const { png } = await draw(page, size, size);
+        await writeFile(new URL(`icon-${size}.png`, webPublic), png);
+    }
+    const { png: appleTouch } = await draw(page, 180, 180, { rounded: false });
+    await writeFile(new URL("apple-touch-icon.png", webPublic), appleTouch);
+    const { png: maskable } = await draw(page, 512, 512, {
+        rounded: false,
+        scale: 4.02,
+        top: 136,
+    });
+    await writeFile(new URL("icon-maskable-512.png", webPublic), maskable);
 } finally {
     await browser.close();
 }
-console.log("Wrote build/icon.ico, web/public/favicon.ico and build/icons");
+console.log(
+    "Wrote build/icon.ico, web/public/favicon.ico, build/icons and PWA icons",
+);
