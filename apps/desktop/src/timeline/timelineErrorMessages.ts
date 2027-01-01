@@ -3,6 +3,7 @@ import { TimelineCommitViolationError } from "@/db-functions/timelineChanges";
 import { TimelineWriteError } from "@/db-functions/timelineErrors";
 import { conToastError } from "@/utilities/utils";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import { toastBasicLock } from "./basicLockToast";
 import type { NotJoined } from "@/db-functions/timelineJoinAtBeat";
 import { joinList } from "./translateTimelineText";
@@ -409,14 +410,14 @@ export function toastTimelineError(
             return;
         }
         // One toast per reason: a burst of refused nudges replaces it instead of stacking
-        const id = `timeline-refused-${String(refusal)}`;
+        const options = repeatableToast(`timeline-refused-${String(refusal)}`);
         // Marchers a holds command left alone while it did the rest: a warning, not an error
         if (refusal === "inShapeOrFollowTheLeader") {
-            toast.warning(timelineErrorMessage(error, { fallback }), { id });
+            toast.warning(timelineErrorMessage(error, { fallback }), options);
             return;
         }
         console.error(error);
-        toast.error(timelineErrorMessage(error, { fallback }), { id });
+        toast.error(timelineErrorMessage(error, { fallback }), options);
         return;
     }
     const cause =

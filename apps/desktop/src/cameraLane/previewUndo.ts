@@ -4,7 +4,10 @@
  * the lane's tables, and is greyed out otherwise (a drill edit from before Preview stays put).
  */
 import { db } from "@/global/database/db";
-import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    subscribeHistoryChanges,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import type { DbConnection } from "@/db-functions/types";
 import { topStepIsCameraLaneOnly } from "@/db-functions/cameraCuts";
 
@@ -21,10 +24,13 @@ export function watchPreviewUndo(changed: () => void): () => void {
     let live = true;
     const read = async () => {
         const conn = db as unknown as DbConnection;
-        const [undo, redo] = await Promise.all([
-            topStepIsCameraLaneOnly(conn, "undo"),
-            topStepIsCameraLaneOnly(conn, "redo"),
-        ]).catch(() => [false, false]);
+        // Under the write lock, so it never sees a step an edit rolls back
+        const [undo, redo] = await withTimelineWriteLock(() =>
+            Promise.all([
+                topStepIsCameraLaneOnly(conn, "undo"),
+                topStepIsCameraLaneOnly(conn, "redo"),
+            ]),
+        ).catch(() => [false, false]);
         if (!live) return;
         next = { undo, redo };
         changed();

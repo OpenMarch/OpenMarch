@@ -12,7 +12,7 @@ import * as path from "path";
 import { getConnectionPath, getDbPath } from "../database/database.services";
 import { MAX_SHOW_FILE_BYTES } from "../../src/feedback/reportDraft";
 import { Worker } from "node:worker_threads";
-import { getValidAccessToken } from "./auth/token-manager";
+import { getAuthState, getValidAccessToken } from "./auth/token-manager";
 import {
     ReportSubmitError,
     submitReportFromMain,
@@ -270,6 +270,7 @@ async function handleSubmit(
             {
                 apiBase: EDITOR_API_BASE,
                 getToken: getValidAccessToken,
+                isSignedIn: async () => getAuthState().isAuthenticated,
                 fetch,
                 onProgress: (step) => {
                     // The window may be closed mid-send; the send carries on

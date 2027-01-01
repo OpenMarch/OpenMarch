@@ -6,6 +6,8 @@ import {
     timelinePositionsSettled,
 } from "@/timeline/timelineCoordinateWrites";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
+import { db } from "@/global/database/db";
+import { forEditAskedNow } from "@/db-functions/history";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import { writePlacement } from "../tool/shapePlacement";
 import { groupRecipe } from "../group/groupGeometry";
@@ -30,6 +32,7 @@ export function groupMarchers(
     queryClient: QueryClient,
 ): Promise<void> {
     const plan = planCanvasEdit();
+    const database = forEditAskedNow(db);
     const failure = tolgee.t(
         "shapes.placed.groupError",
         "Couldn't group the marchers",
@@ -64,6 +67,8 @@ export function groupMarchers(
                 queryClient,
                 failure,
                 plan,
+                undefined,
+                database,
             );
             await timelinePositionsSettled();
             await placedBoxesRead();

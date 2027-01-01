@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     faceFor,
@@ -11,6 +10,7 @@ import {
 } from "../pdfFonts";
 import { withoutDrawnArrows } from "../pdfTextLayout";
 import { cjkOrder, loadPdfFonts, parseUnicodeRange } from "../pdfFontFiles";
+import { viteAssetFile } from "@/test/viteAssetFile";
 import { svgTextInPdfFonts } from "../pdfFontsSvg";
 
 // cspell:words fontsource tspans łřğα Ñandú żłćการแสดง Zażółć การแสดง
@@ -130,13 +130,10 @@ describe("pdfFontFiles", () => {
 
     it("loads only the pieces the text uses, in the order to try them", async () => {
         // Under Vite the font URLs are files on disk: read them
-        const root = join(__dirname, "../../../../..");
-        const fetch = vi.fn(async (url: string) => {
-            const file = url.startsWith("/@fs/")
-                ? url.slice("/@fs".length)
-                : join(root, url);
-            return new Response(readFileSync(file));
-        });
+        const fetch = vi.fn(
+            async (url: string) =>
+                new Response(readFileSync(viteAssetFile(url))),
+        );
         vi.stubGlobal("fetch", fetch);
 
         expect(await loadPdfFonts(["Fall Show"], "en")).toEqual([]);

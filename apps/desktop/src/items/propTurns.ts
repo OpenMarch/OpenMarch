@@ -259,9 +259,13 @@ export function turnTransition(
  * would spin the prop through every lap. The prop turns instead from where its turn starts, the
  * near way round to where the path had it, plus what the hand added. Any other prop's angle is
  * stored as given, spins and all.
+ *
+ * @param shownBeats the beats the field shows the prop with, where `beats` goes on past them to the
+ *   cue's: with more beats the path's last heading would be read differently from what was shown
  */
 export function handTurnDegrees({
     beats,
+    shownBeats = beats,
     cues,
     travelHeadings,
     marcherId,
@@ -271,6 +275,7 @@ export function handTurnDegrees({
     degrees,
 }: {
     beats: readonly PropTurnBeat[];
+    shownBeats?: readonly PropTurnBeat[];
     cues: readonly CueInput[];
     travelHeadings: CompileInput["travelHeadings"];
     marcherId: number;
@@ -281,12 +286,16 @@ export function handTurnDegrees({
 }): number {
     if (!travelHeadings) return degrees;
     const compiled = compilePropFacing(
-        beats,
+        shownBeats,
         cues,
         [marcherId],
         travelHeadings,
     );
-    const clock = cueClockAtBeat(beats, countsOfBeats(beats), playhead);
+    const clock = cueClockAtBeat(
+        shownBeats,
+        countsOfBeats(shownBeats),
+        playhead,
+    );
     const now = compiled
         .segments(marcherId, "facing")
         .findLast((s) => s.from <= clock);

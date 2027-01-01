@@ -44,6 +44,7 @@ import { useTranslate } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { formatLocale } from "@/utilities/formatLocale";
 import { formatExpiryDate } from "../utilities/ensembleExpiry";
+import { noAnswerReason } from "../utilities/noAnswerReason";
 
 function formatDuration(seconds: number): string {
     const roundedSeconds = Math.round(seconds);
@@ -446,9 +447,10 @@ export function AudioFileSettings({
                 ) : audioFilesError ? (
                     <div className="flex flex-col gap-8">
                         <DangerNote>
-                            {audioFilesQueryError instanceof Error
-                                ? audioFilesQueryError.message
-                                : t("mobileExport.audio.loadFailed")}
+                            {noAnswerReason(audioFilesQueryError) ??
+                                (audioFilesQueryError instanceof Error
+                                    ? audioFilesQueryError.message
+                                    : t("mobileExport.audio.loadFailed"))}
                         </DangerNote>
                         <div className="flex justify-end">
                             <Button
@@ -639,7 +641,8 @@ export function AudioFileSettings({
                 isPending={addAudioMutation.isPending}
                 errorMessage={
                     addAudioMutation.isError && addAudioMutation.error?.message
-                        ? addAudioMutation.error.message
+                        ? (noAnswerReason(addAudioMutation.error) ??
+                          addAudioMutation.error.message)
                         : null
                 }
             />
@@ -658,7 +661,8 @@ export function AudioFileSettings({
                 errorMessage={
                     updateNicknameMutation.isError &&
                     updateNicknameMutation.error?.message
-                        ? updateNicknameMutation.error.message
+                        ? (noAnswerReason(updateNicknameMutation.error) ??
+                          updateNicknameMutation.error.message)
                         : null
                 }
             />
