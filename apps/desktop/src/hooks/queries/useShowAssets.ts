@@ -4,7 +4,8 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
-import { withTimelineWriteLock } from "@/db-functions/history";
+import { getReportAssetBytes } from "@/db-functions/reportAssetBytes";
+import { editTransaction, withTimelineWriteLock } from "@/db-functions/history";
 import {
     getShowAssetBlobSizes,
     getShowAssetReferences,
@@ -94,6 +95,17 @@ export const showAssetSizesQueryOptions = () =>
     });
 
 /**
+ * What a bug report's "Include models and images" switch would add, by kind (fork
+ * #1112). Always read fresh: the artwork, field image and figures change outside the asset keys.
+ */
+export const reportAssetBytesQueryOptions = () =>
+    queryOptions({
+        queryKey: [KEY_BASE, "reportBytes"] as const,
+        queryFn: async () => await getReportAssetBytes({ db }),
+        staleTime: 0,
+    });
+
+/**
  * Removes the chosen assets that nothing in the show names, read again inside the removal: one a
  * prop or cue started naming since the list was shown is kept. Resolves with how many rows were
  * removed and how many blob bytes were freed.
@@ -102,7 +114,7 @@ export async function removeUnusedShowAssets(
     refs: readonly ShowAssetRef[],
 ): Promise<{ readonly removed: number; readonly freedBytes: number }> {
     return await withTimelineWriteLock(() =>
-        db.transaction(async (tx) => {
+        editTransaction(db, async (tx) => {
             const [sizesBefore, namedRefs, assets] = await Promise.all([
                 getShowAssetBlobSizes({ db: tx }),
                 getShowAssetReferences({ db: tx }),
@@ -177,7 +189,7 @@ export const setShowAssetCreditsMutationOptions = (qc: QueryClient) =>
             credits: JsonObject;
         }) =>
             await withTimelineWriteLock(() =>
-                db.transaction((tx) =>
+                editTransaction(db, (tx) =>
                     setShowAssetCreditsInTransaction({ tx, ref, credits }),
                 ),
             ),

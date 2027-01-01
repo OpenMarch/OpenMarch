@@ -71,8 +71,8 @@ export function makeOracle(db) {
     const path = dest.walked, wps = t.params?.waypoints ?? [];
     const tr = t.route == null ? null : db.routes?.[t.route]?.geometry;                 // R-9′ (step 4): a trail route's drawn part; waypoints not read (T-15)
     const along = t.dest == null && t.params?.ends === 'along';                         // R-13″ (step 4b): ends along the way
-    const trail = along ? makeAlongWay(origins, tr) : tr ? makeRouteTrail(origins, tr, path) : makeTrail(origins, wps, path);
-    const startDist = origins.map((_, q) => trail.cum[q]);
+    const trail = along ? makeAlongWay(origins, tr, t.params?.lineUp) : tr ? makeRouteTrail(origins, tr, path, t.params?.lineUp) : makeTrail(origins, wps, path, t.params?.lineUp);
+    const { startDist } = trail;
     const pointOf = keyed.map(([, sp], q) => dest.member(q, m, sp.row.slot));           // R-9's sample, or the row's own slot (R-13′)
     const ends = along ? alongWayEnds(trail, pointOf.map((j) => pts[j]), startDist) : null;
     const endDist = ends ? ends.endDist : origins.map((_, q) => trail.destOffset + dest.along(pointOf[q]));

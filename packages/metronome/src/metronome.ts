@@ -3,10 +3,16 @@ import { SAMPLE_RATE } from "./tone_creator";
 import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "./tones";
 
 /**
+ * How loud the loudest click is on its own, of 1: the app's volume can double it without clipping.
+ * Clicks that overlap add up.
+ */
+const CLICK_PEAK = 0.5;
+
+/**
  * Generate a metronome .wav file for a given list of Measure objects.
  *
  * @param measures Array of Measure objects
- * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures.
+ * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures. A beat with no duration gets no click.
  * @param accentMeasure Whether to use an accented click for the first beat of each measure
  * @param onlyMeasuresClicks Whether to play clicks only for the first beat of each measure
  * @param beatStyle The style of the beat click sound to use
@@ -23,10 +29,10 @@ export function createMetronomeWav(
     const allBeats = beats ?? measures.flatMap((m) => m.beats);
 
     if (allBeats.length === 0) throw new Error("No beats provided.");
-    // Sort beats by timestamp to ensure order, find indexes of first-measure beats
-    allBeats
-        .filter((b) => b.duration > 0)
-        .sort((a, b) => a.timestamp - b.timestamp);
+    // A beat that lasts no time (a show's beat 0, before count 1) has no click of its own: it would
+    // double the click it shares a moment with
+    const clicked = allBeats.filter((b) => b.duration > 0);
+    // Find indexes of first-measure beats
     const firstBeatIndices = new Set<number>(
         measures
             .map((m) => m.beats[0]?.index ?? undefined)
@@ -51,7 +57,7 @@ export function createMetronomeWav(
     const clickRanges: [number, number][] = [];
 
     // Add clicks sound at each Beat's timestamp
-    for (const beat of allBeats) {
+    for (const beat of clicked) {
         const startSample = Math.floor(beat.timestamp * SAMPLE_RATE);
 
         // Skip beats if only playing measure clicks
@@ -74,25 +80,32 @@ export function createMetronomeWav(
         clickRanges.push([Math.max(0, startSample), endSample]);
     }
 
-    // Normalize output to prevent clipping. Only the clicks are read: a long show is mostly
-    // silence, and going over all of it twice held up opening the show
+    // Scale the clicks to `CLICK_PEAK`, and further if overlapping ones would clip. Only the clicks
+    // are read: a long show is mostly silence, and going over all of it twice held up opening the
+    // show
     const ranges = mergeRanges(clickRanges);
     let maxAbs = 0;
+    for (const [start, end] of ranges)
+        maxAbs = Math.max(maxAbs, peakOf(output, start, end));
+    const loudestClick = Math.max(peakOf(click), peakOf(accentClick));
+    const divisor = Math.max(maxAbs, loudestClick / CLICK_PEAK);
     for (const [start, end] of ranges) {
         for (let i = start; i < end; i++) {
-            const absVal = Math.abs(output[i]!);
-            if (absVal > maxAbs) maxAbs = absVal;
-        }
-    }
-    if (maxAbs > 1) {
-        for (const [start, end] of ranges) {
-            for (let i = start; i < end; i++) {
-                output[i]! /= maxAbs;
-            }
+            output[i]! /= divisor;
         }
     }
 
     return output;
+}
+
+/** The loudest sample from `start` up to `end`. */
+function peakOf(samples: Float32Array, start = 0, end = samples.length) {
+    let peak = 0;
+    for (let i = start; i < end; i++) {
+        const absVal = Math.abs(samples[i]!);
+        if (absVal > peak) peak = absVal;
+    }
+    return peak;
 }
 
 /** The same samples as `ranges`, each covered once, so overlapping clicks aren't scaled twice. */

@@ -32,6 +32,8 @@ export interface HistoryStep {
     readonly operation: string;
     /** When the step was made, in ms since the epoch */
     readonly madeAt: number;
+    /** The marchers the person had selected as they made it, for undo and redo to select again */
+    readonly selection?: readonly number[];
 }
 
 export type StepStack = "undo" | "redo";

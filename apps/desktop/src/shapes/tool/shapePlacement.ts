@@ -1,6 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
-import { transactionWithHistory } from "@/db-functions/history";
+import {
+    forEditAskedNow,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import {
     leftOutByOtherCounts,
     moveHoldsAnyOf,
@@ -448,9 +451,12 @@ export async function writePlacement(
     plan: CanvasEditPlan | null = null,
     /** Inside isolation, leave the playhead where it is; always with a `plan`, unless told */
     keepPlayhead: boolean = plan !== null,
+    /** One made as the edit was asked for (`forEditAskedNow`), when it waited before this */
+    database: DbConnection = forEditAskedNow(db),
 ): Promise<boolean> {
     try {
         const written = await writePlacementIn(placement, {
+            database,
             plan,
             keepPlayhead,
         });

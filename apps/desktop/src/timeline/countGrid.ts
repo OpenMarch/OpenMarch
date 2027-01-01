@@ -1,7 +1,8 @@
 /**
  * Counts that never end (docs/timeline/endless-counts.md). A show's counts are its `beats` rows, but
  * the timeline draws, scrubs and plays on past the last one: the counts after it repeat the last
- * stored measure as it sounds (`countContinuation`), and its meter's measure lines carry on.
+ * stored measure as it sounds, but for its fermatas (`countContinuation`), and its meter's measure
+ * lines carry on.
  * Nothing marks where the stored counts stop.
  *
  * The grid answers for any beat `b >= 0` and time `s >= 0`. Inside the stored counts it agrees
@@ -18,6 +19,7 @@ import {
     countContinuation,
     FALLBACK_BEAT_DURATION,
     type CountContinuation,
+    type RepeatedCount,
 } from "./countsPastEnd";
 import {
     BEAT_BOUNDARY_EPSILON_SECONDS,
@@ -128,7 +130,7 @@ export function createCountGrid({
     measureStarts,
     fallbackDuration = FALLBACK_BEAT_DURATION,
 }: {
-    beats: readonly BeatTiming[];
+    beats: readonly (BeatTiming & RepeatedCount)[];
     measureStarts: readonly number[];
     fallbackDuration?: number;
 }): CountGrid {

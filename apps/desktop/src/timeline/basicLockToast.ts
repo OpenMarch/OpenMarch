@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import tolgee from "@/global/singletons/Tolgee";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
 
@@ -13,7 +14,7 @@ export const switchToExpert = () =>
  */
 export function toastBasicLock(message: string): void {
     toast.warning(message, {
-        id: "basic-locked-marchers",
+        ...repeatableToast("basic-locked-marchers"),
         action: {
             label: tolgee.t("timeline.basic.switchToExpert"),
             onClick: switchToExpert,
