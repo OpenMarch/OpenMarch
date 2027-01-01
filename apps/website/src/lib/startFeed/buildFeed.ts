@@ -28,21 +28,10 @@ export interface FeedItem {
     appVersion?: string;
 }
 
-/** A post picked by hand: Instagram has no public feed to read */
-export interface InstagramPost {
-    url: string;
-    title: string;
-    /** The day it was posted, as 2026-12-29 */
-    date: string;
-    /** A file in `src/assets/start-page` */
-    image: string;
-}
-
 /** `src/data/start-page.json`, edited by hand */
 export interface StartPageChoices {
     hide: string[];
     pin: string[];
-    instagram: InstagramPost[];
     titles: Record<string, string>;
     firstTutorial: { id: string; title: string; published: string };
     guides: { title: string; path: string }[];
@@ -54,6 +43,7 @@ export interface FeedSources {
     channel: YouTubeVideo[] | null;
     tutorials: YouTubeVideo[] | null;
     posts: FeedItem[];
+    /** Picked in the CMS: Instagram has no public feed to read */
     instagram: FeedItem[];
     choices: StartPageChoices;
     /** The feed on the live site, whose videos stay when YouTube can't be read */
@@ -68,30 +58,6 @@ const MAX_POSTS = 8;
 const shortTitle = (title: string) => title.split(" | ")[0].trim();
 
 const isVideo = ({ kind }: FeedItem) => kind === "video" || kind === "short";
-
-/** The feed's entry for a picked post. Throws on a mistake, so the pull request's build fails. */
-export function instagramItem(
-    { url, title, date }: InstagramPost,
-    image: string,
-): FeedItem {
-    const id =
-        /^https:\/\/www\.instagram\.com\/(?:[\w.]+\/)?(?:p|reel)\/([\w-]+)/.exec(
-            url,
-        )?.[1];
-    if (!id) throw new Error(`start-page.json: not an Instagram post: ${url}`);
-    if (!title.trim()) throw new Error(`start-page.json: ${url} needs a title`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-        throw new Error(`start-page.json: ${url} needs a date like 2026-12-29`);
-    return {
-        id,
-        kind: "instagram",
-        title: title.trim(),
-        url,
-        image,
-        // Midday, so it's the same day in nearly every time zone
-        published: new Date(`${date}T12:00:00Z`).toISOString(),
-    };
-}
 
 const newestFirst = (a: FeedItem, b: FeedItem) =>
     b.published.localeCompare(a.published);

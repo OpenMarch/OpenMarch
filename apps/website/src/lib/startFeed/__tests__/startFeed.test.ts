@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
     buildFeed,
     feedVideoIds,
-    instagramItem,
     type FeedItem,
     type FeedSources,
 } from "../buildFeed";
@@ -46,7 +45,6 @@ const sources = (changes: Partial<FeedSources> = {}): FeedSources => ({
     choices: {
         hide: ["joke"],
         pin: [],
-        instagram: [],
         titles: { old: "Renamed" },
         firstTutorial: {
             id: "start",
@@ -127,6 +125,27 @@ describe("buildFeed", () => {
         expect(feed.tutorials).toEqual(live.tutorials);
     });
 
+    it("sorts Instagram posts in by date and never takes them for videos", () => {
+        const photo: FeedItem = {
+            id: "instagram-1",
+            kind: "instagram",
+            title: "At Midwest",
+            url: "https://www.instagram.com/p/abc/",
+            published: "2026-12-23T12:00:00.000Z",
+        };
+        const live = buildFeed(sources({ instagram: [photo] }));
+        expect(live.items.map(({ id }) => id)).toEqual([
+            "new",
+            "instagram-1",
+            "post",
+            "old",
+        ]);
+        expect(feedVideoIds(live)).not.toContain("instagram-1");
+        // Unpublished, it goes even while YouTube is down
+        const later = buildFeed(sources({ channel: null, live }));
+        expect(later.items.map(({ id }) => id)).not.toContain("instagram-1");
+    });
+
     it("lists each video's picture once, and none for posts", () => {
         expect(feedVideoIds(buildFeed(sources())).sort()).toEqual([
             "new",
@@ -134,42 +153,6 @@ describe("buildFeed", () => {
             "start",
             "t1",
         ]);
-    });
-});
-
-describe("instagramItem", () => {
-    const picked = {
-        url: "https://www.instagram.com/p/AbC-1_x/?img_index=1",
-        title: "At Midwest",
-        date: "2026-12-23",
-        image: "midwest.jpg",
-    };
-    const item = instagramItem(picked, "https://site/midwest.webp");
-
-    it("sits among the feed by date and isn't taken for a video", () => {
-        const live = buildFeed(sources({ instagram: [item] }));
-        expect(live.items.map(({ id }) => id)).toEqual([
-            "new",
-            "AbC-1_x",
-            "post",
-            "old",
-        ]);
-        expect(feedVideoIds(live)).not.toContain("AbC-1_x");
-        // Taken out of the file, it goes even while YouTube is down
-        const later = buildFeed(sources({ channel: null, live }));
-        expect(later.items.map(({ id }) => id)).not.toContain("AbC-1_x");
-    });
-
-    it("refuses a link that isn't a post, a missing title and a bad date", () => {
-        for (const mistake of [
-            { url: "https://www.instagram.com/openmarch/" },
-            { url: "https://example.com/p/abc/" },
-            { title: " " },
-            { date: "Dec 23" },
-        ])
-            expect(() => instagramItem({ ...picked, ...mistake }, "")).toThrow(
-                "start-page.json",
-            );
     });
 });
 

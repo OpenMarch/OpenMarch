@@ -28,4 +28,27 @@ describe('API', () => {
       expect((doc as { status?: string }).status).toBe('published')
     }
   })
+
+  it('instagram posts read access returns only published when no user', async () => {
+    const result = await payload.find({
+      collection: 'instagram-posts',
+      limit: 100,
+      overrideAccess: false,
+    })
+    for (const doc of result.docs) expect(doc.status).toBe('published')
+  })
+
+  it('instagram posts refuse a link that is not a post', async () => {
+    const create = payload.create({
+      collection: 'instagram-posts',
+      data: {
+        url: 'https://www.instagram.com/openmarch/',
+        title: 'Profile',
+        date: '2026-12-31T12:00:00.000Z',
+        picture: 1,
+        status: 'draft',
+      },
+    })
+    await expect(create).rejects.toThrow('Link')
+  })
 })

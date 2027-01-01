@@ -1,15 +1,14 @@
 import { getCollection } from "astro:content";
 import { getImage } from "astro:assets";
 import type { ImageMetadata } from "astro";
-import startPage from "@/data/start-page.json";
-import { getPayloadPosts, parsePayloadPostToListItem } from "@/lib/payload";
+import choices from "@/data/start-page.json";
 import {
-    buildFeed,
-    instagramItem,
-    type FeedItem,
-    type StartFeed,
-    type StartPageChoices,
-} from "./buildFeed";
+    buildPayloadUrlFromRelativePath,
+    getPayloadInstagramPosts,
+    getPayloadPosts,
+    parsePayloadPostToListItem,
+} from "@/lib/payload";
+import { buildFeed, type FeedItem, type StartFeed } from "./buildFeed";
 import {
     CHANNEL_FEED,
     TUTORIALS_FEED,
@@ -18,11 +17,6 @@ import {
 } from "./youtube";
 
 const SITE = "https://openmarch.com";
-const choices: StartPageChoices = startPage;
-const PICTURES = import.meta.glob<{ default: ImageMetadata }>(
-    "/src/assets/start-page/*.{jpg,jpeg,png,webp}",
-    { eager: true },
-);
 
 async function picture(
     src: ImageMetadata | string,
@@ -66,16 +60,23 @@ async function blogPosts(): Promise<FeedItem[]> {
     );
 }
 
-const instagramPosts = (): Promise<FeedItem[]> =>
+const instagramPosts = async (): Promise<FeedItem[]> =>
     Promise.all(
-        choices.instagram.map(async (post) => {
-            const file = PICTURES[`/src/assets/start-page/${post.image}`];
-            if (!file)
-                throw new Error(
-                    `start-page.json: no picture src/assets/start-page/${post.image}`,
-                );
-            return instagramItem(post, (await picture(file.default))!);
-        }),
+        (await getPayloadInstagramPosts()).map(
+            async ({ id, url, title, date, picture: media }) => ({
+                id: `instagram-${id}`,
+                kind: "instagram" as const,
+                title: title.trim(),
+                url,
+                image:
+                    media && typeof media === "object"
+                        ? await picture(
+                              buildPayloadUrlFromRelativePath(media.url),
+                          )
+                        : undefined,
+                published: new Date(date).toISOString(),
+            }),
+        ),
     );
 
 async function liveFeed(): Promise<StartFeed | null> {
