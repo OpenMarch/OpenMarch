@@ -32,7 +32,9 @@ import { type GridPage, readPageGrid } from "./timelineRipple";
  *   you are looking at doesn't move you; otherwise the earliest changed page, which is where a
  *   ripple begins.
  * - **Marchers to select:** the marchers changed on that page, or no change to the selection when
- *   there are none (for example a shape no transition uses).
+ *   there are none (for example a shape no transition uses). `performHistoryAction` then prefers
+ *   the marchers selected when the edit was made, if they include all of these
+ *   (`selectionToRestore`).
  */
 
 type Change = ChangeBatch["changes"][number];

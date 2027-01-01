@@ -162,6 +162,18 @@ test("distribute evenly, across and down", async ({ show }) => {
         y: top + (bottom - top) / 3,
     });
     await expectCanvasMatchesShow(show);
+
+    // Undo and redo keep everyone who was selected, the outer two that stayed put included
+    const everyone = ["T1", "T2", "T3", "T4"];
+    await press(page, "ControlOrMeta+z");
+    await expectAt(show, 1, { x: x1, y: PAGE_0[0][2] });
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(everyone);
+    await press(page, "Escape");
+    await press(page, "ControlOrMeta+z");
+    await expectAt(show, 2, { x: PAGE_0[1][1], y: PAGE_0[1][2] });
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(everyone);
+    await press(page, "ControlOrMeta+Shift+z");
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(everyone);
 });
 
 test("flip across and down", async ({ show }) => {

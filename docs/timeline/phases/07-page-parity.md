@@ -157,6 +157,8 @@ The mobile app payload and the performer appearance export read every page row. 
 
 After undo or redo the app jumps to a page and selects marchers based on page-row statements only, and several page-mode queries keep running in timeline mode. Make undo and redo navigate and select for timeline table changes, add the timeline query keys that the other packages introduce, and stop the page-mode fetches in timeline mode. Needs `test:history` cases.
 
+Since 2026-12-31 (project owner), undo and redo select the marchers that were selected when the edit was made, those it left where they stood included. The step remembers them in memory, never in the show file. The changed marchers are selected, as before, when the edit changed someone who wasn't selected, when an agent made it, or when it was made before the show was opened. The page is chosen as before.
+
 ### P7.14: Per-marcher-per-page appearance, rotation and notes
 
 - Owner: project owner (decision)
