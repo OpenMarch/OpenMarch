@@ -34,6 +34,7 @@ beforeEach(() => {
             setTheme: vi.fn(),
             getLanguage: vi.fn().mockResolvedValue("en"),
             setLanguage: vi.fn(),
+            getDefaultFilesDirectory: vi.fn().mockResolvedValue(""),
             onSettingsChanged: () => () => {},
             invoke: vi.fn().mockResolvedValue(undefined),
             send: vi.fn(),

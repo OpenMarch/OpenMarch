@@ -5,6 +5,7 @@ import {
     SelectContent,
     SelectItem,
     SelectTriggerButton,
+    Button,
     Switch,
 } from "@openmarch/ui";
 import { VIEW3D_AUTO_OPEN_SETTING } from "@/view3d/sync/protocol";
@@ -27,6 +28,24 @@ export default function GeneralSettings() {
         useState(true);
     const [view3dAutoOpen, setView3dAutoOpen] = useState(false);
     const [workingCopySaves, setWorkingCopySaves] = useState(true);
+
+    const [defaultFilesFolder, setDefaultFilesFolder] = useState("");
+
+    useEffect(() => {
+        if (isWebBuild) return;
+        const loadDefaultFilesFolder = async () => {
+            const stored = await window.electron.getDefaultFilesDirectory();
+            setDefaultFilesFolder(stored ?? "");
+        };
+        void loadDefaultFilesFolder();
+    }, []);
+
+    const handleEditDefaultFilesFolder = async () => {
+        const selected = await window.electron.selectDirectory();
+        if (!selected) return;
+        const ok = await window.electron.setDefaultFilesDirectory(selected);
+        if (ok) setDefaultFilesFolder(selected);
+    };
 
     useEffect(() => {
         // Load saved language from electron store
@@ -122,6 +141,39 @@ export default function GeneralSettings() {
                         </SelectContent>
                     </Select>
                 </SettingRow>
+
+                {/* The web editor keeps its shows in the browser: there's no folder to choose */}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.defaultFilesFolder" />
+                        }
+                        description={
+                            <T keyName="settings.general.defaultFilesFolder.description" />
+                        }
+                    >
+                        <div className="flex items-center gap-8">
+                            <span
+                                className="text-text-subtitle text-sub max-w-[220px] truncate"
+                                title={defaultFilesFolder || undefined}
+                            >
+                                {defaultFilesFolder || (
+                                    <T keyName="settings.general.defaultFilesFolder.notSet" />
+                                )}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="compact"
+                                onClick={() =>
+                                    void handleEditDefaultFilesFolder()
+                                }
+                            >
+                                <T keyName="settings.general.defaultFilesFolder.edit" />
+                            </Button>
+                        </div>
+                    </SettingRow>
+                )}
 
                 {/* Nothing where there's no updater (a web build that isn't kept offline) */}
                 <UpdateSettingsRow />
