@@ -19,7 +19,7 @@
             "snapToCustomFraction": "吸附到网格",
             "toggleSnap": "开关吸附",
             "toggleSnapKeywords": "吸附 磁铁 网格 自由 对齐 snap magnet grid free",
-            "lockedOnly": "所选的只有已锁定的项目：已锁定的项目不会被对齐或分布"
+            "lockedOnly": "所选内容均已锁定：已锁定的队员和道具不会被对齐或分布"
         },
         "batchEdit": {
             "clearPage": "清除第{page}页",
@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "手机 应用 上传 移动端 phone app upload",
             "exportVideo": "导出视频…",
             "exportVideoKeywords": "mp4 视频 影片 渲染 movie render",
-            "importMusicXml": "导入MusicXML…",
             "insertAudio": "添加音频文件…",
             "loadDialogue": "打开文件…",
             "newDialogue": "新建文件…",
@@ -155,7 +154,11 @@
             "nextBeat": "下一节拍",
             "nextPage": "下一页",
             "previousBeat": "上一节拍",
-            "previousPage": "上一页"
+            "previousPage": "上一页",
+            "zoomToSelection": "缩放到所选内容",
+            "zoomToSelectionEditFieldReason": "编辑场地时视图保持不动。点击“完成”后再缩放到所选内容",
+            "zoomToSelectionKeywords": "框选 适合 聚焦 查找 选中 所选 队员 场地 视图 缩放 frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "“缩放到所选内容”会移动2D场地，但当前屏幕上没有显示2D场地"
         },
         "playback": {
             "pause": "暂停",
@@ -330,17 +333,29 @@
             "viewFromPerformers": "从队员一侧查看场地",
             "viewFromAudience": "从观众一侧查看场地",
             "rotateFieldViewClockwise": "顺时针旋转场地视图",
-            "rotateFieldViewCounterclockwise": "逆时针旋转场地视图"
+            "rotateFieldViewCounterclockwise": "逆时针旋转场地视图",
+            "fieldZoomIn": "放大场地",
+            "fieldZoomOut": "缩小场地",
+            "fieldZoomReset": "重置场地缩放并居中",
+            "fieldZoomKeywords": "缩放 放大 缩小 场地 拉近 拉远 比例 加 减 适合 全部 整个 100 百分比 zoom magnify field closer farther scale plus minus fit whole 100 percent",
+            "sidebarPanel": "{item}面板",
+            "sidebarPanelKeywords": "侧边栏 面板 打开 关闭 显示 隐藏 sidebar panel open close show hide",
+            "toggleInspector": "显示或隐藏检查器",
+            "toggleInspectorKeywords": "检查器 侧边栏 面板 抽屉 详情 所选 队员 页 inspector side panel drawer details selected marchers page",
+            "toolbarTab": "{item}标签页",
+            "toolbarTabKeywords": "工具栏 标签页 选项卡 切换 工具 打开 toolbar tab switch tools open"
         },
         "items": {
-            "edit": "编辑所选道具或器材",
+            "edit": "编辑所选道具、器材或已锁定队员",
             "editNamed": "编辑{name}",
-            "editKeywords": "编辑 设置 属性 道具 器材 指挥台 乐器 名称 尺寸 锁定 edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "解锁所选道具或器材",
+            "editKeywords": "编辑 设置 属性 道具 器材 指挥台 乐器 队员 名称 尺寸 锁定 edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "解锁所选队员、道具或器材",
             "unlockNamed": "解锁{name}",
-            "lock": "锁定所选道具或器材",
+            "unlockCount": "解锁所选的{count}项",
+            "lock": "锁定所选队员、道具或器材",
             "lockNamed": "锁定{name}",
-            "lockKeywords": "锁定 解锁 道具 器材 定点打击乐 保护 固定 选择 移动 lock unlock prop equipment pit protect keep select move",
+            "lockCount": "锁定所选的{count}项",
+            "lockKeywords": "锁定 解锁 队员 表演者 道具 器材 定点打击乐 前场 乐团 保护 固定 选择 移动 lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "调整大小和旋转",
             "resizeKeywords": "调整大小 旋转 转动 尺寸 缩放 控制点 道具 器材 resize turn rotate size scale handles prop equipment",
             "importModel": "导入3D模型…",
@@ -499,6 +514,8 @@
         "insert": {
             "noFileOpen": "没有打开的文件。请先新建或打开一个表演。",
             "databaseUnavailable": "数据库已不可用。请确认数据库文件就绪后重试。",
+            "editOpen": "OpenMarch仍在保存另一项更改，因此未添加音乐。请稍后重试。",
+            "otherShow": "你要添加音乐的表演已关闭，因此未添加音乐。",
             "invalidAudio": "无法读取音乐，因此未添加。",
             "tooLarge": "音乐超过{limit} MB，因此未添加。"
         }
@@ -510,6 +527,22 @@
         "signOutFailed": "无法退出登录。请检查网络连接后重试。",
         "userFallback": "用户",
         "fullName": "{lastName}{firstName}",
+        "waiting": {
+            "heading": "在浏览器中完成登录",
+            "body": "完成后请返回此处。没看到登录页面，或错过了浏览器询问是否打开OpenMarch的提示？请重新打开。",
+            "openAgain": "重新打开登录页面",
+            "copyLink": "复制链接",
+            "linkCopied": "登录链接已复制，请粘贴到浏览器中。",
+            "copyFailed": "无法复制链接。",
+            "cancel": "取消"
+        },
+        "errors": {
+            "timedOut": "登录超时，已停止登录。请重试。",
+            "failed": "登录失败，请重试。",
+            "sessionExpired": "登录已过期，请重新登录。",
+            "unavailable": "无法加载登录服务。请检查网络连接后重试。",
+            "offline": "当前处于离线状态。请连接互联网以登录，然后重试。"
+        },
         "api": {
             "requestFailed": "API请求失败：{reason}",
             "requestFailedStatus": "API请求失败：{status} {statusText}",
@@ -533,7 +566,8 @@
         "unavailable": "当前不可用",
         "offInPreview": "预览中不可用——退出预览以编辑",
         "previewUndoCutsOnly": "在预览中，撤销和重做只会撤回对导演机位的更改",
-        "offInEditMusic": "编辑音乐时不可用——选择“编辑音乐”以返回",
+        "offInEditMusic": "编辑音乐时不可用——选择“完成”以返回",
+        "offInRecordMode": "录制模式下不可用——请选择“完成”以返回",
         "shape": "形状",
         "next": "下一步",
         "done": "完成",
@@ -564,7 +598,7 @@
             "internalError": "出现问题，因此未做任何更改。请重试；如果问题持续出现，请告知用户。",
             "invalidParams": "“{param}”参数无效。请检查工具的输入架构后重试。",
             "invalidParamsAll": "参数无效。请检查工具的输入架构后重试。",
-            "locked": "已锁定的项目无法移动。请让用户解锁，或选择其他项目。",
+            "locked": "已锁定的队员、道具或器材无法移动。请让用户解锁，或选择其他项。",
             "moveIsolated": "用户正在单独显示一个动作，因此智能体目前无法编辑位置。请让用户退出单独显示后再试。",
             "notFound": "“{param}”中的部分id不在当前打开的表演中。请重新读取表演以获取当前id。",
             "playing": "表演正在播放。请在播放停止后再试。",
@@ -599,7 +633,7 @@
             "title": "添加队员"
         },
         "editMarchers": {
-            "description": "像“编辑队员”表单一样更改队员，多名队员合为一个撤销步骤：name、section、drill_prefix和drill_number、year和notes。给出每名队员的id，并只填要更改的字段；\"\"会清空name、year或notes。更换声部时会带上该声部的队形前缀和最小的未使用编号，除非你指定它们。已被他人（包括道具）使用的队形编号会被拒绝，但队员可以在一次调用中互换编号。返回`changed.marchers`，并在`edited_marchers`中返回每名被编辑队员的id、队形编号和声部。道具用edit_props编辑。",
+            "description": "像“编辑队员”表单一样更改队员，多名队员合为一个撤销步骤：name、section、drill_prefix和drill_number、year、notes以及`locked`（已锁定的队员在解锁前无法在场地上被选中或移动）。给出每名队员的id，并只填要更改的字段；\"\"会清空name、year或notes。更换声部时会带上该声部的队形前缀和最小的未使用编号，除非你指定它们。已被他人（包括道具）使用的队形编号会被拒绝，但队员可以在一次调用中互换编号。返回`changed.marchers`，并在`edited_marchers`中返回每名被编辑队员的id、队形编号和声部。道具用edit_props编辑。",
             "drillNumberTaken": "该队形编号已被他人使用。请选择未使用的编号，或在同一次调用中互换两名队员的编号。",
             "notFound": "“marchers”中的部分id不是此表演中的队员。list_marchers会给出当前id。",
             "nothing": "未做任何更改：这些队员已经是这些值。",
@@ -993,6 +1027,7 @@
             "diskFull": "磁盘空间不足，无法在“{folder}”中备份文件。文件未被更改。请释放一些空间，然后重试。",
             "busy": "文件正被其他程序使用，暂时无法备份。文件未被更改。请关闭正在使用它的其他程序，然后重试。",
             "nameTooLong": "对于“{folder}”所在的文件系统，备份的文件名过长。文件未被更改。请缩短文件名，然后重试。",
+            "pathTooLong": "你的文件路径太长，无法在Windows上转换。OpenMarch会在“{folder}”中该文件旁创建其他文件，其路径会超出Windows的限制。你的文件未被更改。请缩短文件名，或将其移动到路径更短的文件夹后重试。",
             "unreadable": "该文件不是可读取的OpenMarch文件（{error}）。文件未被更改。",
             "unknown": "无法创建备份：{error}。文件未被更改。",
             "noFreeName": "在“{folder}”中找不到可用的备份名称。文件未被更改。",
@@ -1077,6 +1112,12 @@
         "coordinateSheets": "坐标表",
         "drillCharts": "队形图",
         "drillChartPreviewAlt": "队形图预览",
+        "drillChartsWebMissing": "这些队形图已不可用。请重新导出。",
+        "drillChartsWebReady": "队形图PDF已就绪。",
+        "drillChartsWebReadyZip": "{count}份队形图PDF已就绪，已打包在一个ZIP文件中。",
+        "drillChartsWebSave": "保存队形图",
+        "drillChartsWebSaveHintApple": "选择“存储到‘文件’”以保存，或通过“隔空投送”或“邮件”发送。",
+        "drillChartsWebSaved": "队形图已保存",
         "errorRendering": "渲染{drillNumber}时出错",
         "errorTitle": "导出坐标表时出错",
         "exampleMarcherName": "示例队员",
@@ -1164,6 +1205,7 @@
         "videoFieldScale": "缩放",
         "videoFrameRate": "帧率",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "该视频没有声音，因为OpenMarch无法加载表演的音乐。",
         "videoNoAudio": "未选择音频文件。视频将使用无声音轨。",
         "videoNoPages": "表演中没有可导出的页",
         "videoNoDuration": "表演没有可导出的时长",
@@ -1190,7 +1232,7 @@
         "videoPicture": "画面",
         "videoPictureField": "2D场地",
         "videoPictureNoCuts": "导演机位（尚无切换）",
-        "videoPictureCamera": "单个机位",
+        "videoPictureCamera": "3D视图",
         "video3dLoading": "正在加载3D视图…",
         "video3dBuildingChanges": "正在生成转向动作：{built, number}/{total, number}",
         "video3dNoRoom": "{total, number}个转向动作中有{count, number}个超出了此设备的显存容量。这些表演者会直接转到新方向。",
@@ -1219,6 +1261,11 @@
             "videoTitle": "导出视频"
         },
         "coordinateSheetsExported": "{count, plural, other {已导出#名队员的坐标表}}",
+        "coordinateSheetsWebMissing": "这些坐标表已不可用。请重新导出。",
+        "coordinateSheetsWebReady": "坐标表PDF已就绪。",
+        "coordinateSheetsWebReadyZip": "{count}份坐标表PDF已就绪，已打包在一个ZIP文件中。",
+        "coordinateSheetsWebSave": "保存坐标表",
+        "coordinateSheetsWebSaved": "坐标表已保存",
         "checkFieldProperties": "场地属性：{status, select, ok {✓} other {✗}}",
         "checkMarcher": "队员：{status, select, ok {✓} other {✗}}",
         "checkPage": "页：{status, select, ok {✓} other {✗}}",
@@ -1227,6 +1274,8 @@
         "viewFromAudience": "观众",
         "viewFromPerformers": "表演者",
         "viewFromTooltip": "“表演者”会将场地转过来，呈现队员面向前方时看到的样子：前边线在上方，1号侧在右边。码线数字随场地一起旋转；场地周围的标签保持正向。",
+        "webOffline": "当前处于离线状态。请连接互联网后再导出。",
+        "webUpdated": "自你打开OpenMarch以来已有新版本更新。请重新加载后再导出。",
         "drillChartPreviewLoading": "正在绘制预览…",
         "drillChartPreviewUnavailable": "无法绘制预览。"
     },
@@ -1299,6 +1348,10 @@
             "tag": "已锁定",
             "open": "已锁定：点击可解锁或编辑"
         },
+        "stackedProps": {
+            "title": "选择其中一项",
+            "titleAdd": "添加或移除其中一项"
+        },
         "audienceMark": "Audience"
     },
     "fieldDisplay": {
@@ -1363,6 +1416,7 @@
         "customFieldName": "自定义",
         "errors": {
             "notDefined": "FieldProperties未定义。这种情况不应发生，请联系支持人员。",
+            "importFailed": "无法导入场地。",
             "invalidJson": "JSON文件无效。\n\n请确保文件包含有效的JSON语法。",
             "invalidFile": "场地属性文件无效。\n\n{details}\n\n请确保文件包含所有必需的字段且值正确。",
             "fieldsHaveErrors": "以下字段有错误：\n{issues}",
@@ -1380,6 +1434,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "高中橄榄球场（含端区）",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "大学橄榄球场（含端区）",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "职业橄榄球场（含端区）",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "六人制橄榄球场（无端区）",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "六人制橄榄球场（含端区）",
                 "INDOOR_40x60_8to5": "室内40x60 - 24英寸步幅",
                 "INDOOR_45x90_8to5": "室内45x90 - 24英寸步幅",
                 "INDOOR_50x70_8to5": "室内50x70 - 24英寸步幅",
@@ -1574,7 +1630,7 @@
             "drillNumber": "队形编号",
             "errorLoadingCoords": "加载坐标时出错",
             "propsLook": "道具尺寸和外观：道具面板",
-            "lockedSelected": "{count, plural, other {已选中#个锁定项。它们不会在此处移动：右键点击其中一个并选择“解锁”即可移动。}}",
+            "lockedSelected": "{count, plural, other {已选中#个已锁定的队员或道具。无法在此移动：右键点击其中一项并选择“解锁”即可移动。}}",
             "playing": "正在播放。暂停后可查看和编辑所选队员。",
             "maxStepSize": "最大步幅",
             "minStepSize": "最小步幅",
@@ -1732,6 +1788,7 @@
                 "activity": "请先选择团体类型",
                 "field": "请先选择场地",
                 "fileLocation": "请先选择表演的保存位置",
+                "folder": "请先选择其他文件夹",
                 "floorSize": "请先修正地面尺寸",
                 "showName": "请先为表演命名",
                 "start": "请先选择开始方式",
@@ -1749,6 +1806,9 @@
                 "filePathRequired": "必须指定文件路径",
                 "importFailed": "无法导入之前的.dots文件",
                 "drillImportFailed": "无法读取该队形文件",
+                "blockedByWindows": "Windows阻止了OpenMarch在{folder}中保存。请返回“项目详情”并选择其他文件夹；或在“Windows安全中心”的“受控文件夹访问权限”中允许OpenMarch，然后重试。如果仍被阻止，请重启OpenMarch。",
+                "folderNotWritable": "你没有在{folder}中保存的权限。请返回“项目详情”并选择其他文件夹。",
+                "targetInUse": "无法替换{path}。可能有其他程序正在使用它。请关闭该程序后重试，或返回“项目详情”重命名表演。",
                 "saveFailed": "无法将表演保存到{path}",
                 "xmlNotImported": "MusicXML可能未导入。可稍后在编辑器中导入。"
             },
@@ -1757,6 +1817,10 @@
                 "confirm": "放弃",
                 "description": "此设置流程中有未保存的更改。如果现在离开，草稿将被删除，所有内容都不会保存。",
                 "title": "放弃新表演？"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Windows正在阻止OpenMarch在{folder}中保存。请选择其他文件夹；或在“Windows安全中心”的“受控文件夹访问权限”中允许OpenMarch。如果仍被阻止，请重启OpenMarch。",
+                "folderNotWritable": "你没有在{folder}中保存的权限。请选择其他文件夹。"
             },
             "fileExistsWarning": "此位置已存在同名文件。完成创建表演时，该文件将被替换。",
             "next": "下一步",
@@ -1896,7 +1960,8 @@
         "deleteWarningNoShortcut": "即将删除以下队员：{marchers}。此操作可以撤销。",
         "drillOrder": "队形编号",
         "drillOrderError": {
-            "exists": "此队形编号已存在"
+            "exists": "此队形编号已存在",
+            "range": "请输入1到9999之间的整数"
         },
         "drillPrefix": "编号前缀",
         "editMarcher": "编辑队员",
@@ -2039,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "修订版本已上传，但音频同步失败：{msg}",
+            "audioNotSynced": "修订版本已上传，但因无法连接到OpenMarch，音频未能同步。它将在你下次推送修订版本时同步。",
             "backgroundSyncFailed": "修订版本已上传，但背景图片同步失败：{msg}",
+            "backgroundNotSynced": "修订版本已上传，但因无法连接到OpenMarch，背景图片未能同步。它将在你下次推送修订版本时同步。",
             "initialTitle": "初始版本",
             "leftOutDismiss": "知道了",
             "missingAndSimplifiedOnPhones": "已上传，但由于部分表演内容无法发送，{missing}不会在手机上显示，{simplified}会显得更简化。",
@@ -2091,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "还没有账户？立即创建一个！",
             "errors": {
-                "failed": "登录未成功。请重试。",
-                "sessionExpired": "你的登录已过期。请重新登录以继续上传。",
-                "unavailable": "无法加载登录页面。请检查网络连接后重试。"
+                "sessionExpired": "你的登录已过期。请重新登录以继续上传。"
             },
             "setupAccount": "设置账户",
             "signInPrompt": "已有账户？将其连接到桌面应用，开始用On The Move随身带上你的表演！",
             "signInPromptWeb": "已有账户？登录后即可开始用On The Move随身带上你的表演！"
         },
         "title": "导出到移动端",
+        "offline": "当前处于离线状态。请连接互联网后重试。",
         "unreachable": {
             "description": "OpenMarch无法连接到在线服务，或无法确认你的登录。请检查网络连接后重试。",
             "retry": "重试",
@@ -2129,6 +2195,7 @@
         "deleteAllMeasures": "删除所有小节及其关联的页",
         "deleteAudioFile": "删除音频文件",
         "deleteAudioFileDescription": "确定要删除此音频文件吗？此操作无法撤销。",
+        "deleteFailed": "无法删除音频文件",
         "deleteTempoGroupAlert": "确定吗？",
         "deleteTempoGroupDescription": "删除该速度组也会删除与之关联的所有页。",
         "endTempo": "结束速度",
@@ -2165,6 +2232,7 @@
         "saveChanges": "保存更改",
         "seeDocs": "查看文档",
         "select": "选择",
+        "selectFailed": "无法切换到该音频文件",
         "selectPattern": "选择模式",
         "sharp": "清脆",
         "smooth": "柔和",
@@ -2193,7 +2261,12 @@
                 "delete": "删除乐句时出错",
                 "update": "更新乐句时出错"
             }
-        }
+        },
+        "importFailed.send": "将此乐谱发送给我们",
+        "importFailed.title": "无法导入{fileName}",
+        "importFailed.body": "将乐谱发送给我们，我们会修复此类乐谱的MusicXML导入问题。提交报告将会离开新表演设置。",
+        "importFailed.notNow": "暂不",
+        "importSomethingWrong": "有问题？"
     },
     "pages": {
         "undoDeleteUnavailable": "无法撤销删除：此后内容已发生变化。请使用工具栏中的“撤销”逐步回退。",
@@ -2248,7 +2321,8 @@
             "delete": "无法删除道具",
             "outline": "无法更改道具的轮廓",
             "update": "无法更改道具",
-            "preset": "无法应用预设"
+            "preset": "无法应用预设",
+            "changeModel": "无法更改道具模型"
         },
         "height": "高度",
         "lengthUnreadable": "无法将“{text}”识别为长度。请按4 ft 6 in、4.5 ft或1.4 m这样的格式输入。",
@@ -2289,7 +2363,7 @@
         "width": "宽度",
         "locked": "已锁定",
         "lockLabel": "锁定",
-        "lockHint": "整场表演只有一个位置",
+        "lockHint": "在场地上的点击和拖动会直接穿过它",
         "imported": {
             "title": "已导入",
             "import": "导入…",
@@ -2457,6 +2531,26 @@
             "give": "将{name}交给所选表演者",
             "empty": "为表演使用的每种旗面图案添加一面旗帜。",
             "hint": "选择表演者，然后点击一面旗帜，即可从播放头处起交给他们。也可在场地右键菜单中找到：器材 › 旗队器材。"
+        },
+        "model": {
+            "label": "模型",
+            "none": "普通方块",
+            "missing": "缺少模型",
+            "change": "更改模型…"
+        },
+        "changeModel": {
+            "title": "更改模型",
+            "introOne": "为{name}选择一个模型。它在每一拍都将使用此模型，高度与道具当前高度一致；若道具未设置高度，则使用模型的实际尺寸。",
+            "introMany": "为{count, plural, other {所选的#个道具}}选择一个模型。每个道具在每一拍都将使用此模型，高度与其当前高度一致；若未设置高度，则使用模型的实际尺寸。",
+            "skipped": "{count, plural, other {所选的#个道具已使用此模型，将保持不变。}}",
+            "imported": "此表演的模型",
+            "empty": "此表演尚无模型。导入一个即可在此使用。",
+            "current": "当前",
+            "pick": "使用{name}",
+            "pickFirst": "请先选择一个模型。",
+            "allWear": "{count, plural, other {所选道具已使用此模型。}}请选择其他模型。",
+            "cancel": "取消",
+            "confirm": "更改模型"
         }
     },
     "frontEnsemble": {
@@ -2622,11 +2716,16 @@
         "general.updates.ready": "OpenMarch {version}已准备就绪。下次退出时将自动安装，也可以点击标题栏中的更新按钮立即安装。",
         "general.updates.readyUpdateNowOnly": "OpenMarch {version}已准备就绪。请点击标题栏中的更新按钮进行安装。电脑会要求你输入密码。",
         "general.updates.failed": "更新未成功。当前版本为OpenMarch {version}。",
+        "general.updates.readyWeb": "OpenMarch {version}已准备就绪。关闭所有OpenMarch窗口后将自动安装，也可以点击标题栏中的更新按钮立即安装。",
+        "general.offlineUse": "离线使用",
+        "general.offlineUse.downloading": "正在下载：{percent}%",
+        "general.offlineUse.ready": "已就绪。",
+        "general.offlineUse.readyExcept3d": "已就绪，但不含3D模型。",
         "general.checkForUpdates": "检查更新",
         "general.automaticDownload": "自动下载更新",
         "general.automaticDownload.description": "更新会在你退出OpenMarch时安装，也可以点击“立即更新”马上安装。",
         "general.automaticDownload.descriptionUpdateNowOnly": "更新会在你选择“立即更新”时安装，届时需要输入电脑密码。",
-        "general.description": "编辑器模式、语言及其他全局偏好设置。",
+        "general.description": "语言、更新以及窗口打开位置。",
         "general.editorMode": "编辑器模式",
         "general.editorMode.basic": "基础",
         "general.editorMode.basic.description": "按页编辑，如同队形图。设置每一页；队员保持原位，直到你再次移动他们。允许在页中间设置位置。",
@@ -2658,7 +2757,7 @@
         "noResults": "没有匹配的设置。",
         "privacy": "隐私",
         "privacy.analytics": "共享使用情况分析",
-        "privacy.analytics.description": "为了帮助我们改进 OpenMarch，我们会收集分析数据、错误日志和会话录制。这有助于我们了解你如何使用本应用并发现问题。阅读我们的<a>隐私政策</a>了解更多。",
+        "privacy.analytics.whatWeCollect": "为了帮助我们改进OpenMarch，我们会收集分析数据和错误日志。这有助于我们了解你如何使用本应用并发现问题。阅读我们的<a>隐私政策</a>了解更多信息。",
         "privacy.analytics.disabled": "你没有共享分析数据。如果你遇到问题或错误，我们将无法得知。如果遇到问题，请<a>提交反馈</a>，以便我们处理。",
         "privacy.analytics.enabled.thanks": "感谢你帮助我们为所有人改进OpenMarch。",
         "privacy.analytics.enabled.use": "你正在共享使用情况分析。我们只将其用于改进OpenMarch，绝不会用来训练生成队形或其他内容的AI模型。",
@@ -2698,6 +2797,37 @@
         "shortcuts.category.timeline": "时间轴",
         "shortcuts.category.ui": "界面",
         "shortcuts.description": "更改任何操作的按键。更改会立即生效。",
+        "shortcuts.export": "导出…",
+        "shortcuts.exported": "快捷键已导出至“{name}”",
+        "shortcuts.exportFailed": "无法导出快捷键",
+        "shortcuts.fileError.permission": "OpenMarch没有使用该位置的权限。请选择其他文件夹。",
+        "shortcuts.fileError.missing": "找不到该文件或文件夹。它可能已被移动或删除。",
+        "shortcuts.fileError.diskFull": "磁盘空间已满。请释放一些空间后重试。",
+        "shortcuts.fileError.readOnly": "该位置为只读。请选择其他文件夹。",
+        "shortcuts.fileError.folder": "那是文件夹，不是文件。",
+        "shortcuts.fileError.busy": "该文件正被其他应用使用。请关闭该应用后重试。",
+        "shortcuts.fileError.tooManyOpen": "此电脑上打开的文件过多。请关闭部分应用后重试。",
+        "shortcuts.fileError.nameTooLong": "文件名或路径太长。请换用更短的名称或位置。",
+        "shortcuts.fileError.disk": "磁盘报告错误。请重试，或选择其他位置。",
+        "shortcuts.fileError.unknown": "文件出现问题。请重试，或选择其他位置。",
+        "shortcuts.import": "导入…",
+        "shortcuts.importTitle": "{count, plural, other {要导入#个快捷键吗？}}",
+        "shortcuts.importTitleReset": "要重置所有快捷键吗？",
+        "shortcuts.importReplaces": "{count, plural, other {这将替换你已更改的#个快捷键。}}",
+        "shortcuts.importEmpty": "{count, plural, other {该文件中没有更改过的快捷键，因此你已更改的#个快捷键将恢复为默认设置。}}",
+        "shortcuts.importNothingUsable": "{count, plural, other {该文件中没有任何内容会更改此处的快捷键，因此导入后你已更改的#个快捷键将恢复为默认设置。}}",
+        "shortcuts.importNoChange": "导入“{name}”不会更改任何快捷键，因此未做任何更改。",
+        "shortcuts.importUnknown": "{count, plural, other {此版本的OpenMarch中没有该文件中的#个命令，因此将跳过其按键设置。}}",
+        "shortcuts.importReserved": "{count, plural, other {{os}系统保留了该文件中的#个按键，因此将跳过它们。}}",
+        "shortcuts.importUnreadable": "{count, plural, other {OpenMarch无法识别该文件中的#个按键，将跳过它们。}}",
+        "shortcuts.importConflicts": "{count, plural, other {该文件中有#个按键同时分配给了多个命令；每个按键只会执行其中一个命令。}}",
+        "shortcuts.importCancel": "取消",
+        "shortcuts.importConfirm": "导入",
+        "shortcuts.importConfirmReset": "重置",
+        "shortcuts.imported": "{count, plural, =0 {快捷键已重置为默认设置} other {已导入#个快捷键}}",
+        "shortcuts.importNotShortcuts": "“{name}”不是OpenMarch快捷键文件。未做任何更改。",
+        "shortcuts.importNewer": "“{name}”是由较新版本的OpenMarch导出的。请更新OpenMarch后再导入。未做任何更改。",
+        "shortcuts.importReadFailed": "无法读取快捷键文件。未做任何更改。",
         "shortcuts.family.nudgeSizes": "更多微移幅度（{count}）",
         "shortcuts.family.selectHolding": "按器材选择（{count}）",
         "shortcuts.family.setEquipment": "设置器材（{count}）",
@@ -2967,6 +3097,8 @@
             "scrubTip": "{label}：点击输入，拖动调整",
             "snapTip": "对齐到最近的半步",
             "snapLabel": "{label}：对齐到最近的半步",
+            "typedEmpty": "{label}：请输入数字",
+            "typedRefused": "{label}：无法使用“{text}”",
             "aboutValue": "{label}：约{value}",
             "seed": {
                 "copied": "已复制",
@@ -3560,6 +3692,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} other {{shapeNames}在图形中}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {，}}}}{leaderCount, plural, =0 {} other {{leaderNames}跟随领队}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {，}}} other {，}}}}{orderCount, plural, =0 {} other {{orderNames}与跟随领队的顺序共用一个曲线动作}}，{count, plural, other {因此此处的动作保持不变}}。",
+            "shapeLocked": "{count, plural, other {{names}已锁定，因此未更改图形。若要更改，请先将其解锁。}}",
             "shapePartlyHeld": "这些队员在此处并非都从同一关键帧起保持不动。要放置或更改形状，请让它们全部从同一关键帧起保持不动，或全部不保持。",
             "passThrough": {
                 "catchUp": "现在会追上{caughtUp}结束时的定位",
@@ -4288,6 +4421,15 @@
         "alignmentTabShort": "对齐",
         "pathsTab": "路径"
     },
+    "offline": {
+        "pill": {
+            "downloading": "正在下载以便离线使用：{percent}%",
+            "ready": "可离线使用",
+            "readyExcept3d": "可离线使用（不含3D模型）",
+            "failed": "无法离线使用"
+        },
+        "failedBody": "OpenMarch未能下载离线所需内容，但仍可在线使用。"
+    },
     "updates": {
         "pill": {
             "available": "有可用更新",
@@ -4303,6 +4445,7 @@
             "downloadingBody": "{transferred}/{total} MB，{speed} MB/s",
             "downloadingStarting": "正在开始下载…",
             "readyBody": "“立即更新”会关闭你的表演、安装更新，然后重新打开OpenMarch和你的表演。你的工作已保存。",
+            "readyBodyWeb": "“立即更新”会重新加载OpenMarch并重新打开你的表演。你的工作已保存。",
             "moveBody": "macOS只能更新位于“应用程序”文件夹中的OpenMarch。将它移到那里后，OpenMarch会从“应用程序”重新打开。",
             "errorBody": "更新下载失败。请重试，或下载安装程序并自行运行。",
             "installFailedBody": "OpenMarch {version}未能安装。请下载安装程序并自行运行。"
@@ -4469,6 +4612,7 @@
             "showNote": "随此表演保存。在编辑器中撤销可还原更改。",
             "computerNote": "仅保存在此电脑上，不属于表演。",
             "shortcuts": "键盘快捷键",
+            "highlightSelected": "暂停时高亮显示所选队员",
             "followTurns": "跟随时：随队员转向",
             "povShowsBody": "第一人称视角：显示其手臂和乐器",
             "customUniforms": "自定义制服（预览）",
@@ -4874,6 +5018,8 @@
         "backUpDone": "已备份“{name}”",
         "backUpReady": "“{name}”已准备好备份",
         "backUpSave": "保存备份",
+        "shortcutsReady": "快捷键文件已准备好，可以保存",
+        "shortcutsSave": "保存文件",
         "backUpFailed": "无法备份“{name}”：{message}",
         "backUpNow": "立即备份",
         "backedUpAgo": "上次备份：{ago}",
@@ -4957,7 +5103,7 @@
         "versionsWhen": "{date}（{ago}）",
         "welcome.backUpBody": "“文件 → 备份”（或<keys></keys>）可将表演副本保存到“文件”App、Google Drive或电子邮件。如果此设备的数据被清除或设备丢失，只有备份会留下。",
         "welcome.backUpTitle": "定期备份",
-        "welcome.desktopBody": "导出PDF和部分文件工具需要桌面应用。此处可以导出视频。",
+        "welcome.desktopBody": "坐标表和部分文件工具需要桌面应用。此处支持导出队形图和视频。",
         "welcome.desktopTitle": "部分桌面功能暂不可用",
         "welcome.intro": "OpenMarch直接在此设备上运行。无需账户，也不会上传任何内容。",
         "welcome.labIntro": "这是仍在开发中的功能的测试版本，可能还不够完善。打开时会载入一个示例表演。",
@@ -5072,6 +5218,12 @@
         "loadingSettings": "正在加载工作区设置...",
         "measurementOffset": "小节编号偏移",
         "noSettingsFound": "未找到工作区设置",
+        "numberError": {
+            "any": "请输入数字，例如1.5",
+            "beforeSaving": "{count, plural, =1 {请先修正上方的数字再保存} other {请先修正上方的数字再保存}}",
+            "whole": "请输入整数",
+            "wholeFrom": "请输入不小于{min}的整数"
+        },
         "pageNumberOffset": "页码偏移",
         "resetToDefaults": "恢复默认值",
         "saveChanges": "保存更改",
@@ -5127,6 +5279,8 @@
         "zoom": {
             "group": "缩放",
             "in": "放大",
+            "atMax": "场地已放大到最大",
+            "atMin": "场地已缩小到最小",
             "out": "缩小",
             "reset": "缩放{zoom}%，重置缩放并居中",
             "resetAndCenter": "重置缩放并居中"
@@ -5361,7 +5515,8 @@
             "drillFile": "队形文件",
             "allFiles": "所有文件",
             "audioFile": "音频文件",
-            "video": "视频"
+            "video": "视频",
+            "shortcutsFile": "快捷键文件"
         },
         "leftoverJournal": {
             "damagedMessage": "无论是否使用“{name}”，OpenMarch都无法恢复此表演。未做任何更改。请报告此问题，如果可以，请附上该表演和“{name}”。",
@@ -5394,6 +5549,8 @@
             "message": "你对“{name}”的最新更改尚未写入其文件。",
             "conflictDetail": "“{name}”已被其他程序或电脑更改，因此OpenMarch没有覆盖它。",
             "readOnlyDetail": "“{name}”为只读文件，因此OpenMarch无法将你的更改写入其中。",
+            "blockedByWindowsDetail": "Windows正在阻止OpenMarch在“{name}”所在的文件夹中保存。请将表演保存到其他文件夹；或在“Windows安全中心”的“受控文件夹访问权限”中允许OpenMarch，然后重试。如果仍被阻止，请重启OpenMarch。",
+            "folderNotWritableDetail": "你没有在“{name}”所在文件夹中保存的权限。请将表演保存到其他文件夹。",
             "busyDetail": "无法更新“{name}”：可能有其他程序正在使用它，或无法写入其所在的文件夹。",
             "busySyncDetail": "无法更新“{name}”：{service}可能正在使用它。",
             "keptDetail": "如果仍要关闭，OpenMarch会保留你的更改，并在你下次打开该表演时提供恢复。",
@@ -5572,6 +5729,7 @@
             "back": "后方",
             "side1": "第1侧",
             "side2": "第2侧",
+            "travel": "行进方向",
             "turnLeft": "左转45°",
             "turnRight": "右转45°",
             "angle": "角度…"
@@ -6013,7 +6171,7 @@
         "attach.diagnostics": "应用最近的操作和错误记录也会一并发送，帮助我们找到问题。",
         "record.start": "录制屏幕",
         "record.microphone": "同时录制麦克风",
-        "record.hint": "只录制OpenMarch窗口，最长5分钟。录制时报告会暂时收起：请一边演示问题，一边讲解。",
+        "record.hint": "仅录制OpenMarch自己的窗口，并跟随当前最前的窗口，最长5分钟。录制时报告会暂时收起：请一边演示问题，一边讲解。",
         "record.recording": "正在录制{time}",
         "record.stop": "停止",
         "record.minimized": "OpenMarch已最小化",
@@ -6032,15 +6190,16 @@
         "error.failed": "无法发送报告。请检查网络连接后重试。",
         "attach.music.off": "不发送音乐。",
         "attach.music.on": "音乐也会一并发送。",
-        "attach.models": "包含导入的模型",
-        "attach.models.off": "不发送导入的模型，只发送其大小和详细信息。",
-        "attach.models.on": "导入的模型也会一并发送（{size}）。",
+        "attach.assets": "包含模型和图片",
+        "attach.assets.off": "不会发送导入的模型、图案和场地图片，仅发送模型和图案的大小与详细信息。",
+        "attach.assets.on": "导入的模型、图案和场地图片也会一并发送（{size}）。",
         "sending.recording": "正在上传录屏…",
         "sending.show_file": "正在上传表演…",
         "sending.diagnostics": "正在上传诊断信息…",
         "sending.creating": "正在发送…",
         "sent.view": "查看此报告",
         "error.signedOut": "你已退出登录。请重新登录后再发送报告。",
+        "error.offline": "当前处于离线状态。请连接互联网以发送报告，然后重试。",
         "error.tooMany": "你今天已发送了很多报告。请明天再试。",
         "error.showChanged": "现在打开的是另一个表演。请检查附件后重新发送。",
         "sent.showTooLarge": "表演文件过大（超过1GB），无法附加，因此报告未附带它就发送了。",
@@ -6094,7 +6253,32 @@
         "public.drillTest.hint": "这样，像你这样的队形就能一直正常导入。该队形文件将成为OpenMarch开源代码的一部分。",
         "sending.drill_file": "正在上传队形…",
         "sending.coordinate_sheets": "正在上传坐标表…",
-        "sending.drill_charts": "正在上传队形图…"
+        "sending.drill_charts": "正在上传队形图…",
+        "type.music_import": "导入的乐谱不正确",
+        "type.music_import.hint": "MusicXML乐谱（.mxl、.musicxml或.xml）导入有误或无法导入",
+        "question.scoreNotes": "还有其他导入有误的地方吗？",
+        "question.scoreNotes.placeholder": "例如：第37小节的速度变化缺失",
+        "score.titleDefault": "{fileName}导入不正确",
+        "score.file.label": "乐谱文件",
+        "score.file.change": "选择其他…",
+        "score.file.loading": "正在查找你导入的乐谱…",
+        "score.file.none": "选择你尝试导入的.mxl、.musicxml或.xml文件。",
+        "score.file.choose": "选择乐谱文件…",
+        "score.file.needed": "请选择乐谱文件后再发送此报告。",
+        "score.problems.label": "哪些地方导入有误？",
+        "score.problems.hint": "（可多选）",
+        "score.problem.counts_off": "拍数或节拍不对",
+        "score.problem.tempo_wrong": "速度有误",
+        "score.problem.meter_wrong": "拍号有误",
+        "score.problem.repeats_wrong": "反复或跳转顺序有误",
+        "score.problem.measures_wrong": "小节缺失或多余",
+        "score.problem.marks_wrong": "排练记号有误",
+        "score.problem.would_not_import": "完全无法导入",
+        "score.pick.type": "此处无法发送这类文件。",
+        "score.pick.size": "文件太大，无法发送。",
+        "public.scoreTest": "OpenMarch可将此乐谱加入其公开测试",
+        "public.scoreTest.hint": "这样，像你这样的乐谱就能一直正常导入MusicXML。该乐谱文件将成为OpenMarch开源代码的一部分。",
+        "sending.score_file": "正在上传乐谱…"
     },
     "fieldEdits": {
         "issues": {
@@ -6553,6 +6737,8 @@
             "pending": "你的更改会安全地保存在OpenMarch中，并在你停止编辑几秒后、切换到其他应用时以及关闭表演时写入“{name}”。",
             "deferred": "暂时无法更新“{name}”：可能有其他程序正在使用它，或其文件夹无法写入。你的更改已安全地保存在OpenMarch中，它会自动继续尝试。",
             "deferredSync": "暂时无法更新“{name}”：{service}可能正在使用它。你的更改已安全地保存在OpenMarch中，它会自动继续尝试。",
+            "blockedByWindows": "Windows正在阻止OpenMarch在此表演的文件夹中保存，因此“{name}”尚未包含你的最新更改。这些更改已安全地保存在OpenMarch中。请将表演保存到其他文件夹；或在“Windows安全中心”的“受控文件夹访问权限”中允许OpenMarch，然后重试。如果仍被阻止，请重启OpenMarch。",
+            "folderNotWritable": "你没有在此表演的文件夹中保存的权限，因此“{name}”尚未包含你的最新更改。这些更改已安全地保存在OpenMarch中。请将表演保存到其他文件夹。",
             "readOnly": "“{name}”是只读的，因此OpenMarch无法写入你的更改。请另存为新文件以保留更改。",
             "conflict": "“{name}”已被其他程序或电脑更改。请选择要保留的版本。"
         },
@@ -6916,7 +7102,7 @@
                 "title": "运行检查"
             },
             "listMarchers": {
-                "description": "列出所打开表演中的每名队员及其id、编号、姓名、声部、年级、备注和标签，以及表演的标签及其id（如tg_3）、名称、成员和`looks`：该标签有多少外观（从某页起的颜色和形状），删除标签时这些外观也会被删除。道具不在`marchers`中；请用道具工具列出。",
+                "description": "列出所打开表演中的每名队员及其id、队形编号、姓名、声部、年级、备注、标签以及是否已锁定（在场地上无法被选中或移动），以及表演的标签及其id（如tg_3）、名称、成员和`looks`：该标签有多少外观（从某页起的颜色和形状），删除标签时这些外观也会被删除。道具不在`marchers`中；请用道具工具列出。",
                 "summary": "{count, plural, other {#名队员}}。",
                 "title": "列出队员"
             },

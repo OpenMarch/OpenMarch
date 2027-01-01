@@ -21,6 +21,12 @@ export interface CopiedPicture {
     readonly version: typeof PICTURE_VERSION;
     /** Field units per step on the field it was copied from, so it keeps its size in steps */
     readonly stepPx: number;
+    /**
+     * The center front (the 50 on the front sideline) of the field it was copied from, in field
+     * units, which count from the field's corner: what its places are measured from on another
+     * field (`dotsOn`). Absent in a picture copied before it was kept.
+     */
+    readonly centerFront?: XY;
     /** Where each copied marcher stood, in field units: what loose dots paste as */
     readonly dots: readonly XY[];
     /** The placed shape, when the selection was exactly one: it pastes as a shape of its kind */
@@ -61,15 +67,18 @@ export function pictureOf({
     positions,
     shape,
     stepPx,
+    centerFront,
 }: {
     positions: readonly XY[];
     shape: Pick<PlacedBox, "recipe" | "params"> | null;
     stepPx: number;
+    centerFront?: XY;
 }): CopiedPicture | null {
     if (positions.length === 0) return null;
     return {
         version: PICTURE_VERSION,
         stepPx,
+        ...(centerFront && { centerFront }),
         dots: positions.map((p) => ({ x: p.x, y: p.y })),
         ...(shape && {
             shape: {
@@ -90,7 +99,8 @@ const isPoint = (v: unknown): v is XY =>
 /** A picture read back from storage; null for anything this app can't paste */
 export function readPicture(stored: unknown): CopiedPicture | null {
     if (typeof stored !== "object" || stored === null) return null;
-    const { version, stepPx, dots, shape } = stored as Partial<CopiedPicture>;
+    const { version, stepPx, centerFront, dots, shape } =
+        stored as Partial<CopiedPicture>;
     if (version !== PICTURE_VERSION) return null;
     if (!(typeof stepPx === "number" && stepPx > 0)) return null;
     if (!Array.isArray(dots) || dots.length === 0 || !dots.every(isPoint))
@@ -107,6 +117,9 @@ export function readPicture(stored: unknown): CopiedPicture | null {
     return {
         version,
         stepPx,
+        ...(isPoint(centerFront) && {
+            centerFront: { x: centerFront.x, y: centerFront.y },
+        }),
         dots: dots.map((p) => ({ x: p.x, y: p.y })),
         ...(kept && {
             shape: {
@@ -225,6 +238,41 @@ export interface PasteMirror extends MirrorAxes {
 
 /** Sizes within this of each other are the same step size */
 const SAME_STEP = 1e-6;
+
+/**
+ * How far the copied places move, once in this field's step size, to stand as many steps from
+ * this field's center front as they stood from their own. Nowhere on a field of the same size, or
+ * when either center front isn't known: then they're measured from the field's corner.
+ */
+function toThisField(
+    picture: CopiedPicture,
+    scale: number,
+    centerFront: XY | undefined,
+): XY {
+    const from = picture.centerFront;
+    if (!from || !centerFront) return { x: 0, y: 0 };
+    return {
+        x: centerFront.x - from.x * scale,
+        y: centerFront.y - from.y * scale,
+    };
+}
+
+/**
+ * The copied dots on a field `stepPx` field units to the step with its center front at
+ * `centerFront`: in the same place, counted in steps from the center front
+ */
+export function dotsOn(
+    picture: CopiedPicture,
+    stepPx: number,
+    centerFront: XY | undefined,
+): XY[] {
+    const scale = stepPx / picture.stepPx;
+    const by = toThisField(picture, scale, centerFront);
+    return picture.dots.map((p) => ({
+        x: p.x * scale + by.x,
+        y: p.y * scale + by.y,
+    }));
+}
 
 const middle = (points: readonly XY[]): XY => {
     const xs = points.map((p) => p.x);
@@ -387,16 +435,7 @@ function planShape(
         stepPx,
         inPlace,
     );
-    const shifted =
-        by.x === 0 && by.y === 0
-            ? params
-            : kind.withFrame(params, n, {
-                  ...frame,
-                  center: {
-                      x: frame.center.x + by.x,
-                      y: frame.center.y + by.y,
-                  },
-              });
+    const shifted = movedParams(kind, params, n, by);
     const moved = mirror
         ? mirrorParams(kind, shifted, n, mirror.point, mirror)
         : shifted;
@@ -407,6 +446,21 @@ function planShape(
         pivotMoved: pivotByHand(kind, moved),
         left: 0,
     };
+}
+
+/** `params` of `kind`, laid out for `n`, moved by `by` */
+function movedParams(
+    kind: AnyToolKind,
+    params: unknown,
+    n: number,
+    by: XY,
+): unknown {
+    if (by.x === 0 && by.y === 0) return params;
+    const frame = kind.frameOf(params, n);
+    return kind.withFrame(params, n, {
+        ...frame,
+        center: { x: frame.center.x + by.x, y: frame.center.y + by.y },
+    });
 }
 
 /**
@@ -436,6 +490,7 @@ export function planPaste({
     asPositions = false,
     kinds = PLACED_KINDS,
     ctx,
+    centerFront,
     mirror,
 }: {
     picture: CopiedPicture;
@@ -449,19 +504,28 @@ export function planPaste({
     kinds?: readonly AnyToolKind[];
     /** The field's shape context: a shape centers its spots, not its frame, on the receivers */
     ctx?: ShapeContext;
+    /** The center front of the field pasted onto, in field units: the same place is counted from it */
+    centerFront?: XY;
     /** Paste mirrored: where it was copied, mirrored through a point */
     mirror?: PasteMirror;
 }): PastePlan | null {
     const inPlace = inPlaceAsked || mirror !== undefined;
     const n = marchers.length;
     if (n === 0) return null;
-    const scale = stepPx / picture.stepPx;
-    const sameStep = Math.abs(scale - 1) <= SAME_STEP;
     const read = readShape(picture, stepPx, kinds, asPositions);
 
     if (read && read.kind !== groupTool)
         return planShape(
-            read,
+            {
+                kind: read.kind,
+                params: movedParams(
+                    read.kind,
+                    read.params,
+                    picture.dots.length,
+                    // Only a field with the same step size reads the shape
+                    toThisField(picture, 1, centerFront),
+                ),
+            },
             picture.dots.length,
             marchers,
             stepPx,
@@ -470,10 +534,8 @@ export function planPaste({
             mirror,
         );
 
-    // Loose dots: the same spot in steps on a field with another step size
-    const sized = sameStep
-        ? picture.dots
-        : picture.dots.map((p) => ({ x: p.x * scale, y: p.y * scale }));
+    // Loose dots: the same spot in steps on a field of another size or step size
+    const sized = dotsOn(picture, stepPx, centerFront);
     const copied = mirror
         ? sized.map((p) => mirrorPoint(p, mirror.point, mirror))
         : sized;
