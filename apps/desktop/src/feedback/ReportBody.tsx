@@ -11,6 +11,7 @@ import { useAuth } from "@/auth/useAuth";
 import { SignInWaiting } from "@/auth/SignInWaiting";
 import { signInErrorKey } from "@/auth/signInErrors";
 import { version as appVersion } from "../../package.json";
+import { runningBuild } from "../../web/offline/runningBuild";
 import { isWebBuild } from "@/utilities/webBuild";
 import ReportForm, { type RecordingInProgress } from "./ReportForm";
 import {
@@ -20,7 +21,9 @@ import {
 } from "./reportDraft";
 
 export const reportContext = (): ReportContext => ({
-    appVersion,
+    // A web build's page names its commit too (`buildVersion` in `vite.webOffline.mts`), and
+    // people can stay on an older nightly for days. Desktop pages have no such stamp
+    appVersion: runningBuild()?.version || appVersion,
     platform: navigator.platform,
     channel: isWebBuild ? "web" : "desktop",
 });

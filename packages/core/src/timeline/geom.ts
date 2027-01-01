@@ -314,6 +314,84 @@ export function classifySpan<R extends { id: number; transition: number }>(
 }
 
 /**
+ * R-9″ (ADR 0030): how far a marcher may stand from the kept line and still be on it, in field
+ * units (a fiftieth of a step or less)
+ */
+export const LINE_UP_TOLERANCE = 0.25;
+
+/** Where each of `origins` stands along `kept`, in walking order; null for one that's off it */
+function placesAlong(
+    origins: readonly XY[],
+    kept: readonly XY[],
+): (number | null)[] {
+    const cum = cumOf(kept);
+    let reached = 0;
+    return origins.map((p) => {
+        // The first place at or past the one before it, where the line passes nearest
+        let best: { d: number; off: number; from: number } | null = null;
+        for (let i = 1; i < kept.length; i++) {
+            const a = kept[i - 1]!;
+            const b = kept[i]!;
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const l2 = dx * dx + dy * dy;
+            if (!(l2 > 0)) continue;
+            const f = clamp01(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2);
+            const off = Math.hypot(a[0] + dx * f - p[0], a[1] + dy * f - p[1]);
+            const d = cum[i - 1]! + f * (cum[i]! - cum[i - 1]!);
+            if (off > LINE_UP_TOLERANCE || d < reached - 1e-6) continue;
+            if (!best) best = { d, off, from: d };
+            else if (d > best.from + 2 * LINE_UP_TOLERANCE) break;
+            else if (off < best.off) best = { d, off, from: best.from };
+        }
+        if (!best) return null;
+        reached = Math.max(reached, best.d);
+        return reached;
+    });
+}
+
+/**
+ * R-9″ (ADR 0030): the line-up through `origins` (tail first) with the corners of `kept`
+ * (`path_params.lineUp`) between two members who both stand along it, in either direction. A
+ * member who has moved off it is joined straight, as every member is without `kept`.
+ * `at[q]` is member `q`'s vertex.
+ */
+export function lineUpThrough(
+    origins: readonly XY[],
+    kept?: readonly XY[] | null,
+): { points: XY[]; at: number[] } {
+    const plain = { points: [...origins], at: origins.map((_, q) => q) };
+    if (!kept || kept.length < 3 || origins.length < 2) return plain;
+    const pairs = (places: (number | null)[]) =>
+        places.filter((d, q) => q > 0 && d !== null && places[q - 1] !== null)
+            .length;
+    let line = [...kept];
+    let places = placesAlong(origins, line);
+    if (pairs(places) < origins.length - 1) {
+        const turned = [...kept].reverse();
+        const other = placesAlong(origins, turned);
+        if (pairs(other) > pairs(places)) {
+            line = turned;
+            places = other;
+        }
+    }
+    const cum = cumOf(line);
+    const points: XY[] = [];
+    const at: number[] = [];
+    origins.forEach((p, q) => {
+        const a = q > 0 ? places[q - 1]! : null;
+        const b = places[q]!;
+        if (a !== null && b !== null)
+            line.forEach((v, i) => {
+                if (cum[i]! > a + 1e-6 && cum[i]! < b - 1e-6) points.push(v);
+            });
+        at.push(points.length);
+        points.push(p);
+    });
+    return { points, at };
+}
+
+/**
  * R-9 steps 3-4: an FTL trail = polyline through member origins and
  * waypoints to the destination's start, followed by the EXACT destination
  * path.
@@ -323,13 +401,17 @@ export function classifySpan<R extends { id: number; transition: number }>(
  * points to the destination's start (curves exact, as R-14 measures them), then the destination
  * path. `waypoints` are not read then. A route with no point kept is R-9 with no waypoints, bit
  * for bit (QA-TR-2).
+ *
+ * R-9″: `kept` is `path_params.lineUp`, whose corners the line-up keeps ({@link lineUpThrough}).
  */
 export function makeTrail(
     origins: readonly XY[],
     waypoints: readonly XY[],
     path: DestPath,
     route?: RouteWalk | null,
+    kept?: readonly XY[] | null,
 ): FtlTrail {
+    const { points: lineUp, at: vertexOf } = lineUpThrough(origins, kept);
     if (route && origins.length > 0) {
         const entrance = path.at(0);
         const W = routePath(
@@ -343,12 +425,13 @@ export function makeTrail(
             (W.V.length > 2 || W.pieces[0]!.kind === "arc") &&
             W.L >= EPS_GEOM
         ) {
-            const lineUp = [...origins];
             const cum = cumOf(lineUp);
             const lineLen = cum[cum.length - 1]!;
             const destOffset = lineLen + W.L;
             return {
                 cum,
+                startDist: vertexOf.map((i) => cum[i]!),
+                lineUp,
                 destOffset,
                 drawn: { start: lineLen, path: W },
                 at: (d) =>
@@ -361,11 +444,13 @@ export function makeTrail(
         }
         waypoints = [];
     }
-    const pre: XY[] = [...origins, ...waypoints, path.at(0)];
+    const pre: XY[] = [...lineUp, ...waypoints, path.at(0)];
     const cum = cumOf(pre);
     const destOffset = cum[cum.length - 1]!;
     return {
         cum,
+        startDist: vertexOf.map((i) => cum[i]!),
+        lineUp,
         destOffset,
         at: (d) =>
             d < destOffset
@@ -380,14 +465,17 @@ export function makeTrail(
  * (tail first), then the drawn part `W`: R-14's walk from the leader's origin through the trail
  * route's points but the last, to the last (the route's `from` and `to` as tangent neighbours).
  * There is no destination path: `destOffset` is the way's whole length and `at` stops at its end.
- * With no route, or no length drawn, `P` is the line-up.
+ * With no route, or no length drawn, `P` is the line-up. `kept` as in {@link makeTrail} (R-9″).
  */
 export function makeAlongTrail(
     origins: readonly XY[],
     route?: RouteWalk | null,
+    kept?: readonly XY[] | null,
 ): FtlTrail {
-    const lineUp: XY[] = origins.length ? [...origins] : [[0, 0]];
+    const { points, at: vertexOf } = lineUpThrough(origins, kept);
+    const lineUp: XY[] = points.length ? points : [[0, 0]];
     const cum = cumOf(lineUp);
+    const startDist = vertexOf.map((i) => cum[i]!);
     const lineLen = cum[cum.length - 1]!;
     const last = route?.points[route.points.length - 1];
     if (route && origins.length > 0 && last) {
@@ -404,6 +492,7 @@ export function makeAlongTrail(
             const total = lineLen + W.L;
             return {
                 cum,
+                startDist,
                 lineUp,
                 destOffset: total,
                 drawn: { start: lineLen, path: W },
@@ -416,6 +505,7 @@ export function makeAlongTrail(
     }
     return {
         cum,
+        startDist,
         lineUp,
         destOffset: lineLen,
         at: (d) => pointAtDistance(lineUp, cum, d),
@@ -473,8 +563,7 @@ export function nearestAlong(trail: FtlTrail, p: XY): number {
             at = d0 + f * len;
         }
     };
-    const lineUp = trail.lineUp ?? [trail.at(0)];
-    const { cum } = trail;
+    const { cum, lineUp } = trail;
     consider(lineUp[0]!, lineUp[0]!, 0, 0);
     for (let i = 1; i < lineUp.length; i++)
         consider(

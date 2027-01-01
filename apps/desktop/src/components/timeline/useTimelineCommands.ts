@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import tolgee from "@/global/singletons/Tolgee";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -506,7 +507,7 @@ async function splitMoveAtPlayhead({
     const { playheadBeat, pageBoxes } = useTimelineSelectionStore.getState();
     const reason = splitMoveBlocker(move, playheadBeat, isPlaying);
     if (reason !== null) {
-        toast.error(reason, { id: "timeline-split-move" });
+        toast.error(reason, repeatableToast("timeline-split-move"));
         return;
     }
     splittingMoves.add(timelineId);

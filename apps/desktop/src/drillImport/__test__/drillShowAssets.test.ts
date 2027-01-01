@@ -103,6 +103,35 @@ describe("fieldForDrill", () => {
         });
     });
 
+    it("a floor written in 22.5 in steps keeps them, though a stock floor its size has others", () => {
+        // 80 x 50 ft
+        const floor: DrillGrid = {
+            border: { minX: -40, maxX: 40, minY: -25, maxY: 25 },
+            stepsPerUnitX: 12 / 22.5,
+            stepsPerUnitY: 12 / 22.5,
+            sidelinesY: [-25, 25],
+            hashesY: [],
+            yardLinesX: [],
+            measurementSystem: "imperial",
+        };
+        expect(fieldForDrill(floor)).toHaveProperty("templateId");
+        const field = fieldForDrill({ ...floor, stepInches: 22.5 });
+        expect(field).toHaveProperty("custom");
+        if (field && "custom" in field) {
+            expect(field.custom.stepSizeInches).toBe(22.5);
+            expect(sizeOf(field.custom)).toEqual({
+                width: 42.67,
+                depth: 26.67,
+            });
+            // Every 4 steps from the front edge, where the drill counts from
+            expect(
+                field.custom.yCheckpoints
+                    .filter((c) => c.visible)
+                    .map((c) => c.stepsFromCenterFront),
+            ).toEqual([0, -4, -8, -12, -16, -20, -24]);
+        }
+    });
+
     it("a metric grid never matches the imperial templates", () => {
         const grid = {
             ...yardGrid(160 / 3, [17.5, 35]),

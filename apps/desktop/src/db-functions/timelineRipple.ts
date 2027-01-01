@@ -1,5 +1,9 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
+import {
+    batchInTransaction,
+    type BatchQuery,
+} from "@/db-functions/transactionBatch";
 import { DbConnection, DbTransaction } from "./types";
 import { mapDbErrors, refuse, TimelineWriteError } from "./timelineErrors";
 import { deleteTimelineTransitionsInTransaction } from "./timelineTransitions";
@@ -303,23 +307,19 @@ export interface RippleRows {
 export async function readRippleRows(
     tx: DbConnection | DbTransaction,
 ): Promise<RippleRows> {
-    const timelines = await tx.select().from(schema.timelines).all();
-    const transitions = await tx
-        .select()
-        .from(schema.timeline_transitions)
-        .all();
-    const assignments = await tx
-        .select()
-        .from(schema.timeline_assignments)
-        .all();
-    const marchers = await tx
-        .select({
-            id: schema.marchers.id,
-            prefix: schema.marchers.drill_prefix,
-            order: schema.marchers.drill_order,
-        })
-        .from(schema.marchers)
-        .all();
+    const [timelines, transitions, assignments, marchers] =
+        await batchInTransaction(tx, [
+            tx.select().from(schema.timelines),
+            tx.select().from(schema.timeline_transitions),
+            tx.select().from(schema.timeline_assignments),
+            tx
+                .select({
+                    id: schema.marchers.id,
+                    prefix: schema.marchers.drill_prefix,
+                    order: schema.marchers.drill_order,
+                })
+                .from(schema.marchers),
+        ]);
     const marcherLabels = new Map(
         marchers.map((m) => [m.id, `${m.prefix}${m.order}`]),
     );
@@ -571,18 +571,23 @@ export function orderMarkPlace(
  * Rewrites the timeline rows after a page or beat edit that changed the grid from `before` to the
  * grid now in the database. Does nothing when the grid didn't change. See the module comment for
  * the rules, the refusals and the statement order.
+ *
+ * @param rows the rows it rewrites, when they were just read and only pages, beats and
+ *   `last_page_counts` have been written since
  */
 // eslint-disable-next-line max-lines-per-function
 export async function rippleTimelineToPageGridInTransaction({
     tx,
     before,
+    rows: readRows,
 }: {
     tx: DbTransaction;
     before: PageGrid;
+    rows?: RippleRows;
 }): Promise<void> {
     const after = await readPageGrid(tx);
     if (sameGrid(before, after)) return;
-    const rows = await readRippleRows(tx);
+    const rows = readRows ?? (await readRippleRows(tx));
     const { transitions, marks = [] } = rows;
     const {
         removed,
@@ -607,8 +612,11 @@ export async function rippleTimelineToPageGridInTransaction({
             tx,
         });
 
+        // Steps 2 to 7 read nothing back, so they go together (ADR 0027), in this order
+        const writes: BatchQuery[] = [];
+
         // 2, 3. Grow timelines, then transitions, to the union of old and new
-        const grow = async (
+        const grow = (
             table: typeof T | typeof L,
             rows: { id: number; start_beat: number; end_beat: number }[],
             planned: Map<number, Range>,
@@ -619,13 +627,15 @@ export async function rippleTimelineToPageGridInTransaction({
                 const old: Range = [row.start_beat, row.end_beat];
                 const u = union(old, next);
                 if (sameRange(u, old)) continue;
-                await tx
-                    .update(table)
-                    .set({ start_beat: u[0], end_beat: u[1] })
-                    .where(eq(table.id, row.id));
+                writes.push(
+                    tx
+                        .update(table)
+                        .set({ start_beat: u[0], end_beat: u[1] })
+                        .where(eq(table.id, row.id)),
+                );
             }
         };
-        const shrink = async (
+        const shrink = (
             table: typeof T | typeof L,
             rows: { id: number; start_beat: number; end_beat: number }[],
             planned: Map<number, Range>,
@@ -635,19 +645,21 @@ export async function rippleTimelineToPageGridInTransaction({
                 if (!next) continue;
                 const u = union([row.start_beat, row.end_beat], next);
                 if (sameRange(u, next)) continue;
-                await tx
-                    .update(table)
-                    .set({ start_beat: next[0], end_beat: next[1] })
-                    .where(eq(table.id, row.id));
+                writes.push(
+                    tx
+                        .update(table)
+                        .set({ start_beat: next[0], end_beat: next[1] })
+                        .where(eq(table.id, row.id)),
+                );
             }
         };
-        await grow(L, rippled, newTimeline);
-        await grow(T, transitions, newTransition);
+        grow(L, rippled, newTimeline);
+        grow(T, transitions, newTransition);
 
         // 4. Move each assignment once the rows in its way have moved
         for (const chain of chains.values()) {
             const moved = new Set<number>();
-            const move = async (i: number): Promise<void> => {
+            const move = (i: number): void => {
                 const a = chain[i]!;
                 if (moved.has(a.id)) return;
                 moved.add(a.id);
@@ -655,31 +667,34 @@ export async function rippleTimelineToPageGridInTransaction({
                 // Later rows whose old range the new one reaches into go first
                 for (let j = i + 1; j < chain.length; j++) {
                     if (chain[j]!.start_beat >= next[1]) break;
-                    await move(j);
+                    move(j);
                 }
                 // So do earlier rows it reaches back into
                 for (let j = i - 1; j >= 0; j--) {
                     if (chain[j]!.end_beat <= next[0]) break;
-                    await move(j);
+                    move(j);
                 }
                 if (next[0] === a.start_beat && next[1] === a.end_beat) return;
-                await tx
-                    .update(A)
-                    .set({ start_beat: next[0], end_beat: next[1] })
-                    .where(eq(A.id, a.id));
+                writes.push(
+                    tx
+                        .update(A)
+                        .set({ start_beat: next[0], end_beat: next[1] })
+                        .where(eq(A.id, a.id)),
+                );
             };
-            for (let i = 0; i < chain.length; i++) await move(i);
+            for (let i = 0; i < chain.length; i++) move(i);
         }
 
         // 5, 6. Shrink transitions, then timelines, to the target
-        await shrink(T, transitions, newTransition);
-        await shrink(L, rippled, newTimeline);
+        shrink(T, transitions, newTransition);
+        shrink(L, rippled, newTimeline);
 
         // 7. Held marks: the dropped ones, then each moved one. One marcher's starts keep their
         // order, so moving the later ones first when they move later (the earlier ones first when
         // earlier) never meets another mark's start (unique per marcher)
         const H = schema.timeline_held_marks;
-        for (const id of droppedMarks) await tx.delete(H).where(eq(H.id, id));
+        for (const id of droppedMarks)
+            writes.push(tx.delete(H).where(eq(H.id, id)));
         const moved = marks.filter((m) => newMark.has(m.id));
         const later = moved
             .filter((m) => newMark.get(m.id)![0] > m.start)
@@ -689,11 +704,14 @@ export async function rippleTimelineToPageGridInTransaction({
             .sort((x, y) => x.start - y.start);
         for (const m of [...later, ...earlier]) {
             const [start, end] = newMark.get(m.id)!;
-            await tx
-                .update(H)
-                .set({ start_beat: start, end_beat: end })
-                .where(eq(H.id, m.id));
+            writes.push(
+                tx
+                    .update(H)
+                    .set({ start_beat: start, end_beat: end })
+                    .where(eq(H.id, m.id)),
+            );
         }
+        await batchInTransaction(tx, writes);
     });
     // 7b. Order marks set by hand (pathways step 4g) keep their own beat: it follows the page
     // flag or count it was set on, as a Held mark's edge does, and a mark set on a page that went
@@ -830,17 +848,25 @@ const rippling = new WeakSet<object>();
  * the module comment). Call it inside `transactionWithHistory`, around everything the edit does
  * to beats, pages and `utility.last_page_counts`. Nested calls on the same transaction run their
  * edit only; the outermost one ripples once for all of it.
+ *
+ * @param read the grid and rows as they are now, when the caller just read them. With them, `edit`
+ *   may write only pages, beats and `last_page_counts`: the ripple rewrites these rows
  */
 export async function withTimelinePageRipple<T>(
     tx: DbTransaction,
     edit: () => Promise<T>,
+    read?: { grid: PageGrid; rows: RippleRows },
 ): Promise<T> {
     if (rippling.has(tx)) return await edit();
     rippling.add(tx);
     try {
-        const before = await readPageGrid(tx);
+        const before = read?.grid ?? (await readPageGrid(tx));
         const result = await edit();
-        await rippleTimelineToPageGridInTransaction({ tx, before });
+        await rippleTimelineToPageGridInTransaction({
+            tx,
+            before,
+            rows: read?.rows,
+        });
         return result;
     } finally {
         rippling.delete(tx);

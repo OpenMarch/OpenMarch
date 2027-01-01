@@ -346,7 +346,9 @@ describe("toastTimelineError", () => {
         toastTimelineError(error);
         expect(toast.warning).toHaveBeenCalledWith(
             "B3 is in a shape, so it keeps its move here.",
-            { id: "timeline-refused-inShapeOrFollowTheLeader" },
+            expect.objectContaining({
+                id: "timeline-refused-inShapeOrFollowTheLeader",
+            }),
         );
         expect(toast.error).not.toHaveBeenCalled();
     });

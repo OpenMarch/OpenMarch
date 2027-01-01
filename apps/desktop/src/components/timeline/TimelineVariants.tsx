@@ -73,7 +73,7 @@ import {
     useTimelineNearBeats,
 } from "./timelineNearBeats";
 import {
-    attachSelectedClipEdgePress,
+    attachSelectedEdgePress,
     attachTimelineGestures,
     TIMELINE_CONTROL_SELECTOR,
     timelineTouchRegion,
@@ -554,8 +554,8 @@ const useTimelineZoom = ({
 /**
  * Fingers on the timeline (tablet 3.1, `timelineGestures.ts`): the ruler and page row scrub, bare
  * track space pans, a control takes its own press, and two fingers pan and pinch. Mouse and pen
- * presses never reach it. Also sends a mouse's press on a line to the selected clip's edge under it
- * (`attachSelectedClipEdgePress`, #593).
+ * presses never reach it. Also sends a mouse's press on a line to the selected clip's or page's edge
+ * under it (`attachSelectedEdgePress`, #593, #1468).
  */
 const useTimelineGestures = ({
     viewportRef,
@@ -580,7 +580,7 @@ const useTimelineGestures = ({
         const viewport = viewportRef.current;
         if (!viewport) return;
         const detachMiddlePan = attachTimelineMiddlePan(viewport);
-        const detachClipEdges = attachSelectedClipEdgePress(viewport);
+        const detachSelectedEdges = attachSelectedEdgePress(viewport);
         const detachGestures = attachTimelineGestures(viewport, {
             region: (event) =>
                 timelineTouchRegion({
@@ -617,7 +617,7 @@ const useTimelineGestures = ({
         });
         return () => {
             detachGestures();
-            detachClipEdges();
+            detachSelectedEdges();
             detachMiddlePan();
         };
     }, [viewportRef]);

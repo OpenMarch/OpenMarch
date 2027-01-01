@@ -353,6 +353,7 @@ export function InlineEditor({
     onClose: () => void;
 }) {
     const [value, setValue] = useState(editor.value);
+    const [typed, setTyped] = useState(false);
     const ref = useRef<HTMLInputElement>(null);
     const boxRef = useRef<HTMLDivElement>(null);
     const position = useOnScreen(boxRef, editor.x, editor.y, "above", editor);
@@ -373,11 +374,14 @@ export function InlineEditor({
                 data-testid="tempo-editor-input"
                 className="rounded-6 border-stroke bg-fg-2 text-body text-text focus:border-accent h-26 border px-8 outline-hidden"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                    setValue(e.target.value);
+                    setTyped(true);
+                }}
                 onKeyDown={(e) => {
                     e.stopPropagation();
                     if (e.key === "Enter") {
-                        editor.onCommit(value);
+                        editor.onCommit(value, typed);
                         onClose();
                     } else if (e.key === "Escape") onClose();
                 }}

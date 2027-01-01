@@ -25,3 +25,9 @@ html {
 .astro-code span {
     @apply border-stroke text-text rounded-8 border bg-[#15141A] p-4 font-mono text-[0.85rem];
 }
+
+/* Links styled as buttons drop the outline, so keyboard users couldn't see where they are */
+a:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}

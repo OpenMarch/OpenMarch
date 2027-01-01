@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import type { FieldPointer } from "@/field/editor/fieldEditor";
 import { setShapeField } from "@/shapes/field/shapeField";
-import type { XY } from "@openmarch/core";
+import { trailCornerCounts, type XY } from "@openmarch/core";
 import { rippleTrail } from "@/db-functions/timelineTrailRipple";
 import {
     planRipple,
@@ -30,6 +30,7 @@ import {
     type FollowDrag,
     type FollowKeep,
 } from "../followDrag";
+import { trailCornersOf } from "../trailCorners";
 
 vi.mock("@/db-functions/timelineTrailRipple", () => ({
     rippleTrail: vi.fn(async () => ({})),
@@ -253,6 +254,63 @@ describe("Ripple in (pathways step 9)", () => {
             enter: shown.entrance,
         });
         expect(shown.entrance).toBe(1);
+    });
+
+    it("a corner kept in the line (#1400): drawn round, and counted as the saved ripple walks it", () => {
+        // M5 stands a step round the corner after M4
+        const corner: XY = [X0 + 7 * STEP, Y0];
+        const up: XY = [corner[0], corner[1] - STEP];
+        const lineUp: XY[] = [[X0, Y0], corner, up];
+        const bent = new Map(starts).set(5, { x: up[0], y: up[1] });
+        open();
+        usePathPenStore.setState({
+            session: {
+                ...session(),
+                follow: { ...session().follow!, starts: bent, lineUp },
+            },
+        });
+        // Before an end is grabbed, and after, the line is drawn through the corner
+        const through = { x: corner[0], y: corner[1] };
+        expect(drawingOf(session())!.lanes![0]).toContainEqual(through);
+        setFollowEnds("ripple");
+        pathPenMode.press(at(up[0], up[1]), press);
+        pathPenMode.release(at(up[0], up[1]), null);
+        const drawing = drawingOf(session())!;
+        expect(drawing.lanes![0]).toContainEqual(through);
+        expect(drawing.memberRings!.map((r) => r.at)).toEqual([
+            ...bent.values(),
+        ]);
+        const origins = [...bent.values()].map(tuple);
+        for (const points of [[], [[up[0], up[1] - 5 * STEP] as XY]]) {
+            usePathPenStore.setState({
+                session: {
+                    ...session(),
+                    points: points.map(([x, y]) => ({ at: { x, y } })),
+                    pointer: null,
+                },
+            });
+            const plan = ripplePlanOf(session())!;
+            const shown = trailCornersOf(session())!.corners;
+            expect(shown).toEqual(
+                trailCornerCounts({
+                    origins,
+                    route: {
+                        from: up,
+                        to: plan.spots[0]!,
+                        points: points.map((p) => ({ at: p })),
+                    },
+                    lineUp,
+                    ends: {
+                        kind: "line",
+                        endLine: plan.spots,
+                        at: [0, 1, 2, 3, 4],
+                    },
+                    counts: 8,
+                }),
+            );
+            expect(shown[0]!.at).toEqual(corner);
+            expect(shown[0]!.turns.map((t) => t.q)).toEqual([3, 2, 1, 0]);
+        }
     });
 
     it("RP-4: one reach for being on an end, two steps, for the drawing and the finish alike", () => {

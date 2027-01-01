@@ -157,7 +157,10 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     the final pass reads both through the lens, so lamps bloom with the
     Human eye lens too. Lens ghosts stay where a camera puts them in the picture.
 - **When the camera lands**, the crowd within 4.9 m of it is cleared, so a
-  seat view isn't blocked by the nearest people.
+  seat view isn't blocked by the nearest people. In a crossfade between two
+  Director cameras each picture has its own view of the crowd
+  (`Crowd.incoming`), so each camera keeps its own seats clear. A smooth move
+  changes which seats are clear halfway.
 - **Top-down** matches the 2D canvas orientation: front at the bottom, side 1
   on the left.
 - **Keyboard:**

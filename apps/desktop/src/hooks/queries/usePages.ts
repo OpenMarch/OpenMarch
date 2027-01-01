@@ -15,20 +15,21 @@ import {
     createPages,
     getBeats,
     getPages,
-    getUtility,
     realDatabasePageToDatabasePage,
     transactionWithHistory,
     updatePagesInTransaction,
     updateLastPageCounts,
+    withTimelineWriteLock,
     NewPageArgs,
     ModifiedPageArgs,
+    getLatestUndoEntryToken,
     getPagesInOrder,
+    savePendingTyping,
     DatabasePageWithBeat,
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { toast } from "sonner";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
-import { getLatestUndoEntryToken } from "@/db-functions";
 import { undoIfStillLatest } from "./undoIfStillLatest";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toastDurations";
 import tolgee from "@/global/singletons/Tolgee";
@@ -57,7 +58,7 @@ export const pageKeys = {
  * `onShown` runs in that same notification, so state set from it (a selection of the new page)
  * draws in the same frame. The narrower page and beat queries refetch after. This only helps while
  * something observes the lists themselves (`useTimingObjects` does); otherwise it is a plain
- * invalidation.
+ * invalidation. It takes the write lock: don't await it inside one.
  */
 export const invalidatePageQueries = async (
     qc: QueryClient,
@@ -71,20 +72,23 @@ export const invalidatePageQueries = async (
                 .find({ queryKey, exact: true })
                 ?.getObserversCount() ?? 0) > 0,
     );
-    // A fetch already running may have read the rows from before the write; once these land it
-    // would put them back
-    if (shown)
-        await Promise.all(
-            lists.map((queryKey) =>
-                qc.cancelQueries({ queryKey, exact: true }),
-            ),
-        );
+    // Under the write lock, so an edit open meanwhile can't show rows it may roll back
     const read = shown
-        ? Promise.all([
-              getBeats({ db }),
-              getPages({ db }),
-              getUtility({ db }),
-          ]).catch(() => null)
+        ? withTimelineWriteLock(async () => {
+              // A fetch already running may have read the rows from before the write; once these
+              // land it would put them back
+              await Promise.all(
+                  lists.map((queryKey) =>
+                      qc.cancelQueries({ queryKey, exact: true }),
+                  ),
+              );
+              return await Promise.all([
+                  getBeats({ db }),
+                  getPages({ db }),
+                  // Not `getUtility`: it takes the lock itself when the row is missing
+                  db.query.utility.findFirst(),
+              ]);
+          }).catch(() => null)
         : null;
     const rows = await read;
     if (!rows) {
@@ -99,13 +103,15 @@ export const invalidatePageQueries = async (
     notifyManager.batch(() => {
         qc.setQueryData(beatKeys.all(), beats);
         qc.setQueryData(pageKeys.all(), pageRows);
-        qc.setQueryData(utilityKeys.all(), utility);
+        if (utility) qc.setQueryData(utilityKeys.all(), utility);
         if (onShown) notifyManager.schedule(onShown);
     });
     const narrower = (query: Query) => query.queryKey.length > 1;
     await Promise.all([
         qc.invalidateQueries({ queryKey: beatKeys.all(), predicate: narrower }),
         qc.invalidateQueries({ queryKey: pageKeys.all(), predicate: narrower }),
+        // Its own read makes the missing row
+        !utility && qc.invalidateQueries({ queryKey: utilityKeys.all() }),
     ]);
 };
 
@@ -244,6 +250,22 @@ export const updatePagesMutationOptions = (qc: QueryClient) => {
 };
 
 /**
+ * Follows a save of a page's notes (`updatePageNotes`), done once the pages have been read again
+ * too. It is given the running save, as a mutation starts its function only a moment later and an
+ * undo asked for meanwhile would come first. An undo holds the write lock until this is done
+ * (`onSavePendingTyping`), so it reads only the pages, which never takes the lock.
+ */
+export const pageNotesSaveMutationOptions = (qc: QueryClient) => {
+    return mutationOptions({
+        mutationFn: (save: Promise<void>) => save,
+        onSuccess: () => qc.invalidateQueries({ queryKey: pageKeys.all() }),
+        onError: (e) => {
+            conToastError(tolgee.t("pages.updateFailed"), e);
+        },
+    });
+};
+
+/**
  * The "page deleted" toast, with an Undo button that undoes that deletion
  * only: it runs Undo only while the deletion is still the latest history
  * entry (see getLatestUndoEntryToken), and otherwise says it can't.
@@ -258,7 +280,11 @@ export const pageDeletedToastOptions = (undoToken: string | null) => ({
                 (perform) =>
                     undoIfStillLatest({
                         token: undoToken,
-                        getLatestToken: () => getLatestUndoEntryToken(db),
+                        getLatestToken: async () => {
+                            // The undo would save it first, and take that back instead
+                            await savePendingTyping();
+                            return getLatestUndoEntryToken(db);
+                        },
                         undo: () => perform("undo"),
                         unavailable: () =>
                             toast.info(tolgee.t("pages.undoDeleteUnavailable")),

@@ -385,6 +385,8 @@ export interface DrillGrid {
     hashesY: number[];
     /** X positions of the vertical major lines (yard lines), in source units. */
     yardLinesX: number[];
+    /** The step the drill was written in, in inches, when the source says or implies it. */
+    stepInches?: number;
     /** Measurement system implied by the source grid's unit token. */
     measurementSystem: "imperial" | "metric";
     /** Grid template name, e.g. `"default"`, when present. */
