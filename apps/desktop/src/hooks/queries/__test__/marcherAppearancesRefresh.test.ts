@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { hashKey, QueryClient } from "@tanstack/react-query";
 
 vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
@@ -15,7 +15,7 @@ const {
     deleteSectionAppearancesMutationOptions,
     sectionAppearanceKeys,
 } = await import("../useSectionAppearances");
-const { invalidateItemsAndMarchers } = await import("../useItems");
+const { invalidateItemsAndMarchers, itemKeys } = await import("../useItems");
 const { tagKeys } = await import("../tags/queries");
 const { marcherAppearancesKeys } = await import("../marcherAppearancesKeys");
 const { tableNamesToQueryKeys } = await import("../utils");
@@ -60,6 +60,30 @@ describe("the marcher appearances are refreshed", () => {
     it("after the deleted marchers' tags, whose ids a new marcher can take", async () => {
         const keys = await refreshedBy(deleteMarchersMutationOptions as never);
         expect(keys).toContainEqual(tagKeys.allMarcherTags());
+    });
+
+    it("after a deleted item's tags, whose id a new marcher can take", async () => {
+        const qc = new QueryClient();
+        let tagsRead = () => {};
+        const invalidate = vi
+            .spyOn(qc, "invalidateQueries")
+            .mockImplementation((filters) =>
+                hashKey(filters!.queryKey!) ===
+                hashKey(tagKeys.allMarcherTags())
+                    ? new Promise((resolve) => (tagsRead = resolve))
+                    : Promise.resolve(),
+            );
+        const refreshed = invalidateItemsAndMarchers(qc);
+        // The items don't wait for the tags, the looks do
+        await vi.waitFor(() =>
+            expect(invalidate).toHaveBeenCalledWith({
+                queryKey: itemKeys.all(),
+            }),
+        );
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: looks });
+        tagsRead();
+        await refreshed;
+        expect(invalidate).toHaveBeenLastCalledWith({ queryKey: looks });
     });
 
     it("by a front ensemble preset, which adds performers", async () => {
