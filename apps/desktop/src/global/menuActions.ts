@@ -16,8 +16,10 @@ export interface MenuAction {
      */
     readonly labelKey: string;
     /**
-     * The shortcut, in Electron's accelerator form. The menu only shows it: the renderer's own
-     * keyboard handler owns the key, so text fields keep Space and letters. None for an unbound action
+     * The action's default shortcut, in Electron's accelerator form, which the menu shows until the
+     * editor sends the user's own keys (`MENU_SHORTCUTS_CHANNEL`). The menu only shows it: the
+     * renderer's own keyboard handler owns the key, so text fields keep Space and letters. None for
+     * an action with no default key
      */
     readonly accelerator?: string;
     /** Left out of the menu in Basic mode, where the action's handler is off (UI-19) */
@@ -80,8 +82,9 @@ export const VIEW_MENU_ACTIONS: readonly MenuAction[] = [
 
 /**
  * The View menu's Show on field group (fork #1332): ticked items, each the same switch as the
- * Show on field panel's row and the palette's Show/Hide action, under the same name. Unbound. The
- * renderer says which are on over `MENU_CHECKED_CHANNEL`, since the menu can't read its settings.
+ * Show on field panel's row and the palette's Show/Hide action, under the same name. Line order
+ * alone has a default key. The renderer says which are on over `MENU_CHECKED_CHANNEL`, since the
+ * menu can't read its settings.
  */
 export const SHOW_ON_FIELD_MENU_ACTIONS: readonly MenuAction[] = [
     { action: "toggleMarcherLabels", labelKey: "fieldDisplay.labels" },
@@ -90,7 +93,11 @@ export const SHOW_ON_FIELD_MENU_ACTIONS: readonly MenuAction[] = [
     { action: "toggleHiddenOnField", labelKey: "fieldDisplay.hidden" },
     { action: "togglePerformerFigures", labelKey: "fieldDisplay.figures" },
     { action: "toggleShapeOutlines", labelKey: "fieldDisplay.shapes" },
-    { action: "toggleMarcherOrder", labelKey: "fieldDisplay.lineOrder" },
+    {
+        action: "toggleMarcherOrder",
+        labelKey: "fieldDisplay.lineOrder",
+        accelerator: "Alt+O",
+    },
     { action: "toggleFieldVenue", labelKey: "toolbar.view.venue" },
 ];
 
@@ -158,10 +165,27 @@ export const EDIT_MENU_ACTIONS: readonly MenuAction[] = [
 ];
 
 /**
- * File ▸ Save Now's shortcut, the `saveNow` action's default key (fork #1491). The main process
- * writes the show itself, so the item isn't a renderer action; like theirs, its key is only shown.
+ * File menu items the main process runs itself when clicked, though their keys are registry
+ * actions the renderer dispatches (fork #1494): Open, New and Save Now. Open and New also work
+ * with no editor to run them, so while the editor window isn't the focused one the menu registers
+ * their keys (`MAIN_FILE_MENU_ACTIONS`, docs/adr/0003-menu-actions-ipc.md).
  */
-export const SAVE_NOW_ACCELERATOR = "CmdOrCtrl+S";
+export const OPEN_MENU_ACTION = {
+    action: "launchLoadFileDialogue",
+    labelKey: "menu.file.open",
+    accelerator: "CmdOrCtrl+O",
+} as const satisfies MenuAction;
+export const NEW_MENU_ACTION = {
+    action: "launchNewFileDialogue",
+    labelKey: "menu.file.createNew",
+    accelerator: "CmdOrCtrl+N",
+} as const satisfies MenuAction;
+/** Working copies only (ADR 0018); the key is only ever shown, as for the renderer's items */
+export const SAVE_NOW_MENU_ACTION = {
+    action: "saveNow",
+    labelKey: "menu.file.saveNow",
+    accelerator: "CmdOrCtrl+S",
+} as const satisfies MenuAction;
 
 /**
  * Renderer to main: what Undo and Redo would do now, as full labels ("Undo Configure the field ·
@@ -207,3 +231,224 @@ export const isMenuAction = (action: unknown): action is string =>
         ...EDIT_MENU_ACTIONS,
         ...HELP_MENU_ACTIONS,
     ].some((item) => item.action === action);
+
+/** Every menu item that shows its action's key, which follows the user's bindings (fork #1494) */
+export const SHORTCUT_MENU_ACTIONS: readonly MenuAction[] = [
+    OPEN_MENU_ACTION,
+    NEW_MENU_ACTION,
+    SAVE_NOW_MENU_ACTION,
+    ...PLAYBACK_MENU_ACTIONS,
+    ...FILE_MENU_ACTIONS,
+    ...VIEW_MENU_ACTIONS,
+    ...CHECKED_MENU_ACTIONS,
+    ...ROTATE_VIEW_MENU_ACTIONS,
+    ...EDIT_MENU_ACTIONS,
+    ...HELP_MENU_ACTIONS,
+];
+
+/**
+ * Renderer to main: the key each menu item's action has now, defaults and the user's overrides
+ * together, as `{ [action]: accelerator }` with "" for an action with no key (fork #1494,
+ * docs/adr/0003-menu-actions-ipc.md). Main keeps only `SHORTCUT_MENU_ACTIONS`' actions, and only
+ * well-formed accelerators (`parseMenuShortcuts`); the menu is built again when one changes.
+ */
+export const MENU_SHORTCUTS_CHANNEL = "menu:shortcuts";
+
+/** The key per action, in Electron's accelerator form; "" for none */
+export type MenuShortcuts = Readonly<Record<string, string>>;
+
+/** Electron's accelerator modifiers the menu uses, in the order they're written */
+export const ACCELERATOR_MODIFIERS = [
+    "CmdOrCtrl",
+    "Ctrl",
+    "Super",
+    "Alt",
+    "Shift",
+] as const;
+
+/** Named keys an accelerator may end with, besides letters, digits, F1–F24 and punctuation */
+const NAMED_ACCELERATOR_KEYS: ReadonlySet<string> = new Set([
+    "Space",
+    "Enter",
+    "Escape",
+    "Tab",
+    "Backspace",
+    "Delete",
+    "Insert",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+    "Plus",
+]);
+const PUNCTUATION_ACCELERATOR_KEYS = ",./\\;'[]-=`";
+
+/** Longest accelerator kept: every modifier and the longest key name fit */
+const MAX_ACCELERATOR_LENGTH = 40;
+/** A message naming more actions than this is ignored as a whole */
+const MAX_SHORTCUT_ENTRIES = 256;
+
+/**
+ * Whether `accelerator` is one the menu writes: modifiers from `ACCELERATOR_MODIFIERS`, each once
+ * and in order, then one key. Main shows only these, so a message can't hand Electron anything else.
+ */
+export function isWellFormedAccelerator(
+    accelerator: unknown,
+): accelerator is string {
+    if (
+        typeof accelerator !== "string" ||
+        accelerator.length === 0 ||
+        accelerator.length > MAX_ACCELERATOR_LENGTH
+    )
+        return false;
+    // "+" separates the parts, so the plus key is written "Plus"
+    const parts = accelerator.split("+");
+    const key = parts.pop()!;
+    let last = -1;
+    for (const modifier of parts) {
+        const index = ACCELERATOR_MODIFIERS.indexOf(
+            modifier as (typeof ACCELERATOR_MODIFIERS)[number],
+        );
+        if (index <= last) return false;
+        last = index;
+    }
+    return (
+        /^[A-Z0-9]$/.test(key) ||
+        /^F([1-9]|1\d|2[0-4])$/.test(key) ||
+        /^num\d$/.test(key) ||
+        NAMED_ACCELERATOR_KEYS.has(key) ||
+        (key.length === 1 && PUNCTUATION_ACCELERATOR_KEYS.includes(key))
+    );
+}
+
+/**
+ * The keys main keeps from a `MENU_SHORTCUTS_CHANNEL` message: a plain object's entries for
+ * `SHORTCUT_MENU_ACTIONS`' actions whose value is "" (no key) or a menu accelerator. Anything
+ * else is left out, and that item keeps the key it had. Undefined for a message that isn't a
+ * plain object of at most `MAX_SHORTCUT_ENTRIES` entries.
+ */
+export function parseMenuShortcuts(
+    payload: unknown,
+): MenuShortcuts | undefined {
+    if (
+        payload === null ||
+        typeof payload !== "object" ||
+        Array.isArray(payload)
+    )
+        return undefined;
+    const prototype = Object.getPrototypeOf(payload) as unknown;
+    if (prototype !== Object.prototype && prototype !== null) return undefined;
+    const value = payload as Record<string, unknown>;
+    if (Object.keys(value).length > MAX_SHORTCUT_ENTRIES) return undefined;
+    const kept: Record<string, string> = {};
+    for (const { action } of SHORTCUT_MENU_ACTIONS) {
+        if (!Object.prototype.hasOwnProperty.call(value, action)) continue;
+        const accelerator = value[action];
+        if (accelerator === "" || isWellFormedAccelerator(accelerator))
+            kept[action] = accelerator;
+    }
+    return kept;
+}
+
+/**
+ * The key a menu item shows: the user's (`shortcuts`, "" for none) once the editor has said, or
+ * else the action's default
+ */
+export function menuItemAccelerator(
+    { action, accelerator }: MenuAction,
+    shortcuts: MenuShortcuts = {},
+): string | undefined {
+    const chosen = Object.prototype.hasOwnProperty.call(shortcuts, action)
+        ? shortcuts[action]
+        : accelerator;
+    return chosen ? chosen : undefined;
+}
+
+const MAC_MODIFIER_SYMBOLS: Readonly<Record<string, string>> = {
+    Ctrl: "⌃",
+    Alt: "⌥",
+    Shift: "⇧",
+    CmdOrCtrl: "⌘",
+    Super: "⌘",
+};
+/** A Mac writes modifiers in this order, whatever order the accelerator has them in */
+const MAC_MODIFIER_ORDER = ["Ctrl", "Alt", "Shift", "CmdOrCtrl", "Super"];
+const MAC_KEY_SYMBOLS: Readonly<Record<string, string>> = {
+    Up: "↑",
+    Down: "↓",
+    Left: "←",
+    Right: "→",
+    Escape: "Esc",
+    Enter: "↩",
+    Backspace: "⌫",
+    Delete: "⌦",
+    Plus: "+",
+};
+
+/**
+ * A menu accelerator as a Mac writes it in text ("⇧⌘S", "⌥Space"), for the macOS menu's labels,
+ * which carry the key instead of registering it. "Shift+/" is "?", as the Shortcuts dialog
+ * writes it.
+ */
+export function macShortcutText(accelerator: string): string {
+    if (accelerator === "Shift+/") return "?";
+    const parts = accelerator.split("+");
+    const key = parts.pop()!;
+    const modifiers = MAC_MODIFIER_ORDER.filter((m) => parts.includes(m)).map(
+        (m) => MAC_MODIFIER_SYMBOLS[m],
+    );
+    const shownKey = /^num\d$/.test(key) ? key.slice(3) : key;
+    return (
+        [...new Set(modifiers)].join("") + (MAC_KEY_SYMBOLS[key] ?? shownKey)
+    );
+}
+
+/** The modifiers a key press holds, with Cmd/Ctrl already resolved for the system */
+export interface PressedModifiers {
+    readonly control: boolean;
+    /** Cmd on a Mac; the Windows or Super key elsewhere */
+    readonly meta: boolean;
+    readonly alt: boolean;
+}
+
+/**
+ * Whether a key with these modifiers can type text in a field (fork #1494), the one rule for
+ * both the registry's keys that work in text fields and dialogs (`allowInInputs`,
+ * `allowInModals`) and the keys main registers for Open and New. A function key, or a key with
+ * Cmd, the Windows or Super key, or Ctrl can't. Ctrl with Alt can: on Windows that is AltGr,
+ * which types characters on many layouts.
+ */
+export function keyTypesText(
+    { control, meta, alt }: PressedModifiers,
+    key: string,
+): boolean {
+    if (/^F([1-9]|1\d|2[0-4])$/.test(key)) return false;
+    if (meta) return false;
+    return !(control && !alt);
+}
+
+/**
+ * Whether the menu may register `accelerator` with the system when no editor is there to
+ * dispatch it: only a key that can't type text (`keyTypesText`), so a text field in the Settings
+ * or 3D View window keeps its letters, Space and AltGr characters.
+ */
+export function canRegisterAccelerator(
+    accelerator: string,
+    isMacOS: boolean,
+): boolean {
+    const parts = accelerator.split("+");
+    const key = parts.pop()!;
+    const cmdOrCtrl = parts.includes("CmdOrCtrl");
+    return !keyTypesText(
+        {
+            control: parts.includes("Ctrl") || (cmdOrCtrl && !isMacOS),
+            meta: parts.includes("Super") || (cmdOrCtrl && isMacOS),
+            alt: parts.includes("Alt"),
+        },
+        key,
+    );
+}

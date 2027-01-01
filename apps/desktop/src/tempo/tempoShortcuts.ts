@@ -44,6 +44,9 @@ export const TEMPO_MODE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "performUndo",
     "performRedo",
     "launchSaveFileDialogue",
+    // opening or starting another show, as the File menu's Open and New always could (fork #1494)
+    "launchLoadFileDialogue",
+    "launchNewFileDialogue",
     "showShortcuts",
     // tempo mode's own Add music and Import buttons run this
     "launchInsertAudioFileDialogue",

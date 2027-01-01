@@ -2,7 +2,22 @@
     "launchLoadFileDialogue": {
         "label": "Open file…",
         "category": "file",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "O"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "O"
+                    ]
+                }
+            }
+        ]
     },
     "launchSaveFileDialogue": {
         "label": "Save a copy…",
@@ -32,7 +47,22 @@
     "launchNewFileDialogue": {
         "label": "New file…",
         "category": "file",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "N"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "N"
+                    ]
+                }
+            }
+        ]
     },
     "importDrillIntoShow": {
         "label": "Add a drill from another app…",

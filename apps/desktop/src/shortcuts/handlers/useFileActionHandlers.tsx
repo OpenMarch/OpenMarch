@@ -7,8 +7,8 @@ import AudioFile from "@/global/classes/AudioFile";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import { useAlertModalStore } from "@/stores/AlertModalStore";
 import { useHelpDialogStore } from "@/stores/HelpDialogStore";
-import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
 import { isWebBuild } from "@/utilities/webBuild";
+import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
 import { canSendReports, openReport } from "@/feedback/openReport";
 import { useActionHandler } from "../useActionHandler";
 import { MY_REPORTS_URL } from "@/feedback/reportsApi";
@@ -17,6 +17,20 @@ import { chooseDrillToAdd } from "@/drillImport/AddDrillDialog";
 
 /** One "Saved" toast however often Cmd/Ctrl+S is pressed */
 const SAVED_TOAST = "save-now-saved";
+
+/**
+ * Open and New (fork #1494): mounted once for the whole editor window, the launch page, the welcome
+ * flow and an open show alike, since their keys are the registry's there and the File menu's
+ * Open and New only show them (docs/adr/0003-menu-actions-ipc.md)
+ */
+export function useShowFileActionHandlers() {
+    useActionHandler("launchLoadFileDialogue", () => {
+        void window.electron.databaseLoad();
+    });
+    useActionHandler("launchNewFileDialogue", () => {
+        void requestOpenNewShowDialog();
+    });
+}
 
 // eslint-disable-next-line max-lines-per-function
 export function useFileActionHandlers() {
@@ -71,10 +85,6 @@ export function useFileActionHandlers() {
         },
         { enabled: !isWebBuild },
     );
-
-    useActionHandler("launchLoadFileDialogue", () => {
-        void window.electron.databaseLoad();
-    });
 
     useActionHandler("launchSaveFileDialogue", () => {
         if (isWebBuild) {
@@ -154,10 +164,6 @@ export function useFileActionHandlers() {
             </div>,
         );
         setAlertModalOpen(true);
-    });
-
-    useActionHandler("launchNewFileDialogue", () => {
-        void requestOpenNewShowDialog();
     });
 
     useActionHandler("importDrillIntoShow", () => {

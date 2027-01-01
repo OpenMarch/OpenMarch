@@ -325,6 +325,23 @@ describe("ShortcutSettings", () => {
         expect(within(row).queryByLabelText(/Reset/)).toBeNull();
     });
 
+    it("lists Open and New with their keys, and changes them like any other (fork #1494)", () => {
+        render(<ShortcutSettings />, { wrapper: Providers });
+        search("new file");
+        expect(rowFor(/^New file…$/).textContent).toContain("Ctrl+N");
+
+        search("open file");
+        const row = rowFor(/^Open file…$/);
+        expect(row.textContent).toContain("Ctrl+O");
+        fireEvent.click(within(row).getByLabelText("Remove Ctrl+O"));
+        fireEvent.click(within(row).getByLabelText(/Add shortcut/));
+        press({ key: "o", code: "KeyO", ctrlKey: true, shiftKey: true });
+        expect(row.textContent).toContain("Ctrl+Shift+O");
+        expect(useShortcutOverridesStore.getState().overrides).toEqual({
+            launchLoadFileDialogue: ["$mod+Shift+O"],
+        });
+    });
+
     it("shows every group open, with page navigation in Timeline, without any click", () => {
         const { container } = render(<ShortcutSettings />, {
             wrapper: Providers,
