@@ -5,14 +5,14 @@ description: Ship a new public version of the OpenMarch desktop app and web edit
 
 # Release OpenMarch
 
-Ships what's on `main` as a full release: bump, test, notes, **owner's go**, tag, build, publish, check.
+Ships what's on `main` as a full release: inspect and confirm once with the owner, then bump, test, write notes, tag, build, verify the draft, publish, and check.
 
 Two steps can't be taken back:
 
 - **Pushing the tag** sends the Snap to every Linux user on `stable` as soon as it builds, before the GitHub release exists. Everything that could stop the release happens before the tag.
 - **Publishing** offers the update to every install.
 
-Stop once, before the tag, for the owner's go (step 5). Run everything else without asking, unless a step fails or finds something that should hold the release.
+Stop **once**, right after step 1, to confirm with the owner that they want to release what's on `main`. Once they say yes, run steps 2 through 9 without pausing for another approval—stop only if a check fails or testing finds something that should hold the release.
 
 `docs/releases/beta.md` explains who gets which updates, how to write notes and what to do when a build breaks. Read it before starting. For a beta (`0.3.0-beta.1`), follow that document instead of this one.
 
@@ -21,15 +21,15 @@ If `~/.claude/openmarch/release-testing/README.md` exists, read it too: it says 
 Set these in each command block; shell variables don't carry over:
 
 ```sh
-R=OpenMarch/OpenMarch; V=0.2.3; PREV=v0.2.2   # new version, last published tag
+R=OpenMarch/OpenMarch; V=0.2.4; PREV=v0.2.3   # new version, last published tag
 ```
 
 Keep working files in one folder outside the repo, called `$WORK` below.
 
-## 1. See what would ship
+## 1. See what would ship and confirm with the owner
 
 ```sh
-git fetch origin --tags
+git fetch origin && git fetch origin --tags --force
 gh api repos/$R/releases/latest --jq .tag_name                     # PREV
 git log $PREV..origin/main --oneline
 git diff --stat $PREV..origin/main -- apps/desktop/electron/database/migrations \
@@ -39,11 +39,11 @@ gh api repos/$R/releases --jq '.[]|select(.draft)|.tag_name'       # leftover dr
 ```
 
 - **Version:** use the one given. With none, take the next patch, even when it has new features (0.2.2 did). Go to a new minor only when asked.
-- **Issues marked for the next release** are part of the job. Do them in step 3 or list them in step 5.
+- **Issues marked for the next release** are part of the job. Do them in step 3 and report their results at the end.
 - **Open bugs in anything new since `PREV`:** search for them. Each is either fixed first or listed under Known problems.
-- **Packaging, migration or workflow changes** need extra testing in step 3. The nightly builds neither the Snap nor the `.deb`, so a change to those is first built by the tag. Say so in step 5.
+- **Packaging, migration or workflow changes** need extra testing in step 3. The nightly builds neither the Snap nor the `.deb`, so a change to those is first built by the tag. Flag that up front.
 
-Tell the owner in a line or two which version is starting and what's in it, then carry on.
+Stop here once and send the owner a concise confirmation: the version, what's in it, any open bugs, packaging/migration/workflow changes, and open "next release" issues, asking whether to go ahead and release it. Once they say yes, carry straight through steps 2–9 without asking again unless a check fails or testing finds a blocker.
 
 ## 2. Bump the version
 
@@ -95,19 +95,23 @@ Write `$WORK/notes.md`, starting from the last release's (`gh release view $PREV
 grep -oE '^- \*\*[^*]+\*\*' $WORK/notes.md | sed 's/^- \*\*//;s/\*\*$//' | awk '{print length($0), $0}' | sort -rn | head
 ```
 
-## 5. Get the owner's go
+## 5. Pre-tag gate
 
-Before the tag, check that the bump is merged, that `$SHA` is on `main` with its checks green, and that the tag is free (`git ls-remote --tags origin "v$V"` prints nothing).
+Before pushing the tag, verify every gate:
 
-Then stop and send one short message:
+- The bump pull request is squash-merged, `$SHA` is on `main` with every required check green, and `git show $SHA:apps/desktop/package.json | grep '"version"'` matches `$V`.
+- The tag is free (`git ls-remote --tags origin "v$V"` prints nothing).
+- Windows and macOS testing in step 3 passed with no release blockers (and any "next release" issues are checked).
+- `$WORK/notes.md` is written and its bold-lead lengths are checked.
 
-- the version and what's in it, in a sentence
+If every gate passes, continue straight to step 6 without pausing for another approval.
+
+**Stop and ask the owner only if a gate fails or finds a surprise** (a test regression, signing/notarization failure, or an unexpected risk since step 1). Report:
+
+- the version and what failed or changed
 - test results by platform, and what wasn't tested
 - known bugs that would ship
-- the full notes, or a link to them
 - your recommendation, ship or hold, with the reason
-
-End by asking whether to tag and publish. That go covers steps 6 to 8. Ask again only if something new turns up.
 
 ## 6. Tag and build
 
