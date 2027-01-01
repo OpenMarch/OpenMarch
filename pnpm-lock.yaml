@@ -590,6 +590,9 @@ importers:
       react-markdown:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.9)(react@19.2.4)
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@24.19.4)
       starlight-image-zoom:
         specifier: ^0.16.3
         version: 0.16.3(@astrojs/starlight@0.43.2(astro@7.4.14(@types/node@24.19.4)(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))(typescript@6.0.3))(astro@7.4.14(@types/node@24.19.4)(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))

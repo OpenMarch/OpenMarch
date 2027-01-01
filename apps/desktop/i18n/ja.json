@@ -1689,21 +1689,6 @@
             "title": "最近使ったファイル"
         },
         "learn": {
-            "guides": {
-                "title": "ガイド",
-                "customizeField": {
-                    "description": "フィールドを実際の寸法に合わせてカスタマイズし、テーマを編集します。",
-                    "title": "フィールドのカスタマイズ"
-                },
-                "gettingStarted": {
-                    "description": "ショーの作成を始めるための初心者向けガイドです。",
-                    "title": "はじめに"
-                },
-                "music": {
-                    "description": "音楽を手動またはタップテンポで設定します。",
-                    "title": "音楽"
-                }
-            },
             "title": "学習",
             "troubleshooting": {
                 "clearCache": "キャッシュをクリア",
@@ -1713,10 +1698,6 @@
                 "title": "トラブルシューティング",
                 "cacheFolder": "{system}: <folder></folder>",
                 "refreshHint": "迷ったときは、ページを再読み込みしてください（<keys></keys>）。OpenMarchが正しく動かないように見えても、再読み込みで直ることがよくあります。"
-            },
-            "videoGuides": {
-                "description": "ビデオガイドでOpenMarchの使い方を学びましょう。",
-                "title": "ビデオガイド"
             }
         },
         "macOS12": {
@@ -1830,7 +1811,6 @@
         "settings": {
             "title": "設定"
         },
-        "title": "開始ページ",
         "social": {
             "link": "{service}のOpenMarch"
         }

@@ -1689,21 +1689,6 @@
             "title": "最近文件"
         },
         "learn": {
-            "guides": {
-                "title": "指南",
-                "customizeField": {
-                    "description": "按你的尺寸自定义场地，并编辑主题。",
-                    "title": "自定义场地"
-                },
-                "gettingStarted": {
-                    "description": "介绍如何开始制作表演的新手指南。",
-                    "title": "入门"
-                },
-                "music": {
-                    "description": "手动或通过敲击定速（Tap Tempo）添加音乐。",
-                    "title": "音乐"
-                }
-            },
             "title": "学习",
             "troubleshooting": {
                 "clearCache": "清除缓存",
@@ -1713,10 +1698,6 @@
                 "title": "故障排除提示",
                 "cacheFolder": "{system}：<folder></folder>",
                 "refreshHint": "如有疑问，请刷新页面（<keys></keys>）。如果OpenMarch出现异常，刷新通常可以解决。"
-            },
-            "videoGuides": {
-                "description": "观看视频指南，了解如何使用OpenMarch。",
-                "title": "视频指南"
             }
         },
         "macOS12": {
@@ -1830,7 +1811,6 @@
         "settings": {
             "title": "设置"
         },
-        "title": "启动页",
         "social": {
             "link": "{service}上的OpenMarch"
         }

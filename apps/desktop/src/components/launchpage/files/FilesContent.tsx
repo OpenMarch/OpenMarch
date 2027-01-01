@@ -122,11 +122,11 @@ export default function FilesTabContent() {
     return (
         <Tabs.Content
             value="files"
-            className="flex w-full min-w-0 flex-col items-center overflow-y-auto p-6"
+            className="@container flex w-full min-w-0 flex-col items-center overflow-y-auto p-6"
         >
             <div className="flex h-full w-full flex-col p-6">
                 {recentFiles.length !== 0 && (
-                    <div className="flex items-center gap-16">
+                    <div className="mb-12 flex flex-wrap items-center gap-x-16 gap-y-8">
                         <h2 className="text-h3 font-medium">
                             <T keyName="launchpage.files.title" />
                         </h2>
@@ -168,7 +168,7 @@ export default function FilesTabContent() {
                 ) : recentFiles.length === 0 ? (
                     <WelcomeContent />
                 ) : (
-                    <div className="grid grid-cols-5 gap-12 max-[2000px]:grid-cols-4 max-[1420px]:grid-cols-3 max-[1150px]:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-12 @min-[700px]:grid-cols-3 @min-[1050px]:grid-cols-4 @min-[1630px]:grid-cols-5">
                         {recentFiles.map((file) => {
                             const svgDataUri = getSvgPreviewDataUri(
                                 file.svgPreview,

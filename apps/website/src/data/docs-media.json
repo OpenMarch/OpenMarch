@@ -342,8 +342,8 @@
     "files-launch": {
         "chapter": "files",
         "kind": "still",
-        "width": 1436,
-        "height": 660
+        "width": 1380,
+        "height": 692
     },
     "files-mobile-signing-in": {
         "chapter": "files",
@@ -369,6 +369,12 @@
         "kind": "still",
         "width": 1552,
         "height": 836
+    },
+    "files-whats-new": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 1600,
+        "height": 660
     },
     "marchers-add-form": {
         "chapter": "marchers",

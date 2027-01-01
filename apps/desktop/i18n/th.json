@@ -1689,21 +1689,6 @@
             "title": "ไฟล์ล่าสุด"
         },
         "learn": {
-            "guides": {
-                "title": "คู่มือ",
-                "customizeField": {
-                    "description": "ปรับขนาดสนามให้ตรงกับของคุณ และแก้ไขธีม",
-                    "title": "ปรับแต่งสนาม"
-                },
-                "gettingStarted": {
-                    "description": "คู่มือสำหรับผู้เริ่มต้นในการเริ่มสร้างโชว์",
-                    "title": "เริ่มต้นใช้งาน"
-                },
-                "music": {
-                    "description": "ใส่เพลงของคุณด้วยตนเองหรือด้วยการแตะตามจังหวะ",
-                    "title": "ดนตรี"
-                }
-            },
             "title": "เรียนรู้",
             "troubleshooting": {
                 "clearCache": "ล้างแคช",
@@ -1713,10 +1698,6 @@
                 "title": "เคล็ดลับการแก้ปัญหา",
                 "cacheFolder": "{system}: <folder></folder>",
                 "refreshHint": "หากไม่แน่ใจ ให้รีเฟรชหน้า (<keys></keys>) หาก OpenMarch ดูเหมือนทำงานผิดปกติ การรีเฟรชมักช่วยแก้ไขได้"
-            },
-            "videoGuides": {
-                "description": "ดูวิดีโอแนะนำเพื่อเรียนรู้วิธีใช้ OpenMarch",
-                "title": "วิดีโอแนะนำ"
             }
         },
         "macOS12": {
@@ -1830,7 +1811,6 @@
         "settings": {
             "title": "การตั้งค่า"
         },
-        "title": "หน้าเริ่มต้น",
         "social": {
             "link": "OpenMarch บน {service}"
         }

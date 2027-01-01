@@ -1745,21 +1745,6 @@
             "title": "Recent Files"
         },
         "learn": {
-            "guides": {
-                "title": "Guides",
-                "customizeField": {
-                    "description": "Customize the field to your dimensions, and edit theming.",
-                    "title": "Customize the Field"
-                },
-                "gettingStarted": {
-                    "description": "Beginner guide on how to get started with a show.",
-                    "title": "Getting Started"
-                },
-                "music": {
-                    "description": "Implement your music manually or via tap tempo.",
-                    "title": "Music"
-                }
-            },
             "title": "Learn",
             "troubleshooting": {
                 "clearCache": "Clear the cache",
@@ -1770,9 +1755,14 @@
                 "cacheFolder": "{system}: <folder></folder>",
                 "refreshHint": "When in doubt, refresh the page (<keys></keys>). If OpenMarch ever seems broken, refreshing will often fix it."
             },
-            "videoGuides": {
-                "description": "Watch video guides to learn how to use OpenMarch.",
-                "title": "Video Guides"
+            "tutorials": {
+                "onYouTube": "Watch on YouTube",
+                "title": "Tutorials",
+                "version": "Version {version}"
+            },
+            "userGuide": {
+                "all": "See the whole guide",
+                "title": "User guide"
             }
         },
         "macOS12": {
@@ -1894,9 +1884,19 @@
         "settings": {
             "title": "Settings"
         },
-        "title": "Launch Page",
         "social": {
             "link": "OpenMarch on {service}"
+        },
+        "whatsNew": {
+            "all": "All",
+            "close": "Close What’s New",
+            "empty": "Nothing to show. Check your internet connection.",
+            "expand": "Open the What’s New panel",
+            "posts": "Posts",
+            "seeAll": "See all",
+            "title": "What’s New",
+            "unseen": "New",
+            "videos": "Videos"
         }
     },
     "languages": {

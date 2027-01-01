@@ -1,4 +1,10 @@
 // The Files and export chapter (guides/files/*).
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const START_FEED = fileURLToPath(
+    new URL("../assets/start-feed/", import.meta.url),
+);
 
 /** Closes notices that would sit over a picture (the low-quality notice, toasts). */
 async function tidy(page) {
@@ -12,6 +18,34 @@ async function tidy(page) {
             els.forEach((e) => (e.style.visibility = "hidden")),
         )
         .catch(() => {});
+}
+
+/**
+ * Closes the show, with the start page's feed answered from assets/start-feed so the picture
+ * doesn't change with each new video; without `feed`, as on a computer that never loaded one.
+ */
+async function startPage(page, { feed = false } = {}) {
+    await page.route("https://openmarch.com/start-feed**", (route) =>
+        feed
+            ? route.fulfill({
+                  path: path.join(
+                      START_FEED,
+                      path.basename(new URL(route.request().url()).pathname),
+                  ),
+                  headers: { "Access-Control-Allow-Origin": "*" },
+              })
+            : route.abort(),
+    );
+    await tidy(page);
+    await fileTab(page);
+    await page.getByRole("button", { name: "Exit File" }).click();
+    await page
+        .getByText("Recent Files", { exact: true })
+        .first()
+        .waitFor({ timeout: 20000 });
+    await page.waitForTimeout(2500);
+    await page.mouse.move(1596, 996);
+    await page.waitForTimeout(400);
 }
 
 /** Opens the toolbar's File tab. */
@@ -109,17 +143,8 @@ const shots = [
         id: "files-launch",
         kind: "still",
         // The start page with the show in Recent Files, after closing it
-        async setup({ page, wait, around }) {
-            await tidy(page);
-            await fileTab(page);
-            await page.getByRole("button", { name: "Exit File" }).click();
-            await page
-                .getByText("Recent Files", { exact: true })
-                .first()
-                .waitFor({ timeout: 20000 });
-            await wait(2500);
-            await page.mouse.move(1596, 996);
-            await wait(400);
+        async setup({ page, around }) {
+            await startPage(page);
             // The sidebar's New File and Open File, and the Recent Files card beside them
             const card = await around(
                 page
@@ -140,6 +165,16 @@ const shots = [
                     height: card.y + card.height - 40,
                 },
             };
+        },
+    },
+    {
+        id: "files-whats-new",
+        kind: "still",
+        // The start page with the What's New panel beside the files
+        async setup({ page }) {
+            await startPage(page, { feed: true });
+            await page.getByRole("complementary").waitFor();
+            return { box: { x: 0, y: 40, width: 1600, height: 660 } };
         },
     },
     {
