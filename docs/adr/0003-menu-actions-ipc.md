@@ -125,6 +125,9 @@ text is maintained in that list": the list now holds only each item's default.
   shows the defaults. Main keeps the last table, so a page reload leaves the user's keys showing.
 - New menu items that show an action's key are added to `SHORTCUT_MENU_ACTIONS` with their default
   `accelerator`, and get the user's key with no other change.
+- Close (Cmd/Ctrl+W) and Settings (Cmd/Ctrl+,) stay outside the table: main always registers those
+  fixed keys, so they work from every window. A key the user gives Settings works as well, and the
+  menu keeps showing Cmd/Ctrl+,. Another command given one of the two keys may not get it.
 
 ### Known gaps
 
