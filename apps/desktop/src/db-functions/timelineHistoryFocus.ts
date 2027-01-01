@@ -35,6 +35,8 @@ import { type GridPage, readPageGrid } from "./timelineRipple";
  *   begins. An action that brings back several pages (undoing a bulk delete) follows that rule.
  * - **Marchers to select:** the marchers changed on that page, or no change to the selection when
  *   there are none (for example a shape no transition uses, or a restored page with no moves).
+ *   `performHistoryAction` then prefers the marchers selected when the edit was made, if they
+ *   include everyone it changed, on any page (`selectionToRestore`).
  */
 
 type Change = ChangeBatch["changes"][number];

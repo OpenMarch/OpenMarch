@@ -28,12 +28,14 @@ import { showDroppedAtFlagToast } from "@/shapes/placed/leftOutToast";
 export const moveMarchersToNeighborPageMutationOptions = () => {
     return mutationOptions({
         mutationFn: ({
+            database,
             target,
             moves,
             clearPage,
             keepLaterPages,
         }: TimelineNeighborPageRequest) =>
             moveMarchersAndOfferFollowUp({
+                database,
                 target,
                 moves,
                 clearPage,

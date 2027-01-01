@@ -14,6 +14,8 @@ import tolgee from "@/global/singletons/Tolgee";
 import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
 import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 import { useHistoryActionHandlers } from "@/shortcuts/handlers/useHistoryActionHandlers";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
+import { resetHistorySteps } from "@/db-functions/historySteps";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useTimelinePageBridge } from "@/timeline/useTimelinePageBridge";
@@ -48,6 +50,8 @@ afterEach(() => {
     cleanup();
     stopTimelineResolver();
     useEditorModeStore.setState({ mode: null, loaded: false });
+    setSelectedMarchers([]);
+    resetHistorySteps();
 });
 
 let undo = () => {};

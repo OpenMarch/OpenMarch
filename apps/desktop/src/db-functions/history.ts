@@ -18,7 +18,10 @@ import {
     closeUndoGroupInTransaction,
     openUndoGroupInTransaction,
 } from "./historyBookkeeping";
-import { timelineHistoryFocus } from "./timelineHistoryFocus";
+import {
+    timelineHistoryFocus,
+    type TimelineHistoryFocus,
+} from "./timelineHistoryFocus";
 import {
     keepHeldMarksTrueInTransaction,
     readHeldUpkeepBefore,
@@ -43,11 +46,13 @@ import {
     recordGroupsGone,
     recordNewStep,
     recordStepMoved,
+    stepInGroup,
     type HistoryActor,
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
 import { savePendingTyping, typingSettled } from "./pendingTyping";
+import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
 
 export {
     buildHistoryTriggerSql,
@@ -74,6 +79,8 @@ export interface TransactionWithHistoryOptions<T> {
     readonly onStep?: (step: HistoryStep) => void;
     readonly signal?: AbortSignal;
     readonly joinEntry?: JoinedEntry;
+    /** Who was selected as the edit was asked for; who is as it's called when left out */
+    readonly selection?: readonly number[];
 }
 
 /** The undo entry an edit joins, while it is still the latest (`amendLatestUndoEntry`) */
@@ -107,6 +114,11 @@ export function setStepDefaults(
     stepDefaults.set(db, defaults);
 }
 
+/** Ends `setStepDefaults` on `db`: what's written through it later is the person's own edit. */
+export function clearStepDefaults(db: DbConnection): void {
+    stepDefaults.delete(db);
+}
+
 /**
  * Renames the step the next `transactionWithHistory` on `db` makes, keeping who makes it: for a
  * command whose name depends on what it reads (a context token's time selection, say). Does
@@ -116,6 +128,38 @@ export function setStepLabel(db: DbConnection, label: string): void {
     const defaults = stepDefaults.get(db);
     if (!defaults?.step) return;
     stepDefaults.set(db, { ...defaults, step: { ...defaults.step, label } });
+}
+
+/** The marchers selected now, for a step to remember */
+export const selectedNow = (): readonly number[] =>
+    getSelectedMarchers().map((m) => m.id);
+
+/**
+ * `db` for one edit asked for now and written later, after a queue or reads: its step remembers
+ * who is selected now, whoever is by the time it's written. Call it before anything is awaited.
+ * Once that step is made it's as `db` again: a toast the edit left (Keep Page N as before) that
+ * writes later through it makes a step of its own.
+ */
+export function forEditAskedNow(db: DbConnection): DbConnection {
+    // Its own object, as step defaults are kept by connection
+    const own = new Proxy(db, {
+        get(target, prop) {
+            const value = Reflect.get(target, prop, target) as unknown;
+            return typeof value === "function"
+                ? (value as (...args: unknown[]) => unknown).bind(target)
+                : value;
+        },
+    });
+    const defaults = stepDefaults.get(db);
+    setStepDefaults(own, {
+        ...defaults,
+        selection: defaults?.selection ?? selectedNow(),
+        onStep: (step) => {
+            clearStepDefaults(own);
+            defaults?.onStep?.(step);
+        },
+    });
+    return own;
 }
 
 function withStepDefaults<T>(
@@ -346,6 +390,8 @@ export const transactionWithHistory = async <T>(
     givenOptions: TransactionWithHistoryOptions<T> = {},
 ): Promise<T> => {
     const options = withStepDefaults(db, givenOptions);
+    // Now, not in its turn: the selection may move on while it waits for the lock
+    const selection = options.selection ?? selectedNow();
     // eslint-disable-next-line max-lines-per-function
     async function runLockedTransactionWithHistory(): Promise<T> {
         let drained: ChangeBatch | undefined;
@@ -466,7 +512,7 @@ export const transactionWithHistory = async <T>(
         });
         historyEpoch++;
         // Only reached once the transaction has committed
-        const step = describeStep(funcName, output, options.step);
+        const step = describeStep(funcName, output, options.step, selection);
         recordNewStep(stepGroup, step, bounds!);
         // First, so its caller has the step whatever follows
         options.onStep?.(step);
@@ -515,6 +561,7 @@ function describeStep<T>(
     operation: string,
     result: T,
     description: StepDescription<T> | undefined,
+    selection: readonly number[],
 ): HistoryStep {
     const actor = description?.actor ?? PERSON;
     let pageId: number | null = null;
@@ -532,6 +579,9 @@ function describeStep<T>(
         stepId: actor.kind === "agent" ? newStepId() : null,
         operation,
         madeAt: Date.now(),
+        ...(actor.kind === "person" && selection.length > 0
+            ? { selection }
+            : {}),
     };
 }
 
@@ -605,6 +655,8 @@ export type HistoryResponse = {
      * brought back (#1551).
      */
     pageIdsBefore?: ReadonlySet<number>;
+    /** The marchers selected as the edit it undid or redid was made, when that's known */
+    selection?: readonly number[];
 };
 
 /**
@@ -1072,6 +1124,7 @@ async function executeHistoryActionUnlocked(
             throw error;
         }
 
+        const step = stepInGroup(type, currentGroup);
         // The action has committed: its step moves with its group, then deliver its batch
         recordStepMoved(type, currentGroup, movedTo, bounds!);
         if (mergedOnRedo) recordGroupsGone("undo", { group: movedTo });
@@ -1086,6 +1139,7 @@ async function executeHistoryActionUnlocked(
             sqlStatements,
             timelineBatch: committedBatch,
             pageIdsBefore,
+            selection: step?.selection,
         };
     } catch (err: any) {
         console.error(err);
@@ -1456,6 +1510,24 @@ const readPageIds = async (db: DB | DbConnection): Promise<Set<number>> => {
     return new Set(rows.map((p) => p.id));
 };
 
+/**
+ * Who an undo or redo selects: the marchers selected when the edit was made, so those it left where
+ * they stood (a curve's ends, Distribute's outer two) stay selected with the rest. Only when they
+ * include everyone the action changed, on any page; otherwise the marchers it changed on the page it
+ * goes to. Nobody when it changed no marcher there.
+ */
+function selectionToRestore(
+    focus: TimelineHistoryFocus | undefined,
+    atEdit: readonly number[] | undefined,
+): Set<number> | undefined {
+    const changed = focus?.marcherIdsToSelect;
+    if (!focus || !changed || !atEdit) return changed;
+    const selected = new Set(atEdit);
+    for (const marcherIds of focus.marcherIdsByPageId.values())
+        for (const id of marcherIds) if (!selected.has(id)) return changed;
+    return selected;
+}
+
 async function performHistoryActionUnlocked(
     type: "undo" | "redo",
     db: DB | DbConnection,
@@ -1501,7 +1573,10 @@ async function performHistoryActionUnlocked(
 
     return {
         pageIdToGoTo: timelineFocus?.pageIdToGoTo,
-        marcherIdsToSelect: timelineFocus?.marcherIdsToSelect,
+        marcherIdsToSelect: selectionToRestore(
+            timelineFocus,
+            response.selection,
+        ),
         queriesToInvalidate,
         tableNames: response.tableNames,
         nothingToDo: response.sqlStatements.length === 0,

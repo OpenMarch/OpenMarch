@@ -1,3 +1,5 @@
+import { db } from "@/global/database/db";
+import { forEditAskedNow } from "@/db-functions/history";
 import type Page from "@/global/classes/Page";
 import { getNextPage, getPreviousPage } from "@/global/classes/Page";
 import {
@@ -156,6 +158,7 @@ export async function setMarchersToNeighborPage({
     if (!neighbor) return null;
     const marcherIds = scope === "all" ? performerIds : selectedMarcherIds;
     if (marcherIds?.length === 0) return null;
+    const database = forEditAskedNow(db);
     // A write still in flight (a nudge pressed just before) must reach the resolver first, or the
     // plan starts from stale positions
     await timelinePositionsSettled();
@@ -182,6 +185,7 @@ export async function setMarchersToNeighborPage({
     if (moves.length > 0) {
         try {
             const written = await writeTimeline({
+                database,
                 target,
                 moves,
                 clearPage,
