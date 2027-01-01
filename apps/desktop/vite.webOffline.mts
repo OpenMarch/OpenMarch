@@ -6,6 +6,7 @@ import {
     BUILD_META_NAME,
     type AppBuild,
     type AppFile,
+    type BuildName,
 } from "./web/offline/protocol";
 
 /**
@@ -56,12 +57,12 @@ export function buildVersion(version: string, channel: string): string {
     }
 }
 
-async function bundleServiceWorker(entry: string, build?: AppBuild) {
+async function bundleServiceWorker(entry: string, build: BuildName | AppBuild) {
     const result = await viteBuild({
         configFile: false,
         logLevel: "warn",
         publicDir: false,
-        define: build ? { __APP_BUILD__: JSON.stringify(build) } : {},
+        define: { __APP_BUILD__: JSON.stringify(build) },
         build: {
             write: false,
             target: "es2022",
@@ -132,7 +133,10 @@ export const offlineApp = ({
                           files,
                           threeD,
                       })
-                    : await bundleServiceWorker("retiredServiceWorker.ts"),
+                    : await bundleServiceWorker("retiredServiceWorker.ts", {
+                          id,
+                          version,
+                      }),
             });
             if (enabled) {
                 const size = (list: AppFile[]) =>

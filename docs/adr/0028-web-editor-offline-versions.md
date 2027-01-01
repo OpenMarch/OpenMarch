@@ -69,6 +69,17 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - **The off switch.** Every other channel's build (but the lab's) serves a `sw.js` that unregisters
   itself, and its page removes the stored files. Taking a channel out of the list and deploying
   turns offline use off for everyone who has it, the next time they are online.
+- **Turning it off is offered as an update** (added 2026-12-29). A window that is open then still runs
+  its stored version, whose files the site may no longer have. The retired `sw.js` says which version
+  the site has, so the window shows that as ready, and **Update now** stores the show, unregisters the
+  service worker and reloads from the site. It doesn't wait for the retired one to take over: Chrome
+  can hold that back while the old one is busy, and the reload with it. Nothing on the device opens
+  the editor by then, so it first checks that the site answers, and stays if it doesn't.
+  The offer follows the newest service worker. Checks go on, and register again if it's gone (another
+  window can drop it first), so once a build with offline use on again is stored, that one is the
+  update. A window opened on such a build beside an older one gets the retired service worker back
+  when it registers. That one was there before the page, so its version isn't offered, and the page
+  looks at the site for its own.
 
 ## Consequences
 
@@ -89,6 +100,7 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - `web/offline/__test__/updateSpace.test.ts`: a save and an update on one nearly full device.
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
   removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
+- `web/renderer/__test__/offlineTurnedOff.test.ts`: open windows when a channel turns offline use off.
 - `e2e/web-offline` ([README](../../apps/desktop/e2e/web-offline/README.md)), in CI: the real build
   and service worker in headless Chromium, against a site that can be stopped. It opens the editor
   with the site unreachable and saves an edit there, cuts an update off and resumes it, opens the
