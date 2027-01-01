@@ -21,7 +21,7 @@ import {
 } from "../history";
 import { deletePages } from "../page";
 import { deletePagesWithMoves } from "../pageDelete";
-import { deletePageFlags } from "../pageFlags";
+import { addPageFlag, deletePageFlags } from "../pageFlags";
 import { createMarchers, deleteMarchers } from "../marcher";
 import { moveMarchersInTarget, moveMarchersOnPage } from "../timelineMoves";
 import { pageForEndBeat, timelineHistoryFocus } from "../timelineHistoryFocus";
@@ -558,6 +558,26 @@ describeDbTests("undo and redo in timeline mode", (it) => {
         });
         expect(undo.pageIdToGoTo).toBe(deleted.id);
         expect(undo.marcherIdsToSelect).toBeUndefined();
+    });
+
+    it("a page add redone goes to the page it brings back (#1551)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        await addPageFlag({ db, beat: pageEndBeat(pages[3]!) - 1 });
+        await timelineResolverSettled();
+        const known = new Set(pages.map((p) => p.id));
+        const added = (await readShowTiming(db)).pages.find(
+            (p) => !known.has(p.id),
+        )!;
+        await performHistoryAction("undo", db, {
+            currentPageId: pages[1]!.id,
+        });
+        const redo = await performHistoryAction("redo", db, {
+            currentPageId: pages[1]!.id,
+        });
+        expect(redo.pageIdToGoTo).toBe(added.id);
     });
 
     for (const [label, picks] of [

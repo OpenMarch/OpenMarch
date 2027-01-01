@@ -51,7 +51,11 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { getIsPlaying } from "@/stores/IsPlayingStore";
-import { pageFlags, type FlagPage } from "@/timeline/timelinePlayhead";
+import {
+    pageAtPlayhead,
+    pageFlags,
+    type FlagPage,
+} from "@/timeline/timelinePlayhead";
 
 const KEY_BASE = "history";
 
@@ -234,24 +238,31 @@ const selectedPageBoxNow = (
  * - A page brought back with the playhead already on its flag is selected whole, not left inside
  *   the window of the page before it that had grown over it.
  *
- * In a quick run of them, the window can instead be the box an earlier one went to after this one
- * was asked for. Any other window, playback and an isolated move are left alone, as the bridge
- * leaves them.
+ * In a quick run of them, the window can instead be the box an earlier one selected after this one
+ * was asked for. Any other window (a move's clip over the same counts too), playback and an
+ * isolated move are left alone, as the bridge leaves them.
  */
 const followSelectedPageBox = (
     pages: readonly FlagPage[],
     { pageId, pageBox, issued }: PendingHistoryFocus,
+    /** Whether another page was selected, so the bridge may go to this one */
+    pageChanged: boolean,
 ) => {
     const box = pageBoxOf(pages, pageId);
     if (!box) return;
-    const earlier = issued && historyWentToSince(issued);
-    recordHistoryWentTo(box);
     const store = useTimelineSelectionStore.getState();
     if (getIsPlaying() || store.isolation) return;
+    const earlier = issued && historyWentToSince(issued);
     const isWindow = (b: SelectedPageBox | undefined) =>
-        b !== undefined && selectionIsRange(store.selection, b.start, b.end);
-    if (isWindow(box) || !(isWindow(pageBox) || isWindow(earlier))) return;
-    store.selectRange(box.start, box.end);
+        b !== undefined &&
+        store.windowTimelineId === null &&
+        selectionIsRange(store.selection, b.start, b.end);
+    const follows = isWindow(pageBox) || isWindow(earlier);
+    const bridgeGoes =
+        pageChanged && pageAtPlayhead(pages, store.playheadBeat)?.id !== pageId;
+    // Only a box an undo or redo selects: a window the user chose over the same counts isn't its
+    if (follows || bridgeGoes) recordHistoryWentTo(box);
+    if (follows && !isWindow(box)) store.selectRange(box.start, box.end);
 };
 
 /** Undoes or redoes one step in the database (an open Set order closes instead). */
@@ -400,9 +411,9 @@ export const usePerformHistoryAction = () => {
         const page = pages?.find((p) => p.id === focus.pageId);
         if (!page) return;
         setPendingHistoryFocus(null);
-        if (selectedPageContext?.selectedPage?.id !== page.id)
-            setSelectedPage(page);
-        followSelectedPageBox(pages, focus);
+        const pageChanged = selectedPageContext?.selectedPage?.id !== page.id;
+        if (pageChanged) setSelectedPage(page);
+        followSelectedPageBox(pages, focus, pageChanged);
         if (focus.marcherIds)
             selectHistoryMarchers(focus.marcherIds, qc, ports);
         // eslint-disable-next-line react-hooks/exhaustive-deps

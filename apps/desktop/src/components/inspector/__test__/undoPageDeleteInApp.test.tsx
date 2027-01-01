@@ -145,22 +145,47 @@ describeDbTests("undoing Delete page and its moves", (it) => {
             });
         });
 
-    it("keeps a window the user chose in Expert when undo is pressed twice quickly", async ({
+    // [9, 25) is also the box of the page the first undo brings back: still the user's window
+    for (const start of [5, 9])
+        it(`keeps a window the user chose in Expert, [${start}, 25), when undo is pressed twice quickly`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { page2, page3 } = await openInExpert(db);
+            await deletePage(db, page3, 9);
+            await deletePage(db, page2, start);
+
+            await pressTwice();
+            await waitFor(() =>
+                expect(probed().selectedPage?.id).toBe(page3.id),
+            );
+            expect(timelineSelection().selection).toEqual({
+                kind: "range",
+                start,
+                end: 25,
+            });
+        });
+
+    it("keeps a move's clip selected over the same counts as the page's box", async ({
         db,
         marchersAndPages: _,
     }) => {
         const { page2, page3 } = await openInExpert(db);
         await deletePage(db, page3, 9);
-        await deletePage(db, page2, 5);
+        await waitFor(() => expect(probed().selectedPage?.id).toBe(page2.id));
 
-        await Promise.all([
-            queueHistoryAction("undo"),
-            queueHistoryAction("undo"),
-        ]);
+        // Undo starts on the page's box; the clip is clicked before its page is selected
+        act(() => undo());
+        act(() => {
+            useTimelineSelectionStore.setState({
+                storedTimelines: null,
+                windowTimelineId: 999,
+            });
+        });
         await waitFor(() => expect(probed().selectedPage?.id).toBe(page3.id));
         expect(timelineSelection().selection).toEqual({
             kind: "range",
-            start: 5,
+            start: 9,
             end: 25,
         });
     });
