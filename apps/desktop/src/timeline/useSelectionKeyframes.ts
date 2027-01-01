@@ -19,9 +19,9 @@ export function useSelectionKeyframes(
     marcherIds: readonly number[],
 ): readonly SelectionKeyframe[] {
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     return useMemo(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         if (!resolver || marcherIds.length === 0) return NO_KEYFRAMES;
         return selectionKeyframes(
             marcherIds.map((id) =>
@@ -29,5 +29,5 @@ export function useSelectionKeyframes(
             ),
             marcherIds,
         );
-    }, [resolver, version, marcherIds]);
+    }, [resolver, spansVersion, marcherIds]);
 }

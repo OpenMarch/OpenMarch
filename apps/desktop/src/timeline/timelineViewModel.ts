@@ -373,35 +373,95 @@ export function normalizeMoveName(name: string | null): string | null {
     return trimmed === "" ? null : trimmed;
 }
 
+/** What a clip's members do (R-2), as `clipSpans` collects it. */
+interface ClipSpans {
+    /** Their winning spans in the clip's own transitions */
+    readonly active: Interval[];
+    /** Their winning spans in other timelines' transitions, by timeline, cut to the clip's range */
+    readonly winners: Map<number, Interval[]>;
+}
+
+/** Adds an interval unless it repeats the last one, as a group's members' spans mostly do. */
+const pushDistinct = (list: Interval[], start: number, end: number) => {
+    const last = list[list.length - 1];
+    if (last?.start !== start || last.end !== end) list.push({ start, end });
+};
+
+/** Each marcher's timelines (those with an assignment of theirs), as indexes into `timelines`. */
+function timelinesOfMarchers(
+    tables: TimelineViewTables,
+    timelines: readonly TimelineViewTimeline[],
+): Map<number, number[]> {
+    const indexOf = new Map(timelines.map((t, i) => [t.id, i]));
+    const timelineIndex = new Map<number, number>();
+    for (const t of tables.transitions) {
+        const i = indexOf.get(t.timelineId);
+        if (i !== undefined) timelineIndex.set(t.id, i);
+    }
+    const members = new Map<number, Set<number>>();
+    for (const row of tables.assignments) {
+        const i = timelineIndex.get(row.transition);
+        if (i === undefined) continue;
+        const own = members.get(row.marcher);
+        if (own) own.add(i);
+        else members.set(row.marcher, new Set([i]));
+    }
+    return new Map(
+        [...members].map(([id, own]) => [id, [...own].sort((a, b) => a - b)]),
+    );
+}
+
 /**
- * A clip's members' winning spans (R-2): `active`, those in its own transitions; `winners`, those
- * in other timelines' transitions, by timeline, cut to the clip's range.
+ * Every clip's `ClipSpans`, for `timelines` in start order. Each marcher's spans are walked once,
+ * next to that marcher's own timelines: both go forward in time, so a span only meets the
+ * timelines it overlaps, however many the show has.
  */
-function memberSpans(
-    members: ReadonlySet<number>,
-    spansOf: (marcherId: number) => readonly SpanInfo[],
-    own: ReadonlySet<number>,
-    timelineOfTransition: ReadonlyMap<number, number>,
-    range: { readonly start: number; readonly end: number },
-): { active: Interval[]; winners: Map<number, Interval[]> } {
-    const active: Interval[] = [];
-    const winners = new Map<number, Interval[]>();
-    for (const marcherId of members)
+function clipSpans(
+    { tables, spansOf }: TimelineViewSources,
+    timelines: readonly TimelineViewTimeline[],
+): ClipSpans[] {
+    const out = timelines.map(
+        (): ClipSpans => ({ active: [], winners: new Map() }),
+    );
+    const timelineOfTransition = new Map(
+        tables.transitions.map((t) => [t.id, t.timelineId]),
+    );
+    for (const [marcherId, own] of timelinesOfMarchers(tables, timelines)) {
+        // The latest end of `own[0..k]`: walking back from k can stop once a span starts after it
+        const latestEnd: number[] = [];
+        for (const i of own)
+            latestEnd.push(
+                Math.max(latestEnd.at(-1) ?? -Infinity, timelines[i]!.end),
+            );
+        /** How many of `own` start before the span's end; spans are sorted, so it only grows */
+        let started = 0;
         for (const span of spansOf(marcherId)) {
+            while (
+                started < own.length &&
+                timelines[own[started]!]!.start < span.end
+            )
+                started++;
             if (span.transitionId == null) continue;
-            if (own.has(span.transitionId)) {
-                active.push({ start: span.start, end: span.end });
-                continue;
+            const winner = timelineOfTransition.get(span.transitionId);
+            if (winner === undefined) continue;
+            for (let k = started - 1; k >= 0; k--) {
+                if (latestEnd[k]! <= span.start) break;
+                const timeline = timelines[own[k]!]!;
+                const clip = out[own[k]!]!;
+                const start = Math.max(span.start, timeline.start);
+                const end = Math.min(span.end, timeline.end);
+                if (end <= start) continue;
+                if (timeline.id === winner) {
+                    pushDistinct(clip.active, start, end);
+                    continue;
+                }
+                let list = clip.winners.get(winner);
+                if (!list) clip.winners.set(winner, (list = []));
+                pushDistinct(list, start, end);
             }
-            const other = timelineOfTransition.get(span.transitionId);
-            const start = Math.max(span.start, range.start);
-            const end = Math.min(span.end, range.end);
-            if (other === undefined || end <= start) continue;
-            const list = winners.get(other) ?? [];
-            list.push({ start, end });
-            winners.set(other, list);
         }
-    return { active, winners };
+    }
+    return out;
 }
 
 /**
@@ -448,65 +508,39 @@ export function buildTimelineClipTracks(
     sources: TimelineViewSources,
 ): TimelineInput[] {
     const { tables } = sources;
-    const transitionsByTimeline = groupBy(
-        tables.transitions,
-        (t) => t.timelineId,
+    const timelines = [...tables.timelines].sort(
+        (a, b) => a.start - b.start || a.id - b.id,
     );
-    const rowsByTransition = groupBy(tables.assignments, (r) => r.transition);
-    const timelineOfTransition = new Map(
-        tables.transitions.map((t) => [t.id, t.timelineId]),
-    );
-    const spanCache = new Map<number, readonly SpanInfo[]>();
-    const spansOf = (marcherId: number) => {
-        let spans = spanCache.get(marcherId);
-        if (!spans)
-            spanCache.set(marcherId, (spans = sources.spansOf(marcherId)));
-        return spans;
-    };
-    return [...tables.timelines]
-        .sort((a, b) => a.start - b.start || a.id - b.id)
-        .map((timeline) => {
-            const transitions = transitionsByTimeline.get(timeline.id) ?? [];
-            const ids = new Set(transitions.map((t) => t.id));
-            const members = new Set(
-                transitions.flatMap((t) =>
-                    (rowsByTransition.get(t.id) ?? []).map((r) => r.marcher),
-                ),
-            );
-            const { active, winners } = memberSpans(
-                members,
-                spansOf,
-                ids,
-                timelineOfTransition,
-                timeline,
-            );
-            const id = timelineTrackId(timeline.id);
-            const clip: Interval = { start: timeline.start, end: timeline.end };
-            const activity = activityOver(clip, union(active));
-            const overriddenBy = overridingSpans(winners, activity);
-            return {
-                id,
-                linkId: timeline.id,
-                targetId: timeline.id,
-                targetType: "timeline",
-                // A stand-in, worded where it is shown (`describeMoveClips`)
-                label: timeline.name ?? `Timeline ${timeline.id}`,
-                ...(timeline.name == null ? { unnamed: true } : {}),
-                color: timelineColor(timeline.id),
-                startBeatIndex: clip.start,
-                endBeatIndex: clip.end,
-                legs: [
-                    {
-                        id: `${id}-leg-${clip.start}`,
-                        startBeatIndex: clip.start,
-                        endBeatIndex: clip.end,
-                        texture: "move",
-                    },
-                ],
-                activitySpans: activity,
-                ...(overriddenBy.length > 0 ? { overriddenBy } : {}),
-            };
-        });
+    const spans = clipSpans(sources, timelines);
+    return timelines.map((timeline, i) => {
+        const { active, winners } = spans[i]!;
+        const id = timelineTrackId(timeline.id);
+        const clip: Interval = { start: timeline.start, end: timeline.end };
+        const activity = activityOver(clip, union(active));
+        const overriddenBy = overridingSpans(winners, activity);
+        return {
+            id,
+            linkId: timeline.id,
+            targetId: timeline.id,
+            targetType: "timeline",
+            // A stand-in, worded where it is shown (`describeMoveClips`)
+            label: timeline.name ?? `Timeline ${timeline.id}`,
+            ...(timeline.name == null ? { unnamed: true } : {}),
+            color: timelineColor(timeline.id),
+            startBeatIndex: clip.start,
+            endBeatIndex: clip.end,
+            legs: [
+                {
+                    id: `${id}-leg-${clip.start}`,
+                    startBeatIndex: clip.start,
+                    endBeatIndex: clip.end,
+                    texture: "move",
+                },
+            ],
+            activitySpans: activity,
+            ...(overriddenBy.length > 0 ? { overriddenBy } : {}),
+        };
+    });
 }
 
 function shapeTracksOfTimeline(

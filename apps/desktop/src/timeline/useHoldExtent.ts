@@ -63,12 +63,12 @@ export function useHoldExtentCommands(
 } {
     const marks = useHeldMarksStore((s) => s.marks);
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const showEnd = useTimelineSelectionStore((s) =>
         s.pageBoxes.reduce((end, box) => Math.max(end, box.end), 0),
     );
     const holdEdges = useMemo<TimelineHoldEdgesInput | undefined>(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         if (!enabled || !resolver || marcherIds.length === 0) return undefined;
         const handles = holdEdgeHandles({
             marcherIds,
@@ -100,7 +100,7 @@ export function useHoldExtentCommands(
                 }
             },
         };
-    }, [enabled, resolver, version, marcherIds, marks, showEnd]);
+    }, [enabled, resolver, spansVersion, marcherIds, marks, showEnd]);
     const splitHold = useMemo<TimelineSplitHoldMenu | undefined>(() => {
         if (!enabled || marcherIds.length === 0) return undefined;
         const selected = new Set(marcherIds);

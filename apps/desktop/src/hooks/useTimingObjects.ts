@@ -1,4 +1,8 @@
-import { useQueries, UseQueryResult } from "@tanstack/react-query";
+import {
+    replaceEqualDeep,
+    useQueries,
+    UseQueryResult,
+} from "@tanstack/react-query";
 import {
     allDatabaseBeatsQueryOptions,
     allDatabaseMeasuresQueryOptions,
@@ -51,14 +55,36 @@ const fetchTimingObjects = async () => {
     });
 };
 
+/** What a build reads. */
+interface BuildInputs {
+    readonly pages: DatabasePage[];
+    readonly measures: DatabaseMeasure[];
+    readonly beats: DatabaseBeat[];
+    readonly utility: DatabaseUtility;
+    readonly pageNumberOffset: number;
+    readonly measurementNumberOffset: number;
+}
+
+const sameInputs = (a: BuildInputs, b: BuildInputs): boolean =>
+    (Object.keys(a) as (keyof BuildInputs)[]).every((key) =>
+        Object.is(a[key], b[key]),
+    );
+
 /**
  * The last timing objects built, with what they were built from. Every `useTimingObjects` caller
  * owns its own query observer, and each runs the combine, so without this every mounted caller
  * (about 15 in timeline mode) rebuilt the same beats, measures and pages after each change. The
  * inputs are TanStack's cached data, so equal identities mean equal answers.
+ *
+ * A build also starts from the last one: a stage whose inputs are the same is not run again, and
+ * what comes out equal keeps its identity. TanStack shares equal parts between two results anyway,
+ * but once per observer, comparing every beat inside every measure inside every page each time;
+ * here it is done once, and the observers find the parts already identical. The parts that didn't
+ * change also keep their identity for an observer mounted later, so an effect that depends on the
+ * beats doesn't run again for a page flag.
  */
 let lastBuilt: {
-    readonly inputs: readonly unknown[];
+    readonly inputs: BuildInputs;
     readonly result: TimingObjects;
 } | null = null;
 
@@ -192,52 +218,74 @@ export const _combineTimingObjects = (
         };
     }
 
-    const inputs = [
+    const inputs: BuildInputs = {
         pages,
         measures,
         beats,
         utility,
         pageNumberOffset,
         measurementNumberOffset,
-    ];
-    if (
-        lastBuilt &&
-        lastBuilt.inputs.every((input, i) => Object.is(input, inputs[i]))
-    )
+    };
+    if (lastBuilt && sameInputs(lastBuilt.inputs, inputs))
         return lastBuilt.result;
 
+    const last = lastBuilt;
+    const sameBeats = last !== null && last.inputs.beats === beats;
+    const sameMeasures =
+        sameBeats &&
+        last.inputs.measures === measures &&
+        last.inputs.measurementNumberOffset === measurementNumberOffset;
+
     // The query data is TanStack's cache: sort copies, never the cached arrays
-    // First create beats with default timestamps
-    const rawBeats = [...beats]
-        .sort((a, b) => a.position - b.position)
-        .map((beat, index) => fromDatabaseBeat(beat, index));
-    // Then calculate the actual timestamps based on durations
-    const createdBeats = calculateTimestamps(rawBeats);
-    const createdMeasures = fromDatabaseMeasures({
-        databaseMeasures: [...measures],
-        allBeats: createdBeats,
-        measurementNumberOffset: measurementNumberOffset,
-    });
-
-    const lastPageCounts = utility.last_page_counts;
-
-    const createdPages = fromDatabasePages({
-        databasePages: [...pages],
-        allMeasures: createdMeasures,
-        allBeats: createdBeats,
-        lastPageCounts,
-        pageNumberOffset: pageNumberOffset,
-    });
+    // First create beats with default timestamps, then calculate the actual timestamps based on
+    // durations
+    const createdBeats = sameBeats
+        ? last.result.beats
+        : replaceEqualDeep(
+              last?.result.beats,
+              calculateTimestamps(
+                  [...beats]
+                      .sort((a, b) => a.position - b.position)
+                      .map((beat, index) => fromDatabaseBeat(beat, index)),
+              ),
+          );
+    const createdMeasures = sameMeasures
+        ? last.result.measures
+        : replaceEqualDeep(
+              last?.result.measures,
+              fromDatabaseMeasures({
+                  databaseMeasures: [...measures],
+                  allBeats: createdBeats,
+                  measurementNumberOffset: measurementNumberOffset,
+              }),
+          );
+    const createdPages = replaceEqualDeep(
+        last?.result.pages,
+        fromDatabasePages({
+            databasePages: [...pages],
+            allMeasures: createdMeasures,
+            allBeats: createdBeats,
+            lastPageCounts: utility.last_page_counts,
+            pageNumberOffset: pageNumberOffset,
+        }),
+    );
 
     const processedData = {
         pages: createdPages,
         measures: createdMeasures,
         beats: createdBeats,
         utility,
-        countGrid: createCountGrid({
-            beats: createdBeats,
-            measureStarts: createdMeasures.map((m) => m.startBeat.index),
-        }),
+        countGrid:
+            last !== null &&
+            last.result.beats === createdBeats &&
+            last.result.measures === createdMeasures
+                ? last.result.countGrid
+                : createCountGrid({
+                      beats: createdBeats,
+                      measureStarts: createdMeasures.map(
+                          (m) => m.startBeat.index,
+                      ),
+                  }),
         fetchTimingObjects,
         isLoading: false,
         hasError: false,

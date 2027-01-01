@@ -54,6 +54,12 @@ export interface TimelineResolverState {
     resolver: Resolver | null;
     /** Increments whenever the resolver's answers may have changed */
     version: number;
+    /**
+     * Increments, with `version`, only when some marcher's spans (`resolverSpans`) may have: who
+     * moves when, not where to. An edit that only moves people keeps it, so what a view works out
+     * from the spans alone can be kept too. Anything that asks for a position follows `version`.
+     */
+    spansVersion: number;
     /** Why the last cold build failed, when `status` is "error" */
     error: unknown;
 }
@@ -62,6 +68,7 @@ const initialState: TimelineResolverState = {
     status: "off",
     resolver: null,
     version: 0,
+    spansVersion: 0,
     error: null,
 };
 
@@ -200,22 +207,23 @@ function onChange(s: Session, event: TimelineChangeEvent): void {
     // No host yet: the pending cold build reads under the write lock, which this batch's write
     // held when it was delivered, so the build's read already includes it.
     if (!s.host) return;
+    let spansChanged: boolean;
     try {
-        applyTimelineBatch(s.host, event.batch);
+        const report = applyTimelineBatch(s.host, event.batch);
+        // The resolver builds a marcher's spans again whenever they may differ, and never
+        // changes the others'
+        spansChanged = report.marchersRebuilt.length > 0;
     } catch (error) {
         // The host treats its own failure as a reset (ADR 0012 §5)
         console.error("The timeline resolver failed to apply a batch", error);
         void coldBuild(s);
         return;
     }
-    bumpVersion();
-    restartWarming(s);
-}
-
-function bumpVersion(): void {
     useTimelineResolverStore.setState((state) => ({
         version: state.version + 1,
+        spansVersion: state.spansVersion + (spansChanged ? 1 : 0),
     }));
+    restartWarming(s);
 }
 
 /**
@@ -251,6 +259,7 @@ async function runColdBuild(s: Session, build: number): Promise<void> {
             status: "ready",
             resolver: host.resolver,
             version: state.version + 1,
+            spansVersion: state.spansVersion + 1,
             error: null,
         }));
         restartWarming(s);
@@ -261,6 +270,7 @@ async function runColdBuild(s: Session, build: number): Promise<void> {
             status: "error",
             resolver: null,
             version: state.version + 1,
+            spansVersion: state.spansVersion + 1,
             error,
         }));
     }

@@ -176,7 +176,11 @@ beforeAll(async () => {
 beforeEach(() => {
     mocks.selectedPage = PAGES[2];
     mocks.isPlaying = false;
-    useTimelineResolverStore.setState({ resolver, version: 1 });
+    useTimelineResolverStore.setState({
+        resolver,
+        version: 1,
+        spansVersion: 1,
+    });
     vi.mocked(holdFromPreviousPage).mockClear();
     vi.mocked(setAsShownOnPage).mockClear();
     vi.mocked(toast.info).mockClear();
@@ -493,7 +497,11 @@ describe("the field menu shows the selection's state on the current page", () =>
             span(2, 9, Infinity, "hold"),
         ];
         try {
-            useTimelineResolverStore.setState({ resolver, version: 2 });
+            useTimelineResolverStore.setState({
+                resolver,
+                version: 2,
+                spansVersion: 2,
+            });
             openFieldMenu([1, 2]);
             const clear = entry("setSelectedMarchersToPreviousPage");
             expect(clear).toHaveAttribute("aria-checked", "true");

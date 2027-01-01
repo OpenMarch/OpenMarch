@@ -45,7 +45,7 @@ const sameConnection = (tx: object, db: object): boolean => {
 };
 
 /** The resolver in memory, when nothing outside the database says it may be behind. */
-const currentResolver = (tx: DbTransaction): Resolver | null =>
+const currentResolver = (tx: DbConnection | DbTransaction): Resolver | null =>
     source && sameConnection(tx, source.db) && timelineBatchesDelivered()
         ? source.resolver()
         : null;
@@ -61,9 +61,11 @@ const currentResolver = (tx: DbTransaction): Resolver | null =>
  * - all of those triggers are there to do it;
  * - every drained batch reached the listeners (`timelineBatchesDelivered`);
  * - and it is still the same resolver once that has been read.
+ *
+ * Outside a transaction, ask it with the write lock held.
  */
 export async function committedResolverIn(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
 ): Promise<EditPositions | null> {
     const before = currentResolver(tx);
     if (!before) return null;

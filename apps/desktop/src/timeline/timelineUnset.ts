@@ -186,12 +186,12 @@ export function planUnset({
 /** `unsetReader` for `marcherIds` and the page boxes, new when the show or selection changes. */
 function useUnsetReader(marcherIds: readonly number[]) {
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const boxes = useTimelineSelectionStore((s) => s.pageBoxes);
     return useMemo(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         return unsetReader({ resolver, marcherIds, boxes });
-    }, [resolver, version, marcherIds, boxes]);
+    }, [resolver, spansVersion, marcherIds, boxes]);
 }
 
 /** `unsetTargets` for `marcherIds` at the count shown, kept current. */

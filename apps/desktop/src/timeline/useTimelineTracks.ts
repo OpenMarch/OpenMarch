@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SpanInfo } from "@openmarch/core";
+import type { Resolver } from "@openmarch/core";
 import { asc } from "drizzle-orm";
 import { schema } from "@/global/database/db";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import { timelineDisplayVersion } from "@/db-functions/timelineDisplay";
-import { subscribeTimelineChanges } from "@/db-functions/timelineChanges";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import type { TimelineInput } from "@/components/timeline/Timeline";
 import { assignmentFromRow } from "./timelineRows";
+import { timelineRowsEpoch } from "./timelineRowsEpoch";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
 import { useTimelineViewVersions } from "./useTimelineViewVersions";
 import {
@@ -99,31 +99,41 @@ let lastRead: {
 } | null = null;
 
 /**
- * The change-log tables none of the rows read here come from. A batch that only touches these
- * moves the resolver version but leaves the rows as they were, as an undo or redo of moved
- * positions does (#1119).
+ * Moves whenever the rows read here may have changed. An edit that only touches the other logged
+ * tables (slot destinations, routes, lanes), as an undo or redo of moved positions does, moves the
+ * resolver version but leaves these rows as they were (#1119). Names and the timelines' own rows
+ * aren't in the change log: the display version covers those.
  */
-const TABLES_NOT_READ: ReadonlySet<string> = new Set([
-    "slot_destinations",
-    "routes",
-    "lanes",
+const rowsEpoch = timelineRowsEpoch([
+    "marchers",
+    "shapes",
+    "transitions",
+    "assignments",
 ]);
 
 /**
- * Moves on every delivered batch that touches a table read here, and on a reset. While it hasn't
- * moved since the last read, that read's rows are the tables' rows, whatever the resolver version.
- *
- * Batches are delivered synchronously inside the write lock, before any view effect can run for
- * the version they bump, so a read under the lock and this epoch always agree.
+ * The last read, tagged with the store's version now, while its rows are still the tables' rows;
+ * null once they may not be.
  */
-let rowsEpoch = 0;
-subscribeTimelineChanges((event) => {
+const currentRead = (database: DbConnection): VersionedTables | null => {
+    const { resolver, version } = useTimelineResolverStore.getState();
     if (
-        event.kind === "reset" ||
-        event.batch.changes.some((change) => !TABLES_NOT_READ.has(change.table))
+        lastRead?.database !== database ||
+        resolver === null ||
+        lastRead.resolver !== resolver ||
+        lastRead.rowsEpoch !== rowsEpoch.now() ||
+        lastRead.read.displayVersion !== timelineDisplayVersion()
     )
-        rowsEpoch++;
-});
+        return null;
+    if (lastRead.read.version !== version)
+        lastRead = { ...lastRead, read: { ...lastRead.read, version } };
+    return lastRead.read;
+};
+
+/** The rows the views would use now without reading, or null when they'd read them. */
+export const currentTimelineViewTables = (
+    database: DbConnection,
+): TimelineViewTables | null => currentRead(database)?.tables ?? null;
 
 /**
  * Reads the rows under the write lock, tagged with the store version at that moment. Batches are
@@ -146,21 +156,8 @@ subscribeTimelineChanges((event) => {
 export const readVersionedTimelineViewTables = (
     database: DbConnection,
 ): Promise<VersionedTables> => {
-    const store = useTimelineResolverStore.getState();
-    if (
-        lastRead?.database === database &&
-        store.resolver !== null &&
-        lastRead.resolver === store.resolver &&
-        lastRead.rowsEpoch === rowsEpoch &&
-        lastRead.read.displayVersion === timelineDisplayVersion()
-    ) {
-        if (lastRead.read.version !== store.version)
-            lastRead = {
-                ...lastRead,
-                read: { ...lastRead.read, version: store.version },
-            };
-        return Promise.resolve(lastRead.read);
-    }
+    const current = currentRead(database);
+    if (current) return Promise.resolve(current);
     if (queuedRead?.database === database && !queuedRead.started)
         return queuedRead.promise;
     const entry: {
@@ -172,6 +169,7 @@ export const readVersionedTimelineViewTables = (
         started: false,
         promise: withTimelineWriteLock(async () => {
             entry.started = true;
+            const epoch = rowsEpoch.now();
             // Once more should it fail: nothing else reads them again until the next edit
             const tables = await readTimelineViewTables(database).catch(() =>
                 readTimelineViewTables(database),
@@ -182,7 +180,7 @@ export const readVersionedTimelineViewTables = (
                 displayVersion: timelineDisplayVersion(),
                 tables,
             };
-            lastRead = { database, resolver, rowsEpoch, read };
+            lastRead = { database, resolver, rowsEpoch: epoch, read };
             return read;
         }),
     };
@@ -202,7 +200,9 @@ export const readVersionedTimelineViewTables = (
  *
  * - Tracks are only built from rows and a resolver of the same version. While the next version's
  *   rows load, the last tracks stay, so nothing flickers and no mismatched pair is ever built.
- * - Spans are cached per resolver version.
+ * - Rows the last edit left as they were are used at once, without waiting for a read.
+ * - The tracks are built again only for other rows or other spans (`spansVersion`): an edit that
+ *   only moves people keeps them, the same array.
  * - One track per stored timeline (`buildTimelineClipTracks`, ui.md UI-9 "Tracks"), so the tracks
  *   don't depend on the selected marchers.
  */
@@ -227,6 +227,7 @@ export function useTimelineTracksState({
     enabled: boolean;
 }): { readonly tracks: readonly TimelineInput[]; readonly current: boolean } {
     const resolver = useTimelineResolverStore((s) => s.resolver);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const { version, displayVersion } = useTimelineViewVersions();
     const active = enabled && resolver !== null;
 
@@ -249,35 +250,41 @@ export function useTimelineTracksState({
         };
     }, [active, database, version, displayVersion]);
 
-    // Per resolver version: the spans asked for so far
-    const cache = useMemo(() => {
-        void version; // the resolver answers differently after each version
-        const spans = new Map<number, readonly SpanInfo[]>();
-        return {
-            spansOf: (marcherId: number) => {
-                let found = spans.get(marcherId);
-                if (!found && resolver) {
-                    found = resolverSpans(resolver, marcherId);
-                    spans.set(marcherId, found);
-                }
-                return found ?? [];
-            },
-        };
-    }, [resolver, version]);
+    const rows = useMemo(() => {
+        if (!active) return null;
+        const matches = (read: VersionedTables | null) =>
+            read?.version === version && read.displayVersion === displayVersion;
+        if (matches(loaded)) return loaded;
+        // Before the first read nothing is drawn, as while the rows of another version load
+        const current = loaded && currentRead(database);
+        return matches(current) ? current : null;
+    }, [active, loaded, database, version, displayVersion]);
 
+    const lastBuild = useRef<{
+        readonly tables: TimelineViewTables;
+        readonly resolver: Resolver;
+        readonly spansVersion: number;
+        readonly tracks: readonly TimelineInput[];
+    } | null>(null);
     const built = useMemo(() => {
         if (!active || !loaded) return NO_TRACKS;
         // Rows of another version: wait for the matching read
+        if (!rows || !resolver) return null;
+        const { tables } = rows;
+        const previous = lastBuild.current;
         if (
-            loaded.version !== version ||
-            loaded.displayVersion !== displayVersion
+            previous?.tables === tables &&
+            previous.resolver === resolver &&
+            previous.spansVersion === spansVersion
         )
-            return null;
-        return buildTimelineClipTracks({
-            tables: loaded.tables,
-            spansOf: cache.spansOf,
+            return previous.tracks;
+        const tracks = buildTimelineClipTracks({
+            tables,
+            spansOf: (marcherId) => resolverSpans(resolver, marcherId),
         });
-    }, [active, loaded, version, displayVersion, cache]);
+        lastBuild.current = { tables, resolver, spansVersion, tracks };
+        return tracks;
+    }, [active, loaded, rows, resolver, spansVersion]);
 
     const last = useRef<readonly TimelineInput[]>(NO_TRACKS);
     if (built !== null) last.current = built;

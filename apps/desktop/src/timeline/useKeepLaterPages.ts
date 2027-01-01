@@ -22,8 +22,8 @@ export const keepPagesOf = (pages: readonly NamedPage[]) =>
 /** What `sharedPageKeepStates` computes from */
 interface KeepStatesInput {
     resolver: Resolver;
-    /** The resolver's version: a new one means new spans */
-    version: number;
+    /** The resolver store's `spansVersion`: a new one means new spans */
+    spansVersion: number;
     pages: readonly NamedPage[];
     marcherIds: readonly number[];
 }
@@ -31,7 +31,7 @@ interface KeepStatesInput {
 /** The last few results, by input (the panel and the inspector usually ask the same) */
 const keepStatesCache: {
     resolver: Resolver;
-    version: number;
+    spansVersion: number;
     pagesKey: string;
     idsKey: string;
     states: PageKeepState[];
@@ -47,7 +47,7 @@ let keepStatesComputed = 0;
  */
 export function sharedPageKeepStates({
     resolver,
-    version,
+    spansVersion,
     pages,
     marcherIds,
 }: KeepStatesInput): PageKeepState[] {
@@ -58,7 +58,7 @@ export function sharedPageKeepStates({
     const hit = keepStatesCache.find(
         (c) =>
             c.resolver === resolver &&
-            c.version === version &&
+            c.spansVersion === spansVersion &&
             c.pagesKey === pagesKey &&
             c.idsKey === idsKey,
     );
@@ -71,7 +71,7 @@ export function sharedPageKeepStates({
     });
     keepStatesCache.unshift({
         resolver,
-        version,
+        spansVersion,
         pagesKey,
         idsKey,
         states,
@@ -94,16 +94,16 @@ export function usePageKeepStates(
     marcherIds: readonly number[],
 ): PageKeepState[] {
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     return useMemo(() => {
         if (!resolver || marcherIds.length === 0) return [];
         return sharedPageKeepStates({
             resolver,
-            version,
+            spansVersion,
             pages,
             marcherIds,
         });
-    }, [resolver, version, pages, marcherIds]);
+    }, [resolver, spansVersion, pages, marcherIds]);
 }
 
 /**

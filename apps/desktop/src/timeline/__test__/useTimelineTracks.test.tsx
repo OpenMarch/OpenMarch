@@ -286,15 +286,24 @@ describeDbTests("useTimelineTracks", (it) => {
         await seedShow(db);
         await stealMarcher1(db);
         await startTimelineResolver(db);
-        const { result } = renderHook(() =>
-            useTimelineTracksState({ database: db, enabled: true }),
-        );
+        const seen: ReturnType<typeof useTimelineTracksState>[] = [];
+        const { result } = renderHook(() => {
+            const state = useTimelineTracksState({
+                database: db,
+                enabled: true,
+            });
+            seen.push(state);
+            return state;
+        });
         await waitFor(() => {
             expect(result.current.tracks).toHaveLength(2);
             expect(result.current.current).toBe(true);
         });
 
         const loads = lockCalls.count;
+        const { tracks } = result.current;
+        const { spansVersion } = useTimelineResolverStore.getState();
+        seen.length = 0;
         const moveDestination = (x: number) =>
             transactionWithHistory(db, "moveSlot", (tx) =>
                 tx
@@ -314,7 +323,12 @@ describeDbTests("useTimelineTracks", (it) => {
         await settles(() => moveDestination(8));
         await settles(() => performUndo(db));
         await settles(() => performRedo(db));
-        expect(result.current.tracks).toHaveLength(2);
+        // Nobody moves at another time, so they are the same tracks, current all along
+        expect(useTimelineResolverStore.getState().spansVersion).toBe(
+            spansVersion,
+        );
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every((s) => s.current && s.tracks === tracks)).toBe(true);
         // The rows the tracks are built from are in no table these writes touched: nothing read
         expect(lockCalls.count).toBe(loads);
 
@@ -328,6 +342,14 @@ describeDbTests("useTimelineTracks", (it) => {
             ),
         );
         expect(lockCalls.count).toBe(loads + 1);
+        expect(useTimelineResolverStore.getState().spansVersion).toBe(
+            spansVersion + 1,
+        );
+        expect(result.current.tracks).not.toBe(tracks);
+        expect(result.current.tracks[1]!.activitySpans).toEqual([
+            { startBeatIndex: 5, endBeatIndex: 8, active: true },
+            { startBeatIndex: 8, endBeatIndex: 9, active: false },
+        ]);
     });
 
     it("never builds rows of one version against another version's resolver", async ({

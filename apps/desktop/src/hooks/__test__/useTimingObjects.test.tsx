@@ -102,4 +102,87 @@ describe("_combineTimingObjects", () => {
         expect(rebuilt).not.toBe(first);
         expect(rebuilt.pages.map((p) => p.id)).toEqual([1, 2]);
     });
+
+    describe("sharing with the last build", () => {
+        const measure = (id: number, start_beat: number): DatabaseMeasure =>
+            ({ id, start_beat, rehearsal_mark: null }) as DatabaseMeasure;
+        const beats = Array.from({ length: 8 }, (_, i) => beat(i + 1, i));
+        const measures = [measure(1, 1), measure(2, 5)];
+        const pages: DatabasePage[] = [
+            { id: 0, start_beat: 1, is_subset: false, notes: null },
+            { id: 1, start_beat: 2, is_subset: false, notes: null },
+            { id: 2, start_beat: 4, is_subset: false, notes: null },
+            { id: 3, start_beat: 7, is_subset: false, notes: null },
+        ];
+        const utility = { id: 0, last_page_counts: 2 } as DatabaseUtility;
+        /** The same data built with nothing to share with: other objects in between. */
+        const unshared = (...args: Parameters<typeof results>) => {
+            _combineTimingObjects(results([], [], [], { ...utility }));
+            return _combineTimingObjects(
+                results(...(structuredClone(args) as typeof args)),
+            );
+        };
+        const data = ({
+            countGrid: _,
+            ...rest
+        }: ReturnType<typeof _combineTimingObjects>) => rest;
+
+        it("keeps the beats, the measures and the pages a page flag didn't move", () => {
+            const first = _combineTimingObjects(
+                results(beats, pages, measures, utility),
+            );
+            const moved = pages.map((p) =>
+                p.id === 3 ? { ...p, start_beat: 6 } : p,
+            );
+            const next = _combineTimingObjects(
+                results(beats, moved, measures, utility),
+            );
+            expect(next.beats).toBe(first.beats);
+            expect(next.measures).toBe(first.measures);
+            expect(next.countGrid).toBe(first.countGrid);
+            expect(next.pages).not.toBe(first.pages);
+            expect(next.pages[1]).toBe(first.pages[1]);
+            expect(next.pages[2]).not.toBe(first.pages[2]);
+            expect(next.pages[2]!.beats.map((b) => b.id)).toEqual([4, 5]);
+            expect(next.pages[3]!.beats.map((b) => b.id)).toEqual([6, 7]);
+            const fresh = unshared(beats, moved, measures, utility);
+            expect(data(next)).toEqual(data(fresh));
+        });
+
+        it("builds a changed beat again everywhere it appears", () => {
+            const first = _combineTimingObjects(
+                results(beats, pages, measures, utility),
+            );
+            const slower = beats.map((b) =>
+                b.id === 5 ? { ...b, duration: 1 } : b,
+            );
+            const next = _combineTimingObjects(
+                results(slower, pages, measures, utility),
+            );
+            expect(next.beats[3]).toBe(first.beats[3]);
+            expect(next.beats[4]!.duration).toBe(1);
+            // Every later beat starts later
+            expect(next.beats[5]!.timestamp).toBe(3);
+            expect(next.measures[1]!.duration).toBe(2.5);
+            expect(next.pages[2]!.duration).toBe(2);
+            expect(next.countGrid).not.toBe(first.countGrid);
+            const fresh = unshared(slower, pages, measures, utility);
+            expect(data(next)).toEqual(data(fresh));
+        });
+
+        it("follows a measure moved over the same beats", () => {
+            const first = _combineTimingObjects(
+                results(beats, pages, measures, utility),
+            );
+            const moved = [measures[0]!, measure(2, 4)];
+            const next = _combineTimingObjects(
+                results(beats, pages, moved, utility),
+            );
+            expect(next.beats).toBe(first.beats);
+            expect(next.measures[1]!.startBeat.id).toBe(4);
+            expect(next.countGrid).not.toBe(first.countGrid);
+            const fresh = unshared(beats, pages, moved, utility);
+            expect(data(next)).toEqual(data(fresh));
+        });
+    });
 });

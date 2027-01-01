@@ -46,7 +46,7 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
     const isolated = useTimelineSelectionStore((s) => s.isolation !== null);
     const basic = useIsBasicMode();
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const marks = useHeldMarksStore((s) => s.marks);
     const reads = useSelectionStateReads(marcherIds);
     const pages = useTimingObjects()?.pages;
@@ -54,7 +54,7 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
         s.pageBoxes.reduce((end, box) => Math.max(end, box.end), 0),
     );
     return useMemo(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         const none = { window: null, partlyHeld: null, onPreview: stopPreview };
         if (selection.kind !== "range" || isolated || marcherIds.length === 0)
             return none;
@@ -93,7 +93,7 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
         isolated,
         basic,
         resolver,
-        version,
+        spansVersion,
         marks,
         reads,
         pages,
