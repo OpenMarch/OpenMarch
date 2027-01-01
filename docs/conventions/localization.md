@@ -1,3 +1,5 @@
+<!-- cspell:words tolgeerc -->
+
 # Localization
 
 The desktop app's text is translated with [Tolgee](https://tolgee.io). Write every
@@ -182,18 +184,27 @@ The translator gets three things, all in `apps/desktop/i18n-meta/`:
 - `style.md`: how each language sounds (formal or informal address, regional variant,
   punctuation, how buttons are worded).
 
-`scripts/i18n/ai-translate.mjs` turns this into batches and checks the results:
+`scripts/i18n/ai-translate.mjs` tracks staleness and turns missing/stale keys into
+batches it can check before merging:
 
 ```sh
 cd apps/desktop
-# Batch of the keys a language lacks (add --all to revisit every key)
+# Check missing, stale (English changed since en-snapshot.json), and orphan counts
+pnpm i18n:status
+# Batch of missing + stale keys for a language (add --all for every key, --missing-only to skip stale)
 node scripts/i18n/ai-translate.mjs prepare ja --out /tmp/ja.in.json
 # Translate the batch into a { key: text } JSON file, then:
 node scripts/i18n/ai-translate.mjs check ja /tmp/ja.in.json /tmp/ja.out.json
 node scripts/i18n/ai-translate.mjs merge ja /tmp/ja.out.json
+# After all 10 languages are updated and merged, lock in the new English snapshot:
+node scripts/i18n/ai-translate.mjs snapshot
 # Warnings across a whole language, for a reviewer
 node scripts/i18n/ai-translate.mjs lint ja
 ```
+
+`i18n-meta/en-snapshot.json` records the English text as of the last complete translation
+pass so in-place English edits are detected as stale even when a key was not renamed. Only
+a complete translation pass updates `en-snapshot.json`; feature PRs never touch it.
 
 `check` fails on a missing key or a translation whose arguments, tags or plurals don't fit
 the English (the same check `pnpm check:i18n` runs). Its warnings don't fail: a glossary
@@ -209,12 +220,24 @@ so the next batch uses it.
 
 ## Source of truth and syncing
 
-`apps/desktop/i18n/en.json` in the repository is the source of English text and
-keys; Tolgee follows it. Push English to Tolgee rather than editing it there. Tolgee's
-file push doesn't carry descriptions, so a sync also copies the notes from
-`context.json` into Tolgee's key descriptions. Pulling translations back
-(`tolgee pull`) rewrites the language files; if a pull changes `en.json`, its keys
-need notes and matching inline defaults like any other change.
+Git (`apps/desktop/i18n/*.json` and `apps/desktop/i18n-meta/`) is the source of truth for
+keys, English text, translator notes, and shipped translations; Tolgee serves as the
+native-speaker review inbox and in-context editor. Push released strings and `context.json`
+descriptions to Tolgee with `scripts/i18n/tolgee-sync.mjs`:
+
+```sh
+cd apps/desktop
+node scripts/i18n/tolgee-sync.mjs backup --out /tmp/tolgee-backup.json
+node scripts/i18n/tolgee-sync.mjs push --prune --dry-run
+node scripts/i18n/tolgee-sync.mjs push --prune
+```
+
+`tolgee-sync.mjs push` creates missing keys, syncs `context.json` into Tolgee key
+descriptions, removes deleted keys with `--prune`, and skips Tolgee `REVIEWED` strings
+unless the English changed. `.tolgeerc` stages any `tolgee pull` output under
+`.tolgee-pull/` (gitignored) so a raw pull never overwrites `i18n/en.json` or wipes
+not-yet-reviewed strings. See `.claude/skills/translate-desktop/SKILL.md` for the full pass and
+sync procedure.
 
 ## Exceptions
 

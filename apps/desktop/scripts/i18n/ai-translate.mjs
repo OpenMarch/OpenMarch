@@ -3,19 +3,26 @@
  * session or a script calling a model), in batches it can check before anything is merged.
  * See docs/conventions/localization.md ("Translating").
  *
- *   node scripts/i18n/ai-translate.mjs prepare <lang> [--all] [--parts N --part I] --out <file>
- *       Writes a batch: [{ key, english, note, current }] for the keys <lang> lacks (or every
- *       key with --all, current = today's translation), optionally one of N even parts.
+ *   node scripts/i18n/ai-translate.mjs status [--check] [--json]
+ *       Reports missing, stale (English changed since i18n-meta/en-snapshot.json), and orphan
+ *       keys per language. With --check, exits 1 if any language has missing, stale, or orphan keys.
+ *   node scripts/i18n/ai-translate.mjs prepare <lang> [--all | --missing-only] [--parts N --part I] --out <file>
+ *       Writes a batch: [{ key, english, note, current, stale, previousEnglish }] for the keys
+ *       <lang> lacks or whose English changed since the snapshot (or every key with --all, or
+ *       missing-only with --missing-only), optionally one of N even parts.
  *   node scripts/i18n/ai-translate.mjs check <lang> <batch-input> <batch-output>
  *       Checks a translated batch ({ key: text }): every key present, the same arguments and tags
  *       as English (errors, exit 1), plus warnings for glossary words, spacing and punctuation.
  *   node scripts/i18n/ai-translate.mjs merge <lang> <batch-output>...
  *       Writes the translations into i18n/<lang>.json in English's key order. Keys English no
  *       longer has are dropped.
+ *   node scripts/i18n/ai-translate.mjs snapshot [--force]
+ *       Writes i18n-meta/en-snapshot.json from i18n/en.json after a complete translation pass.
+ *       Refuses if any language still has missing or orphan keys (override with --force).
  *   node scripts/i18n/ai-translate.mjs lint <lang> [--json]
  *       The warnings for the whole language file, for a reviewer.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { translationProblems } from "./translations.mjs";
@@ -24,7 +31,8 @@ const ROOT = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../..",
 );
-const LANGUAGES = [
+export const SNAPSHOT_FILE = "i18n-meta/en-snapshot.json";
+export const LANGUAGES = [
     "es",
     "fr",
     "pt-BR",
@@ -37,6 +45,10 @@ const LANGUAGES = [
     "th",
 ];
 const read = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
+const readOptional = (file) => {
+    const full = path.join(ROOT, file);
+    return existsSync(full) ? JSON.parse(readFileSync(full, "utf8")) : null;
+};
 
 export function flatten(tree, prefix = "", into = {}) {
     for (const [key, value] of Object.entries(tree)) {
@@ -146,6 +158,59 @@ function language(code) {
     return code;
 }
 
+/** Keys whose English changed in place since the last complete translation pass snapshot. */
+export function findStaleKeys(english, snapshot) {
+    if (!snapshot) return [];
+    return Object.keys(english).filter(
+        (key) => snapshot[key] !== undefined && snapshot[key] !== english[key],
+    );
+}
+
+/** Per-language translation status against English and the last English snapshot. */
+export function computeStatus(english, snapshot, localeMessages) {
+    const enKeys = Object.keys(english);
+    const enSet = new Set(enKeys);
+    const staleKeys = findStaleKeys(english, snapshot);
+    const staleSet = new Set(staleKeys);
+
+    const languages = {};
+    for (const [lang, messages] of Object.entries(localeMessages)) {
+        const missing = enKeys.filter((k) => messages[k] === undefined);
+        const stale = enKeys.filter(
+            (k) => messages[k] !== undefined && staleSet.has(k),
+        );
+        const orphans = Object.keys(messages).filter((k) => !enSet.has(k));
+        languages[lang] = {
+            translated: enKeys.length - missing.length,
+            missing,
+            stale,
+            orphans,
+        };
+    }
+
+    return {
+        englishCount: enKeys.length,
+        hasSnapshot: snapshot !== null,
+        staleKeys,
+        languages,
+    };
+}
+
+/** Keys to include in a `prepare` batch for one language. */
+export function selectBatchKeys(
+    english,
+    current,
+    snapshot,
+    { all = false, missingOnly = false } = {},
+) {
+    const staleSet = new Set(findStaleKeys(english, snapshot));
+    return Object.keys(english).filter((key) => {
+        if (all) return true;
+        if (current[key] === undefined) return true;
+        return !missingOnly && staleSet.has(key);
+    });
+}
+
 function main(argv) {
     const [command, ...more] = argv;
     const { flags, rest } = args(more);
@@ -153,13 +218,87 @@ function main(argv) {
     const english = flatten(englishTree);
     const glossary = read("i18n-meta/glossary.json");
 
+    if (command === "status") {
+        const snapshot = readOptional(SNAPSHOT_FILE);
+        const localeMessages = Object.fromEntries(
+            LANGUAGES.map((lang) => [lang, flatten(read(`i18n/${lang}.json`))]),
+        );
+        const report = computeStatus(english, snapshot, localeMessages);
+        if (flags.json) {
+            console.log(JSON.stringify(report, null, 2));
+        } else {
+            console.log(
+                `English: ${report.englishCount} keys | Snapshot: ${report.hasSnapshot ? `${report.staleKeys.length} stale` : "missing"}`,
+            );
+            for (const lang of LANGUAGES) {
+                const s = report.languages[lang];
+                const pct = (
+                    (s.translated / report.englishCount) *
+                    100
+                ).toFixed(1);
+                console.log(
+                    `  ${lang.padEnd(7)}  ${String(s.translated).padStart(4)}/${report.englishCount} (${pct.padStart(5)}%)  missing=${String(s.missing.length).padStart(3)}  stale=${String(s.stale.length).padStart(3)}  orphans=${String(s.orphans.length).padStart(3)}`,
+                );
+            }
+            if (report.staleKeys.length > 0) {
+                console.log("\nStale keys (English changed since snapshot):");
+                for (const key of report.staleKeys) {
+                    console.log(`  - ${key}`);
+                }
+            }
+        }
+        if (flags.check) {
+            const hasGap =
+                !report.hasSnapshot ||
+                report.staleKeys.length > 0 ||
+                LANGUAGES.some((lang) => {
+                    const s = report.languages[lang];
+                    return (
+                        s.missing.length > 0 ||
+                        s.stale.length > 0 ||
+                        s.orphans.length > 0
+                    );
+                });
+            return hasGap ? 1 : 0;
+        }
+        return 0;
+    }
+
+    if (command === "snapshot") {
+        const localeMessages = Object.fromEntries(
+            LANGUAGES.map((lang) => [lang, flatten(read(`i18n/${lang}.json`))]),
+        );
+        const report = computeStatus(english, null, localeMessages);
+        const incomplete = LANGUAGES.filter((lang) => {
+            const s = report.languages[lang];
+            return s.missing.length > 0 || s.orphans.length > 0;
+        });
+        if (incomplete.length > 0 && !flags.force) {
+            console.error(
+                `Refusing to update ${SNAPSHOT_FILE}: ${incomplete.join(", ")} still have missing or orphan keys (run \`status\` to inspect, or pass --force).`,
+            );
+            return 1;
+        }
+        writeFileSync(
+            path.join(ROOT, SNAPSHOT_FILE),
+            JSON.stringify(english, null, 4) + "\n",
+        );
+        console.log(
+            `${SNAPSHOT_FILE}: recorded ${Object.keys(english).length} English keys`,
+        );
+        return 0;
+    }
+
     if (command === "prepare") {
         const lang = language(rest[0]);
         const current = flatten(read(`i18n/${lang}.json`));
+        const snapshot = readOptional(SNAPSHOT_FILE);
         const context = read("i18n-meta/context.json");
-        let keys = Object.keys(english).filter(
-            (k) => flags.all || current[k] === undefined,
-        );
+        const staleSet = new Set(findStaleKeys(english, snapshot));
+        let keys = selectBatchKeys(english, current, snapshot, {
+            all: Boolean(flags.all),
+            missingOnly: Boolean(flags["missing-only"]),
+        });
         const parts = Number(flags.parts ?? 1);
         const part = Number(flags.part ?? 1);
         const size = Math.ceil(keys.length / parts);
@@ -169,6 +308,8 @@ function main(argv) {
             english: english[key],
             note: context[key] ?? "",
             current: current[key] ?? null,
+            stale: staleSet.has(key),
+            previousEnglish: staleSet.has(key) ? snapshot[key] : null,
         }));
         writeFileSync(flags.out, JSON.stringify(batch, null, 2) + "\n");
         console.log(`${batch.length} keys → ${flags.out}`);
@@ -271,7 +412,9 @@ function main(argv) {
         return 0;
     }
 
-    console.error("usage: ai-translate.mjs prepare|check|merge|lint <lang> …");
+    console.error(
+        "usage: ai-translate.mjs status|prepare|check|merge|snapshot|lint …",
+    );
     return 2;
 }
 

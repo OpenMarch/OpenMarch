@@ -6,12 +6,15 @@
         "./src/**/*.ts?(x)"
     ],
     "push": {
-        "filesTemplate": "./i18n/{{language}}.json",
-        "language": [
-            "en"
-        ]
+        "files": [
+            {
+                "path": "./i18n/en.json",
+                "language": "en"
+            }
+        ],
+        "forceMode": "KEEP"
     },
     "pull": {
-        "path": "./i18n"
+        "path": "./.tolgee-pull"
     }
 }

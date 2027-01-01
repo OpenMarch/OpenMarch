@@ -40,6 +40,7 @@ gh api repos/$R/releases --jq '.[]|select(.draft)|.tag_name'       # leftover dr
 
 - **Version:** use the one given. With none, take the next patch, even when it has new features (0.2.2 did). Go to a new minor only when asked.
 - **Issues marked for the next release** are part of the job. Do them in step 3 or list them in step 5.
+- **Translations:** run `pnpm --dir apps/desktop i18n:status --check`. If any language has missing, stale, or orphan keys, run the `translate-desktop` skill and merge its PR before step 2 (an urgent hotfix may skip this and fall back to English).
 - **Open bugs in anything new since `PREV`:** search for them. Each is either fixed first or listed under Known problems.
 - **Packaging, migration or workflow changes** need extra testing in step 3. The nightly builds neither the Snap nor the `.deb`, so a change to those is first built by the tag. Say so in step 5.
 
@@ -188,6 +189,7 @@ gh api "repos/$R/commits/$SHA/check-runs?per_page=100" \
 ## 9. Finish
 
 - Put the test machines back as you found them, and delete downloaded installers.
+- Sync the released locales and translator notes to Tolgee (`translate-desktop` step 5) so volunteers using the in-app editor see the keys that shipped.
 - Close or comment on the "next release" issues that this release settled.
 - If a step here was wrong or missing, fix this skill in a pull request.
 - Report: the release link, a short table of where it's live, what wasn't tested, and known bugs that shipped.
