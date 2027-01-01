@@ -163,6 +163,15 @@ describe("copying a formation", () => {
             readPicture({ ...picture, dots: [{ x: "1", y: 2 }] }),
         ).toBeNull();
         expect(readPicture({ ...picture, stepPx: 0 })).toBeNull();
+        // Where its field's center front was, when it says; anything else is left out
+        const centerFront = { x: 900, y: 960 };
+        expect(readPicture({ ...picture, centerFront })).toEqual({
+            ...picture,
+            centerFront,
+        });
+        expect(readPicture({ ...picture, centerFront: { x: 900 } })).toEqual(
+            picture,
+        );
         // A shape it can't make sense of is dropped; the dots still paste
         expect(
             readPicture({ ...picture, shape: { kind: 3 } })?.shape,

@@ -38,6 +38,7 @@ import {
     startingMirrorPoint,
 } from "./mirrorPointStore";
 import {
+    dotsOn,
     pictureOf,
     pictureSummary,
     planPaste,
@@ -86,6 +87,12 @@ function shapeSelectedWhole(ids: readonly number[]): PlacedBox | null {
     );
 }
 
+/** The field's center front (the 50 on the front sideline), in field units */
+const centerFrontOf = ({ fieldProperties }: ShapeField): XY => ({
+    x: fieldProperties.centerFrontPoint.xPixels,
+    y: fieldProperties.centerFrontPoint.yPixels,
+});
+
 /**
  * Copies the formation of the marchers `ids`, in selection order: as its shape when they are
  * exactly one placed shape, as loose dots otherwise. Nothing on the field changes. Waits for a
@@ -103,6 +110,7 @@ export async function copyFormation(ids: readonly number[]): Promise<boolean> {
         positions,
         shape,
         stepPx: field.fieldProperties.pixelsPerStep,
+        centerFront: centerFrontOf(field),
     });
     if (!picture) return false;
     keepPicture(picture);
@@ -125,16 +133,15 @@ useShapeToolStore.subscribe((now) => {
 
 /** Where Paste mirrored opens its mirror point on `field` (`startingMirrorPoint`) */
 function mirrorPointFor(field: ShapeField, picture: CopiedPicture): XY {
-    const { width, height, centerFrontPoint, pixelsPerStep } =
-        field.fieldProperties;
-    // The copy in this field's units, as the paste lays it out
-    const scale = pixelsPerStep / picture.stepPx;
+    const { width, height, pixelsPerStep } = field.fieldProperties;
+    const centerFront = centerFrontOf(field);
     return startingMirrorPoint({
         last: lastMirrorPoint(width, height),
-        copied: picture.dots.map((p) => ({ x: p.x * scale, y: p.y * scale })),
+        // The copy in this field's units, as the paste lays it out
+        copied: dotsOn(picture, pixelsPerStep, centerFront),
         width,
         height,
-        centerX: centerFrontPoint.xPixels,
+        centerX: centerFront.x,
         snap: toolEnvFor(field).gridSnap,
     });
 }
@@ -179,6 +186,7 @@ export function pasteFormation(
         inPlace,
         asPositions: useCopiedPictureStore.getState().pasteAs === "positions",
         ctx: shapeContextFor(field),
+        centerFront: centerFrontOf(field),
         mirror,
     });
     if (!plan) return false;
