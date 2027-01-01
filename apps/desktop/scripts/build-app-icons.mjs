@@ -1,24 +1,27 @@
 /* eslint-disable no-console -- a command-line script: it reports progress */
-// Draws the round Windows and Linux app icon at every size those systems show, from the marcher
-// in the macOS icon (build/icon.icon/Assets), and writes:
-//   build/icon.ico             Windows app and installer (electron-builder's default)
-//   web/public/favicon.ico     the same file: Windows' window icon and the web editor's tab
-//   build/icons/<n>x<n>.png    Linux, one file a size, with a clear margin around the circle
+// Draws the rounded-square Windows and Linux app icon at every size those systems show, plus the
+// web editor's PWA icons, from the marcher in the macOS icon (build/icon.icon/Assets), and writes:
+//   build/icon.ico                   Windows app and installer (electron-builder's default)
+//   web/public/favicon.ico           the same file: Windows' window icon and the web editor's tab
+//   build/icons/<n>x<n>.png          Linux, one file a size, with a clear margin around the tile
+//   web/public/icon-{192,512}.png    desktop PWA icons (rounded square, matching Windows/Linux)
+//   web/public/apple-touch-icon.png  iOS/iPadOS home screen (opaque square; iOS masks it)
+//   web/public/icon-maskable-512.png Android/ChromeOS adaptive icon (opaque square, safe-zone top)
 //
 // Each size is drawn on its own rather than scaled down, as a button row is thinner than a pixel
 // at small sizes and would blur away. Up to 48 px the gap between hat and visor is snapped to one
 // whole pixel; from 28 to 48 px the button rows are too; at 20 and 24 px the whole jacket is
 // placed on the pixel grid, and at 16 px the whole marcher, with room for one button row. After
 // changing the marcher or this file, run it and commit the result:
-//   pnpm --dir apps/desktop run icon:circle
+//   pnpm --dir apps/desktop run icon:desktop
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
 const desktop = new URL("../", import.meta.url);
 const WINDOWS_SIZES = [16, 20, 24, 32, 40, 48, 64, 72, 96, 128, 256];
 /**
- * Icon size → circle diameter: about 7/8 of the icon, centered on whole pixels. At 16 px there's
- * no margin, as the marcher needs every pixel.
+ * Icon size → tile width: about 7/8 of the icon, centered on whole pixels. At 16 px there's no
+ * margin, as the marcher needs every pixel.
  */
 const LINUX_SIZES = {
     16: 16,
@@ -32,8 +35,9 @@ const LINUX_SIZES = {
     512: 448,
 };
 
-/** The drawing's canvas, and the marcher's own coordinates (the logo SVG's) within it */
+/** The drawing's canvas, corner radius (~22%, matching macOS), and the marcher's own coordinates */
 const CANVAS = 1024;
+const CORNER_RADIUS = 228;
 const MARCHER = {
     centerX: 179.85,
     hatTop: 60.6,
@@ -64,8 +68,8 @@ const jacketWithButtons = [jacket, ...buttons]
     .replace("195.92", "197.3");
 
 /**
- * The small circles, in pixels: the clear rows above the hat (`top`), the hat's height down to
- * the visor (`hat`) and, where it isn't in proportion, its width. The jacket is the logo's with
+ * The small tiles, in pixels: the clear rows above the hat (`top`), the hat's height down to the
+ * visor (`hat`) and, where it isn't in proportion, its width. The jacket is the logo's with
  * `buttons` on those rows, or `cells` from the row `cellsTop` down: "X" is white, "x" and "o" are
  * softer. Without `hat`, the cells are the whole marcher.
  */
@@ -121,7 +125,7 @@ const SMALL = {
     28: { top: 2, hat: 7, buttons: [24, 26] },
     32: { top: 2, hat: 8, buttons: [27, 29] },
 };
-/** The rows of the buttons, and their width, in circles that are otherwise the full logo */
+/** The rows of the buttons, and their width, in tiles that are otherwise the full logo */
 const BUTTON_ROWS = {
     40: { rows: [36, 38], cells: "XXXXXX" },
     42: { rows: [38, 40], cells: "XXXXXX" },
@@ -129,7 +133,7 @@ const BUTTON_ROWS = {
 };
 const CELL_OPACITY = { X: 1, x: 0.6, o: 0.3 };
 
-/** Whole pixels, centered in a circle `size` pixels across */
+/** Whole pixels, centered in a tile `size` pixels across */
 function cellRects(size, rows, top) {
     const pixel = CANVAS / size;
     return rows
@@ -161,16 +165,15 @@ function marcherSvg(size, { scaleX, scaleY, top, body }) {
 <g transform="translate(${x} ${y}) scale(${scaleX} ${scaleY})"><g clip-path="url(#hat)">${hat}</g><g clip-path="url(#visor)">${visor}</g>${strap}${body}</g>`;
 }
 
-function figureSvg(size) {
+function figureSvg(size, { scale = 4.1877, top = 92 } = {}) {
     const small = SMALL[size];
     if (!small) {
         if (size < 40) throw new Error(`no small drawing for ${size} px`);
-        const scale = 4.1877;
         const snapped = BUTTON_ROWS[size];
         const marcher = marcherSvg(size, {
             scaleX: scale,
             scaleY: scale,
-            top: 92,
+            top,
             body: snapped ? jacket : jacketWithButtons,
         });
         if (!snapped) return marcher;
@@ -182,14 +185,21 @@ function figureSvg(size) {
         );
     }
     const pixel = CANVAS / size;
-    const { top, hat: hatPixels, width, cells, cellsTop, buttons = [] } = small;
+    const {
+        top: topPixels,
+        hat: hatPixels,
+        width,
+        cells,
+        cellsTop,
+        buttons = [],
+    } = small;
     const cellsSvg = cells ? cellRects(size, cells, cellsTop) : "";
     if (!hatPixels) return cellsSvg;
     const scaleY = (hatPixels * pixel) / HAT_HEIGHT;
     const marcher = marcherSvg(size, {
         scaleX: width ? (width * pixel) / MARCHER.hatWidth : scaleY,
         scaleY,
-        top: top * pixel,
+        top: topPixels * pixel,
         body: cells ? "" : jacket,
     });
     return (
@@ -199,20 +209,24 @@ function figureSvg(size) {
     );
 }
 
-function circleSvg(size) {
+function tileSvg(size, { rounded = true, scale, top = 92 } = {}) {
+    const clip = rounded
+        ? `<clipPath id="tile"><rect width="${CANVAS}" height="${CANVAS}" rx="${CORNER_RADIUS}" ry="${CORNER_RADIUS}"/></clipPath>`
+        : "";
+    const groupOpen = rounded ? `<g clip-path="url(#tile)">` : "<g>";
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${CANVAS} ${CANVAS}">
 <defs>
-<clipPath id="circle"><circle cx="512" cy="512" r="512"/></clipPath>
+${clip}
 <linearGradient id="background" x2="0" y2="1"><stop stop-color="#7655ff"/><stop offset="1" stop-color="#5a35f6"/></linearGradient>
-<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="92" x2="0" y2="${CANVAS}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
-<mask id="figure" maskUnits="userSpaceOnUse" x="0" y="0" width="${CANVAS}" height="${CANVAS}"><g fill="#fff">${figureSvg(size)}</g></mask>
+<linearGradient id="marcher" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${CANVAS}"><stop stop-color="#fff"/><stop offset="1" stop-color="#f3efff"/></linearGradient>
+<mask id="figure" maskUnits="userSpaceOnUse" x="0" y="0" width="${CANVAS}" height="${CANVAS}"><g fill="#fff">${figureSvg(size, { scale, top })}</g></mask>
 </defs>
-<g clip-path="url(#circle)"><rect width="${CANVAS}" height="${CANVAS}" fill="url(#background)"/>
+${groupOpen}<rect width="${CANVAS}" height="${CANVAS}" fill="url(#background)"/>
 <rect width="${CANVAS}" height="${CANVAS}" fill="url(#marcher)" mask="url(#figure)"/></g></svg>`;
 }
 
-/** Draws the circle centered in a transparent square: its RGBA pixels and its PNG */
-async function draw(page, iconSize, circleSize) {
+/** Draws the tile centered in a transparent square: its RGBA pixels and its PNG */
+async function draw(page, iconSize, tileSize, options) {
     const { rgba, png } = await page.evaluate(
         async ({ svg, iconSize, offset }) => {
             const image = new Image();
@@ -230,9 +244,9 @@ async function draw(page, iconSize, circleSize) {
             };
         },
         {
-            svg: circleSvg(circleSize),
+            svg: tileSvg(tileSize, options),
             iconSize,
-            offset: (iconSize - circleSize) / 2,
+            offset: (iconSize - tileSize) / 2,
         },
     );
     return { size: iconSize, rgba, png: Buffer.from(png, "base64") };
@@ -294,11 +308,27 @@ try {
     const linux = new URL("build/icons/", desktop);
     await rm(linux, { recursive: true, force: true });
     await mkdir(linux, { recursive: true });
-    for (const [size, circle] of Object.entries(LINUX_SIZES)) {
-        const { png } = await draw(page, Number(size), circle);
+    for (const [size, tile] of Object.entries(LINUX_SIZES)) {
+        const { png } = await draw(page, Number(size), tile);
         await writeFile(new URL(`${size}x${size}.png`, linux), png);
     }
+
+    const webPublic = new URL("web/public/", desktop);
+    for (const size of [192, 512]) {
+        const { png } = await draw(page, size, size);
+        await writeFile(new URL(`icon-${size}.png`, webPublic), png);
+    }
+    const { png: appleTouch } = await draw(page, 180, 180, { rounded: false });
+    await writeFile(new URL("apple-touch-icon.png", webPublic), appleTouch);
+    const { png: maskable } = await draw(page, 512, 512, {
+        rounded: false,
+        scale: 4.02,
+        top: 136,
+    });
+    await writeFile(new URL("icon-maskable-512.png", webPublic), maskable);
 } finally {
     await browser.close();
 }
-console.log("Wrote build/icon.ico, web/public/favicon.ico and build/icons");
+console.log(
+    "Wrote build/icon.ico, web/public/favicon.ico, build/icons and PWA icons",
+);

@@ -52,6 +52,8 @@ export type SynthChange = { atCount: number } & (
 
 export interface SynthForm {
     name: string;
+    /** "curve" when left out. A line's outline is its two ends. */
+    kind?: "curve" | "line";
     outline: XY[];
     members: { performerId: string; at: XY }[];
 }
@@ -62,6 +64,10 @@ export interface SynthSet {
 }
 
 export interface SynthShow {
+    /** Write the older release's layout, where some classes have one value fewer. */
+    olderWriter?: boolean;
+    /** Half the floor's width and depth, in units. A football field when left out. */
+    floor?: { halfWidth: number; halfDepth: number };
     title?: string;
     audioPath?: string;
     firstSetNumber: number;
@@ -361,22 +367,20 @@ function performer(w: Writer, p: SynthPerformer, show: SynthShow) {
 }
 
 function form(w: Writer, f: SynthForm) {
-    w.int(504);
-    w.obj("CurveForm", 0, () => {
-        w.obj("Outline", 0, () => {
+    const type = f.kind === "line" ? 501 : 504;
+    w.int(type);
+    w.obj(type === 501 ? "LineForm" : "CurveForm", 0, () => {
+        if (type === 501) {
             w.int(f.outline.length);
-            w.int(0);
             for (const p of f.outline) {
-                w.ptr("Vec2", 0, false, () => {
-                    w.float(p.x);
-                    w.float(p.y);
-                });
+                w.float(p.x);
+                w.float(p.y);
             }
-        });
-        w.int(4);
-        for (let i = 0; i < 10; i++) w.float(0);
-        for (const v of [f.members.length, f.outline.length, 1, 1, 0, 0])
-            w.int(v);
+            w.float(4);
+            for (const v of [f.members.length, 1, 1, 0, 0]) w.int(v);
+        } else {
+            curveShape(w, f);
+        }
         w.obj("MemberList", 4, () =>
             w.obj("MemberListBody", 0, () => {
                 w.int(f.members.length);
@@ -389,7 +393,7 @@ function form(w: Writer, f: SynthForm) {
                 }
             }),
         );
-        w.int(504);
+        w.int(type);
         w.int(1);
         w.int(0);
         w.int(1);
@@ -401,13 +405,29 @@ function form(w: Writer, f: SynthForm) {
     });
 }
 
+function curveShape(w: Writer, f: SynthForm) {
+    w.obj("Outline", 0, () => {
+        w.int(f.outline.length);
+        w.int(0);
+        for (const p of f.outline) {
+            w.ptr("Vec2", 0, false, () => {
+                w.float(p.x);
+                w.float(p.y);
+            });
+        }
+    });
+    w.int(4);
+    for (let i = 0; i < 10; i++) w.float(0);
+    for (const v of [f.members.length, f.outline.length, 1, 1, 0, 0]) w.int(v);
+}
+
 /** Writes `show` as a `.drl` text archive. */
 export function writeDrl(show: SynthShow): string {
     const w = new Writer();
     w.obj("Document", 5, () => {
-        w.int(25);
+        w.int(show.olderWriter ? 24 : 25);
         w.float(0.9);
-        w.obj("ShowInfo", 2, () => {
+        w.obj("ShowInfo", show.olderWriter ? 1 : 2, () => {
             w.str(show.title ?? "Synthetic");
             w.str("");
             w.str("C:\\Shows\\synthetic.drl");
@@ -415,7 +435,7 @@ export function writeDrl(show: SynthShow): string {
             w.str("synthetic.drl");
             w.str(show.audioPath ?? "C:\\Shows\\music.mp3");
             w.int(50);
-            w.int(65);
+            if (!show.olderWriter) w.int(65);
         });
         w.obj("Band", 7, () => {
             w.int(show.performers.length);
@@ -435,7 +455,8 @@ function trailer(w: Writer, show: SynthShow) {
     w.str("1;24;-32;0;0;0;700;0;0;0;1;0;0;2;48;Courier New");
     w.str("NONE");
     for (const v of [0, 10, 2]) w.int(v);
-    for (const v of [18, 7.875, 2.625]) w.float(v);
+    const floor = show.floor ?? { halfWidth: 18, halfDepth: 7.875 };
+    for (const v of [floor.halfWidth, floor.halfDepth, 2.625]) w.float(v);
     for (const v of [413, 2, 4, 4, 2]) w.int(v);
     w.float(7.5);
     w.float(7.5);
@@ -451,7 +472,7 @@ function trailer(w: Writer, show: SynthShow) {
     for (const v of [43, 0, 1, 0, 0, 0, 0]) w.int(v);
     w.float(0);
     w.int(1);
-    w.float(-7.875);
+    w.float(-floor.halfDepth);
     for (const v of [0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 12, 0, 1]) {
         w.int(v);
     }
@@ -466,7 +487,7 @@ function trailer(w: Writer, show: SynthShow) {
                     w.int(set.subsets.length);
                     w.int(0);
                     for (const s of set.subsets) {
-                        w.ptr("Subset", 6, false, () => {
+                        w.ptr("Subset", show.olderWriter ? 5 : 6, false, () => {
                             w.int(s.counts);
                             w.int(0);
                             w.double(0.08);
@@ -489,8 +510,8 @@ function trailer(w: Writer, show: SynthShow) {
                             w.obj("SubsetAudio", 1, () => {
                                 w.str("None");
                                 w.str("None");
-                                w.int(0);
                             });
+                            if (!show.olderWriter) w.int(0);
                         });
                     }
                 });

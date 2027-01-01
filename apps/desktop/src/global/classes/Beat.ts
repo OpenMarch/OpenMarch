@@ -29,6 +29,8 @@ interface Beat {
     readonly index: number;
     /** The timestamp of this beat in seconds from the start of the show */
     readonly timestamp: number;
+    /** A fermata: one held count, whose length isn't the tempo */
+    readonly fermata?: boolean;
 }
 export default Beat;
 
@@ -69,6 +71,7 @@ export const fromDatabaseBeat = (
         notes: beat.notes,
         index,
         timestamp,
+        ...(beat.tempo_hold === 1 && { fermata: true }),
     };
 };
 
