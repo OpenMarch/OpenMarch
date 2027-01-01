@@ -271,7 +271,7 @@ test.describe("touch layout", () => {
         ).toBeCloseTo(width, 0);
     });
 
-    test("where the start flag, the playhead and the loop's start sit on the selected page's flags, a finger right on them takes the line", async ({
+    test("where lines sit on the selected page's flags, a finger takes the start flag and the loop's start, but the page's own flag over the playhead (#1468)", async ({
         show,
     }) => {
         const { page } = show;
@@ -300,15 +300,22 @@ test.describe("touch layout", () => {
         await goToPage(page, PAGE_START);
         await expect.poll(() => startFlagX(page)).toBeCloseTo(flag, 0);
 
-        // The playhead's line, over the page's end flag
+        // The playhead's line, over the page's own flag, where selecting it parked the playhead
         const line = await centerX(page.getByTestId("timeline-playhead"));
         const playhead = await playheadAt(page);
         f = await finger(page);
         await f.down({ x: line, y: gripY });
         await f.move(-50);
-        await expect.poll(() => playheadAt(page)).not.toBe(playhead);
-        await expect(readout).toBeHidden();
+        await expect(readout).toBeVisible();
+        expect(await playheadAt(page), "the playhead stayed").toBe(playhead);
+        // Brought back, it writes nothing
+        await f.move(50);
         await f.up();
+        await expect(readout).toBeHidden();
+        expect(await width()).toBeCloseTo(before, 0);
+        // Off the flag's hit area the line still drags the playhead
+        await drag(page, { x: line, y: await bareY(page) }, -50);
+        await expect.poll(() => playheadAt(page)).not.toBe(playhead);
         expect(await width()).toBeCloseTo(before, 0);
         await goToPage(page, PAGE_START);
 

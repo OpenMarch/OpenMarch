@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-    attachSelectedClipEdgePress,
+    attachSelectedEdgePress,
     attachTimelineGestures,
     fingerDragSlop,
     findTouchHit,
     isTouchContextMenu,
-    selectedClipEdgeUnderLine,
+    selectedEdgeUnderLine,
     TimelineGestures,
     timelineNavigation,
     timelineTouchRegion,
@@ -778,7 +778,7 @@ describe("touch hit areas (tablet 3.3)", () => {
         clip.setAttribute("data-timeline-interactive", "true");
         clip.getBoundingClientRect = () => rectOf(40, 100, 40, 60);
         const handle = document.createElement("span");
-        if (selected) handle.setAttribute("data-selected-clip-edge", "");
+        if (selected) handle.setAttribute("data-selected-edge", "");
         handle.getBoundingClientRect = () => rectOf(...at.handle, 40, 60);
         clip.append(handle);
         viewport.append(clip);
@@ -804,13 +804,13 @@ describe("touch hit areas (tablet 3.3)", () => {
                 const { handle, line, at } = mountEdge(true);
                 const stack = document.elementsFromPoint(at.on, 50);
                 expect(stack[0]).toBe(line);
-                expect(selectedClipEdgeUnderLine(line, stack)).toBe(handle);
+                expect(selectedEdgeUnderLine(line, stack)).toBe(handle);
             });
 
             it("stays the line's on an unselected clip's edge, and off the handle", () => {
                 const unselected = mountEdge(false);
                 expect(
-                    selectedClipEdgeUnderLine(
+                    selectedEdgeUnderLine(
                         unselected.line,
                         document.elementsFromPoint(unselected.at.on, 50),
                     ),
@@ -823,7 +823,7 @@ describe("touch hit areas (tablet 3.3)", () => {
                     [at.on, 20],
                 ] as const)
                     expect(
-                        selectedClipEdgeUnderLine(
+                        selectedEdgeUnderLine(
                             line,
                             document.elementsFromPoint(x, y),
                         ),
@@ -833,7 +833,7 @@ describe("touch hit areas (tablet 3.3)", () => {
             it("stays where it landed when no line is on top, or another control is between", () => {
                 const { viewport, handle, line, at } = mountEdge(true);
                 expect(
-                    selectedClipEdgeUnderLine(
+                    selectedEdgeUnderLine(
                         handle,
                         document.elementsFromPoint(at.on, 50).slice(1),
                     ),
@@ -842,7 +842,7 @@ describe("touch hit areas (tablet 3.3)", () => {
                 chip.getBoundingClientRect = () => rectOf(...at.chip, 40, 60);
                 viewport.insertBefore(chip, line);
                 expect(
-                    selectedClipEdgeUnderLine(
+                    selectedEdgeUnderLine(
                         line,
                         document.elementsFromPoint(at.on, 50),
                     ),
@@ -858,7 +858,7 @@ describe("touch hit areas (tablet 3.3)", () => {
                 line.addEventListener("pointerdown", (event) =>
                     downs.push(`line ${(event as PointerEvent).pointerType}`),
                 );
-                const detach = attachSelectedClipEdgePress(viewport);
+                const detach = attachSelectedEdgePress(viewport);
                 line.dispatchEvent(
                     fingerEvent("pointerdown", 1, at.on, 50, "mouse"),
                 );
@@ -884,7 +884,7 @@ describe("touch hit areas (tablet 3.3)", () => {
                     downs.push("handle"),
                 );
                 line.addEventListener("pointerdown", () => downs.push("line"));
-                const detach = attachSelectedClipEdgePress(viewport);
+                const detach = attachSelectedEdgePress(viewport);
                 for (const key of ["ctrlKey", "metaKey"] as const) {
                     const press = fingerEvent(
                         "pointerdown",
@@ -902,7 +902,7 @@ describe("touch hit areas (tablet 3.3)", () => {
 
             it("focuses the clip, not the line, on the press's mouse down", () => {
                 const { viewport, clip, line, at } = mountEdge(true);
-                const detach = attachSelectedClipEdgePress(viewport);
+                const detach = attachSelectedEdgePress(viewport);
                 line.dispatchEvent(
                     fingerEvent("pointerdown", 1, at.on, 50, "mouse"),
                 );
@@ -919,6 +919,39 @@ describe("touch hit areas (tablet 3.3)", () => {
             });
         },
     );
+
+    it("a mouse's press where the playhead sits on the selected page's flag goes to the flag, which takes focus; another page's leaves it to the line (#1468)", () => {
+        for (const selected of [true, false]) {
+            document.body.replaceChildren();
+            const { viewport } = mount();
+            const flag = document.createElement("button");
+            flag.setAttribute("data-timeline-interactive", "true");
+            if (selected) flag.setAttribute("data-selected-edge", "");
+            flag.getBoundingClientRect = () => rectOf(94, 106, 16, 42);
+            const line = document.createElement("button");
+            line.setAttribute("data-timeline-scrub", "true");
+            line.setAttribute("data-timeline-line", "");
+            line.getBoundingClientRect = () => rectOf(94, 106);
+            viewport.append(flag, line);
+            const downs: string[] = [];
+            flag.addEventListener("pointerdown", () => downs.push("flag"));
+            line.addEventListener("pointerdown", () => downs.push("line"));
+            const detach = attachSelectedEdgePress(viewport);
+            line.dispatchEvent(fingerEvent("pointerdown", 1, 100, 30, "mouse"));
+            line.dispatchEvent(
+                new MouseEvent("mousedown", {
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            );
+            expect(downs).toEqual([selected ? "flag" : "line"]);
+            expect(document.activeElement === flag).toBe(selected);
+            // Below the page row the line keeps its press
+            line.dispatchEvent(fingerEvent("pointerdown", 2, 100, 80, "mouse"));
+            expect(downs.at(-1)).toBe("line");
+            detach();
+        }
+    });
 
     it("sends a finger's press near a target on to it, with its click; a mouse's stays where it landed", () => {
         const { viewport, bare } = mount();

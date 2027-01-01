@@ -1,6 +1,6 @@
 import { flagFitsAt, pagesWithFlagAt } from "@/db-functions/pageFlagPlaces";
 import { fingerDragSlop } from "./timelineGestures";
-import { touchGrabOffset } from "./touchTargets";
+import { centerClientX, touchGrabOffset } from "./touchTargets";
 import { TouchHitArea } from "./TouchHitArea";
 import { snapEdgeBeat, stepOffForbidden } from "./timelineEdgeSnap";
 import clsx from "clsx";
@@ -51,8 +51,10 @@ import type {
  * - **Touch** (tablet plan 3.3): in the touch layout each grip has a 44px hit area straddling its
  *   page line, from the page row's top down (the headroom stays the flags' tops'), and the
  *   selected page's two grips are drawn (a finger can't hover) and win where hit areas overlap.
- *   A grip under the start flag or the playhead has none: the line wins, as for a mouse. A
- *   finger's drag keeps the offset it grabbed the line at.
+ *   A finger's drag keeps the offset it grabbed the line at.
+ * - **Under a line** (UI-21, #1468): selecting a page parks the playhead on its flag, so the selected
+ *   page's own flag takes the press from the line, for a mouse (`data-selected-edge`) and a finger
+ *   (`overLines`). On any other flag the line wins, and the grip has no finger hit area.
  */
 
 /**
@@ -550,6 +552,14 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
             return;
         }
         cancel(element);
+        // A click on the line parked on the selected page's flag changes nothing, as before the flag
+        // took its press: the flag's right half would select the next page
+        if (
+            element.hasAttribute("data-selected-edge") &&
+            lineBeats.some((line) => Math.round(line) === current.pickedUpAt) &&
+            Math.abs(event.clientX - centerClientX(element)) <= GRIP_WIDTH / 2
+        )
+            return;
         // A click: the box on the side of the flag that was pressed
         const index = boxes.findIndex((b) => b.page.id === current.pageId);
         const box = boxes[index];
@@ -609,11 +619,12 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 const beat = dragging ? preview.beat : range.endBeatIndex;
                 // The selected page's own flag, or the flag it starts at
                 const next = boxes[index + 1]?.page.id;
+                const ownSelected = selectedIds.has(String(page.id));
                 const ofSelected =
-                    selectedIds.has(String(page.id)) ||
+                    ownSelected ||
                     (next !== undefined && selectedIds.has(String(next)));
-                // Where a line is on a flag the line wins (UI-21), for a finger too: move the
-                // line off to drag the flag
+                // Where a line is on a flag the line wins (UI-21), for a finger too, except on the
+                // selected page's own flag, where selecting it parked the playhead (#1468)
                 const underLine = lineBeats.some(
                     (line) => Math.round(line) === beat,
                 );
@@ -628,6 +639,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                         beatCount={beatCount}
                         dragging={dragging}
                         ofSelected={ofSelected}
+                        ownSelected={ownSelected}
                         underLine={underLine}
                         pixelsPerBeat={
                             !dragging && isOffScreen(beat, beat)
@@ -693,6 +705,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     beatCount,
     dragging,
     ofSelected,
+    ownSelected,
     underLine,
     pixelsPerBeat: drawnPixelsPerBeat,
     onPointerDown,
@@ -712,7 +725,10 @@ const PageFlagGrip = memo(function PageFlagGrip({
     beat: number;
     beatCount: number;
     dragging: boolean;
+    /** The flag at either end of the selected page */
     ofSelected: boolean;
+    /** The selected page's own flag, at its end */
+    ownSelected: boolean;
     underLine: boolean;
     /** Null while the grip is off screen (`useIsOffScreen`): it is parked */
     pixelsPerBeat: number | null;
@@ -737,6 +753,8 @@ const PageFlagGrip = memo(function PageFlagGrip({
             data-testid="timeline-page-flag-grip"
             data-page-id={page.id}
             data-selected-page={ofSelected || undefined}
+            // A press on a line here is this grip's (`attachSelectedEdgePress`, #1468)
+            data-selected-edge={ownSelected ? "" : undefined}
             data-timeline-interactive="true"
             // Its arrow keys move the flag, not the selected marchers (UI-14's marker)
             data-timeline-own-keys="true"
@@ -760,7 +778,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
             // `!`: the shared `button { cursor: pointer }` sits outside any CSS layer, so it beats any
             // cursor utility on a button without it. Under the start flag (z-40) and the
             // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
-            // owner 2026-10-14), so move the line off to drag the flag
+            // owner 2026-10-14), except on the selected page's own flag (`data-selected-edge`)
             className={clsx(
                 "group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2",
                 drawnPixelsPerBeat === null && PARKED_CLASS,
@@ -791,11 +809,12 @@ const PageFlagGrip = memo(function PageFlagGrip({
                           ),
                 )}
             />
-            {!underLine && (
+            {(ownSelected || !underLine) && (
                 // Straddles the line, from the page row's top down: the headroom
                 // above is the flags' tops' and the loop ends' (UI-20)
                 <TouchHitArea
                     selected={ofSelected}
+                    overLines={ownSelected}
                     className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
                 />
             )}

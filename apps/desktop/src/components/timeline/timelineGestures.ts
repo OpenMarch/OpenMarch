@@ -829,22 +829,23 @@ export function findTouchHit(
 }
 
 /**
- * The selected clip's edge handle a mouse's press on a line belongs to (#593), or null to leave it
- * on the line. `target` is where the press landed and `stack` what's under it, topmost first
- * (`elementsFromPoint`). Selecting a move parks the start flag on its start and the playhead on its
- * end, and both lines are painted over the clip rows (UI-21), so the press lands on a line: when a
- * handle of the selected clip (`data-selected-clip-edge`) is the first control under the lines, it
- * takes the press. Any other control there (an unselected clip's edge, a page flag's grip) leaves
- * it to the line.
+ * The selected clip's or page's edge a mouse's press on a line belongs to (#593, #1468), or null to
+ * leave it on the line. `target` is where the press landed and `stack` what's under it, topmost
+ * first (`elementsFromPoint`). Selecting a move parks the start flag on its start and the playhead
+ * on its end, and selecting a page parks the playhead on its flag. Both lines are painted over the
+ * clip rows and the page row (UI-21), so the press lands on a line: when a handle of the selected
+ * clip or the selected page's own flag (`data-selected-edge`) is the first control under the lines,
+ * it takes the press. Any other control there (an unselected clip's edge, another page's flag)
+ * leaves it to the line.
  */
-export function selectedClipEdgeUnderLine(
+export function selectedEdgeUnderLine(
     target: Element,
     stack: readonly Element[],
 ): HTMLElement | null {
     if (!target.closest(TIMELINE_LINE_SELECTOR)) return null;
     for (const element of stack) {
         if (element.closest(TIMELINE_LINE_SELECTOR)) continue;
-        const handle = element.closest(SELECTED_CLIP_EDGE_SELECTOR);
+        const handle = element.closest(SELECTED_EDGE_SELECTOR);
         if (handle instanceof HTMLElement) return handle;
         if (element.closest(TIMELINE_CONTROL_SELECTOR)) return null;
     }
@@ -852,15 +853,15 @@ export function selectedClipEdgeUnderLine(
 }
 
 const TIMELINE_LINE_SELECTOR = "[data-timeline-line]";
-const SELECTED_CLIP_EDGE_SELECTOR = "[data-selected-clip-edge]";
+const SELECTED_EDGE_SELECTOR = "[data-selected-edge]";
 
 /**
  * Sends a mouse's or pen's press on the start flag's or the playhead's line to the selected clip's
- * start or end handle under it (`selectedClipEdgeUnderLine`, #593), before the timeline's own
- * handlers see it (capture phase); the line never hears it. A finger's press is the gesture
+ * start or end handle, or the selected page's flag, under it (`selectedEdgeUnderLine`, #593,
+ * #1468), before the timeline's own handlers see it (capture phase); the line never hears it. A finger's press is the gesture
  * adapter's, whose hit areas rank the same way (`pickTouchTarget`). Returns the detach.
  */
-export function attachSelectedClipEdgePress(viewport: HTMLElement): () => void {
+export function attachSelectedEdgePress(viewport: HTMLElement): () => void {
     const sent = new WeakSet<Event>();
     /** A press sent on: its mouse down mustn't focus the line */
     let pressed: Element | null = null;
@@ -877,7 +878,7 @@ export function attachSelectedClipEdgePress(viewport: HTMLElement): () => void {
             !event.target.closest(TIMELINE_LINE_SELECTOR)
         )
             return;
-        const handle = selectedClipEdgeUnderLine(
+        const handle = selectedEdgeUnderLine(
             event.target,
             viewport.ownerDocument.elementsFromPoint?.(
                 event.clientX,
@@ -892,16 +893,17 @@ export function attachSelectedClipEdgePress(viewport: HTMLElement): () => void {
         if (press.defaultPrevented) event.preventDefault();
         pressed = handle;
     };
-    // The line is a button: its mouse down would focus it. The clip the handle is in takes focus,
-    // as a press on the handle itself gives it
+    // The line is a button: its mouse down would focus it. The clip the handle is in, or the flag's
+    // grip, takes focus, as a press on the handle itself gives it
     const onMouseDown = (event: MouseEvent) => {
         const handle = pressed;
         pressed = null;
         if (!handle) return;
         event.preventDefault();
         event.stopPropagation();
-        const clip = handle.closest("button");
-        if (clip instanceof HTMLElement) clip.focus({ preventScroll: true });
+        const control = handle.closest("button");
+        if (control instanceof HTMLElement)
+            control.focus({ preventScroll: true });
     };
     viewport.addEventListener("pointerdown", onPointerDown, { capture: true });
     viewport.addEventListener("mousedown", onMouseDown, { capture: true });
