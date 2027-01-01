@@ -191,6 +191,7 @@ export async function rippleTrailInTransaction(
         order.map((i) => starts[i]!),
     );
     if (problem) refuse(problem);
+    // For who takes which spot, which kept corners don't change; `followTrailInTransaction` reads them
     const plan = planRipple(
         order.map((i) => starts[i]!),
         form,

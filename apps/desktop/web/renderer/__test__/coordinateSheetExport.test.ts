@@ -104,6 +104,20 @@ describe("coordinate sheet export on the web", () => {
         ]);
     });
 
+    it("leaves the section folder out of a single PDF's name", async () => {
+        const { deps, handlers } = setup();
+        const { path } = await handlers.exportSheets(
+            request({
+                organizeBySection: true,
+                sheets: [sheet("T1", "Brass")],
+            }),
+        );
+        await handlers.deliver(path);
+        expect(vi.mocked(deps.download).mock.calls[0][0].name).toBe(
+            "Fall Show-2026-01-15-T1.pdf",
+        );
+    });
+
     it("zips every PDF when their names would be the same", async () => {
         const { zipPaths } = await import("../coordinateSheetRender");
         const { deps, lib, handlers } = setup();
