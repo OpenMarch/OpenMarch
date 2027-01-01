@@ -426,6 +426,8 @@ export const toTimelineMoves = (
  * the page first (set to previous page).
  */
 export interface TimelineNeighborPageRequest {
+    /** Its undo step remembers who was selected as the action was chosen (`forEditAskedNow`) */
+    database: DbConnection;
     target: TimelineEditTarget;
     moves: TimelineMarcherMove[];
     clearPage: boolean;

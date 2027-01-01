@@ -9,11 +9,13 @@ import {
     saveShapeRecipeInTransaction,
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
+import { performHistoryAction } from "@/db-functions/history";
 import { setLocked } from "@/db-functions/lockedItems";
 import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { NO_KEYS } from "@/input/modifierRoles";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     displayedBeat,
     useTimelineSelectionStore,
@@ -194,6 +196,7 @@ afterEach(() => {
     stopTimelineResolver();
     setShapeField(null);
     selection.now = [];
+    setSelectedMarchers([]);
     useIsolationPlanStore.setState({ current: null });
     useBoxSelectionStore.setState({ selected: null, inside: null });
     useSavingBoxStore.setState({ box: null, beats: [] });
@@ -223,6 +226,21 @@ describeDbTests("a placed shape while its save is under way", (it) => {
         expect(useTimelineSelectionStore.getState().playheadBeat).toBe(
             PAGE3.end,
         );
+    });
+
+    it("is undone to who was selected as it was edited, though the selection changed before the save ran", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE2);
+        const other = resolver().marcherIds()[4];
+        setSelectedMarchers([...ids, other].map((id) => ({ id })) as never);
+        const saved = edit(shownAt(PAGE2.end), 4);
+        setSelectedMarchers([]);
+        await saved;
+        const undo = await performHistoryAction("undo", db);
+        expect(undo.marcherIdsToSelect).toEqual(new Set([...ids, other]));
     });
 
     it("is shown at the beat it was edited at and the beat the edit lands on", async ({

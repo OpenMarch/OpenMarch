@@ -3,6 +3,7 @@ import { db as appDb } from "@/global/database/db";
 import tolgee from "@/global/singletons/Tolgee";
 import {
     afterHistoryCommit,
+    selectedNow,
     setStepDefaults,
     withTimelineWriteLock,
 } from "@/db-functions/history";
@@ -505,6 +506,7 @@ export async function runCommand<P extends Record<string, unknown>>(
 
     // Taken first: everything the command reads comes after it
     const revisionAtStart = showRevision();
+    const selection = selectedNow();
     if (signal?.aborted)
         return outcome(
             refuse("cancelled", tolgee.t("commands.refusals.cancelled")),
@@ -536,6 +538,7 @@ export async function runCommand<P extends Record<string, unknown>>(
             pageId: stepPageOf(command, parsed.data),
         },
         signal,
+        selection,
         onStep: (recorded) => {
             if (recorded.stepId) step = recorded.stepId;
             // Called inside the history lock, just before this write's own change notice

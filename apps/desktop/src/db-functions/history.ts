@@ -18,7 +18,10 @@ import {
     closeUndoGroupInTransaction,
     openUndoGroupInTransaction,
 } from "./historyBookkeeping";
-import { timelineHistoryFocus } from "./timelineHistoryFocus";
+import {
+    timelineHistoryFocus,
+    type TimelineHistoryFocus,
+} from "./timelineHistoryFocus";
 import {
     keepHeldMarksTrueInTransaction,
     readHeldUpkeepBefore,
@@ -76,6 +79,8 @@ export interface TransactionWithHistoryOptions<T> {
     readonly onStep?: (step: HistoryStep) => void;
     readonly signal?: AbortSignal;
     readonly joinEntry?: JoinedEntry;
+    /** Who was selected as the edit was asked for; who is as it's called when left out */
+    readonly selection?: readonly number[];
 }
 
 /** The undo entry an edit joins, while it is still the latest (`amendLatestUndoEntry`) */
@@ -118,6 +123,28 @@ export function setStepLabel(db: DbConnection, label: string): void {
     const defaults = stepDefaults.get(db);
     if (!defaults?.step) return;
     stepDefaults.set(db, { ...defaults, step: { ...defaults.step, label } });
+}
+
+/** The marchers selected now, for a step to remember */
+export const selectedNow = (): readonly number[] =>
+    getSelectedMarchers().map((m) => m.id);
+
+/**
+ * `db` for one edit asked for now and written later, after a queue or reads: its step remembers
+ * who is selected now, whoever is by the time it's written. Call it before anything is awaited.
+ */
+export function forEditAskedNow(db: DbConnection): DbConnection {
+    // Its own object, as step defaults are kept by connection
+    const own = new Proxy(db, {
+        get(target, prop) {
+            const value = Reflect.get(target, prop, target) as unknown;
+            return typeof value === "function"
+                ? (value as (...args: unknown[]) => unknown).bind(target)
+                : value;
+        },
+    });
+    setStepDefaults(own, { ...stepDefaults.get(db), selection: selectedNow() });
+    return own;
 }
 
 function withStepDefaults<T>(
@@ -348,8 +375,8 @@ export const transactionWithHistory = async <T>(
     givenOptions: TransactionWithHistoryOptions<T> = {},
 ): Promise<T> => {
     const options = withStepDefaults(db, givenOptions);
-    // As the edit is asked for: it may wait its turn while the selection moves on
-    const selection = getSelectedMarchers().map((m) => m.id);
+    // Now, not in its turn: the selection may move on while it waits for the lock
+    const selection = options.selection ?? selectedNow();
     // eslint-disable-next-line max-lines-per-function
     async function runLockedTransactionWithHistory(): Promise<T> {
         let drained: ChangeBatch | undefined;
@@ -1453,15 +1480,19 @@ export async function performHistoryAction(
 /**
  * Who an undo or redo selects: the marchers selected when the edit was made, so those it left where
  * they stood (a curve's ends, Distribute's outer two) stay selected with the rest. Only when they
- * include everyone the action changed; otherwise the changed marchers themselves.
+ * include everyone the action changed, on any page; otherwise the marchers it changed on the page it
+ * goes to. Nobody when it changed no marcher there.
  */
-export function selectionToRestore(
-    changed: Set<number> | undefined,
+function selectionToRestore(
+    focus: TimelineHistoryFocus | undefined,
     atEdit: readonly number[] | undefined,
 ): Set<number> | undefined {
-    if (!changed || !atEdit) return changed;
+    const changed = focus?.marcherIdsToSelect;
+    if (!focus || !changed || !atEdit) return changed;
     const selected = new Set(atEdit);
-    return [...changed].every((id) => selected.has(id)) ? selected : changed;
+    for (const marcherIds of focus.marcherIdsByPageId.values())
+        for (const id of marcherIds) if (!selected.has(id)) return changed;
+    return selected;
 }
 
 async function performHistoryActionUnlocked(
@@ -1502,7 +1533,7 @@ async function performHistoryActionUnlocked(
     return {
         pageIdToGoTo: timelineFocus?.pageIdToGoTo,
         marcherIdsToSelect: selectionToRestore(
-            timelineFocus?.marcherIdsToSelect,
+            timelineFocus,
             response.selection,
         ),
         queriesToInvalidate,

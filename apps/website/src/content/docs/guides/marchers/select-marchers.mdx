@@ -48,8 +48,6 @@ Most tools act on the selected marchers: moving, aligning, placing them in a sha
 - <Kbd keys="Shift" gesture="click" /> a marcher to add it to the selection, or to take it out if it's already selected.
 - Click empty field, or press <Kbd action="cancelAlignmentUpdates" />, to clear the selection.
 
-Undo and redo select the marchers you had selected when you made the change, including any that stayed where they were. If the change moved someone else too, or was made before you last opened the show, they select the marchers it changed.
-
 ## Drag a box
 
 Drag on empty field to draw a box. Every marcher whose dot the box touches is selected, and the previous selection is cleared. While you drag, each marcher the box will take gets a small square, and the number of marchers shows by the pointer.
@@ -141,6 +139,10 @@ A locked marcher can't be clicked, boxed, lassoed or selected with <Ui k="action
 To select or move them again, right-click one and choose <Ui k="actions.items.unlockNamed" values={{ name: "MR1" }} />. You can also turn <Ui k="props.lockLabel" /> off where you [edit the marcher](/guides/marchers/add-marchers/#edit-a-marcher).
 
 The players a [front ensemble preset](/guides/3d-view/front-ensemble/) adds start locked at their instruments. Everyone else starts unlocked. Props lock the same way; see [Lock a prop](/guides/3d-view/props/#lock-a-prop).
+
+## Undo and redo
+
+Undoing or redoing a change to marchers selects everyone you had selected when you made it, including any who stayed where they were. If it changed someone else too, was made by an [agent](/guides/workspace/agents/), or was made before you last opened the show, the marchers it changed are selected instead.
 
 ## On a tablet
 
