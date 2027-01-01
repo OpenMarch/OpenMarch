@@ -136,8 +136,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.count != '0'
     runs-on: ubuntu-latest
-    # A shard is at most about 20 still-equivalents, up to 2 minutes each, and recorded twice
-    # if everything changed: about 15 to set up, 65 and 55 for the two recordings. The step
+    # A shard of a full run is about 35 minutes of recording, or one long 3D View clip of about
+    # 55, done twice if everything changed: about 15 to set up, 65 for each recording. The step
     # limits leave time to compare and upload what's done; shots they cut off are "not recorded".
     timeout-minutes: 170
     strategy:
@@ -209,7 +209,7 @@ jobs:
       # Software drawing and animations don't give the same pixels every run: a change counts
       # only if a second recording agrees with the first
       - name: Record the changed shots again
-        timeout-minutes: 55
+        timeout-minutes: 65
         working-directory: apps/desktop
         # Whether this worked is confirm's call: it checks every change has a second result
         continue-on-error: true
