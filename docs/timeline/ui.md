@@ -794,8 +794,8 @@ from it. The spec still wins on the model; this file decides presentation.
     move's start and end handles are the exception (#593). Selecting a move parks the start flag on
     its start and the playhead on its end, so there the handles win over both lines, for a mouse
     and a finger. The selected page's own flag is the other (owner, 2027-01-01, #1468): selecting a
-    page parks the playhead on it, so dragging there moves the flag, and a click there changes
-    nothing. The start flag, on the flag before the selected page, still takes its press. Off the handles, the lines still take the press, at those counts too. A Ctrl or
+    page parks the playhead on it, so dragging there, in the page row, moves the flag, and a
+    click there changes nothing. Below the row the playhead keeps its press. The start flag, on the flag before the selected page, still takes its press. Off the handles, the lines still take the press, at those counts too. A Ctrl or
     Cmd press stays with the line.
   - **Afterwards.** A selected move's start flag and playhead follow its new start and end; an
     isolated move keeps the playhead unless it was on the end. A playhead or start flag on a moved

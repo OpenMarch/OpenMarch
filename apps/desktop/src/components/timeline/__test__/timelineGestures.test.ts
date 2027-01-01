@@ -920,7 +920,7 @@ describe("touch hit areas (tablet 3.3)", () => {
         },
     );
 
-    it("a mouse's press where the playhead sits on the selected page's flag goes to the flag, which takes focus; another page's leaves it to the line (#1468)", () => {
+    it("a mouse's press where the playhead sits on the selected page's flag goes to the flag, and focus stays where it was; another page's leaves it to the line (#1468)", () => {
         for (const selected of [true, false]) {
             document.body.replaceChildren();
             const { viewport } = mount();
@@ -945,7 +945,7 @@ describe("touch hit areas (tablet 3.3)", () => {
                 }),
             );
             expect(downs).toEqual([selected ? "flag" : "line"]);
-            expect(document.activeElement === flag).toBe(selected);
+            expect(document.activeElement).toBe(document.body);
             // Below the page row the line keeps its press
             line.dispatchEvent(fingerEvent("pointerdown", 2, 100, 80, "mouse"));
             expect(downs.at(-1)).toBe("line");

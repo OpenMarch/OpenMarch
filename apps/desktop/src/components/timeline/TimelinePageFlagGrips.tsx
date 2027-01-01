@@ -54,7 +54,7 @@ import type {
  *   A finger's drag keeps the offset it grabbed the line at.
  * - **Under a line** (UI-21, #1468): selecting a page parks the playhead on its flag, so the selected
  *   page's own flag takes the press from the line, for a mouse (`data-selected-edge`) and a finger
- *   (`overLines`). On any other flag the line wins, and the grip has no finger hit area.
+ *   (`overLines`), in the page row only. A click there changes nothing, focus included. On any other flag the line wins, and the grip has no finger hit area.
  */
 
 /**
@@ -810,12 +810,16 @@ const PageFlagGrip = memo(function PageFlagGrip({
                 )}
             />
             {(ownSelected || !underLine) && (
-                // Straddles the line, from the page row's top down: the headroom
-                // above is the flags' tops' and the loop ends' (UI-20)
+                // Straddles the line, from the page row's top down: the headroom above is the flags'
+                // tops' and the loop ends' (UI-20). Under a line it stops at the row's bottom, so
+                // below the row the line, hold ends and keyframes keep their presses (#1468)
                 <TouchHitArea
                     selected={ofSelected}
                     overLines={ownSelected}
-                    className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
+                    className={clsx(
+                        "touch:block pointer-events-auto absolute top-0 left-1/2 hidden w-44 -translate-x-1/2",
+                        underLine ? "h-full" : "h-44",
+                    )}
                 />
             )}
         </button>

@@ -313,7 +313,14 @@ test.describe("touch layout", () => {
         await f.up();
         await expect(readout).toBeHidden();
         expect(await width()).toBeCloseTo(before, 0);
-        // Off the flag's hit area the line still drags the playhead
+        // Just below the page row, on the measure numbers, the line still drags the playhead
+        const row = (await grips.first().boundingBox())!;
+        await drag(page, { x: line, y: row.y + row.height + 6 }, -50);
+        await expect.poll(() => playheadAt(page)).not.toBe(playhead);
+        expect(await width()).toBeCloseTo(before, 0);
+        await goToPage(page, PAGE_START);
+        await expect.poll(() => playheadAt(page)).toBe(playhead);
+        // And so it does on the bare track
         await drag(page, { x: line, y: await bareY(page) }, -50);
         await expect.poll(() => playheadAt(page)).not.toBe(playhead);
         expect(await width()).toBeCloseTo(before, 0);

@@ -293,6 +293,10 @@ for (const editorMode of ["basic", "expert"] as const)
             await page.mouse.click(line + 1, y);
             await page.waitForTimeout(300);
             expect(await playheadAt(page)).toBe(playhead);
+            // Nor does it leave the arrow keys on the flag
+            await page.keyboard.press("ArrowLeft");
+            await page.waitForTimeout(300);
+            expect(await countsOf(page, index)).toBe(before[0]);
 
             // Two counts earlier (Alt: on any count), so it fits whatever the next page's length
             await page.keyboard.down("Alt");

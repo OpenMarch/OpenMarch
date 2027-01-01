@@ -893,8 +893,9 @@ export function attachSelectedEdgePress(viewport: HTMLElement): () => void {
         if (press.defaultPrevented) event.preventDefault();
         pressed = handle;
     };
-    // The line is a button: its mouse down would focus it. The clip the handle is in, or the flag's
-    // grip, takes focus, as a press on the handle itself gives it
+    // The line is a button: its mouse down would focus it. The clip the handle is in takes focus, as
+    // a press on the handle itself gives it. A page flag's grip, a button itself, doesn't: after a
+    // click there the arrow keys would change the page's counts instead of moving marchers (#1468)
     const onMouseDown = (event: MouseEvent) => {
         const handle = pressed;
         pressed = null;
@@ -902,7 +903,7 @@ export function attachSelectedEdgePress(viewport: HTMLElement): () => void {
         event.preventDefault();
         event.stopPropagation();
         const control = handle.closest("button");
-        if (control instanceof HTMLElement)
+        if (control instanceof HTMLElement && control !== handle)
             control.focus({ preventScroll: true });
     };
     viewport.addEventListener("pointerdown", onPointerDown, { capture: true });
