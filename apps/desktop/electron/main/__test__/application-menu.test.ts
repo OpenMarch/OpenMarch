@@ -36,6 +36,7 @@ const {
     applicationMenuTemplate,
     buildApplicationMenu,
     FILE_CLOSE_ID,
+    FILE_EXPORT_ID,
     VIEW_RELOAD_ID,
 } = await import("../application-menu");
 
@@ -79,6 +80,19 @@ describe("the application menu", () => {
         expect(close?.enabled).toBe(false);
         enabled = true;
         expect(close?.enabled).toBe(true);
+    });
+
+    it("has Export in File on every system, greyed out while no show is open", () => {
+        for (const template of [mac(), other()])
+            expect(labels(template, "File")).toContain("Export…");
+        let enabled = false;
+        const exportItem = buildApplicationMenu({
+            exportEnabled: () => enabled,
+        }).getMenuItemById(FILE_EXPORT_ID);
+        expect(exportItem?.label).toBe("Export…");
+        expect(exportItem?.enabled).toBe(false);
+        enabled = true;
+        expect(exportItem?.enabled).toBe(true);
     });
 
     it("greys out Reload while it would delete a new show, asking each time", () => {

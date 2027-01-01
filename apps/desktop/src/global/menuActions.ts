@@ -65,6 +65,12 @@ export const FILE_MENU_ACTIONS: readonly MenuAction[] = [
     { action: "importDrillIntoShow", labelKey: "menu.file.importDrill" },
 ];
 
+/** File ▸ Export…: opens the Export dialog, as the toolbar's Export does. Greyed out with no show open */
+export const EXPORT_MENU_ACTION: MenuAction = {
+    action: "openExportDialog",
+    labelKey: "menu.file.export",
+};
+
 /**
  * The View menu's timeline lanes (fork #992, `timeline/timelineLanes.ts`): each shows or hides one
  * lane, as its tick in the timeline's Lanes menu does. Unbound by default.
@@ -201,6 +207,7 @@ export const isMenuAction = (action: unknown): action is string =>
     [
         ...PLAYBACK_MENU_ACTIONS,
         ...FILE_MENU_ACTIONS,
+        EXPORT_MENU_ACTION,
         ...VIEW_MENU_ACTIONS,
         ...CHECKED_MENU_ACTIONS,
         ...ROTATE_VIEW_MENU_ACTIONS,

@@ -5455,6 +5455,7 @@
             "open": "Open File",
             "createNew": "Create New",
             "saveAsCopy": "Save As Copy",
+            "export": "Export…",
             "closeFile": "Close File",
             "noDocument": {
                 "title": "Cannot Save or Export",

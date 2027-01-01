@@ -51,6 +51,13 @@ Venue) are ticked items. The main process can't read the renderer's settings, so
   tick, the panel's switch and the palette's Show/Hide name always agree.
 - Clicking an item still sends `menu:action`; the tick changes when the renderer reports back.
 
+## Amendment: File ▸ Export… (2026-12-30)
+
+**File ▸ Export…** (`EXPORT_MENU_ACTION`, on every system) was the one File tab command the app menu
+lacked. It opens the Export dialog, and is greyed out while no show is open. The window keeps its
+File tab on every system, a Mac included, so it looks the same everywhere. Anything added to the
+File tab needs a menu item too.
+
 ## Verification
 
 - `apps/desktop/src/components/timeline/__test__/transportShortcuts.test.ts`: every menu action

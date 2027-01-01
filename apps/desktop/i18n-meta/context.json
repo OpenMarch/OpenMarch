@@ -1486,6 +1486,7 @@
     "menu.file.quit": "Item in the app's File menu on Linux that quits the app (shortcut Ctrl+Q). Use the wording Linux desktops use (Quit).",
     "menu.file.openRecent": "Submenu in the app's File menu listing recently opened shows, newest first. Use the wording the operating system uses (macOS: Open Recent).",
     "menu.file.createNew": "Item in the app's File menu that starts a new show.",
+    "menu.file.export": "Item in the app's File menu that opens the Export dialog: coordinate sheets, drill charts, video and sending the show to phones. Greyed out when no show is open. Keep the ellipsis (a dialog opens next).",
     "menu.file.noDocument.message": "Message of the error dialog shown when Save As Copy is chosen in the File menu while no window is focused, so there is no show to save.",
     "menu.file.noDocument.title": "Title of an error dialog shown when Save As Copy is chosen in the File menu while no window is focused.",
     "menu.file.open": "Item in the app's File menu that opens a show file from disk.",

@@ -1473,6 +1473,9 @@ function showApplicationMenu() {
         recentFiles: (menuRecentFiles ??= getRecentFiles()),
         closeEnabled: () =>
             closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
+        // Export opens in the editor, whichever window is in front
+        exportEnabled: () =>
+            DatabaseServices.databaseIsReady() && !currentNewShowDraftPath,
         // Reloading the editor deletes the draft of a new show being set up
         reloadEnabled: () =>
             !currentNewShowDraftPath ||
