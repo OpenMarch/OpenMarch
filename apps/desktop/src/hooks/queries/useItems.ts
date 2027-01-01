@@ -109,6 +109,8 @@ export const updateItemsMutationOptions = (qc: QueryClient) =>
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: itemKeys.all() });
             void qc.invalidateQueries({ queryKey: marcherKeys.all() });
+            // Another model resizes its Outline (`updateItems`)
+            void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("props.errors.update"), e, variables);

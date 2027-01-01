@@ -18,7 +18,10 @@ import {
     closeUndoGroupInTransaction,
     openUndoGroupInTransaction,
 } from "./historyBookkeeping";
-import { timelineHistoryFocus } from "./timelineHistoryFocus";
+import {
+    timelineHistoryFocus,
+    type TimelineHistoryFocus,
+} from "./timelineHistoryFocus";
 import {
     keepHeldMarksTrueInTransaction,
     readHeldUpkeepBefore,
@@ -43,11 +46,13 @@ import {
     recordGroupsGone,
     recordNewStep,
     recordStepMoved,
+    stepInGroup,
     type HistoryActor,
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
 import { savePendingTyping, typingSettled } from "./pendingTyping";
+import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
 
 export {
     buildHistoryTriggerSql,
@@ -74,6 +79,8 @@ export interface TransactionWithHistoryOptions<T> {
     readonly onStep?: (step: HistoryStep) => void;
     readonly signal?: AbortSignal;
     readonly joinEntry?: JoinedEntry;
+    /** Who was selected as the edit was asked for; who is as it's called when left out */
+    readonly selection?: readonly number[];
 }
 
 /** The undo entry an edit joins, while it is still the latest (`amendLatestUndoEntry`) */
@@ -107,6 +114,11 @@ export function setStepDefaults(
     stepDefaults.set(db, defaults);
 }
 
+/** Ends `setStepDefaults` on `db`: what's written through it later is the person's own edit. */
+export function clearStepDefaults(db: DbConnection): void {
+    stepDefaults.delete(db);
+}
+
 /**
  * Renames the step the next `transactionWithHistory` on `db` makes, keeping who makes it: for a
  * command whose name depends on what it reads (a context token's time selection, say). Does
@@ -116,6 +128,38 @@ export function setStepLabel(db: DbConnection, label: string): void {
     const defaults = stepDefaults.get(db);
     if (!defaults?.step) return;
     stepDefaults.set(db, { ...defaults, step: { ...defaults.step, label } });
+}
+
+/** The marchers selected now, for a step to remember */
+export const selectedNow = (): readonly number[] =>
+    getSelectedMarchers().map((m) => m.id);
+
+/**
+ * `db` for one edit asked for now and written later, after a queue or reads: its step remembers
+ * who is selected now, whoever is by the time it's written. Call it before anything is awaited.
+ * Once that step is made it's as `db` again: a toast the edit left (Keep Page N as before) that
+ * writes later through it makes a step of its own.
+ */
+export function forEditAskedNow(db: DbConnection): DbConnection {
+    // Its own object, as step defaults are kept by connection
+    const own = new Proxy(db, {
+        get(target, prop) {
+            const value = Reflect.get(target, prop, target) as unknown;
+            return typeof value === "function"
+                ? (value as (...args: unknown[]) => unknown).bind(target)
+                : value;
+        },
+    });
+    const defaults = stepDefaults.get(db);
+    setStepDefaults(own, {
+        ...defaults,
+        selection: defaults?.selection ?? selectedNow(),
+        onStep: (step) => {
+            clearStepDefaults(own);
+            defaults?.onStep?.(step);
+        },
+    });
+    return own;
 }
 
 function withStepDefaults<T>(
@@ -258,6 +302,43 @@ function notifyHistoryChange(change: HistoryChange = {}): void {
     }
 }
 
+const rollbackListeners = new Set<(since: number) => void>();
+
+/**
+ * Calls `listener` after every `editTransaction` that fails (each edit, undo and redo is one),
+ * until the returned function unsubscribes it. `since` is when it began (`Date.now()`): it shares its
+ * connection with every read, so one made since may hold rows that were never saved (#907).
+ */
+export function subscribeRollbacks(
+    listener: (since: number) => void,
+): () => void {
+    rollbackListeners.add(listener);
+    return () => rollbackListeners.delete(listener);
+}
+
+/**
+ * `db.transaction` for a write that holds the write lock, telling `subscribeRollbacks` if it fails.
+ * With undo history, use `transactionWithHistory`.
+ */
+export const editTransaction = async <T>(
+    db: DbConnection,
+    func: (tx: DbTransaction) => Promise<T>,
+): Promise<T> => {
+    const since = Date.now();
+    try {
+        return await db.transaction(func);
+    } catch (error) {
+        for (const listener of [...rollbackListeners]) {
+            try {
+                listener(since);
+            } catch (listenerError) {
+                console.error("A rollback listener failed", listenerError);
+            }
+        }
+        throw error;
+    }
+};
+
 /** What the running `transactionWithHistory` does once it commits (`afterHistoryCommit`) */
 let commitCallbacks: (() => void)[] | null = null;
 
@@ -309,6 +390,8 @@ export const transactionWithHistory = async <T>(
     givenOptions: TransactionWithHistoryOptions<T> = {},
 ): Promise<T> => {
     const options = withStepDefaults(db, givenOptions);
+    // Now, not in its turn: the selection may move on while it waits for the lock
+    const selection = options.selection ?? selectedNow();
     // eslint-disable-next-line max-lines-per-function
     async function runLockedTransactionWithHistory(): Promise<T> {
         let drained: ChangeBatch | undefined;
@@ -321,7 +404,7 @@ export const transactionWithHistory = async <T>(
         let stepGroup = 0;
         let bounds: HistoryBounds | undefined;
         // eslint-disable-next-line max-lines-per-function
-        const output = await db.transaction(async (tx) => {
+        const output = await editTransaction(db, async (tx) => {
             let result: T;
             // Renderer-only: a main-process log is an IPC round trip per edit (#1119)
             console.debug(`=========== start ${funcName} ============`);
@@ -429,7 +512,7 @@ export const transactionWithHistory = async <T>(
         });
         historyEpoch++;
         // Only reached once the transaction has committed
-        const step = describeStep(funcName, output, options.step);
+        const step = describeStep(funcName, output, options.step, selection);
         recordNewStep(stepGroup, step, bounds!);
         // First, so its caller has the step whatever follows
         options.onStep?.(step);
@@ -478,6 +561,7 @@ function describeStep<T>(
     operation: string,
     result: T,
     description: StepDescription<T> | undefined,
+    selection: readonly number[],
 ): HistoryStep {
     const actor = description?.actor ?? PERSON;
     let pageId: number | null = null;
@@ -495,6 +579,9 @@ function describeStep<T>(
         stepId: actor.kind === "agent" ? newStepId() : null,
         operation,
         madeAt: Date.now(),
+        ...(actor.kind === "person" && selection.length > 0
+            ? { selection }
+            : {}),
     };
 }
 
@@ -563,6 +650,13 @@ export type HistoryResponse = {
      * timeline rows).
      */
     timelineBatch?: ChangeBatch;
+    /**
+     * The pages before the action, read only when it changed `pages`, to tell which pages it
+     * brought back (#1551).
+     */
+    pageIdsBefore?: ReadonlySet<number>;
+    /** The marchers selected as the edit it undid or redid was made, when that's known */
+    selection?: readonly number[];
 };
 
 /**
@@ -942,6 +1036,10 @@ async function executeHistoryActionUnlocked(
             }
         }
 
+        const pageIdsBefore = tableNames.has(getTableName(schema.pages))
+            ? await readPageIds(db)
+            : undefined;
+
         let error: Error | undefined;
         let committedBatch: ChangeBatch | undefined;
         // Where the group went (its number on the other stack) and the groups left, for historySteps
@@ -958,7 +1056,7 @@ async function executeHistoryActionUnlocked(
             // back and leaves the data, both stacks and the triggers unchanged (spec §6.1): the
             // switch of the triggers to the other stack, the new redo group and its pruning, the
             // replay, the removal of the replayed group, the group refresh and the switch back
-            const drained = await db.transaction(async (tx) => {
+            const drained = await editTransaction(db, async (tx) => {
                 // Switch the triggers so that the replay's inverses go to the other stack. In
                 // undo mode, don't clear the redo table while redoing.
                 if (type === "undo")
@@ -1026,6 +1124,7 @@ async function executeHistoryActionUnlocked(
             throw error;
         }
 
+        const step = stepInGroup(type, currentGroup);
         // The action has committed: its step moves with its group, then deliver its batch
         recordStepMoved(type, currentGroup, movedTo, bounds!);
         if (mergedOnRedo) recordGroupsGone("undo", { group: movedTo });
@@ -1039,6 +1138,8 @@ async function executeHistoryActionUnlocked(
             tableNames,
             sqlStatements,
             timelineBatch: committedBatch,
+            pageIdsBefore,
+            selection: step?.selection,
         };
     } catch (err: any) {
         console.error(err);
@@ -1151,7 +1252,7 @@ async function amendLatestUndoEntryUnlocked<T>(
     func: (tx: DbTransaction) => Promise<T>,
     after?: (tx: DbTransaction, result: T) => Promise<void>,
 ): Promise<{ amended: true; result: T } | { amended: false }> {
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await editTransaction(db, async (tx) => {
         if ((await getLatestUndoEntryTokenInTransaction(tx)) !== token)
             return null;
         const { history_undo } = schema;
@@ -1401,12 +1502,39 @@ export async function performHistoryAction(
     });
 }
 
+const readPageIds = async (db: DB | DbConnection): Promise<Set<number>> => {
+    const rows = await (db as DbTransaction)
+        .select({ id: schema.pages.id })
+        .from(schema.pages)
+        .all();
+    return new Set(rows.map((p) => p.id));
+};
+
+/**
+ * Who an undo or redo selects: the marchers selected when the edit was made, so those it left where
+ * they stood (a curve's ends, Distribute's outer two) stay selected with the rest. Only when they
+ * include everyone the action changed, on any page; otherwise the marchers it changed on the page it
+ * goes to. Nobody when it changed no marcher there.
+ */
+function selectionToRestore(
+    focus: TimelineHistoryFocus | undefined,
+    atEdit: readonly number[] | undefined,
+): Set<number> | undefined {
+    const changed = focus?.marcherIdsToSelect;
+    if (!focus || !changed || !atEdit) return changed;
+    const selected = new Set(atEdit);
+    for (const marcherIds of focus.marcherIdsByPageId.values())
+        for (const id of marcherIds) if (!selected.has(id)) return changed;
+    return selected;
+}
+
 async function performHistoryActionUnlocked(
     type: "undo" | "redo",
     db: DB | DbConnection,
     options: { currentPageId?: number },
 ): Promise<PerformHistoryActionResponse> {
     const response = await executeHistoryActionUnlocked(db, type);
+    const { pageIdsBefore } = response;
     const timelineFocus = response.success
         ? await timelineHistoryFocus(
               db,
@@ -1416,6 +1544,13 @@ async function performHistoryActionUnlocked(
                   beatsChanged: response.tableNames.has(
                       getTableName(schema.beats),
                   ),
+                  restoredPageIds: pageIdsBefore
+                      ? new Set(
+                            [...(await readPageIds(db))].filter(
+                                (id) => !pageIdsBefore.has(id),
+                            ),
+                        )
+                      : undefined,
               },
           )
         : undefined;
@@ -1438,7 +1573,10 @@ async function performHistoryActionUnlocked(
 
     return {
         pageIdToGoTo: timelineFocus?.pageIdToGoTo,
-        marcherIdsToSelect: timelineFocus?.marcherIdsToSelect,
+        marcherIdsToSelect: selectionToRestore(
+            timelineFocus,
+            response.selection,
+        ),
         queriesToInvalidate,
         tableNames: response.tableNames,
         nothingToDo: response.sqlStatements.length === 0,

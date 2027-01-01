@@ -356,6 +356,11 @@ describe("one-liners", () => {
         expect(oneLinerAnswers("box ", ["Box"])).toBeNull();
         expect(oneLinerAnswers("boxes 2", ["Box"])).toBeNull();
     });
+
+    it("start with a name that ends in …, typed or not", () => {
+        for (const query of ["facing: angle 45", "facing: angle… 45"])
+            expect(oneLinerAnswers(query, ["Facing: Angle…"])).toEqual(["45"]);
+    });
 });
 
 describe("commands with typed parameters (an action's `params`)", () => {
@@ -402,6 +407,55 @@ describe("commands with typed parameters (an action's `params`)", () => {
         expect(run).not.toHaveBeenCalled();
         bar.finish(["", "3", "90"]);
         expect(run).toHaveBeenCalledWith({ counts: 8, interval: 3, turn: 90 });
+    });
+
+    it.each([
+        "45",
+        "-45°",
+        "+45",
+        "−45",
+        ".5",
+        "½",
+        "４５",
+        "45 degrees",
+        "4 80",
+        "-",
+        "4.",
+        "0",
+    ])("take a one-liner's numbers, right or not: %s", (typed) => {
+        const { takes } = paramsCommand(["Turn"], params, vi.fn());
+        expect(takes!(typed.split(" "))).toBe(true);
+    });
+
+    it.each(["front", "angle 45", "角度", "/ stop", ": turn"])(
+        "don't take a word, as in a search for another command: %s",
+        (typed) => {
+            const { takes } = paramsCommand(["Turn"], params, vi.fn());
+            expect(takes!(typed.split(" "))).toBe(false);
+        },
+    );
+
+    it("are a one-liner for a number, not in a search for another command", () => {
+        offs.push(
+            registerActionHandler("facingAngle", {
+                run: vi.fn(),
+                isEnabled: () => true,
+            }),
+        );
+        renderBar();
+        const input = openWith("openCommandPalette");
+        // "facing" and "face" are words Facing: Angle… is found by
+        fireEvent.change(input, { target: { value: "facing angle" } });
+        expect(optionLabels()).toEqual([
+            expect.stringMatching(/^Facing: Angle…(?! angle)/),
+        ]);
+        // It isn't one of the directions, so naming one doesn't find it at all
+        fireEvent.change(input, { target: { value: "face front" } });
+        expect(screen.queryAllByRole("option")).toEqual([]);
+        for (const query of ["face 45", "face 45 degrees"]) {
+            fireEvent.change(input, { target: { value: query } });
+            expect(optionLabels()[0]).toContain("Facing: Angle… 45");
+        }
     });
 
     it("pass the answers to the action's handler over its own args", () => {

@@ -4,6 +4,7 @@ import {
     saveShapeRecipeInTransaction,
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
+import { forEditAskedNow } from "@/db-functions/history";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
@@ -26,11 +27,12 @@ export type BoxRewrite = (
         timelineId: number | null,
         written: readonly number[],
     ) => Promise<void | boolean>,
+    database: DbConnection,
 ) => Promise<unknown>;
 
 /** The box's remaining members filled in again by `fill`, as one edit; refused with one locked */
 async function refill(
-    database: DbConnection,
+    db: DbConnection,
     leave: BoxLeave,
     rewrite: BoxRewrite,
     fill: (
@@ -41,6 +43,7 @@ async function refill(
         }[],
     ) => BoxRecipe | null,
 ): Promise<void> {
+    const database = forEditAskedNow(db);
     const out = fill(
         leave.members.map((m: ShapeRecipeMember, i) => ({
             id: m.marcherId,
@@ -75,6 +78,7 @@ async function refill(
                             : undefined,
                 });
             },
+            database,
         );
     } catch (e) {
         toastTimelineError(

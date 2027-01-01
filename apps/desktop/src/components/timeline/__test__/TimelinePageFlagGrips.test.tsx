@@ -762,4 +762,61 @@ describe("page flag grips on a tablet (3.3)", () => {
         // (page 1's flag) has the start flag on it, where the line wins: no hit area
         expect(hits).toEqual([undefined, true]);
     });
+
+    describe("the selected page's own flag, with the playhead parked on it (#1468)", () => {
+        /** Page "1" selected as its box does: the start flag on home's flag, the playhead on its own */
+        const selected = () => {
+            const onSelectionChange = vi.fn();
+            const commit = vi.fn();
+            render(
+                <Timeline
+                    mode="expanded"
+                    beats={BEATS}
+                    pages={PAGES}
+                    measures={[]}
+                    timelines={[]}
+                    showTransport={false}
+                    pixelsPerBeat={10}
+                    playback={{ positionBeat: 9, isPlaying: false }}
+                    selection={{
+                        kind: "range",
+                        range: { startBeatIndex: 1, endBeatIndex: 9 },
+                    }}
+                    onSelectionChange={onSelectionChange}
+                    pageFlagMove={{
+                        limits: async () => LIMITS,
+                        commit,
+                        step: vi.fn(),
+                    }}
+                />,
+            );
+            return { onSelectionChange, commit };
+        };
+
+        it("takes presses from the line, for a mouse and a finger; no other flag does", () => {
+            selected();
+            expect(
+                grips().map((g) => g.hasAttribute("data-selected-edge")),
+            ).toEqual([true, false]);
+            expect(
+                grips().map(
+                    (g) => g.querySelector("[data-touch-over-lines]") !== null,
+                ),
+            ).toEqual([true, false]);
+        });
+
+        it("a click on the line there selects nothing, just beside it the box on that side", () => {
+            const { onSelectionChange, commit } = selected();
+            const flag = grips()[0]!;
+            flag.getBoundingClientRect = () => new DOMRect(74, 0, 12, 26);
+            pointer(flag, "pointerdown", 81);
+            pointer(flag, "pointerup", 81);
+            expect(onSelectionChange).not.toHaveBeenCalled();
+            // A finger's hit area reaches past the line, over the next page's box
+            pointer(flag, "pointerdown", 95);
+            pointer(flag, "pointerup", 95);
+            expect(onSelectionChange).toHaveBeenCalled();
+            expect(commit).not.toHaveBeenCalled();
+        });
+    });
 });

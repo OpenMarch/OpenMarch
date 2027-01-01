@@ -2,9 +2,13 @@ import { useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries";
-import { openEditsFinished } from "@/db-functions/history";
+import {
+    openEditsFinished,
+    withTimelineWriteLock,
+} from "@/db-functions/history";
 import { readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
@@ -181,7 +185,7 @@ export function usePathPenActions(): void {
         }
         const refusal = penRefusal(performers.length);
         if (refusal) {
-            toast.error(refusal, { id: "path-pen" });
+            toast.error(refusal, repeatableToast("path-pen"));
             return;
         }
         // Already drawing this kind of path: P changes nothing
@@ -192,7 +196,7 @@ export function usePathPenActions(): void {
                     "pathways.refusals.playing",
                     "Stop playback to draw a path",
                 ),
-                { id: "path-pen" },
+                repeatableToast("path-pen"),
             );
             return;
         }
@@ -221,7 +225,7 @@ export function usePathPenActions(): void {
                                       "pathways.refusals.twoMoves",
                                       "These marchers are in different moves at the playhead: select marchers of one move to draw a group path",
                                   ),
-                            { id: "path-pen" },
+                            repeatableToast("path-pen"),
                         );
                         return;
                     }
@@ -242,7 +246,7 @@ export function usePathPenActions(): void {
                         "{marcher} has no move at the playhead to draw a path on",
                         { marcher: marcher.drill_number },
                     ),
-                    { id: "path-pen" },
+                    repeatableToast("path-pen"),
                 );
                 return;
             }
@@ -282,7 +286,7 @@ export function usePathPenActions(): void {
                     )
                   : null;
         if (refusal) {
-            toast.error(refusal, { id: "path-pen" });
+            toast.error(refusal, repeatableToast("path-pen"));
             return;
         }
         const ids = performers.map((m) => m.id);
@@ -322,7 +326,8 @@ export function usePathPenActions(): void {
                     wanted,
                 );
                 if (refused) {
-                    if (wanted()) toast.error(refused, { id: "path-pen" });
+                    if (wanted())
+                        toast.error(refused, repeatableToast("path-pen"));
                 } else if (
                     usePathPenStore.getState().session?.follow &&
                     useShapeToolStore.getState().tool
@@ -340,9 +345,10 @@ export function usePathPenActions(): void {
             if (!wanted()) return;
             if ("kind" in target && target.kind === "refused") {
                 // Said before drawing starts, so no drawing is lost (AP-T1)
-                toast.error(translateTimelineText(target.reason), {
-                    id: "path-pen",
-                });
+                toast.error(
+                    translateTimelineText(target.reason),
+                    repeatableToast("path-pen"),
+                );
                 return;
             }
             if ("kind" in target) {
@@ -361,7 +367,7 @@ export function usePathPenActions(): void {
                               "pathways.refusals.followTwoMoves",
                               "These marchers are in different moves at the playhead: select marchers of one move to follow a trail",
                           ),
-                    { id: "path-pen" },
+                    repeatableToast("path-pen"),
                 );
                 return;
             }
@@ -900,7 +906,12 @@ function usePathObjects(drills: ReadonlyMap<number, string>): void {
             cached.version !== version ||
             cached.resolver !== resolver
         ) {
-            cached = { version, resolver, read: readPathObjectIndex(db) };
+            cached = {
+                version,
+                resolver,
+                // Kept until the next version, so never read inside an edit that may roll back
+                read: withTimelineWriteLock(() => readPathObjectIndex(db)),
+            };
             index.current = cached;
         }
         const beat = playheadBeat;

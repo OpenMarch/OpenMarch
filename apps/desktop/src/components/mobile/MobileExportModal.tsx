@@ -29,6 +29,8 @@ import { T, useTranslate } from "@tolgee/react";
 import { isWebBuild } from "@/utilities/webBuild";
 import WebMobileUnavailable from "./WebMobileUnavailable";
 import { editorApiStatus } from "@/api/editor-client";
+import { signInErrorKey } from "@/auth/signInErrors";
+import { unreachableReason } from "./utilities/noAnswerReason";
 
 const mobileExportScreenshotUrls = [1, 2, 3, 4, 5].map(
     (index) => `https://assets.openmarch.com/desktop/mobile-wipe/${index}.webp`,
@@ -306,15 +308,11 @@ function MobileExportAccessError() {
     );
 }
 
-/** What went wrong with signing in, in the user's language; null if nothing. */
-function signInErrorKey(code: string | undefined) {
-    if (!code) return null;
-    if (code === "SIGN_IN_TIMED_OUT") return "auth.errors.timedOut";
-    if (code === "TOKEN_EXPIRED")
-        return "mobileExport.signedOut.errors.sessionExpired";
-    if (code === "AUTH_UNAVAILABLE")
-        return "mobileExport.signedOut.errors.unavailable";
-    return "mobileExport.signedOut.errors.failed";
+/** As `signInErrorKey`, but an expired sign-in also says it's for uploading. */
+function mobileSignInErrorKey(code: string | undefined) {
+    return code === "TOKEN_EXPIRED"
+        ? "mobileExport.signedOut.errors.sessionExpired"
+        : signInErrorKey(code);
 }
 
 /** The server couldn't be reached, or the sign-in couldn't be refreshed. */
@@ -331,7 +329,7 @@ function MobileExportUnreachable() {
                 </h4>
             </div>
             <p className="text-body text-text-subtitle">
-                <T keyName="mobileExport.unreachable.description" />
+                {unreachableReason()}
             </p>
             <div className="flex justify-center gap-8 align-middle">
                 <Button
@@ -384,7 +382,7 @@ function MobileExportSignInRejected() {
 function SignedOutMobileExportContent() {
     const { t } = useTranslate();
     const { error, signInError } = useAuth();
-    const errorKey = signInErrorKey((signInError ?? error)?.code);
+    const errorKey = mobileSignInErrorKey((signInError ?? error)?.code);
     const signUpUrl = isSignInEnabled ? getClerkSignUpUrl() : null;
     const handleSetupAccount = useCallback(() => {
         if (!signUpUrl) return;

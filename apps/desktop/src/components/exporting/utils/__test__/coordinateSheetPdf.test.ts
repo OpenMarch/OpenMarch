@@ -10,6 +10,7 @@ import {
 } from "../coordinateSheetPdf";
 import { coordinateSheetFiles } from "../coordinateSheetFiles";
 import { loadPdfFonts } from "../pdfFontFiles";
+import { viteAssetFile } from "@/test/viteAssetFile";
 
 // cspell:words ページ カウント 歩 側線 Ελληνικά การแสดง
 
@@ -240,8 +241,7 @@ describe("renderCoordinateSheetPdf", () => {
     it("draws Japanese, Greek and Thai in Noto Sans", async () => {
         // The font files are read from node_modules
         vi.stubGlobal("fetch", async (url: string) => {
-            const path = decodeURIComponent(url.replace(/^\/@fs/, ""));
-            const bytes = readFileSync(path);
+            const bytes = readFileSync(viteAssetFile(url));
             return new Response(new Uint8Array(bytes));
         });
         const japanese = sheet("Ж1", 30, {
