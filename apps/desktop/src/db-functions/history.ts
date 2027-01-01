@@ -650,6 +650,11 @@ export type HistoryResponse = {
      * timeline rows).
      */
     timelineBatch?: ChangeBatch;
+    /**
+     * The pages before the action, read only when it changed `pages`, to tell which pages it
+     * brought back (#1551).
+     */
+    pageIdsBefore?: ReadonlySet<number>;
     /** The marchers selected as the edit it undid or redid was made, when that's known */
     selection?: readonly number[];
 };
@@ -1031,6 +1036,10 @@ async function executeHistoryActionUnlocked(
             }
         }
 
+        const pageIdsBefore = tableNames.has(getTableName(schema.pages))
+            ? await readPageIds(db)
+            : undefined;
+
         let error: Error | undefined;
         let committedBatch: ChangeBatch | undefined;
         // Where the group went (its number on the other stack) and the groups left, for historySteps
@@ -1129,6 +1138,7 @@ async function executeHistoryActionUnlocked(
             tableNames,
             sqlStatements,
             timelineBatch: committedBatch,
+            pageIdsBefore,
             selection: step?.selection,
         };
     } catch (err: any) {
@@ -1492,6 +1502,14 @@ export async function performHistoryAction(
     });
 }
 
+const readPageIds = async (db: DB | DbConnection): Promise<Set<number>> => {
+    const rows = await (db as DbTransaction)
+        .select({ id: schema.pages.id })
+        .from(schema.pages)
+        .all();
+    return new Set(rows.map((p) => p.id));
+};
+
 /**
  * Who an undo or redo selects: the marchers selected when the edit was made, so those it left where
  * they stood (a curve's ends, Distribute's outer two) stay selected with the rest. Only when they
@@ -1516,6 +1534,7 @@ async function performHistoryActionUnlocked(
     options: { currentPageId?: number },
 ): Promise<PerformHistoryActionResponse> {
     const response = await executeHistoryActionUnlocked(db, type);
+    const { pageIdsBefore } = response;
     const timelineFocus = response.success
         ? await timelineHistoryFocus(
               db,
@@ -1525,6 +1544,13 @@ async function performHistoryActionUnlocked(
                   beatsChanged: response.tableNames.has(
                       getTableName(schema.beats),
                   ),
+                  restoredPageIds: pageIdsBefore
+                      ? new Set(
+                            [...(await readPageIds(db))].filter(
+                                (id) => !pageIdsBefore.has(id),
+                            ),
+                        )
+                      : undefined,
               },
           )
         : undefined;
