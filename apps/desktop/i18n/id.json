@@ -566,7 +566,7 @@
         "unavailable": "Tidak tersedia saat ini",
         "offInPreview": "Tidak tersedia di Pratinjau — keluar dari Pratinjau untuk mengedit",
         "previewUndoCutsOnly": "Di Pratinjau, Urungkan dan Ulangi hanya membatalkan perubahan pada Kamera sutradara",
-        "offInEditMusic": "Tidak tersedia saat mengedit musik — pilih Edit musik untuk kembali",
+        "offInEditMusic": "Tidak tersedia saat mengedit musik — pilih Selesai untuk kembali",
         "offInRecordMode": "Tidak tersedia di Mode rekam — pilih Selesai untuk kembali",
         "shape": "Bentuk",
         "next": "Berikutnya",
@@ -2363,11 +2363,11 @@
         "width": "Lebar",
         "locked": "Terkunci",
         "lockLabel": "Terkunci",
-        "lockHint": "Satu posisi untuk seluruh pertunjukan",
+        "lockHint": "Klik dan seret di lapangan akan melewatinya",
         "imported": {
             "title": "Diimpor",
             "import": "Impor…",
-            "empty": "Impor model .glb atau .gltf, atau lepas di jendela, untuk menempatkannya seperti properti lain.",
+            "empty": "Impor model .glb, .gltf, atau .zip, atau lepas di jendela, untuk menempatkannya seperti properti lain.",
             "place": "Tempatkan {name}",
             "manage": "Kelola aset"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Tidak ada model dalam file",
-                    "detail": "Pilih file .glb, atau file .gltf beserta file yang dirujuknya."
+                    "detail": "Pilih file .glb, .zip dari situs model, atau file .gltf beserta file yang dirujuknya."
                 },
                 "severalModelFiles": {
                     "title": "Lebih dari satu model",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} segitiga; paling banyak yang bisa diimpor {limit}."
                 },
                 "rigged": {
-                    "title": "Model dengan rig tidak didukung",
+                    "title": "Rig model ini tidak dapat dibaca",
                     "detail": "Impor versi diamnya."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Unduh pembaruan secara otomatis",
         "general.automaticDownload.description": "Pembaruan dipasang saat Anda keluar dari OpenMarch, atau langsung dengan Perbarui sekarang.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Pembaruan diinstal saat Anda memilih Perbarui sekarang, yang meminta kata sandi komputer Anda.",
-        "general.description": "Mode editor, bahasa, dan preferensi aplikasi lainnya.",
+        "general.description": "Bahasa, pembaruan, dan tempat jendela dibuka.",
         "general.editorMode": "Mode editor",
         "general.editorMode.basic": "Dasar",
         "general.editorMode.basic.description": "Halaman, seperti lembar drill. Atur setiap halaman; pemain tetap di tempat hingga Anda memindahkannya lagi. Posisi di tengah halaman diperbolehkan.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "Tindakan dan kesalahan terbaru aplikasi Anda juga dikirim, untuk membantu kami menemukan masalahnya.",
         "record.start": "Rekam layar",
         "record.microphone": "Dengan mikrofon",
-        "record.hint": "Hanya merekam jendela OpenMarch, hingga 5 menit. Laporan disembunyikan selama Anda merekam: tunjukkan masalahnya sambil Anda menjelaskannya kepada kami.",
+        "record.hint": "Hanya merekam jendela OpenMarch sendiri, mengikuti jendela yang paling depan, hingga 5 menit. Laporan disembunyikan selama Anda merekam: tunjukkan masalahnya sambil Anda menjelaskannya kepada kami.",
         "record.recording": "Merekam {time}",
         "record.stop": "Hentikan",
         "record.minimized": "OpenMarch diminimalkan",
@@ -6190,9 +6190,9 @@
         "error.failed": "Laporan Anda tidak dapat dikirim. Periksa koneksi Anda dan coba lagi.",
         "attach.music.off": "Musik tidak dikirim.",
         "attach.music.on": "Musik juga dikirim.",
-        "attach.models": "Sertakan model yang diimpor",
-        "attach.models.off": "Model yang diimpor tidak dikirim, hanya ukuran dan rinciannya.",
-        "attach.models.on": "Model yang diimpor juga dikirim ({size}).",
+        "attach.assets": "Sertakan model dan gambar",
+        "attach.assets.off": "Model yang diimpor, gambar desain, dan gambar lapangan tidak dikirim. Hanya ukuran dan rincian model serta gambar desain yang dikirim.",
+        "attach.assets.on": "Model yang diimpor, gambar desain, dan gambar lapangan juga dikirim ({size}).",
         "sending.recording": "Mengunggah rekaman…",
         "sending.show_file": "Mengunggah pertunjukan Anda…",
         "sending.diagnostics": "Mengunggah diagnostik…",

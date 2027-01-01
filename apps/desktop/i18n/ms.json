@@ -566,7 +566,7 @@
         "unavailable": "Tidak tersedia buat masa ini",
         "offInPreview": "Tidak boleh dalam Pratonton — keluar dari Pratonton untuk mengedit",
         "previewUndoCutsOnly": "Dalam Pratonton, Buat asal dan Buat semula hanya membatalkan perubahan pada lorong Kamera pengarah",
-        "offInEditMusic": "Tidak semasa mengedit muzik — pilih Edit muzik untuk kembali",
+        "offInEditMusic": "Tidak semasa mengedit muzik — pilih Selesai untuk kembali",
         "offInRecordMode": "Tiada dalam Mod rakam — pilih Selesai untuk kembali",
         "shape": "Bentuk",
         "next": "Seterusnya",
@@ -2363,11 +2363,11 @@
         "width": "Lebar",
         "locked": "Dikunci",
         "lockLabel": "Dikunci",
-        "lockHint": "Satu kedudukan untuk seluruh persembahan",
+        "lockHint": "Klik dan seret pada padang akan melangkauinya",
         "imported": {
             "title": "Diimport",
             "import": "Import…",
-            "empty": "Import model .glb atau .gltf, atau lepaskan satu pada tetingkap, untuk meletakkannya seperti prop lain.",
+            "empty": "Import model .glb, .gltf atau .zip, atau lepaskan satu pada tetingkap, untuk meletakkannya seperti prop lain.",
             "place": "Letakkan {name}",
             "manage": "Urus aset"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Tiada model dalam fail",
-                    "detail": "Pilih fail .glb, atau fail .gltf bersama fail yang dirujuknya."
+                    "detail": "Pilih fail .glb, .zip daripada laman model, atau fail .gltf bersama fail yang dirujuknya."
                 },
                 "severalModelFiles": {
                     "title": "Lebih daripada satu model",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} segi tiga; paling banyak yang boleh diimport ialah {limit}."
                 },
                 "rigged": {
-                    "title": "Model berig tidak disokong",
+                    "title": "Rig model ini tidak dapat dibaca",
                     "detail": "Import versi pegunnya."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Muat turun kemas kini secara automatik",
         "general.automaticDownload.description": "Kemas kini dipasang apabila anda keluar dari OpenMarch, atau serta-merta dengan Kemas kini sekarang.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Kemas kini dipasang apabila anda memilih Kemas kini sekarang, yang meminta kata laluan komputer anda.",
-        "general.description": "Mod editor, bahasa dan keutamaan lain untuk seluruh aplikasi.",
+        "general.description": "Bahasa, kemas kini dan tempat tetingkap dibuka.",
         "general.editorMode": "Mod editor",
         "general.editorMode.basic": "Asas",
         "general.editorMode.basic.description": "Halaman, seperti carta drill. Tetapkan setiap halaman; pemain kekal di tempat sehingga anda menggerakkan mereka lagi. Kedudukan di tengah halaman dibenarkan.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "Tindakan dan ralat terkini aplikasi anda turut dihantar, untuk membantu kami mencari masalahnya.",
         "record.start": "Rakam skrin",
         "record.microphone": "Dengan mikrofon",
-        "record.hint": "Hanya merakam tetingkap OpenMarch, sehingga 5 minit. Laporan diketepikan semasa anda merakam: tunjukkan masalahnya kepada kami sambil anda menerangkannya.",
+        "record.hint": "Hanya merakam tetingkap OpenMarch sendiri, mengikut tetingkap di hadapan, sehingga 5 minit. Laporan diketepikan semasa anda merakam: tunjukkan masalahnya kepada kami sambil anda menerangkannya.",
         "record.recording": "Merakam {time}",
         "record.stop": "Henti",
         "record.minimized": "OpenMarch diminimumkan",
@@ -6190,9 +6190,9 @@
         "error.failed": "Laporan anda tidak dapat dihantar. Semak sambungan anda dan cuba lagi.",
         "attach.music.off": "Muzik tidak dihantar.",
         "attach.music.on": "Muzik turut dihantar.",
-        "attach.models": "Sertakan model yang diimport",
-        "attach.models.off": "Model yang diimport tidak dihantar, hanya saiz dan butirannya.",
-        "attach.models.on": "Model yang diimport turut dihantar ({size}).",
+        "attach.assets": "Sertakan model dan imej",
+        "attach.assets.off": "Model yang diimport, karya seni dan imej padang tidak dihantar. Hanya saiz dan butiran model serta karya seni yang dihantar.",
+        "attach.assets.on": "Model yang diimport, karya seni dan imej padang turut dihantar ({size}).",
         "sending.recording": "Memuat naik rakaman…",
         "sending.show_file": "Memuat naik persembahan anda…",
         "sending.diagnostics": "Memuat naik diagnostik…",

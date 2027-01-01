@@ -566,7 +566,7 @@
         "unavailable": "No disponible ahora",
         "offInPreview": "No disponible en Vista previa — sal de Vista previa para editar",
         "previewUndoCutsOnly": "En Vista previa, Deshacer y Rehacer solo revierten cambios en las Cámaras del director",
-        "offInEditMusic": "No disponible mientras editas la música: selecciona Editar música para volver",
+        "offInEditMusic": "No disponible mientras editas la música — selecciona Listo para volver",
         "offInRecordMode": "No disponible en el Modo de grabación — selecciona Listo para volver",
         "shape": "Forma",
         "next": "Siguiente",
@@ -1806,7 +1806,7 @@
                 "filePathRequired": "La ruta del archivo es obligatoria",
                 "importFailed": "No se pudo importar el archivo .dots anterior",
                 "drillImportFailed": "No se pudo leer ese archivo de drill",
-                "blockedByWindows": "Windows bloqueó a OpenMarch para guardar en {folder}. Regresa a Detalles del proyecto y elige otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
+                "blockedByWindows": "Windows impidió que OpenMarch guardara en {folder}. Regresa a Detalles del proyecto y elige otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
                 "folderNotWritable": "No tienes permiso para guardar en {folder}. Regresa a Detalles del proyecto y elige otra carpeta.",
                 "targetInUse": "No se pudo reemplazar {path}. Es posible que otro programa lo esté usando. Cierra ese programa y vuelve a intentarlo, o regresa a Detalles del proyecto y cambia el nombre del show.",
                 "saveFailed": "No se pudo guardar el show en {path}",
@@ -1819,7 +1819,7 @@
                 "title": "¿Descartar el nuevo show?"
             },
             "folderProblem": {
-                "blockedByWindows": "Windows está bloqueando a OpenMarch para guardar en {folder}. Elige otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas. Si sigue bloqueado, reinicia OpenMarch.",
+                "blockedByWindows": "Windows impide que OpenMarch guarde en {folder}. Elige otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas. Si sigue bloqueado, reinicia OpenMarch.",
                 "folderNotWritable": "No tienes permiso para guardar en {folder}. Elige otra carpeta."
             },
             "fileExistsWarning": "Ya existe un archivo con este nombre en esta ubicación. Se reemplazará cuando termines de crear el show.",
@@ -2363,11 +2363,11 @@
         "width": "Ancho",
         "locked": "Bloqueado",
         "lockLabel": "Bloqueado",
-        "lockHint": "Una sola posición para todo el show",
+        "lockHint": "Los clics y arrastres en el campo pasan por encima sin seleccionarlo",
         "imported": {
             "title": "Importados",
             "import": "Importar…",
-            "empty": "Importa un modelo .glb o .gltf, o suéltalo en la ventana, para colocarlo como cualquier otra utilería.",
+            "empty": "Importa un modelo .glb, .gltf o .zip, o suéltalo en la ventana, para colocarlo como cualquier otra utilería.",
             "place": "Colocar {name}",
             "manage": "Gestionar recursos"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "No hay ningún modelo en los archivos",
-                    "detail": "Elige un archivo .glb, o un .gltf junto con los archivos que menciona."
+                    "detail": "Elige un archivo .glb, un .zip de un sitio de modelos, o un .gltf junto con los archivos que menciona."
                 },
                 "severalModelFiles": {
                     "title": "Más de un modelo",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} triángulos; lo máximo que puede importar es {limit}."
                 },
                 "rigged": {
-                    "title": "No se admiten modelos con rig",
+                    "title": "No se puede leer el rig de este modelo",
                     "detail": "Importa una versión estática."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Descargar actualizaciones automáticamente",
         "general.automaticDownload.description": "Las actualizaciones se instalan cuando sales de OpenMarch, o de inmediato con Actualizar ahora.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Las actualizaciones se instalan cuando eliges Actualizar ahora, que pide la contraseña de tu computadora.",
-        "general.description": "Modo del editor, idioma y otras preferencias de toda la aplicación.",
+        "general.description": "Idioma, actualizaciones y dónde se abren las ventanas.",
         "general.editorMode": "Modo del editor",
         "general.editorMode.basic": "Básico",
         "general.editorMode.basic.description": "Páginas, como en una hoja de drill. Define cada página; los integrantes se quedan quietos hasta que los vuelvas a mover. Se permiten posiciones a mitad de página.",
@@ -5549,7 +5549,7 @@
             "message": "Tus últimos cambios en “{name}” todavía no están en su archivo.",
             "conflictDetail": "Otro programa u otra computadora cambió “{name}”, así que OpenMarch no lo sobrescribió.",
             "readOnlyDetail": "“{name}” es de solo lectura, así que OpenMarch no puede escribir tus cambios en él.",
-            "blockedByWindowsDetail": "Windows está bloqueando a OpenMarch para guardar en la carpeta de “{name}”. Guarda el show en otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
+            "blockedByWindowsDetail": "Windows impide que OpenMarch guarde en la carpeta de “{name}”. Guarda el show en otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
             "folderNotWritableDetail": "No tienes permiso para guardar en la carpeta de “{name}”. Guarda el show en otra carpeta.",
             "busyDetail": "No se pudo actualizar “{name}”: puede que otro programa lo esté usando o que no se pueda escribir en su carpeta.",
             "busySyncDetail": "No se pudo actualizar “{name}”: puede que {service} lo esté usando.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "También se envían las acciones y los errores recientes de tu aplicación, para ayudarnos a encontrar el problema.",
         "record.start": "Grabar la pantalla",
         "record.microphone": "Con micrófono",
-        "record.hint": "Graba solo la ventana de OpenMarch, hasta 5 minutos. El reporte se aparta mientras grabas: muéstranos el problema mientras nos lo explicas.",
+        "record.hint": "Graba solo las ventanas de OpenMarch, siguiendo la que está al frente, hasta 5 minutos. El reporte se aparta mientras grabas: muéstranos el problema mientras nos lo explicas.",
         "record.recording": "Grabando {time}",
         "record.stop": "Detener",
         "record.minimized": "OpenMarch está minimizado",
@@ -6190,9 +6190,9 @@
         "error.failed": "No se pudo enviar tu reporte. Revisa tu conexión e inténtalo de nuevo.",
         "attach.music.off": "La música no se envía.",
         "attach.music.on": "La música también se envía.",
-        "attach.models": "Incluir modelos importados",
-        "attach.models.off": "Los modelos importados no se envían, solo sus tamaños y detalles.",
-        "attach.models.on": "Los modelos importados también se envían ({size}).",
+        "attach.assets": "Incluir modelos e imágenes",
+        "attach.assets.off": "Los modelos importados, los diseños gráficos y la imagen del campo no se envían. Solo se envían los tamaños y detalles de los modelos y los diseños gráficos.",
+        "attach.assets.on": "Los modelos importados, los diseños gráficos y la imagen del campo también se envían ({size}).",
         "sending.recording": "Subiendo la grabación…",
         "sending.show_file": "Subiendo tu show…",
         "sending.diagnostics": "Subiendo el diagnóstico…",
@@ -6265,8 +6265,8 @@
         "score.file.none": "Elige el archivo .mxl, .musicxml o .xml que intentaste importar.",
         "score.file.choose": "Elegir archivo de partitura…",
         "score.file.needed": "Elige el archivo de partitura para enviar este reporte.",
-        "score.problems.label": "¿Qué se importó mal?",
-        "score.problems.hint": "(marca las que correspondan)",
+        "score.problems.label": "¿Qué llegó mal?",
+        "score.problems.hint": "(marca los que quieras)",
         "score.problem.counts_off": "Tiempos o pulsos desfasados",
         "score.problem.tempo_wrong": "Tempo incorrecto",
         "score.problem.meter_wrong": "Indicaciones de compás incorrectas",
@@ -6737,7 +6737,7 @@
             "pending": "Tus cambios se guardan de forma segura en OpenMarch y se escriben en “{name}” unos segundos después de que dejas de editar, cuando cambias a otra aplicación y cuando cierras el show.",
             "deferred": "Todavía no se pudo actualizar “{name}”: puede que otro programa lo esté usando o que no se pueda escribir en su carpeta. Tus cambios están seguros en OpenMarch, que sigue intentándolo por su cuenta.",
             "deferredSync": "Todavía no se pudo actualizar “{name}”: puede que {service} lo esté usando. Tus cambios están seguros en OpenMarch, que sigue intentándolo por su cuenta.",
-            "blockedByWindows": "Windows está bloqueando a OpenMarch para guardar en la carpeta de este show, así que “{name}” no tiene tus últimos cambios. Se conservan seguros en OpenMarch. Guarda el show en otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
+            "blockedByWindows": "Windows impide que OpenMarch guarde en la carpeta de este show, así que “{name}” no tiene tus últimos cambios. Se conservan seguros en OpenMarch. Guarda el show en otra carpeta. O permite OpenMarch en Seguridad de Windows, en Acceso controlado a carpetas, y vuelve a intentarlo. Si sigue bloqueado, reinicia OpenMarch.",
             "folderNotWritable": "No tienes permiso para guardar en la carpeta de este show, así que “{name}” no tiene tus últimos cambios. Se conservan seguros en OpenMarch. Guarda el show en otra carpeta.",
             "readOnly": "“{name}” es de solo lectura, así que OpenMarch no puede escribir tus cambios en él. Guárdalos como un archivo nuevo para conservarlos.",
             "conflict": "Otro programa u otra computadora cambió “{name}”. Elige qué versión conservar."

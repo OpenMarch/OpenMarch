@@ -566,7 +566,7 @@
         "unavailable": "Indisponible pour le moment",
         "offInPreview": "Indisponible en Aperçu — quittez l'Aperçu pour modifier",
         "previewUndoCutsOnly": "En Aperçu, Annuler et Rétablir ne reprennent que les modifications des caméras de réalisation",
-        "offInEditMusic": "Indisponible pendant la modification de la musique — sélectionnez Modifier la musique pour revenir",
+        "offInEditMusic": "Indisponible pendant la modification de la musique — sélectionnez Terminé pour revenir",
         "offInRecordMode": "Indisponible en Mode enregistrement — sélectionnez Terminé pour revenir",
         "shape": "Forme",
         "next": "Suivant",
@@ -2363,11 +2363,11 @@
         "width": "Largeur",
         "locked": "Verrouillé",
         "lockLabel": "Verrouillé",
-        "lockHint": "Une seule position pour tout le spectacle",
+        "lockHint": "Les clics et les glissements sur le terrain passent au travers",
         "imported": {
             "title": "Importés",
             "import": "Importer…",
-            "empty": "Importez un modèle .glb ou .gltf, ou déposez-en un sur la fenêtre, pour le placer comme n’importe quel accessoire.",
+            "empty": "Importez un modèle .glb, .gltf ou .zip, ou déposez-en un sur la fenêtre, pour le placer comme n’importe quel accessoire.",
             "place": "Placer {name}",
             "manage": "Gérer les ressources"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Aucun modèle dans les fichiers",
-                    "detail": "Choisissez un fichier .glb, ou un .gltf avec les fichiers qu’il cite."
+                    "detail": "Choisissez un fichier .glb, un .zip provenant d’un site de modèles, ou un .gltf avec les fichiers qu’il cite."
                 },
                 "severalModelFiles": {
                     "title": "Plusieurs modèles",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} triangles ; on peut en importer au plus {limit}."
                 },
                 "rigged": {
-                    "title": "Les modèles riggés ne sont pas pris en charge",
+                    "title": "Impossible de lire le rig de ce modèle",
                     "detail": "Importez-en une version statique."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Télécharger les mises à jour automatiquement",
         "general.automaticDownload.description": "Les mises à jour s’installent quand vous quittez OpenMarch, ou tout de suite avec Mettre à jour maintenant.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Les mises à jour s’installent quand vous choisissez Mettre à jour maintenant, qui demande le mot de passe de votre ordinateur.",
-        "general.description": "Mode d'édition, langue et autres préférences de l'application.",
+        "general.description": "Langue, mises à jour et écran d’ouverture des fenêtres.",
         "general.editorMode": "Mode d'édition",
         "general.editorMode.basic": "Basique",
         "general.editorMode.basic.description": "Des pages, comme une feuille de drill. Définissez chaque page ; les marcheurs restent en place jusqu'à ce que vous les déplaciez à nouveau. Les positions en milieu de page sont permises.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "Les actions et erreurs récentes de l’application sont aussi envoyées, pour nous aider à trouver le problème.",
         "record.start": "Enregistrer l’écran",
         "record.microphone": "Avec le micro",
-        "record.hint": "Enregistre uniquement la fenêtre d’OpenMarch, jusqu’à 5 minutes. Le signalement s’efface pendant l’enregistrement : montrez-nous le problème tout en nous l’expliquant.",
+        "record.hint": "Enregistre uniquement les fenêtres d’OpenMarch, en suivant celle au premier plan, jusqu’à 5 minutes. Le signalement s’efface pendant l’enregistrement : montrez-nous le problème tout en nous l’expliquant.",
         "record.recording": "Enregistrement {time}",
         "record.stop": "Arrêter",
         "record.minimized": "OpenMarch est réduit",
@@ -6190,9 +6190,9 @@
         "error.failed": "Impossible d’envoyer votre signalement. Vérifiez votre connexion et réessayez.",
         "attach.music.off": "La musique n’est pas envoyée.",
         "attach.music.on": "La musique est aussi envoyée.",
-        "attach.models": "Inclure les modèles importés",
-        "attach.models.off": "Les modèles importés ne sont pas envoyés, seulement leur taille et leurs détails.",
-        "attach.models.on": "Les modèles importés sont envoyés aussi ({size}).",
+        "attach.assets": "Inclure les modèles et les images",
+        "attach.assets.off": "Les modèles importés, les visuels et l’image du terrain ne sont pas envoyés. Seuls la taille et les détails des modèles et des visuels sont envoyés.",
+        "attach.assets.on": "Les modèles importés, les visuels et l’image du terrain sont envoyés aussi ({size}).",
         "sending.recording": "Envoi de l’enregistrement…",
         "sending.show_file": "Envoi de votre spectacle…",
         "sending.diagnostics": "Envoi des diagnostics…",

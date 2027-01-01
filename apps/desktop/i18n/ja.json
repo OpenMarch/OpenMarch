@@ -566,7 +566,7 @@
         "unavailable": "現在は利用できません",
         "offInPreview": "プレビュー中は使用できません。編集するにはプレビューを終了してください。",
         "previewUndoCutsOnly": "プレビュー中の「元に戻す」と「やり直す」は、ディレクターカメラの変更にのみ使えます",
-        "offInEditMusic": "音楽の編集中は使えません。戻るには「音楽を編集」を選択してください",
+        "offInEditMusic": "音楽の編集中は使えません。「完了」を選ぶと戻ります",
         "offInRecordMode": "記録モードでは使用できません。「完了」を選ぶと戻ります",
         "shape": "形状",
         "next": "次へ",
@@ -2363,11 +2363,11 @@
         "width": "幅",
         "locked": "ロック済み",
         "lockLabel": "ロック",
-        "lockHint": "ショー全体で位置は1つ",
+        "lockHint": "フィールド上のクリックやドラッグがそのまま通り抜けます",
         "imported": {
             "title": "インポート済み",
             "import": "インポート…",
-            "empty": ".glbまたは.gltfのモデルをインポートするか、ウィンドウにドロップすると、ほかのプロップと同じように配置できます。",
+            "empty": ".glb、.gltf、または.zipのモデルをインポートするか、ウィンドウにドロップすると、ほかのプロップと同じように配置できます。",
             "place": "{name}を配置",
             "manage": "アセットを管理"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "ファイルにモデルがありません",
-                    "detail": ".glbファイル、または.gltfとそれが参照するファイルを選んでください。"
+                    "detail": ".glbファイル、モデル配布サイトの.zip、または.gltfとそれが参照するファイルを選んでください。"
                 },
                 "severalModelFiles": {
                     "title": "複数のモデル",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} 三角形。読み込める上限は {limit} です。"
                 },
                 "rigged": {
-                    "title": "リグ付きモデルには対応していません",
+                    "title": "このモデルのリグを読み取れません",
                     "detail": "静止したバージョンをインポートしてください。"
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "アップデートを自動でダウンロード",
         "general.automaticDownload.description": "アップデートはOpenMarchの終了時にインストールされます。「今すぐアップデート」ですぐにインストールすることもできます。",
         "general.automaticDownload.descriptionUpdateNowOnly": "アップデートは「今すぐアップデート」を選んだときにインストールされ、コンピューターのパスワードを求められます。",
-        "general.description": "エディターモード、言語など、アプリ全体の設定です。",
+        "general.description": "言語、アップデート、ウィンドウを開くディスプレイの設定です。",
         "general.editorMode": "エディターモード",
         "general.editorMode.basic": "ベーシック",
         "general.editorMode.basic.description": "ドリルチャートのようにページ単位で作成します。各ページを設定すると、再び動かすまでメンバーはその位置に留まります。ページ途中の位置も使えます。",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "問題の特定に役立てるため、アプリの最近の操作とエラーの記録も送信されます。",
         "record.start": "画面を録画",
         "record.microphone": "マイクも録音",
-        "record.hint": "OpenMarchのウィンドウだけを、最長5分間録画します。録画中、報告フォームは隠れます。声で説明しながら、問題を見せてください。",
+        "record.hint": "OpenMarchのウィンドウだけを、前面にあるウィンドウに追従しながら最長5分間録画します。録画中、報告フォームは隠れます。声で説明しながら、問題を見せてください。",
         "record.recording": "録画中 {time}",
         "record.stop": "停止",
         "record.minimized": "OpenMarchは最小化されています",
@@ -6190,9 +6190,9 @@
         "error.failed": "報告を送信できませんでした。接続を確認して、もう一度お試しください。",
         "attach.music.off": "音楽は送信されません。",
         "attach.music.on": "音楽も送信されます。",
-        "attach.models": "読み込んだモデルを含める",
-        "attach.models.off": "読み込んだモデルは送信されず、サイズと詳細だけが送られます。",
-        "attach.models.on": "読み込んだモデルも送信されます（{size}）。",
+        "attach.assets": "モデルと画像を含める",
+        "attach.assets.off": "読み込んだモデル、アートワーク、フィールド画像は送信されません。モデルとアートワークのサイズと詳細だけが送られます。",
+        "attach.assets.on": "読み込んだモデル、アートワーク、フィールド画像も送信されます（{size}）。",
         "sending.recording": "録画をアップロード中…",
         "sending.show_file": "ショーをアップロード中…",
         "sending.diagnostics": "診断情報をアップロード中…",

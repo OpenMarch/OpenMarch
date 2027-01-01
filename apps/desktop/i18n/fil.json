@@ -566,7 +566,7 @@
         "unavailable": "Hindi available sa ngayon",
         "offInPreview": "Hindi gumagana sa Preview — lumabas sa Preview para mag-edit",
         "previewUndoCutsOnly": "Sa Preview, ang mga pagbabago lang sa lane na Mga camera ng director ang ina-undo at nire-redo",
-        "offInEditMusic": "Hindi puwede habang ine-edit ang musika — piliin ang I-edit ang musika para bumalik",
+        "offInEditMusic": "Hindi puwede habang ine-edit ang musika — piliin ang Tapos para bumalik",
         "offInRecordMode": "Hindi magagamit sa Record mode — piliin ang Tapos para bumalik",
         "shape": "Hugis",
         "next": "Susunod",
@@ -2363,11 +2363,11 @@
         "width": "Lapad",
         "locked": "Naka-lock",
         "lockLabel": "Naka-lock",
-        "lockHint": "Iisang posisyon sa buong palabas",
+        "lockHint": "Lalampas lang dito ang mga click at drag sa field",
         "imported": {
             "title": "Na-import",
             "import": "I-import…",
-            "empty": "Mag-import ng .glb o .gltf na model, o i-drop ito sa window, para mailagay ito tulad ng ibang prop.",
+            "empty": "Mag-import ng .glb, .gltf, o .zip na model, o i-drop ito sa window, para mailagay ito tulad ng ibang prop.",
             "place": "Ilagay ang {name}",
             "manage": "Pamahalaan ang mga asset"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Walang model sa mga file",
-                    "detail": "Pumili ng .glb file, o ng .gltf kasama ang mga file na binabanggit nito."
+                    "detail": "Pumili ng .glb file, .zip mula sa model site, o ng .gltf kasama ang mga file na binabanggit nito."
                 },
                 "severalModelFiles": {
                     "title": "Higit sa isang model",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} triangle; ang pinakamarami na kaya nitong i-import ay {limit}."
                 },
                 "rigged": {
-                    "title": "Hindi suportado ang mga rigged na model",
+                    "title": "Hindi mabasa ang rig ng model na ito",
                     "detail": "Mag-import ng bersyong hindi gumagalaw."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Awtomatikong i-download ang mga update",
         "general.automaticDownload.description": "Ini-install ang mga update kapag nag-quit ka sa OpenMarch, o agad-agad gamit ang I-update ngayon.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Ini-install ang mga update kapag pinili mo ang I-update ngayon, na hihingi ng password ng computer mo.",
-        "general.description": "Editor mode, wika at iba pang setting para sa buong app.",
+        "general.description": "Wika, mga update, at kung saan bumubukas ang mga window.",
         "general.editorMode": "Editor mode",
         "general.editorMode.basic": "Basic",
         "general.editorMode.basic.description": "Mga pahina, tulad ng drill chart. Itakda ang bawat pahina; nananatili ang mga miyembro hanggang ilipat mo ulit sila. Puwede ang mga posisyon sa gitna ng pahina.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "Ipinapadala rin ang mga kamakailang aksyon at error ng app mo, para matulungan kaming mahanap ang problema.",
         "record.start": "I-record ang screen",
         "record.microphone": "May mikropono",
-        "record.hint": "Ang window lang ng OpenMarch ang nire-record, hanggang 5 minuto. Tatabi muna ang ulat habang nagre-record ka: ipakita sa amin ang problema habang ipinapaliwanag mo ito.",
+        "record.hint": "Ang mga window lang ng OpenMarch ang nire-record, sinusundan kung alin ang nasa harap, hanggang 5 minuto. Tatabi muna ang ulat habang nagre-record ka: ipakita sa amin ang problema habang ipinapaliwanag mo ito.",
         "record.recording": "Nagre-record {time}",
         "record.stop": "Ihinto",
         "record.minimized": "Naka-minimize ang OpenMarch",
@@ -6190,9 +6190,9 @@
         "error.failed": "Hindi naipadala ang ulat mo. Tingnan ang koneksyon mo at subukan ulit.",
         "attach.music.off": "Hindi ipinapadala ang musika.",
         "attach.music.on": "Ipinapadala rin ang musika.",
-        "attach.models": "Isama ang mga in-import na modelo",
-        "attach.models.off": "Hindi ipinapadala ang mga in-import na modelo, ang laki at detalye lang nila.",
-        "attach.models.on": "Ipinapadala rin ang mga in-import na modelo ({size}).",
+        "attach.assets": "Isama ang mga model at larawan",
+        "attach.assets.off": "Hindi isinasama ang mga in-import na model, artwork, at larawan ng field. Ang laki at detalye lang ng mga model at artwork ang ipinapadala.",
+        "attach.assets.on": "Ipinapadala rin ang mga in-import na model, artwork, at larawan ng field ({size}).",
         "sending.recording": "Ina-upload ang recording…",
         "sending.show_file": "Ina-upload ang palabas mo…",
         "sending.diagnostics": "Ina-upload ang diagnostics…",

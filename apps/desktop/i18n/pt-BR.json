@@ -566,7 +566,7 @@
         "unavailable": "Indisponível no momento",
         "offInPreview": "Indisponível na Pré-visualização — saia da Pré-visualização para editar",
         "previewUndoCutsOnly": "Na Pré-visualização, Desfazer e Refazer só revertem alterações nas câmeras do diretor",
-        "offInEditMusic": "Indisponível ao editar a música — selecione Editar música para voltar",
+        "offInEditMusic": "Indisponível ao editar a música — selecione Concluído para voltar",
         "offInRecordMode": "Indisponível no Modo de gravação — selecione Concluído para voltar",
         "shape": "Forma",
         "next": "Avançar",
@@ -1806,7 +1806,7 @@
                 "filePathRequired": "O caminho do arquivo é obrigatório",
                 "importFailed": "Falha ao importar o arquivo .dots anterior",
                 "drillImportFailed": "Não foi possível ler esse arquivo de coreografia",
-                "blockedByWindows": "O Windows bloqueou o OpenMarch de salvar em {folder}. Volte para Detalhes do projeto e escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+                "blockedByWindows": "O Windows impediu o OpenMarch de salvar em {folder}. Volte para Detalhes do projeto e escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
                 "folderNotWritable": "Você não tem permissão para salvar em {folder}. Volte para Detalhes do projeto e escolha outra pasta.",
                 "targetInUse": "Não foi possível substituir {path}. Outro programa pode estar usando o arquivo. Feche esse programa e tente novamente, ou volte para Detalhes do projeto e renomeie o show.",
                 "saveFailed": "Falha ao salvar o show em {path}",
@@ -1819,7 +1819,7 @@
                 "title": "Descartar novo show?"
             },
             "folderProblem": {
-                "blockedByWindows": "O Windows está bloqueando o OpenMarch de salvar em {folder}. Escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado. Se continuar bloqueado, reinicie o OpenMarch.",
+                "blockedByWindows": "O Windows está impedindo o OpenMarch de salvar em {folder}. Escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado. Se continuar bloqueado, reinicie o OpenMarch.",
                 "folderNotWritable": "Você não tem permissão para salvar em {folder}. Escolha outra pasta."
             },
             "fileExistsWarning": "Já existe um arquivo com este nome neste local. Ele será substituído quando você concluir a criação do show.",
@@ -2363,11 +2363,11 @@
         "width": "Largura",
         "locked": "Travado",
         "lockLabel": "Travado",
-        "lockHint": "Uma só posição durante todo o show",
+        "lockHint": "Cliques e arrastos no campo passam por cima sem selecioná-lo",
         "imported": {
             "title": "Importados",
             "import": "Importar…",
-            "empty": "Importe um modelo .glb ou .gltf, ou solte um na janela, para posicioná-lo como qualquer adereço.",
+            "empty": "Importe um modelo .glb, .gltf ou .zip, ou solte um na janela, para posicioná-lo como qualquer adereço.",
             "place": "Posicionar {name}",
             "manage": "Gerenciar recursos"
         },
@@ -2439,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Nenhum modelo nos arquivos",
-                    "detail": "Escolha um arquivo .glb, ou um .gltf com os arquivos que ele menciona."
+                    "detail": "Escolha um arquivo .glb, um .zip de um site de modelos, ou um .gltf com os arquivos que ele menciona."
                 },
                 "severalModelFiles": {
                     "title": "Mais de um modelo",
@@ -2483,7 +2483,7 @@
                     "detail": "{triangles} triângulos; o máximo que dá para importar é {limit}."
                 },
                 "rigged": {
-                    "title": "Modelos com rig não são compatíveis",
+                    "title": "Não foi possível ler o rig deste modelo",
                     "detail": "Importe uma versão estática dele."
                 },
                 "noGeometry": {
@@ -2725,7 +2725,7 @@
         "general.automaticDownload": "Baixar atualizações automaticamente",
         "general.automaticDownload.description": "As atualizações são instaladas quando você sai do OpenMarch ou na hora, com Atualizar agora.",
         "general.automaticDownload.descriptionUpdateNowOnly": "As atualizações são instaladas quando você escolhe Atualizar agora, que pede a senha do seu computador.",
-        "general.description": "Modo do editor, idioma e outras preferências de todo o aplicativo.",
+        "general.description": "Idioma, atualizações e onde as janelas abrem.",
         "general.editorMode": "Modo do editor",
         "general.editorMode.basic": "Básico",
         "general.editorMode.basic.description": "Páginas, como uma folha de coreografia. Defina cada página; os integrantes ficam parados até você movê-los de novo. Posições no meio de uma página são permitidas.",
@@ -5549,7 +5549,7 @@
             "message": "Suas últimas alterações em “{name}” ainda não estão no arquivo.",
             "conflictDetail": "“{name}” foi alterado por outro programa ou computador, então o OpenMarch não o substituiu.",
             "readOnlyDetail": "“{name}” é somente leitura, então o OpenMarch não pode gravar suas alterações nele.",
-            "blockedByWindowsDetail": "O Windows está bloqueando o OpenMarch de salvar na pasta de “{name}”. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+            "blockedByWindowsDetail": "O Windows está impedindo o OpenMarch de salvar na pasta de “{name}”. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
             "folderNotWritableDetail": "Você não tem permissão para salvar na pasta de “{name}”. Salve o show em outra pasta.",
             "busyDetail": "Não foi possível atualizar “{name}”: outro programa pode estar usando o arquivo, ou não é possível gravar na pasta dele.",
             "busySyncDetail": "Não foi possível atualizar “{name}”: o {service} pode estar usando o arquivo.",
@@ -6171,7 +6171,7 @@
         "attach.diagnostics": "As ações e erros recentes do app também são enviados, para nos ajudar a encontrar o problema.",
         "record.start": "Gravar a tela",
         "record.microphone": "Com microfone",
-        "record.hint": "Grava só a janela do OpenMarch, por até 5 minutos. O relato sai da frente enquanto você grava: mostre o problema enquanto explica o que está acontecendo.",
+        "record.hint": "Grava só as janelas do OpenMarch, acompanhando a que está na frente, por até 5 minutos. O relato sai da frente enquanto você grava: mostre o problema enquanto explica o que está acontecendo.",
         "record.recording": "Gravando {time}",
         "record.stop": "Parar",
         "record.minimized": "O OpenMarch está minimizado",
@@ -6190,9 +6190,9 @@
         "error.failed": "Não foi possível enviar seu relato. Verifique sua conexão e tente novamente.",
         "attach.music.off": "A música não é enviada.",
         "attach.music.on": "A música também é enviada.",
-        "attach.models": "Incluir modelos importados",
-        "attach.models.off": "Os modelos importados não são enviados, só os tamanhos e detalhes deles.",
-        "attach.models.on": "Os modelos importados também são enviados ({size}).",
+        "attach.assets": "Incluir modelos e imagens",
+        "attach.assets.off": "Os modelos importados, as artes e a imagem do campo ficam de fora. Só os tamanhos e detalhes dos modelos e das artes são enviados.",
+        "attach.assets.on": "Os modelos importados, as artes e a imagem do campo também são enviados ({size}).",
         "sending.recording": "Enviando a gravação…",
         "sending.show_file": "Enviando seu show…",
         "sending.diagnostics": "Enviando diagnósticos…",
@@ -6737,7 +6737,7 @@
             "pending": "Suas alterações ficam guardadas com segurança no OpenMarch e são gravadas em “{name}” alguns segundos depois que você para de editar, quando muda para outro app e quando fecha o show.",
             "deferred": "Ainda não foi possível atualizar “{name}”: outro programa pode estar usando o arquivo, ou não é possível gravar na pasta dele. Suas alterações ficam guardadas com segurança no OpenMarch, que continua tentando sozinho.",
             "deferredSync": "Ainda não foi possível atualizar “{name}”: o {service} pode estar usando o arquivo. Suas alterações ficam guardadas com segurança no OpenMarch, que continua tentando sozinho.",
-            "blockedByWindows": "O Windows está bloqueando o OpenMarch de salvar na pasta deste show, então “{name}” não tem suas últimas alterações. Elas ficam guardadas com segurança no OpenMarch. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+            "blockedByWindows": "O Windows está impedindo o OpenMarch de salvar na pasta deste show, então “{name}” não tem suas últimas alterações. Elas ficam guardadas com segurança no OpenMarch. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
             "folderNotWritable": "Você não tem permissão para salvar na pasta deste show, então “{name}” não tem suas últimas alterações. Elas ficam guardadas com segurança no OpenMarch. Salve o show em outra pasta.",
             "readOnly": "“{name}” é somente leitura, então o OpenMarch não consegue gravar suas alterações nele. Salve-as como um novo arquivo para mantê-las.",
             "conflict": "“{name}” foi alterado por outro programa ou computador. Escolha qual versão manter."
