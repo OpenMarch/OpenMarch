@@ -8,6 +8,7 @@ import {
     tap,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND_COUNTS, denseSeedSql } from "../bandSeed.mjs";
 import {
@@ -20,6 +21,8 @@ import {
     row,
     rowNames,
     showRows,
+    pickBlock,
+    keepInView,
 } from "../cueRows.mjs";
 
 // The cue lanes with more cues than fit (docs/timeline/ui.md, UI-39; the Facing lane, UI-33). A
@@ -55,15 +58,9 @@ const elementsIn = (page: Page, name: string) =>
 const heightOf = async (page: Page, testId: string) =>
     (await page.getByTestId(testId).boundingBox())!.height;
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string, count: number) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(count);
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string, size: number) =>
+    pickWhoIn(page, name, { size });
 
 /**
  * How many of a lane's bars show a name: one whose words are on the bar's own line. A name that
@@ -95,6 +92,7 @@ const namedBars = (page: Page, bar: string, name: string) =>
     );
 
 const BAND_ROWS = [
+    "Everyone48",
     "Brass26",
     "Trumpet12",
     "Mellophone8",
@@ -137,7 +135,9 @@ test("with nobody selected each row is one block that says how many parts it has
     ).toHaveCount(0);
     await expect(lane(page, "equipment").getByText(/^\+\d+/)).toHaveCount(0);
 
-    // The Facing lane's diamonds, each a stack of 48, are one band (UI-33)
+    // The Facing lane, kept in view beside Equipment (UI-41): its diamonds, each a stack of
+    // 48, are one band (UI-33)
+    await keepInView(page, "facing");
     const keys = page.getByTestId("facing-lane-keys-band");
     await expect(keys).toHaveCount(1);
     await expect(keys).toHaveAttribute("data-changes", String(BAND_COUNTS));
@@ -218,7 +218,7 @@ test("a selection changes no row; one performer's Selected row has each of their
         .poll(() => rowNames(page, "equipment"))
         .toEqual(["Selected1", ...BAND_ROWS]);
     const own = cueBlock(page, "equipment", T1_COUNT_30, ROW.selected);
-    await own.click();
+    await pickBlock(own);
     await expect(own).toHaveAttribute("data-picked", "true");
     await expect(page.getByTestId("cue-settings")).toBeVisible();
     // Their section's row holds the picked cue, and says so with a ring
@@ -273,12 +273,19 @@ test("a click on a row's block lists its people's cues, a few at a time; the fin
         '[data-testid="equipment-lane-list-line"][data-kind="equipment"][data-from="30"]',
     );
     const lines = page.getByTestId("equipment-lane-list-lines");
+    // A view's height at a time: the line is some 60 lines down, and a smaller step only reached
+    // it on the last poll the time allows
     await expect
-        .poll(async () => {
-            if ((await mine.count()) === 0)
-                await lines.evaluate((el) => (el.scrollTop += 150));
-            return mine.count();
-        })
+        .poll(
+            async () => {
+                if ((await mine.count()) === 0)
+                    await lines.evaluate(
+                        (el) => (el.scrollTop += el.clientHeight),
+                    );
+                return mine.count();
+            },
+            { timeout: 15_000 },
+        )
         .toBe(1);
     await mine.getByTestId("equipment-lane-list-line-go").click();
     await expect(page.getByTestId("cue-settings")).toBeVisible();
@@ -300,6 +307,8 @@ test("Enter on a band zooms in, and the diamonds it held can be stepped along", 
     show,
 }) => {
     const { page } = show;
+    // Equipment is the open tab: the Facing lane is kept in view beside it (UI-41)
+    await keepInView(page, "facing");
     const band = page.getByTestId("facing-lane-keys-band");
     await expect(band).toHaveCount(1);
     await band.focus();

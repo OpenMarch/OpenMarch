@@ -18,12 +18,14 @@ import {
 
 /**
  * Putting `marcherIds` on the field (`on`) or off it from `beatId`: they leave their other
- * Visible cues on that count (a cue left with nobody is deleted), then join the cue there that
- * does the same, or a new lasting one is made. One undo step.
+ * Visible cues of that sort on that count (a cue left with nobody is deleted), then join the cue
+ * there that does the same, or a new one is made. With `length` it is for that many counts, and
+ * then what was there shows again (UI-41); without, from that count on. One undo step.
  */
 export function planVisibleSet({
     cues,
     on,
+    length = null,
     marcherIds,
     beatId,
     labelFor,
@@ -31,6 +33,8 @@ export function planVisibleSet({
 }: {
     cues: readonly DatabaseCue[];
     on: boolean;
+    /** Counts it lasts; null from that count on */
+    length?: number | null;
     marcherIds: readonly number[];
     beatId: number;
     labelFor: (marcherIds: readonly number[]) => string | null;
@@ -43,9 +47,11 @@ export function planVisibleSet({
         cues,
         type: "visible",
         beatId,
-        length: null,
+        length,
+        // One lasting and one with counts can share a count, as Position's can
+        sameKind: (c) => (c.length === null) === (length === null),
         value,
-        matches: (c) => c.value === value,
+        matches: (c) => c.value === value && c.length === length,
         marcherIds,
         relabelFor,
         plan,
@@ -64,6 +70,7 @@ export function planVisibleSet({
             beatId,
             value,
             settings: {},
+            ...(length === null ? {} : { length }),
             marcherIds: [...marcherIds],
             label: labelFor(marcherIds),
         });

@@ -9,6 +9,7 @@ import {
     closedLaneRow,
     familiesStartOpen,
     rowsRoom,
+    rowsRoomWith,
     selectionOnRows,
     shownRows,
 } from "../rowTree";
@@ -137,14 +138,23 @@ describe("open and closed", () => {
         const tree = buildRowTree(BIG);
         const closed = shownRows(tree);
         expect(keys(closed)).toEqual([
+            BAND_KEY,
             "family:Woodwind",
             "family:Brass",
             "family:Battery",
             "section:Color Guard",
         ]);
-        expect(closed[1]).toMatchObject({ opens: 5, open: false, depth: 0 });
+        // Everyone first: the whole band as one row (UI-41)
+        expect(closed[0]).toMatchObject({
+            kind: "band",
+            people: tree.everyone,
+            opens: 0,
+            draws: true,
+        });
+        expect(closed[2]).toMatchObject({ opens: 5, open: false, depth: 0 });
         const open = shownRows(tree, { "family:Brass": true });
         expect(keys(open)).toEqual([
+            BAND_KEY,
             "family:Woodwind",
             "family:Brass",
             "section:Trumpet",
@@ -155,12 +165,13 @@ describe("open and closed", () => {
             "family:Battery",
             "section:Color Guard",
         ]);
-        expect(open[2]).toMatchObject({ depth: 1, opens: 0, draws: true });
+        expect(open[3]).toMatchObject({ depth: 1, opens: 0, draws: true });
     });
 
     it("lets the user close a family that started open, and starts the Groups row closed", () => {
         const tree = buildRowTree(SMALL);
         expect(keys(shownRows(tree))).toEqual([
+            BAND_KEY,
             "family:Brass",
             "section:Trumpet",
             "section:Mellophone",
@@ -173,6 +184,7 @@ describe("open and closed", () => {
                 shownRows(tree, { "family:Brass": false, [GROUPS_KEY]: true }),
             ),
         ).toEqual([
+            BAND_KEY,
             "family:Brass",
             "section:Snare",
             "section:Color Guard",
@@ -214,6 +226,24 @@ describe("the selection on the rows", () => {
         ]);
     });
 
+    it("marks the Everyone row when everyone is selected, and counts nobody on it otherwise", () => {
+        const all = selectionOnRows(tree, rows, tree.everyone);
+        expect(all.exact).toBe(BAND_KEY);
+        expect(all.pinned).toEqual([]);
+        expect(selectionOnRows(tree, rows, [1]).counts.has(BAND_KEY)).toBe(
+            false,
+        );
+    });
+
+    it("has no Everyone row in a show of one row: that row is everyone", () => {
+        const one = buildRowTree({
+            ...SMALL,
+            marchers: SMALL.marchers.filter((m) => m.section === "Trumpet"),
+            tags: [],
+        });
+        expect(keys(shownRows(one))).toEqual(["section:Trumpet"]);
+    });
+
     it("ignores selected people who are not in the lane's rows", () => {
         expect(selectionOnRows(tree, rows, [999]).pinned).toEqual([]);
     });
@@ -238,5 +268,15 @@ describe("the room the rows get", () => {
         expect(rowsRoom(900)).toBe(6);
         expect(rowsRoom(2000)).toBe(8);
         expect(rowsRoom(400)).toBe(3);
+    });
+
+    it("takes a row for each lane Animate leaves out, only where the window has the height to spare", () => {
+        // 1440×900: six rows, and three of the four lanes' rows (200 px over 700)
+        expect(rowsRoomWith(900, 4)).toBe(9);
+        expect(rowsRoomWith(900, 1)).toBe(7);
+        expect(rowsRoomWith(900, 0)).toBe(6);
+        // A short window gives the height to the field
+        expect(rowsRoomWith(700, 4)).toBe(3);
+        expect(rowsRoomWith(768, 4)).toBe(5);
     });
 });

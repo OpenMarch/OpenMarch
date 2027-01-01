@@ -16,7 +16,6 @@ import {
     libraryValues,
     planLibrarySet,
     poseToneOf,
-    sharedSettingsAt,
     storedTransition,
     tossCounts,
     tossRotations,
@@ -269,31 +268,6 @@ describe("what they have already", () => {
         expect(same({ angle: "plus10" }, 4)).toBe(false);
         expect(same({ angle: "plus10" }, 20)).toBe(true);
         expect(same({}, 20)).toBe(false);
-        expect(
-            sharedSettingsAt({
-                compiled,
-                value: up,
-                marcherIds: [1, 2],
-                count: 20,
-            }),
-        ).toEqual({ angle: "plus10" });
-        expect(
-            sharedSettingsAt({
-                compiled,
-                value: up,
-                marcherIds: [1, 2],
-                count: 4,
-            }),
-        ).toEqual({ angle: "box" });
-        // Not everyone has it on count 9
-        expect(
-            sharedSettingsAt({
-                compiled,
-                value: up,
-                marcherIds: [1, 2],
-                count: 9,
-            }),
-        ).toBeNull();
     });
 });
 

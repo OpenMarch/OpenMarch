@@ -7,7 +7,7 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { transitionForTurn, turnCounts } from "@/cues/cueEdges";
 import { compileShowCues } from "@/cues/showCues";
-import { deleteRemoves, type CueCommands } from "@/cues/useCueCommands";
+import type { CueCommands } from "@/cues/useCueCommands";
 import { whoName } from "@/cues/whoName";
 import { registerActionHandler } from "@/shortcuts/registry";
 import { CueMenuAt } from "@/components/timeline/cues/CueMenu";
@@ -114,7 +114,8 @@ describe("who a change to the picked cue is for (UI-30)", () => {
         const only = getByTestId("cue-scope-only");
         const all = getByTestId("cue-scope-all");
         expect(only.textContent).toBe("Only Trumpet 3");
-        expect(all.textContent).toBe("All Brass 4");
+        // Who they all are is at the line's start: the switch says how many
+        expect(all.textContent).toBe("All 4");
         expect(only.getAttribute("aria-checked")).toBe("true");
         expect(all.getAttribute("aria-checked")).toBe("false");
     });
@@ -196,7 +197,7 @@ describe("who a change to the picked cue is for (UI-30)", () => {
     });
 });
 
-describe("what the trash removes follows the switch (UI-31)", () => {
+describe("deleting a cue and taking the selected out of it are apart (UI-41)", () => {
     beforeAll(async () => {
         await tolgee.run();
     });
@@ -225,83 +226,52 @@ describe("what the trash removes follows the switch (UI-31)", () => {
         facingIds: [1, 2, 3],
     };
 
-    it("on Only, removes the selected from the cue and says who", () => {
+    it("the trash deletes the cue whatever the switch says, and never takes people out", () => {
         useCueSelectionStore.getState().pick(CUE);
         const ran: string[] = [];
         register(ran);
-        const { getByTestId, queryByText } = renderSettings(trumpets);
-        const trash = getByTestId("cue-settings-delete");
-        expect(trash.getAttribute("aria-label")).toBe(
-            "Remove Trumpet 3 from this cue",
-        );
-        expect(trash.getAttribute("data-removes")).toBe("selected");
-        // The switch and the trash say it: no second button for the same thing
-        expect(queryByText("Remove selected")).toBeNull();
-        fireEvent.click(trash);
-        // The one action: its handler follows the switch (`deleteRemoves`)
-        expect(ran).toEqual(["cueDelete"]);
+        for (const scope of ["only", "all"] as const) {
+            const { getByTestId } = renderSettings({ ...trumpets, scope });
+            const trash = getByTestId("cue-settings-delete");
+            expect(trash.hasAttribute("data-removes")).toBe(false);
+            fireEvent.click(trash);
+            cleanup();
+        }
+        expect(ran).toEqual(["cueDelete", "cueDelete"]);
     });
 
-    it("on All, deletes the cue and says so", () => {
+    it("taking the selected out is its own button, worded by who, away from the trash", () => {
+        useCueSelectionStore.getState().pick(CUE);
+        const ran: string[] = [];
+        register(ran);
+        const { getByTestId } = renderSettings(trumpets);
+        const out = getByTestId("cue-settings-take-out");
+        expect(out.textContent).toBe("Take Trumpet 3 out");
+        // Not in the group at the line's end, where the trash is
+        expect(
+            getByTestId("cue-settings-delete").parentElement!.contains(out),
+        ).toBe(false);
+        fireEvent.click(out);
+        expect(ran).toEqual(["cueRemoveSelected"]);
+    });
+
+    it("has nobody to take out when the selection is the whole cue, or none of it", () => {
         useCueSelectionStore.getState().pick(CUE);
         register([]);
-        const { getByTestId, queryByText } = renderSettings({
-            ...trumpets,
-            scope: "all",
+        const whole = renderSettings({
+            selectedIds: [1, 2, 3, 4],
+            facingIds: [1, 2, 3, 4],
         });
-        const trash = getByTestId("cue-settings-delete");
-        expect(trash.getAttribute("aria-label")).toBe("Delete this cue");
-        expect(trash.getAttribute("data-removes")).toBe("cue");
-        expect(queryByText("Remove selected")).toBeNull();
-    });
-
-    it("with no switch, is Delete cue beside Remove selected, as before", () => {
-        useCueSelectionStore.getState().pick(CUE);
-        register([]);
+        expect(whole.queryByTestId("cue-settings-take-out")).toBeNull();
+        cleanup();
         // The playhead moved on: the picked cue isn't the one a choice changes
-        const { getByTestId, getByText } = renderSettings({
+        const moved = renderSettings({
             editing: null,
             ...trumpets,
             part: null,
         });
-        const trash = getByTestId("cue-settings-delete");
-        expect(trash.getAttribute("aria-label")).toBe("Delete cue");
-        expect(trash.hasAttribute("data-removes")).toBe(false);
-        expect(getByText("Remove selected")).toBeTruthy();
-    });
-
-    it("removes the selected only while the switch shows and is on Only", () => {
-        const cue = CUE;
-        expect(
-            deleteRemoves({ cue, editing: cue, part: [1, 2], scope: "only" }),
-        ).toEqual([1, 2]);
-        expect(
-            deleteRemoves({ cue, editing: cue, part: [1, 2], scope: "all" }),
-        ).toBeNull();
-        // The selection is the whole cue, or none of it: no switch
-        expect(
-            deleteRemoves({ cue, editing: cue, part: null, scope: "only" }),
-        ).toBeNull();
-        // The cue isn't the one being changed (the playhead moved on)
-        expect(
-            deleteRemoves({ cue, editing: null, part: null, scope: "only" }),
-        ).toBeNull();
-        expect(
-            deleteRemoves({
-                cue,
-                editing: { ...cue, id: 8 },
-                part: [1],
-                scope: "only",
-            }),
-        ).toBeNull();
-        expect(
-            deleteRemoves({
-                cue: null,
-                editing: null,
-                part: null,
-                scope: "only",
-            }),
-        ).toBeNull();
+        expect(moved.queryByTestId("cue-settings-take-out")).toBeNull();
+        expect(moved.getByTestId("cue-settings-delete")).toBeTruthy();
     });
 });
 
@@ -379,12 +349,10 @@ describe("the picked cue's More menu (UI-32)", () => {
             "cue-menu-cueMoveToPlayhead",
             "cue-menu-cueCopyToPlayhead",
             "cue-menu-cueEndAtPlayhead",
-            "cue-menu-cueMakeLasting",
-            "cue-menu-momentary-1",
+            // It lasts: the ways to hold it for some counts and then go back (UI-41)
             "cue-menu-momentary-2",
             "cue-menu-momentary-4",
             "cue-menu-momentary-8",
-            "cue-menu-momentary-16",
             "cue-menu-cuePickAlike",
             "cue-menu-cueDelete",
         ]);
@@ -537,8 +505,10 @@ describe("several cues picked at once (UI-32)", () => {
         const line = getByTestId("cue-settings");
         expect(getByTestId("cue-settings-count").textContent).toBe("3 cues");
         expect(line.getAttribute("data-picked")).toBe("3");
-        // Named as the switch and the lanes name them, without the count of performers
-        expect(line.textContent).toContain("Brass3 cues");
+        // Named as the lanes name them, without the count of performers
+        expect(getByTestId("cue-settings-who").textContent).toBe(
+            "Brass·3 cues",
+        );
         expect(line.textContent).not.toContain("Page");
     });
 
@@ -551,51 +521,36 @@ describe("several cues picked at once (UI-32)", () => {
         );
     });
 
-    it("hides what acts on one cue: the menu, and adding or removing the selection", () => {
+    it("hides adding or removing the selection, which act on one cue, and keeps the menu", () => {
         useCueSelectionStore.getState().pickAlike(CUE, THREE.slice(1));
         register([], ["cueAddSelected", "cueRemoveSelected", "cueDelete"]);
         const { queryByTestId, queryByText, getByTestId, getByLabelText } =
             renderSettings({
                 picked: THREE,
-                editing: null,
+                part: [1],
                 selectedIds: [1],
                 facingIds: [1],
             });
-        expect(queryByTestId("cue-settings-more")).toBeNull();
+        // The menu stays: how long they last is set for all of them there (UI-41)
+        expect(queryByTestId("cue-settings-more")).not.toBeNull();
         expect(queryByText("Add selected")).toBeNull();
-        expect(queryByText("Remove selected")).toBeNull();
-        // What reaches them all stays: how long they last, the trash and Done
-        expect(getByTestId("cue-settings-lasts")).toBeTruthy();
+        expect(queryByTestId("cue-settings-take-out")).toBeNull();
+        // What reaches them all stays too: what they are, the trash and Done
+        expect(getByTestId("cue-settings-what")).toBeTruthy();
         expect(getByTestId("cue-settings-delete")).toBeTruthy();
         expect(getByLabelText("Done with this cue")).toBeTruthy();
     });
 
-    it("says how many the trash deletes, or takes the selected out of", () => {
+    it("the trash deletes them all, with or without a selection", () => {
         useCueSelectionStore.getState().pickAlike(CUE, THREE.slice(1));
         const ran: string[] = [];
         register(ran, ["cueDelete"]);
         const all = renderSettings({ picked: THREE });
-        expect(
-            all.getByTestId("cue-settings-delete").getAttribute("aria-label"),
-        ).toBe("Delete 3 cues");
+        fireEvent.click(all.getByTestId("cue-settings-delete"));
         cleanup();
         const only = renderSettings({ picked: THREE, ...trumpets });
-        const trash = only.getByTestId("cue-settings-delete");
-        expect(trash.getAttribute("aria-label")).toBe(
-            "Remove Trumpet 3 from 3 cues",
-        );
-        expect(trash.getAttribute("data-removes")).toBe("selected");
-        fireEvent.click(trash);
-        expect(ran).toEqual(["cueDelete"]);
-        cleanup();
-        const whole = renderSettings({
-            picked: THREE,
-            ...trumpets,
-            scope: "all",
-        });
-        expect(
-            whole.getByTestId("cue-settings-delete").getAttribute("aria-label"),
-        ).toBe("Delete 3 cues");
+        fireEvent.click(only.getByTestId("cue-settings-delete"));
+        expect(ran).toEqual(["cueDelete", "cueDelete"]);
     });
 
     it("keeps the switch: the selected can be split off each cue in the one change", () => {
@@ -604,24 +559,32 @@ describe("several cues picked at once (UI-32)", () => {
         expect(getByTestId("cue-scope-only").textContent).toBe(
             "Only Trumpet 3",
         );
-        expect(getByTestId("cue-scope-all").textContent).toBe("All Brass 4");
+        expect(getByTestId("cue-scope-all").textContent).toBe("All 4");
     });
 
-    it("shows the length they share, or that they differ", () => {
+    it("shows the counts they share, and no number where one lasts and another doesn't", () => {
         useCueSelectionStore.getState().pickAlike(CUE, THREE.slice(1));
         const same = renderSettings({
             picked: THREE.map((cue) => ({ ...cue, length: 4 })),
         });
-        const lasts = same.getByTestId("cue-settings-lasts");
-        expect(lasts.textContent).toContain("For 4 counts");
-        expect(lasts.hasAttribute("data-mixed")).toBe(false);
+        expect(
+            (same.getByTestId("cue-settings-counts") as HTMLInputElement).value,
+        ).toBe("4");
         cleanup();
+        const differ = renderSettings({
+            picked: THREE.map((cue, i) => ({ ...cue, length: 4 + i })),
+        });
+        const field = differ.getByTestId(
+            "cue-settings-counts",
+        ) as HTMLInputElement;
+        expect(field.value).toBe("");
+        expect(field.getAttribute("data-mixed")).toBe("true");
+        cleanup();
+        // Counts mean nothing for the one that lasts: the line has no number
         const mixed = renderSettings({
             picked: [THREE[0]!, { ...THREE[1]!, length: 4 }, THREE[2]!],
         });
-        const differ = mixed.getByTestId("cue-settings-lasts");
-        expect(differ.textContent).toContain("Mixed lengths");
-        expect(differ.getAttribute("data-mixed")).toBe("true");
+        expect(mixed.queryByTestId("cue-settings-counts")).toBeNull();
     });
 
     it("gives every turn the counts typed, and leaves them be when nothing is", () => {
@@ -695,7 +658,7 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
         };
     };
 
-    it("says a lasting cue's change is a snap, and steps it out a count at a time", () => {
+    it("says a lasting cue changes at once, and steps it out a count at a time", () => {
         const {
             pose: counts,
             field,
@@ -703,7 +666,7 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
             setTransition,
         } = line(pose({}));
         expect(counts.getAttribute("data-sort")).toBe("lasting");
-        expect(counts.textContent).toBe("Snap");
+        expect(counts.textContent).toBe("At once");
         expect(field.value).toBe("0");
         // Nothing shorter than a snap
         expect(
@@ -800,7 +763,7 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
     it("gives a toss or spin its own counts, at least one, and no lead-in", () => {
         const toss = line(pose({ value: "builtin:flag.toss1", length: 2 }));
         expect(toss.pose.getAttribute("data-sort")).toBe("toss");
-        expect(toss.pose.textContent).toMatch(/^For\s*counts$/);
+        expect(toss.pose.textContent).toBe("Counts");
         expect(toss.field.value).toBe("2");
         fireEvent.click(toss.getByLabelText("One count longer"));
         expect(toss.setLength).toHaveBeenCalledWith(3);
@@ -810,8 +773,27 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
         expect(toss.setLength).toHaveBeenCalledTimes(1);
         expect(toss.field.value).toBe("2");
         expect(toss.setTransition).not.toHaveBeenCalled();
-        // How long it lasts is these counts: no Lasts menu beside them
-        expect(toss.queryByTestId("cue-settings-lasts")).toBeNull();
+    });
+
+    it("gives a value held for some counts its counts, and no lead-in beside them", () => {
+        // Horns down for two counts, then back (UI-41)
+        const down = line(pose({ length: 2, transition: 1 }));
+        expect(down.pose.getAttribute("data-sort")).toBe("toss");
+        expect(down.field.value).toBe("2");
+        expect(down.getAllByTestId("cue-settings-pose")).toHaveLength(1);
+        fireEvent.click(down.getByLabelText("One count longer"));
+        expect(down.setLength).toHaveBeenCalledWith(3);
+        expect(down.setTransition).not.toHaveBeenCalled();
+        // It has no rotations: only a toss does
+        expect(down.queryByTestId("cue-settings-rotations")).toBeNull();
+    });
+
+    it("has no lead-in for a toss, lasting or not: its counts are its own", () => {
+        useCueSelectionStore.getState().pick(null);
+        const cue = pose({ value: "builtin:flag.toss1", length: null });
+        useCueSelectionStore.getState().pick(cue);
+        const view = renderSettings({ cue, editing: cue }, "position");
+        expect(view.queryByTestId("cue-settings-pose")).toBeNull();
     });
 
     it("leaves several cues that differ empty until a number is typed", () => {

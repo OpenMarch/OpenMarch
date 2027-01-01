@@ -11,6 +11,89 @@ const COUNTS = 1600;
 beforeEach(resetCues);
 
 describe("the held layer", () => {
+    it("names a home value a cue picked, in a row whose home values differ", () => {
+        // Two on one home value all show; two leave theirs for port and a cue sends them back
+        const home = (value: string) => ({
+            key: DEFAULT_KEY,
+            value,
+            isDefault: true,
+        });
+        const row = flags(
+            new Map([
+                ...[1, 2].map(
+                    (id) =>
+                        [
+                            id,
+                            {
+                                held: [
+                                    {
+                                        from: 0,
+                                        to: 32,
+                                        what: home("carry"),
+                                        lead: 0,
+                                        cueIds: [],
+                                    },
+                                ],
+                                moves: [],
+                            },
+                        ] as const,
+                ),
+                ...[3, 4].map(
+                    (id) =>
+                        [
+                            id,
+                            {
+                                held: [
+                                    {
+                                        from: 0,
+                                        to: 8,
+                                        what: home("up"),
+                                        lead: 0,
+                                        cueIds: [],
+                                    },
+                                    {
+                                        from: 8,
+                                        to: 16,
+                                        what: {
+                                            key: "port",
+                                            value: "port",
+                                            isDefault: false,
+                                        },
+                                        lead: 0,
+                                        cueIds: [1],
+                                    },
+                                    {
+                                        from: 16,
+                                        to: 32,
+                                        what: home("up"),
+                                        lead: 0,
+                                        cueIds: [2],
+                                    },
+                                ],
+                                moves: [],
+                            },
+                        ] as const,
+                ),
+            ]),
+        );
+        const [start, , back] = row.held;
+        // With no cue behind it the home value has no one name
+        expect(start).toMatchObject({
+            kind: "all",
+            group: { what: { value: null, isDefault: true } },
+        });
+        expect(start!.kind === "all" && start.group.joined).toBeUndefined();
+        // The cue's value is the name of the change
+        expect(back).toMatchObject({
+            kind: "all",
+            from: 16,
+            group: {
+                what: { value: null, isDefault: true },
+                joined: { value: "up", isDefault: true },
+            },
+        });
+    });
+
     it("draws a value held for the whole show as one block, whatever else happens", () => {
         // Everyone goes to port on count 16 and never changes again, with tosses all through
         const history = show(12, () =>

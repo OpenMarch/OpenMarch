@@ -1,3 +1,4 @@
+import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { useItemDrawingStore } from "@/stores/ItemDrawingStore";
 import {
     useFieldSelectToolStore,
@@ -24,6 +25,13 @@ export function useCursorActionHandlers() {
         const propTool = useItemDrawingStore.getState();
         if (propTool.drawingMode) {
             propTool.resetDrawingState();
+            return;
+        }
+        // A cue picked in Animate: Escape is done with it, as its line's Done is (UI-41). The
+        // selection stays; a second Escape clears that
+        const cues = useCueSelectionStore.getState();
+        if (cues.cueId !== null) {
+            cues.pick(null);
             return;
         }
         // Deselect all marchers

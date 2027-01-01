@@ -71,8 +71,8 @@ describe("the map's pages", () => {
 describe("the map's cells", () => {
     const pages = [0, 16, 32, 48].map((from) => ({ from, to: from + 16 }));
 
-    it("draw nothing, together, in groups and a ripple at none, a quarter, about half and all of the accent", () => {
-        expect(MAP_ALPHA).toEqual({ 0: 0, 1: 0.25, 2: 0.55, 3: 1 });
+    it("draw nothing, together, in groups and a ripple in four quiet steps, never full strength", () => {
+        expect(MAP_ALPHA).toEqual({ 0: 0, 1: 0.14, 2: 0.28, 3: 0.45 });
     });
 
     it("are empty where nothing happens, 1 where the row is together, 2 in groups, 3 for a ripple", () => {

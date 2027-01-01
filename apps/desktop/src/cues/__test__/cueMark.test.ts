@@ -1,12 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-    clickAdds,
-    draggedCopies,
-    markedCounts,
-    plusRows,
-    pressMarks,
-} from "../cueMark";
+import { draggedCopies, markedCounts, plusRows, pressMarks } from "../cueMark";
 
 describe("the counts a drag marks (UI-40)", () => {
     it("is one count for a click", () => {
@@ -29,67 +23,37 @@ describe("the counts a drag marks (UI-40)", () => {
     });
 });
 
-describe("which press on a block marks counts (UI-40)", () => {
+describe("which press on a block marks counts (UI-41)", () => {
     const press = (over: Partial<Parameters<typeof pressMarks>[0]>) =>
         pressMarks({
             layer: "held",
-            picked: false,
             mode: "move",
-            pointerType: "mouse",
             locked: false,
             ...over,
         });
 
-    it("marks over what a row holds while it isn't picked", () => {
+    it("is the body of what a row holds: it is the row's own space", () => {
         expect(press({})).toBe(true);
-        expect(press({ pointerType: "pen" })).toBe(true);
     });
 
-    it("drags a picked block, and a toss or spin always", () => {
-        expect(press({ picked: true })).toBe(false);
-        expect(press({ layer: "moves" })).toBe(false);
-        expect(press({ layer: "moves", picked: true })).toBe(false);
-    });
-
-    it("leaves edges and lead-in handles to their own drags", () => {
+    it("is not its name or its start, which pick it", () => {
+        expect(press({ mode: "name" })).toBe(false);
         expect(press({ mode: "start" })).toBe(false);
-        expect(press({ mode: "end" })).toBe(false);
-        expect(press({ mode: "lead" })).toBe(false);
     });
 
-    it("never marks under a finger, or while the show plays", () => {
-        expect(press({ pointerType: "touch" })).toBe(false);
+    it("is never a toss, a spin or anything held for counts: a solid block is picked and dragged", () => {
+        expect(press({ layer: "moves" })).toBe(false);
+    });
+
+    it("is never an edge or a lead-in handle", () => {
+        for (const mode of ["start", "end", "lead"] as const) {
+            expect(press({ mode })).toBe(false);
+            expect(press({ mode, layer: "moves" })).toBe(false);
+        }
+    });
+
+    it("is nothing while the show plays", () => {
         expect(press({ locked: true })).toBe(false);
-    });
-});
-
-describe("which click on a block opens the add menu (UI-40)", () => {
-    const click = (over: Partial<Parameters<typeof clickAdds>[0]>) =>
-        clickAdds({
-            layer: "held",
-            picked: true,
-            mode: "move",
-            pointerType: "mouse",
-            locked: false,
-            ...over,
-        });
-
-    it("is a click on what a row holds, once it is picked", () => {
-        expect(click({})).toBe(true);
-        // Not picked yet: the click picks it
-        expect(click({ picked: false })).toBe(false);
-    });
-
-    it("is never a click on a toss or a spin, an edge or a lead-in handle", () => {
-        expect(click({ layer: "moves" })).toBe(false);
-        expect(click({ mode: "start" })).toBe(false);
-        expect(click({ mode: "end" })).toBe(false);
-        expect(click({ mode: "lead" })).toBe(false);
-    });
-
-    it("is never a finger's tap, nor anything while the show plays", () => {
-        expect(click({ pointerType: "touch" })).toBe(false);
-        expect(click({ locked: true })).toBe(false);
     });
 });
 

@@ -36,6 +36,9 @@ import {
     MENU_SEPARATOR_CLASS,
 } from "@/components/ui/popupClasses";
 import { runAction, isActionEnabled } from "@/shortcuts/registry";
+import { useCueRowsStore } from "@/stores/CueRowsStore";
+import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
+import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import {
     hiddenLaneCount,
     lanesMenuModel,
@@ -83,6 +86,50 @@ function LaneItem({ state, family }: { state: LaneState; family?: string }) {
  * The list both menus show, with its own search box. `autoFocusSearch` puts the cursor in the
  * box when the menu opens (the Lanes button's menu; a submenu keeps the keyboard on its items).
  */
+/**
+ * In Animate, where only the open tab's lane is drawn (docs/timeline/ui.md, UI-41): the other
+ * cue lanes of the show, each with a tick that keeps it in view beside the open one. For the
+ * session, as the open rows are. Nothing in Write, where every shown lane draws.
+ */
+function KeptLanes({ states }: { states: readonly LaneState[] }) {
+    const { t } = useTranslate();
+    const animate = useIsAnimateMode();
+    const openTab = useToolbarTabStore((s) => s.cueTab);
+    const pinned = useCueRowsStore((s) => s.pinned);
+    const setPinned = useCueRowsStore((s) => s.setPinned);
+    const others = states.filter(
+        (s) => s.lane.cueType && s.shown && s.lane.id !== openTab,
+    );
+    if (!animate || others.length === 0) return null;
+    return (
+        <>
+            <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+            <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                {t("cues.lane.keepInView")}
+            </DropdownMenu.Label>
+            {others.map(({ lane }) => (
+                <DropdownMenu.CheckboxItem
+                    key={lane.id}
+                    data-testid={`lanes-menu-pin-${lane.id}`}
+                    checked={pinned[lane.id] === true}
+                    onSelect={(event) => {
+                        event.preventDefault();
+                        setPinned(lane.id, pinned[lane.id] !== true);
+                    }}
+                    className={MENU_ITEM_CLASS}
+                >
+                    <span className={CHECK_SLOT_CLASS}>
+                        <DropdownMenu.ItemIndicator className="flex">
+                            <CheckIcon size={14} />
+                        </DropdownMenu.ItemIndicator>
+                    </span>
+                    {t(lane.labelKey)}
+                </DropdownMenu.CheckboxItem>
+            ))}
+        </>
+    );
+}
+
 function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
     const { t } = useTranslate();
     const states = useLaneStates();
@@ -119,6 +166,7 @@ function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
                     ))}
                 </>
             )}
+            {!searching && <KeptLanes states={model.inShow} />}
             {model.add.length > 0 && (
                 <>
                     {model.inShow.length > 0 && (

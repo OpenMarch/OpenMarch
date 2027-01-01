@@ -1,25 +1,22 @@
 /**
- * A cue tab in the toolbar: Position, Posture, Facing, Equipment or Visible. One row, the same
- * for every kind: the Add button, then what the selection can do as chips (what they do now is
- * in the accent color), then the settings of the picked cue. Position lists only what fits who
- * it is about on this count (UI-36): one group's values as chips, or a chip with a menu per
- * group. Pointing at a chip previews it on the field.
+ * A cue tab in the toolbar: Position, Posture, Facing, Equipment or Visible. One row that shows
+ * exactly one of three things (docs/timeline/ui.md, UI-41), so the line is never two jobs at
+ * once:
  *
- * Everything in the row before the settings adds a cue (docs/timeline/ui.md, UI-40):
+ * - **Nobody selected, no cue picked** (`start`): the Add button and one sentence that says how
+ *   to start. Add opens the add menu (`CueAddMenu`) on the playhead's count for everyone.
+ * - **Performers selected, no cue picked** (`selection`): who and where ("Color Guard 16 · Page
+ *   3, count 15"), then a chip for each thing they can do there, then "More…", which opens the
+ *   add menu for them (key A). A chip sets its value at the playhead for the selection
+ *   (`CueCommands.choose`); the ones that don't fit the row are in More's menu. What they do
+ *   now is in the accent color, and each chip whose value the lanes draw in a color starts with
+ *   a dot of that color, so the row is the lanes' legend. Position lists only what fits who it
+ *   is about on this count (UI-36): one group's values as chips, or a chip with a menu per
+ *   group. Pointing at a chip previews it on the field.
+ * - **A cue picked** (`cue`): only its own line (`CueSettings`), which takes the whole row.
  *
- * - **Add** opens the add menu (`CueAddMenu`) on the playhead's count for the selection, as
- *   marking counts on a lane's row opens it there. Its box takes a name with counts ("toss 6x",
- *   "down 4"), and its key is A.
- * - **A chip** sets its value at the playhead for the selection (`CueCommands.choose`), and a
- *   quiet line after the chips says who and where: "Adds to Trumpet 24 at Page 4 count 3".
- *
- * The picked cue is changed from its own settings line at the row's end (`CueSettings`), never
- * by a chip.
- *
- * The chips also answer "who has what on this count" (UI-35). Each one whose value the lanes draw
- * in a color starts with a dot of that color, so the row is the lanes' legend. While the people
- * the tab is about (the selected, or everyone) are split between values, each chip someone has
- * ends with how many, and that number is a button that selects them (`ChipParts.tsx`).
+ * The chips no longer count who has what (UI-35's numbers went with UI-41): a row's name in the
+ * lanes selects its people.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
@@ -30,16 +27,17 @@ import { cueLibraryValue, type PerformerCarry } from "@openmarch/core";
 import { FlagPicture } from "@/components/assets/FlagPicture";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { useIsPlaying } from "@/context/IsPlayingContext";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 import {
     isLibraryChoice,
     type CueChoice,
     type CueKind,
 } from "@/cues/cueChoice";
 import { useCuePreviewStore } from "@/cues/cuePreview";
-import { hasNow, performersOnly, takersOf } from "@/cues/doesNow";
+import { useCueSelectionStore } from "@/cues/cueSelectionStore";
+import { performersOnly, takersOf } from "@/cues/doesNow";
 import { carriesAt } from "@/cues/libraryCues";
 import type { LaneTone } from "@/cues/kindRows";
-import { choiceKey, idsWith } from "@/cues/whoHasWhat";
 import { useCueCommands, type CueCommands } from "@/cues/useCueCommands";
 import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
 import { useWhoNamer } from "@/cues/useWhoNamer";
@@ -49,19 +47,11 @@ import { runAction } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
-import {
-    ChipCount,
-    CountRuler,
-    LegendDot,
-    SPLIT_MAIN_CLASS,
-    SPLIT_SHELL_CLASS,
-    type ChipCountProps,
-} from "./ChipParts";
+import { LegendDot } from "./ChipParts";
 import ChipRow, { CHIP_CLASS, type ChipRowItem } from "./ChipRow";
 import CueChip from "./CueChip";
 import CueSettings from "./CueSettings";
 import CueAddMenu from "./CueAddMenu";
-import CueValueSettings from "./CueValueSettings";
 import { toneOf } from "./cueOptionTone";
 import {
     useCueWords,
@@ -93,13 +83,12 @@ const PAUSED = {
 } as const satisfies Record<CueKind, string>;
 
 /**
- * What a chip will do: who its cue is for and where ("Adds to Trumpet 24 at Page 4 count 3").
- * Null while nothing can be chosen (the chips say why).
+ * Who the chips are for and where: "Color Guard 16 · Page 3, count 15". The row's own name when
+ * the selection is exactly a row's people (`useWhoNamer`). Null with nobody to name.
  */
-function useAddsTo(
+function useWhoWhere(
     kind: CueKind,
     commands: CueCommands,
-    blocked: boolean,
     /** The chip pointed at: a Position value is written only for who it fits (UI-36) */
     choice: CueChoice | null,
 ): string | null {
@@ -107,10 +96,13 @@ function useAddsTo(
     const namer = useWhoNamer();
     const beats = useTimingObjects()?.beats;
     const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
-    if (blocked) return null;
-    const ids =
+    const reached =
         choice?.kind === kind && isLibraryChoice(choice)
             ? commands.reaches(choice)
+            : [];
+    const ids =
+        reached.length > 0
+            ? reached
             : performersOnly(kind)
               ? commands.selectedIds
               : commands.facingIds;
@@ -120,46 +112,53 @@ function useAddsTo(
     const beat = beats?.findIndex((b) => b.id === commands.beatId) ?? -1;
     const where = beat < 0 ? null : beatWhere(beat, pageBoxes);
     return where
-        ? t("toolbar.cues.addsTo", { who, where: translateTimelineText(where) })
-        : t("toolbar.cues.addsToNoWhere", { who });
+        ? t("toolbar.cues.whoWhere", {
+              who,
+              where: translateTimelineText(where),
+          })
+        : who;
 }
 
 /**
- * The Add button (UI-40), first in every cue tab: it opens the add menu on the playhead's count
- * for the selection, by running the `cueAdd` action as its key and the palette do.
+ * The button that opens the add menu on the playhead's count, by running the `cueAdd` action as
+ * its key and the palette do: "Add" with nobody selected, when the menu is for everyone, and
+ * "More…" after the chips with performers selected, when it is for them.
  */
 function AddButton({
     wrap,
+    more,
 }: {
     wrap: React.RefObject<HTMLSpanElement | null>;
+    /** After the chips: everything else the selected can do */
+    more: boolean;
 }) {
     const { t } = useTranslate();
-    // The field's menu opened this tab to add something: the add menu opens, ready to type
-    // in, once the tab's commands are in place. Where it can't (the show plays), the button
-    // takes the keyboard and says why
-    const addNext = useToolbarTabStore((s) => s.addNext);
-    useEffect(() => {
-        if (!addNext) return;
-        useToolbarTabStore.getState().setAddNext(false);
-        // (Not canceled on cleanup: clearing the flag above runs this effect again)
-        requestAnimationFrame(() => {
-            if (!runAction("cueAdd"))
-                wrap.current?.querySelector("button")?.focus();
-        });
-    }, [addNext, wrap]);
     return (
         <span ref={wrap} className="flex shrink-0">
             <ActionButton
                 action="cueAdd"
-                hint={t("toolbar.cues.addHint")}
+                hint={t(
+                    more
+                        ? "toolbar.cues.addHint"
+                        : "toolbar.cues.addHintEveryone",
+                )}
+                // Under the button: above it are the toolbar's tabs, which it must not cover
+                tipSide="bottom"
                 data-testid="cue-add-button"
+                data-more={more || undefined}
                 className={clsx(
                     CHIP_CLASS,
                     "border-stroke bg-fg-2 touch:h-44 touch:px-14 enabled:hover:bg-text/10 border",
                 )}
             >
-                <PlusIcon size={14} />
-                {t("toolbar.cues.add")}
+                {more ? (
+                    t("toolbar.cues.moreAdd")
+                ) : (
+                    <>
+                        <PlusIcon size={14} />
+                        {t("toolbar.cues.add")}
+                    </>
+                )}
             </ActionButton>
         </span>
     );
@@ -174,13 +173,18 @@ function familyTone(family: EquipmentFamilyOptions): LaneTone | null {
 export default function CueTab({ kind }: { kind: CueKind }) {
     const { t } = useTranslate();
     const commands = useCueCommands();
-    const playing = useIsPlaying()?.isPlaying ?? false;
-    // Who has what on the playhead's count (UI-35). Not while the show plays, as the field's
-    // readout isn't: the counts would be a blur
-    const has = useMemo(
-        () => (playing ? null : hasNow(kind, commands)),
-        [playing, kind, commands],
-    );
+    const touch = useIsTouchMode();
+    const pickedId = useCueSelectionStore((s) => s.cueId);
+    // Which of its three things the row shows (UI-41)
+    const state =
+        commands.cue !== null &&
+        commands.cue.id === pickedId &&
+        commands.cue.type === kind
+            ? "cue"
+            : (performersOnly(kind) ? commands.selectedIds : commands.facingIds)
+                    .length > 0
+              ? "selection"
+              : "start";
     const reason = useChooseReason(kind, commands);
     const words = useCueWords(commands.show?.flags);
     // Position (UI-36): what the people a chip would reach hold on the playhead's count. They
@@ -208,22 +212,42 @@ export default function CueTab({ kind }: { kind: CueKind }) {
     // What's pointed at shows on the field
     const [pointed, setPointed] = useState<CueChoice | null>(null);
     const choice = pointed;
+    // The chips go when a cue is picked (UI-41), and a chip that goes while the pointer is on
+    // it never says the pointer left: what it previewed would stay on the field
+    useEffect(() => {
+        if (state !== "selection") setPointed(null);
+    }, [state]);
     const blocked = reason !== undefined;
-    const adds = useAddsTo(kind, commands, blocked, choice);
+    const whoWhere = useWhoWhere(kind, commands, choice);
     const edit = useMemo(
         () => (choice && !blocked ? commands.planChoice(choice) : null),
         [choice, blocked, commands],
     );
-    // Where the add menu opens when no counts were marked on a row
+    // Where the add menu opens when no counts were marked on a row: under its button, or with
+    // a cue picked (when the row is that cue's line) under the row
+    const row = useRef<HTMLDivElement>(null);
     const addWrap = useRef<HTMLSpanElement>(null);
     const addButton = useMemo(
         () => ({
             get current() {
-                return addWrap.current?.querySelector("button") ?? null;
+                return addWrap.current?.querySelector("button") ?? row.current;
             },
         }),
         [],
     );
+    // The field's menu opened this tab to add something: the add menu opens, ready to type
+    // in, once the tab's commands are in place. Where it can't (the show plays), the button
+    // takes the keyboard and says why
+    const addNext = useToolbarTabStore((s) => s.addNext);
+    useEffect(() => {
+        if (!addNext) return;
+        useToolbarTabStore.getState().setAddNext(false);
+        // (Not canceled on cleanup: clearing the flag above runs this effect again)
+        requestAnimationFrame(() => {
+            if (!runAction("cueAdd"))
+                addWrap.current?.querySelector("button")?.focus();
+        });
+    }, [addNext]);
     const preview = useCuePreviewStore((s) => s.preview);
     useEffect(() => preview(edit), [preview, edit]);
     useEffect(() => () => preview(null), [preview]);
@@ -237,35 +261,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
     const isOn = (option: CueOption) =>
         commands.chosen(option.choice) && !(option === words.usual && named);
 
-    /** Who in the subject has what these choices set; nobody unless the subject is split */
-    const havingOf = (options: readonly CueOption[]) =>
-        idsWith(
-            has,
-            options.map((o) => choiceKey(o.choice)),
-        );
-    /** What a chip's number does, in words: "Select the 12 with Flag" */
-    const selectWords = (option: CueOption, count: number) => {
-        const { choice } = option;
-        if (choice.kind === "visible")
-            return t(
-                choice.on
-                    ? "toolbar.cues.selectVisible"
-                    : "toolbar.cues.selectHidden",
-                { count },
-            );
-        if (choice.kind === "facing")
-            return t("toolbar.cues.selectFacing", {
-                count,
-                name: option.label,
-            });
-        if (isLibraryChoice(choice))
-            return t("toolbar.cues.selectPose", { count, name: option.label });
-        if (option === words.usual)
-            return t("toolbar.cues.selectOwn", { count });
-        if (option === words.nothing)
-            return t("toolbar.cues.selectNothing", { count });
-        return t("toolbar.cues.selectWith", { count, name: option.label });
-    };
     const dot = (option: CueOption) => {
         const tone = toneOf(option);
         return (
@@ -280,7 +275,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
             ? t("cues.reason.fitsNobody")
             : undefined;
     const chip = (option: CueOption) => {
-        const having = havingOf([option]);
         return (
             <CueChip
                 key={option.key}
@@ -290,15 +284,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                 onPreview={(on) => setPointed(on ? option.choice : null)}
                 onChoose={() => commands.choose(option.choice)}
                 lead={dot(option)}
-                count={
-                    having.length > 0
-                        ? {
-                              ids: having,
-                              label: selectWords(option, having.length),
-                              testId: `cue-count-${option.key}`,
-                          }
-                        : null
-                }
             >
                 {option.flag && (
                     <FlagPicture
@@ -311,29 +296,22 @@ export default function CueTab({ kind }: { kind: CueKind }) {
         );
     };
 
-    const itemOf = (option: CueOption): ChipRowItem => {
-        const having = havingOf([option]).length;
-        return {
-            key: option.key,
-            label: (
-                <>
-                    {toneOf(option) && <span className="size-8" />}
-                    {option.flag && <span className="size-16" />}
-                    {option.label}
-                    {having > 0 && <CountRuler count={having} />}
-                </>
-            ),
-            chip: chip(option),
-            on: isOn(option) ? option.label : null,
-            count: having,
-        };
-    };
+    const itemOf = (option: CueOption): ChipRowItem => ({
+        key: option.key,
+        label: (
+            <>
+                {toneOf(option) && <span className="size-8" />}
+                {option.flag && <span className="size-16" />}
+                {option.label}
+            </>
+        ),
+        chip: chip(option),
+    });
     const familyItem = (family: EquipmentFamilyOptions): ChipRowItem => {
         const held =
             family.options.find((o) => commands.chosen(o.choice))?.label ??
             null;
         const tone = familyTone(family);
-        const having = havingOf(family.options);
         return {
             key: family.family,
             label: (
@@ -341,7 +319,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                     {tone && <span className="size-8" />}
                     {held ?? family.label}
                     <span className="w-12" />
-                    {having.length > 0 && <CountRuler count={having.length} />}
                 </>
             ),
             chip: (
@@ -352,30 +329,8 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                     reason={reason}
                     onClosed={() => setPointed(null)}
                     chip={chip}
-                    count={
-                        having.length > 0
-                            ? {
-                                  ids: having,
-                                  label: t("toolbar.cues.selectWith", {
-                                      count: having.length,
-                                      name: family.label,
-                                  }),
-                                  testId: `cue-count-${family.family}`,
-                              }
-                            : null
-                    }
                 />
             ),
-            folded: (
-                <section className="flex w-full flex-wrap gap-4">
-                    <h5 className="text-sub text-text-subtitle w-full pt-4">
-                        {family.label}
-                    </h5>
-                    {family.options.map(chip)}
-                </section>
-            ),
-            on: held,
-            count: having.length,
         };
     };
     const angle: ChipRowItem = {
@@ -389,7 +344,6 @@ export default function CueTab({ kind }: { kind: CueKind }) {
                 {t("cues.facing.angle")}
             </ActionButton>
         ),
-        on: null,
     };
     const items: Record<CueKind, () => readonly ChipRowItem[]> = {
         // One group's values as chips; several groups as a chip with a menu each (UI-36)
@@ -443,70 +397,83 @@ export default function CueTab({ kind }: { kind: CueKind }) {
     // One row that never wraps: a second one would move the field under it
     return (
         <div
+            ref={row}
             className="flex w-full min-w-0 items-center gap-8"
             data-testid={`cue-tab-${kind}`}
+            data-state={state}
         >
-            <AddButton wrap={addWrap} />
             <CueAddMenu
                 kind={kind}
                 commands={commands}
                 words={words}
                 button={addButton}
             />
-            {nobodyFits ? (
-                // Nothing to list: nobody it is about holds anything with a position here
-                <span
-                    data-testid="cue-no-fit"
-                    className="text-sub text-text-subtitle min-w-0 flex-1 truncate"
-                    title={nobodyFits}
-                >
-                    {nobodyFits}
-                </span>
+            {state === "cue" ? (
+                // The picked cue's own line, and nothing else
+                <CueSettings kind={kind} commands={commands} words={words} />
+            ) : state === "start" ? (
+                <>
+                    <AddButton wrap={addWrap} more={false} />
+                    {/* How to start: by marking counts on a row, or by saying who first */}
+                    <span
+                        data-testid="cue-start-hint"
+                        className="text-sub text-text-subtitle min-w-0 flex-1 truncate"
+                        title={t(START_HINT[touch ? "touch" : "mouse"])}
+                    >
+                        {t(START_HINT[touch ? "touch" : "mouse"])}
+                    </span>
+                </>
             ) : (
-                <ChipRow
-                    items={items[kind]()}
-                    onMoreClosed={() => setPointed(null)}
-                />
+                <>
+                    {whoWhere && (
+                        <span
+                            data-testid="cue-who"
+                            title={whoWhere}
+                            className="text-body touch:basis-full max-w-[40%] shrink-0 truncate font-medium"
+                        >
+                            {whoWhere}
+                        </span>
+                    )}
+                    {nobodyFits ? (
+                        // Nothing to list: nobody it is about holds anything with a position
+                        // here
+                        <span
+                            data-testid="cue-no-fit"
+                            className="text-sub text-text-subtitle min-w-0 flex-1 truncate"
+                            title={nobodyFits}
+                        >
+                            {nobodyFits}
+                        </span>
+                    ) : (
+                        <ChipRow items={items[kind]()} />
+                    )}
+                    <AddButton wrap={addWrap} more />
+                    {holdsOnly && (
+                        <span className="touch:basis-full @container min-w-0 flex-1 basis-0">
+                            <span
+                                data-testid="cue-hint"
+                                title={holdsOnly}
+                                className="text-sub text-text-subtitle block truncate @max-[120px]:hidden"
+                            >
+                                {holdsOnly}
+                            </span>
+                        </span>
+                    )}
+                </>
             )}
-            {/* Nothing can be added where nobody holds anything: the line before this one says why */}
-            {adds && !nobodyFits && (
-                // It has only the room the chips leave: cut short before a chip folds away, and
-                // gone where there's too little to say anything. In the touch panel, whose rows
-                // wrap, it takes a line of its own
-                <span className="touch:basis-full @container min-w-0 flex-1 basis-0">
-                    <span
-                        data-testid="cue-adds-to"
-                        title={adds}
-                        className="text-sub text-text-subtitle block truncate @max-[120px]:hidden"
-                    >
-                        {adds}
-                    </span>
-                </span>
-            )}
-            {holdsOnly && (
-                <span className="touch:basis-full @container min-w-0 flex-1 basis-0">
-                    <span
-                        data-testid="cue-hint"
-                        title={holdsOnly}
-                        className="text-sub text-text-subtitle block truncate @max-[120px]:hidden"
-                    >
-                        {holdsOnly}
-                    </span>
-                </span>
-            )}
-            <CueValueSettings
-                kind={kind}
-                commands={commands}
-                disabledReason={reason}
-            />
-            <CueSettings kind={kind} commands={commands} words={words} />
         </div>
     );
 }
 
+/** How to start, as a mouse does it and as a finger does */
+const START_HINT = {
+    mouse: "toolbar.cues.startHint",
+    touch: "toolbar.cues.startHintTouch",
+} as const;
+
 /**
  * A family of instruments, folded into one chip; it names the one everyone holds. Its dot is the
- * family's color in the lanes, and its count (`ChipCount`) is everyone with anything in it.
+ * family's color in the lanes.
  */
 function FamilyChip({
     family,
@@ -515,7 +482,6 @@ function FamilyChip({
     reason,
     onClosed,
     chip,
-    count,
 }: {
     family: EquipmentFamilyOptions;
     held: string | null;
@@ -523,11 +489,9 @@ function FamilyChip({
     reason: string | undefined;
     onClosed: () => void;
     chip: (option: CueOption) => React.ReactNode;
-    count: ChipCountProps | null;
 }) {
     const [open, setOpen] = useState(false);
-    const trigger = useRef<HTMLButtonElement>(null);
-    const menu = (
+    return (
         <Popover.Root
             open={open}
             onOpenChange={(next) => {
@@ -536,12 +500,10 @@ function FamilyChip({
             }}
         >
             <Popover.Trigger
-                ref={trigger}
                 disabled={reason !== undefined}
                 data-testid={`cue-family-${family.family}`}
                 className={clsx(
                     CHIP_CLASS,
-                    count && SPLIT_MAIN_CLASS,
                     // Greyed out, the dot keeps its color: it is the lanes' legend either way
                     held
                         ? "bg-accent/15 text-accent disabled:bg-accent/8"
@@ -584,17 +546,5 @@ function FamilyChip({
                 </Popover.Content>
             </Popover.Portal>
         </Popover.Root>
-    );
-    if (!count) return menu;
-    return (
-        <span className={SPLIT_SHELL_CLASS}>
-            {menu}
-            <ChipCount
-                {...count}
-                onKeyboardSelect={() =>
-                    requestAnimationFrame(() => trigger.current?.focus())
-                }
-            />
-        </span>
     );
 }

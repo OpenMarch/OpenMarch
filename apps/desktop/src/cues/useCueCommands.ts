@@ -169,6 +169,11 @@ export interface CueCommands {
     /** Picks `cue` with every other cue like it, so a change reaches them all */
     readonly pickAlike: () => void;
     /**
+     * Picks the cues with these ids, the first leading, as a click on their block does; none
+     * drops the pick
+     */
+    readonly pickCues: (cueIds: readonly number[]) => void;
+    /**
      * Who a copy of the cue is for when that isn't everyone in it: the selected part of a cue made
      * for more, unless the cue tab's switch was set to All. Null: everyone in the cue.
      */
@@ -199,7 +204,8 @@ export interface CueCommands {
      */
     readonly editPerformers: (edit: "add" | "remove") => void;
     /**
-     * Makes the cue lasting (null) or momentary for `length` counts. While the cue is the one
+     * Makes the cue lasting (null) or momentary for `length` counts: any cue but a toss or spin,
+     * which always has counts, and a Facing cue, which always lasts (UI-41). While the cue is the one
      * being changed and the change is for only the selected part of it (`part`, `scope`), only
      * they change: they split off into a cue of their own, which is then picked. With several
      * cues picked, every one changes, in one undo step.
@@ -302,15 +308,17 @@ export interface CueCommands {
     readonly reaches: (choice: CueChoice) => readonly number[];
     /**
      * Changes how many counts the picked Position or Posture cue's change takes (its stored
-     * transition; null the value's own), as one undo step. Split and several picked cues go as
+     * transition; null the value's own), as one undo step: a lasting cue's, or one held for
+     * counts (not a toss or spin, which has none). Split and several picked cues go as
      * `setLength`'s do.
      */
     readonly setTransition: (transition: number | null) => void;
     /**
      * The most counts the picked Position or Posture cue's change can take: back to its
      * performers' cue before it and no further (`leadRoom`), the limit a typed lead-in and the
-     * lane's lead-in drag have. With several picked, the least of theirs. Null with no lasting
-     * Position or Posture cue picked. `setTransition` never writes more.
+     * lane's lead-in drag have. With several picked, the least of theirs. Null with no
+     * Position or Posture cue picked that has a change (a toss or spin has none).
+     * `setTransition` never writes more.
      */
     readonly leadRoom: () => number | null;
     /** Whether everyone the choice would reach does it already. */
@@ -332,8 +340,8 @@ export interface CueCommands {
     readonly revalue: (choice: CueChoice) => void;
     /**
      * Sets how many times the picked toss turns in the air, as one undo step, within what its
-     * thing takes; every picked toss with several picked. Set by hand they stay as set when the
-     * toss is made longer or shorter, unless they are what its counts give (UI-40).
+     * thing takes; every picked toss with several picked. They stay as set when the toss is
+     * made longer or shorter: only this changes them (UI-41).
      */
     readonly setRotations: (rotations: number) => void;
     /**
@@ -405,19 +413,6 @@ export function cueChangeEdit(
  * field menu and the Equipment lane: set what the selection holds from the paused playhead, select
  * who holds something there, and edit the picked cue. Every write is one undo step.
  */
-/**
- * Who deleting the picked cue takes out of it (docs/timeline/ui.md, UI-31): the selected part of
- * a cue made for more performers, while the cue tab's switch is on Only. Null when it deletes the
- * whole cue: the switch is on All, or there is no switch (the selection is all of the cue or none
- * of it, or the cue isn't the one being changed).
- */
-export function deleteRemoves(
-    commands: Pick<CueCommands, "cue" | "editing" | "part" | "scope">,
-): readonly number[] | null {
-    const { cue, editing, part, scope } = commands;
-    return cue && editing?.id === cue.id && scope === "only" ? part : null;
-}
-
 export function useCueCommands(): CueCommands {
     const { t } = useTranslate();
     const queryClient = useQueryClient();
@@ -786,9 +781,11 @@ export function useCueCommands(): CueCommands {
         ): DatabaseCue | null => {
             // As it is stored: a toss as the one toss, with the rotations its counts gave it
             const value = writtenValue(choice) ?? choiceSetting(choice).value;
-            // A lasting value and a toss or spin can share a count
+            // A lasting cue and one with counts (a toss, a spin, a value held for counts) can
+            // share a count
             const momentary = isLibraryChoice(choice)
-                ? isMomentaryValue(cueLibraryValue(choice.value))
+                ? isMomentaryValue(cueLibraryValue(choice.value)) ||
+                  choice.length !== undefined
                 : null;
             return (
                 queryClient
@@ -872,6 +869,13 @@ export function useCueCommands(): CueCommands {
             if (!show || !isLibraryChoice(choice)) return asIs;
             const value = cueLibraryValue(choice.value);
             if (!value || isMomentaryValue(value)) return asIs;
+            // Held for counts, it has no change leading into it unless one is asked for
+            if (
+                choice.transition === undefined &&
+                (choice.length !== undefined ||
+                    (target !== null && target.length !== null))
+            )
+                return asIs;
             if (choice.transition === undefined && target && several)
                 return asIs;
             const at = target ? countOf(target.beatId) : count;
@@ -916,7 +920,12 @@ export function useCueCommands(): CueCommands {
                 cue && editing?.id === cue.id && !whole(cue) ? part : null;
             let least: number | null = null;
             for (const one of reached) {
-                if (!isLibraryKind(one.type) || one.length !== null) continue;
+                // A toss or spin has no lead-in; anything else has, lasting or held for counts
+                if (
+                    !isLibraryKind(one.type) ||
+                    isMomentaryValue(cueLibraryValue(one.value))
+                )
+                    continue;
                 const at = countOf(one.beatId);
                 if (at === undefined) continue;
                 const room = leadRoom({
@@ -1095,11 +1104,18 @@ export function useCueCommands(): CueCommands {
             // on its count, which is then the picked one. So do those of a Position cue's
             // performers the new value fits, when it doesn't fit them all
             const split = partOf(target, reaches(choice, target));
+            // The cue they land in keeps the picked cue's counts (`planCueRevalue`)
+            const landed: CueChoice =
+                isLibraryChoice(choice) &&
+                choice.length === undefined &&
+                target.length !== null
+                    ? { ...choice, length: target.length }
+                    : choice;
             write(
                 choice,
                 target,
                 split
-                    ? () => pickMade(choice, split, target.beatId)
+                    ? () => pickMade(landed, split, target.beatId)
                     : undefined,
             );
         };
@@ -1154,6 +1170,15 @@ export function useCueCommands(): CueCommands {
             pickAlike: () => {
                 if (cue && alike.length > 0)
                     useCueSelectionStore.getState().pickAlike(cue, alike);
+            },
+            pickCues: (cueIds) => {
+                const found = cueIds.flatMap(
+                    (id) => show?.cues.find((c) => c.id === id) ?? [],
+                );
+                const store = useCueSelectionStore.getState();
+                if (!found[0]) store.pick(null);
+                else if (found.length === 1) store.pick(found[0]);
+                else store.pickAlike(found[0], found.slice(1));
             },
             copyFor,
             copyCovered,
@@ -1256,17 +1281,24 @@ export function useCueCommands(): CueCommands {
                 );
             },
             setLength: (length) => {
-                // A toss or spin stays one, and a lasting position or posture stays lasting
+                // A toss or spin always has counts. Anything else can last, or be held for
+                // counts and then give way to what was there (UI-41): its lead-in stays as set
                 if (
                     cue &&
-                    isLibraryKind(cue.type) &&
-                    (cue.length === null) !== (length === null)
+                    length === null &&
+                    isMomentaryValue(cueLibraryValue(cue.value))
                 )
                     return;
+                // A Facing cue lasts until the next one
+                if (cue?.type === "facing") return;
                 changeCue({ length });
             },
             setTransition: (transition) => {
-                if (!cue || !isLibraryKind(cue.type) || cue.length !== null)
+                if (
+                    !cue ||
+                    !isLibraryKind(cue.type) ||
+                    isMomentaryValue(cueLibraryValue(cue.value))
+                )
                     return;
                 // Never over more counts than there are back to the cue before it (UI-36):
                 // the settings line's stepper stops there, as a typed lead-in is shortened

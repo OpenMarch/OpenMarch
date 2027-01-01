@@ -8,6 +8,7 @@ import {
     tap,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import {
@@ -18,6 +19,8 @@ import {
     row,
     rowNames,
     rows,
+    pickBlock,
+    keepInView,
 } from "../cueRows.mjs";
 
 // The cue lanes with many performers and many cues (docs/timeline/ui.md, UI-39): the lane whose
@@ -75,14 +78,8 @@ const expectNoMore = async (page: Page) => {
     }
 };
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .click();
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string) => pickWhoIn(page, name);
 
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
@@ -91,6 +88,7 @@ test.beforeEach(async ({ show }) => {
 });
 
 const BAND_ROWS = [
+    "Everyone48",
     "Brass26",
     "Trumpet12",
     "Mellophone8",
@@ -100,7 +98,7 @@ const BAND_ROWS = [
     "Groups2",
 ];
 
-test("the open lane's rows are the families, sections and saved groups, whoever is selected; the other lanes are one row", async ({
+test("the open lane's rows are everyone, the families, sections and saved groups, whoever is selected; a lane kept in view is one row", async ({
     show,
 }) => {
     const { page } = show;
@@ -112,7 +110,9 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
     );
     await expect.poll(() => rowNames(page, "equipment")).toEqual(BAND_ROWS);
     await expectNoMore(page);
-    // Visible is one row about everyone
+    // Only the open tab's lane is drawn (UI-41). Visible, kept in view, is one row about everyone
+    await expect(page.getByTestId("visible-lane")).toHaveCount(0);
+    await keepInView(page, "visible");
     await expect(rows(page, "visible")).toHaveCount(0);
     await expect(page.getByTestId("visible-lane-main")).toHaveAttribute(
         "data-row-key",
@@ -127,7 +127,13 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
     await expect(brass).toHaveAttribute("data-open", "false");
     await expect
         .poll(() => rowNames(page, "equipment"))
-        .toEqual(["Brass26", "Snare6", "Color Guard16", "Groups2"]);
+        .toEqual([
+            "Everyone48",
+            "Brass26",
+            "Snare6",
+            "Color Guard16",
+            "Groups2",
+        ]);
     // And the saved groups' row opens into a row for each
     const groups = row(page, "equipment", ROW.groups);
     await expect(groups).toHaveAttribute("data-open", "false");
@@ -135,6 +141,7 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
     await expect
         .poll(() => rowNames(page, "equipment"))
         .toEqual([
+            "Everyone48",
             "Brass26",
             "Snare6",
             "Color Guard16",
@@ -142,11 +149,11 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
             "Brass26",
             "Soloists2",
         ]);
-    // With the brass open again there are nine rows, more than the lane shows at once: the
+    // With the brass open again there are ten rows, more than the lane shows at once: the
     // rows scroll inside the lane, which stays the height it was, and the timeline doesn't move
     await brass.getByTestId("equipment-lane-row-toggle").click();
     const area = page.getByTestId("equipment-lane-rows");
-    await expect(area).toHaveAttribute("data-rows", "9");
+    await expect(area).toHaveAttribute("data-rows", "10");
     await expect(page.getByTestId("equipment-lane-rows-scroll")).toBeVisible();
     const soloists = page
         .getByTestId("equipment-lane-row-name")
@@ -186,7 +193,7 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
     await expect(page.getByTestId("visible-lane-who")).toHaveText("12");
 
     // A click on a lane's name opens its tab: its rows are the same ones, open as they were
-    // left, and Equipment is one row
+    // left, and Equipment, which isn't kept in view, is no longer drawn
     await brass.getByTestId("equipment-lane-row-toggle").click();
     await page.getByTestId("visible-lane-name").click();
     await expect(tab(page, "Visible")).toHaveAttribute("aria-selected", "true");
@@ -196,23 +203,20 @@ test("the open lane's rows are the families, sections and saved groups, whoever 
         .poll(() => rowNames(page, "visible"))
         .toEqual([
             "Selected12",
+            "Everyone48",
             "Brass26",
             "Snare6",
             "Color Guard16",
             "Groups2",
         ]);
-    await expect(rows(page, "equipment")).toHaveCount(0);
-    await expect(page.getByTestId("equipment-lane-main")).toHaveAttribute(
-        "data-row-key",
-        ROW.selected,
-    );
+    await expect(page.getByTestId("equipment-lane")).toHaveCount(0);
     await expectNoMore(page);
     const open = (await page.getByTestId("visible-lane").boundingBox())!;
     expect(open.height).toBeGreaterThan(closed.height);
     await page.screenshot({ path: test.info().outputPath("visible.png") });
 });
 
-test("a row says what its people hold and do: everyone, all but a few, a group, and back to their usual", async ({
+test("a row says what its people hold and do: everyone, all but a few, and a group", async ({
     show,
 }) => {
     const { page } = show;
@@ -221,30 +225,30 @@ test("a row says what its people hold and do: everyone, all but a few, a group, 
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Trumpet")))
         .toEqual([
-            "Trumpet 12: T1: Nothing. Page 3, counts 8–15",
-            "Trumpet 12: Nothing. From Page 3 count 16 on",
-            "Trumpet 12: Nothing. Start to Page 1 count 3",
-            "Trumpet 12: Nothing. Page 2, counts 4–11",
+            "Trumpet 12: T1: No equipment. Page 3, counts 8–15",
+            "Trumpet 12: No equipment. From Page 3 count 16 on",
+            "Trumpet 12: No equipment, then back. Start to Page 1 count 3",
+            "Trumpet 12: No equipment, then back. Page 2, counts 4–11",
         ]);
     // The family's row says the same of more people: the soloists by their group's name
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
         .toEqual([
-            "Brass 26: Soloists: Nothing. Page 3, counts 8–15",
-            "Brass 26: M1, T1–12: Nothing. From Page 3 count 16 on",
-            "Brass 26: Nothing. Start to Page 1 count 3",
-            "Brass 26: Nothing. Page 2, counts 4–11",
+            "Brass 26: Soloists: No equipment. Page 3, counts 8–15",
+            "Brass 26: M1, T1–12: No equipment. From Page 3 count 16 on",
+            "Brass 26: No equipment, then back. Start to Page 1 count 3",
+            "Brass 26: No equipment, then back. Page 2, counts 4–11",
         ]);
     // The guard: flags again is going back to what they hold anyway, said quietly (no name on
     // the block); the sabres are two groups, each by its drill numbers
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Color Guard")))
         .toEqual([
-            "Color Guard 16: Back to Flag. Page 1 count 8 to Page 2 count 15",
+            "Color Guard 16: Flag. Page 1 count 8 to Page 2 count 15",
             "Color Guard 16: Rifle. From Page 2 count 16 on",
-            "Color Guard 16: Nothing. Start to Page 1 count 3",
-            "Color Guard 16: G1–4: Sabre. Page 2, counts 8–15",
-            "Color Guard 16: G5–6, G9: Sabre. Page 2 count 12 to Page 3 count 3",
+            "Color Guard 16: No equipment, then back. Start to Page 1 count 3",
+            "Color Guard 16: G1–4: Sabre, then back. Page 2, counts 8–15",
+            "Color Guard 16: G5–6, G9: Sabre, then back. Page 2 count 12 to Page 3 count 3",
         ]);
     const home = cueBlock(
         page,
@@ -267,22 +271,22 @@ test("a row says what its people hold and do: everyone, all but a few, a group, 
     // The snares only ever put theirs down with everyone
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Snare")))
-        .toEqual(["Snare 6: Nothing. Start to Page 1 count 3"]);
+        .toEqual(["Snare 6: No equipment, then back. Start to Page 1 count 3"]);
 
-    // Visible, one row about everyone: who is off the field, and from where. The guard coming
-    // on is them back as they always are, so it says nothing of them after
+    // Visible, kept in view as one row about everyone: who is off the field, and from where
+    await keepInView(page, "visible");
     await expect
         .poll(() => blockTexts(page, "visible", ROW.band))
         .toEqual([
             "Everyone 48: Color Guard: Hidden. Start to Page 1 count 7",
-            "Everyone 48: Back to Visible. Page 1 count 8 to Page 3 count 15",
+            "Everyone 48: Visible. Page 1 count 8 to Page 3 count 15",
             "Everyone 48: Snare: Hidden. Page 3 count 16 to Page 4 count 7",
             "Everyone 48: M1, S1–6, T1: Hidden. From Page 4 count 8 on",
         ]);
     // Every block says it in a tooltip too
     await expect(brassOnTrumpets(page)).toHaveAttribute(
         "title",
-        "Trumpet 12: Nothing. Page 2, counts 4–11",
+        "Trumpet 12: No equipment, then back. Page 2, counts 4–11",
     );
 });
 
@@ -302,10 +306,10 @@ test("a selection that is no row of its own gets a Selected row, pinned first", 
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.selected))
         .toEqual([
-            "Selected 2: T1: Nothing. Page 3, counts 8–15",
-            "Selected 2: Nothing. From Page 3 count 16 on",
-            "Selected 2: Nothing. Start to Page 1 count 3",
-            "Selected 2: Nothing. Page 2, counts 4–11",
+            "Selected 2: T1: No equipment. Page 3, counts 8–15",
+            "Selected 2: No equipment. From Page 3 count 16 on",
+            "Selected 2: No equipment, then back. Start to Page 1 count 3",
+            "Selected 2: No equipment, then back. Page 2, counts 4–11",
         ]);
     // The rows holding them say so, and none is marked as the selection
     await expect(
@@ -327,7 +331,7 @@ test("a selection that is no row of its own gets a Selected row, pinned first", 
         .getByTestId("equipment-lane-row-toggle")
         .click();
     await expect(row(page, "equipment", ROW.selected)).toHaveCount(0);
-    // It is the ninth row, below what the lane shows: the rows scroll to it
+    // It is the tenth row, below what the lane shows: the rows scroll to it
     const own = page.locator(
         '[data-testid="equipment-lane-row"][data-selection="exact"]',
     );
@@ -336,10 +340,8 @@ test("a selection that is no row of its own gets a Selected row, pinned first", 
     );
     await expect(own).toBeInViewport();
 
-    // The toolbar says what a choice will do: add a cue for them here
-    await expect(page.getByTestId("cue-adds-to")).toHaveText(
-        "Adds to Soloists 2",
-    );
+    // The toolbar's line starts with who a choice is for
+    await expect(page.getByTestId("cue-who")).toContainText("Soloists 2");
 });
 
 test("a click on a block that is one cue picks it: its settings are in the tab, and the block is marked on every row", async ({
@@ -351,33 +353,36 @@ test("a click on a block that is one cue picks it: its settings are in the tab, 
     await expect(page.getByTestId("cue-settings")).toBeVisible();
     // The brass's cue is on each brass row, and picked on each
     await expect(
-        page.locator(
-            `[data-testid="equipment-lane-block"][data-cue-ids="${BAND_CUES.brassDown}"][data-picked="true"]`,
+        blocks(page, "equipment").and(
+            page.locator(
+                `[data-cue-ids="${BAND_CUES.brassDown}"][data-picked="true"]`,
+            ),
         ),
     ).toHaveCount(4);
+    // And in the row for everyone, above them
+    await expect(
+        blocks(page, "equipment", ROW.band).and(page.locator("[data-picked]")),
+    ).toHaveCount(1);
     await expect(
         blocks(page, "equipment").and(page.locator("[data-picked]")),
     ).toHaveCount(4);
     // Another block picks another cue
-    await cueBlock(
-        page,
-        "equipment",
-        BAND_CUES.sabresA,
-        ROW.section("Color Guard"),
-    ).click();
-    await expect(
-        page.locator(
-            '[data-testid="equipment-lane-block"][data-picked="true"]',
+    await pickBlock(
+        cueBlock(
+            page,
+            "equipment",
+            BAND_CUES.sabresA,
+            ROW.section("Color Guard"),
         ),
+    );
+    await expect(
+        blocks(page, "equipment").and(page.locator('[data-picked="true"]')),
     ).toHaveAttribute("data-cue-ids", String(BAND_CUES.sabresA));
     // In another lane too
-    await page.getByTestId("visible-lane-name").click();
-    await cueBlock(
-        page,
-        "visible",
-        BAND_CUES.snaresOff,
-        ROW.section("Snare"),
-    ).click();
+    await tab(page, "Visible").click();
+    await pickBlock(
+        cueBlock(page, "visible", BAND_CUES.snaresOff, ROW.section("Snare")),
+    );
     await expect(page.getByTestId("cue-settings")).toBeVisible();
     await expect(
         cueBlock(page, "visible", BAND_CUES.snaresOff, ROW.section("Snare")),
@@ -431,14 +436,16 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
     await expect(page.getByTestId("cue-scope-only")).toHaveText(
         "Only Trumpet 12",
     );
-    await expect(page.getByTestId("cue-scope-all")).toHaveText("All Brass 26");
+    await expect(page.getByTestId("cue-scope-all")).toHaveText("All 26");
     await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
         "aria-checked",
         "true",
     );
     // The chips never change the picked cue (UI-40): its name in the settings line does
     await expect(page.getByTestId("cue-change-to")).toHaveCount(0);
-    await expect(page.getByTestId("cue-settings-what")).toHaveText("Nothing");
+    await expect(page.getByTestId("cue-settings-what")).toHaveText(
+        "No equipment",
+    );
     await page.screenshot({ path: test.info().outputPath("only-all.png") });
 
     await changeTo(page, "rifle");
@@ -469,14 +476,14 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
     const own = cueBlock(page, "equipment", made.id, ROW.section("Trumpet"));
     await expect(own).toHaveAttribute("data-picked", "true");
     await expect(own).toHaveAccessibleName(
-        "Trumpet 12: Rifle. Page 2, counts 4–11",
+        "Trumpet 12: Rifle, then back. Page 2, counts 4–11",
     );
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
         .toEqual(
             expect.arrayContaining([
-                "Brass 26: Trumpet: Rifle. Page 2, counts 4–11",
-                "Brass 26: Mellophone and Tuba: Nothing. Page 2, counts 4–11",
+                "Brass 26: Trumpet: Rifle, then back. Page 2, counts 4–11",
+                "Brass 26: Mellophone and Tuba: No equipment, then back. Page 2, counts 4–11",
             ]),
         );
 
@@ -544,9 +551,7 @@ test("a Facing cue made for more than the selection has the switch too: All turn
     await expect(page.getByTestId("cue-scope-only")).toHaveText(
         "Only Trumpet 12",
     );
-    await expect(page.getByTestId("cue-scope-all")).toHaveText(
-        "All 48 performers",
-    );
+    await expect(page.getByTestId("cue-scope-all")).toHaveText("All 48");
     await page.getByTestId("cue-scope-all").click();
     await changeTo(page, "side2");
     await expect

@@ -157,12 +157,15 @@ export const getTimelineRows = ({
     showWaveform,
     rowCount,
     measureRow = true,
+    spareRow = true,
 }: {
     expanded: boolean;
     showWaveform: boolean;
     rowCount: number;
     /** Whether the measure row shows (a focused band, tempo mode, has its own) */
     measureRow?: boolean;
+    /** Whether a clip row is kept while there is no clip (`TimelineBand.noSpareRow`) */
+    spareRow?: boolean;
 }): TimelineRows => {
     // The measure row, under the page boxes
     const railHeight = measureRow ? (expanded ? 20 : 17) : 0;
@@ -180,7 +183,9 @@ export const getTimelineRows = ({
         // Compact bars sit in a hit area as tall as their row, so rows never share a click
         clipHitHeight: expanded ? trackHeight : rowPitch,
         timelineHeight:
-            trackTop + Math.max(rowCount, 1) * rowPitch + (expanded ? 2 : 0),
+            trackTop +
+            Math.max(rowCount, spareRow ? 1 : 0) * rowPitch +
+            (expanded ? 2 : 0),
     };
 };
 

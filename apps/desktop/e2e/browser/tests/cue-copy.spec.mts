@@ -8,9 +8,10 @@ import {
     showWorkspaceMode,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
-import { cueBlock, type ValueLane } from "../cueRows.mjs";
+import { cueBlock, pickBlock, type ValueLane } from "../cueRows.mjs";
 
 // Making and changing many cues at once, in Animate (docs/timeline/ui.md, UI-32): Copy to
 // playhead writes the picked cue again at the playhead, Pick all like this picks every cue that
@@ -75,14 +76,8 @@ const entries = (page: Page, menu: string) =>
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const more = (page: Page) => page.getByTestId("cue-settings-more");
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .click();
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string) => pickWhoIn(page, name);
 /** Runs a command from the picked cue's More menu in the toolbar */
 async function fromMore(page: Page, action: string) {
     await more(page).click();
@@ -109,7 +104,7 @@ test("Copy to playhead writes the cue again for everyone in it, picks the copy, 
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
     // The trumpets' horns down, from count 48 (measure 13) to the end of the show. A click on
     // its bar selects its counts and leaves the playhead at its end
-    await cueBar(page, "equipment", BAND_CUES.trumpetsDown).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.trumpetsDown));
     await expect(settings(page)).toBeVisible();
 
     // On the cue's own counts (its start here, reached from outside them) there is nowhere to
@@ -188,7 +183,7 @@ test("on Only, Copy to playhead is for the selected performers alone and says wh
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
     // The brass's cue lasts eight counts from count 20. Measure 8 is count 28, its end: the
     // switch shows there, on Only
-    await cueBar(page, "equipment", BAND_CUES.brassDown).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.brassDown));
     await goTo(page, "m8");
     await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
         "aria-checked",
@@ -228,7 +223,7 @@ test("away from the cue the copy is still for the selected performers, and the c
     const before = await cuesOf(show, "equipment");
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await cueBar(page, "equipment", BAND_CUES.brassDown).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.brassDown));
     // Measure 10 is count 36, past the cue: its switch isn't showing there
     await goTo(page, "m10");
     await expect(page.getByTestId("cue-scope")).toHaveCount(0);
@@ -257,7 +252,7 @@ test("on All, Copy to playhead is for everyone in the cue, whoever is selected",
     const before = await cuesOf(show, "equipment");
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
-    await cueBar(page, "equipment", BAND_CUES.brassDown).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.brassDown));
     await goTo(page, "m8");
     await page.getByTestId("cue-scope-all").click();
     await more(page).click();
@@ -284,7 +279,7 @@ test("Pick all like this picks every cue that does the same for the same perform
 }) => {
     const { page } = show;
     const seeded = await cuesOf(show, "equipment");
-    await cueBar(page, "equipment", BAND_CUES.guardFlags).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.guardFlags));
     // Nothing else gives the guard flags yet: the command says so
     await more(page).click();
     const alike = page.getByTestId("cue-menu-cuePickAlike");
@@ -333,9 +328,14 @@ test("Pick all like this picks every cue that does the same for the same perform
     const line = settings(page);
     await expect(page.getByTestId("cue-settings-count")).toHaveText("3 cues");
     await expect(line).toHaveAttribute("data-picked", "3");
-    // What acts on one cue is gone; what reaches them all stays
-    await expect(more(page)).toHaveCount(0);
-    await expect(page.getByTestId("cue-settings-lasts")).toBeVisible();
+    // What reaches them all stays, and the menu greys out what acts on one cue
+    await expect(page.getByTestId("cue-settings-what")).toBeVisible();
+    await more(page).click();
+    await expect(
+        page.getByTestId("cue-menu-cueCopyToPlayhead"),
+    ).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("cue-menu")).toHaveCount(0);
     await expect(page.getByTestId("cue-settings-delete")).toHaveAccessibleName(
         "Delete 3 cues",
     );
@@ -359,9 +359,9 @@ test("Pick all like this picks every cue that does the same for the same perform
     await expect.poll(() => cuesOf(show, "equipment")).toEqual(before);
     await expect.poll(() => pickedBars(page, "equipment")).toEqual(flagIds);
 
-    // One length for all three, as one undo step
-    await page.getByTestId("cue-settings-lasts").click();
-    await page.getByRole("option", { name: "For 4 counts" }).click();
+    // One length for all three, from the menu, as one undo step
+    await more(page).click();
+    await page.getByTestId("cue-menu-momentary-4").click();
     await expect
         .poll(async () =>
             (await cuesOf(show, "equipment"))
@@ -386,7 +386,7 @@ test("several picked cues are one pick: another pick, Done or leaving Animate en
     show,
 }) => {
     const { page } = show;
-    await cueBar(page, "equipment", BAND_CUES.guardFlags).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.guardFlags));
     // Count 40, after the rifles: outside the flags' own counts
     await goTo(page, "m11");
     await page.keyboard.press("ControlOrMeta+d");
@@ -397,14 +397,14 @@ test("several picked cues are one pick: another pick, Done or leaving Animate en
     const copyId = (await cuesOf(show, "equipment")).at(-1)!.id;
     const both = [BAND_CUES.guardFlags, copyId].sort();
     const pickBoth = async () => {
-        await cueBar(page, "equipment", copyId).click();
+        await pickBlock(cueBar(page, "equipment", copyId));
         await fromMore(page, "cuePickAlike");
         await expect.poll(() => pickedBars(page, "equipment")).toEqual(both);
     };
 
     // Another cue picked: that one alone
     await pickBoth();
-    await cueBar(page, "equipment", BAND_CUES.guardRifles).click();
+    await pickBlock(cueBar(page, "equipment", BAND_CUES.guardRifles));
     await expect
         .poll(() => pickedBars(page, "equipment"))
         .toEqual([BAND_CUES.guardRifles]);
@@ -420,7 +420,7 @@ test("several picked cues are one pick: another pick, Done or leaving Animate en
 
     // The command is in the palette under the name that says how many. Write has no cue
     // picked, so going there ends it, as it does for one cue
-    await cueBar(page, "equipment", copyId).click();
+    await pickBlock(cueBar(page, "equipment", copyId));
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox").fill("like this");
     const option = page.getByRole("option", { name: /Pick all 2 like this/ });
@@ -439,7 +439,7 @@ test("the More button opens the menu the cue's bar opens in the lane", async ({
 }) => {
     const { page } = show;
     const bar = cueBar(page, "equipment", BAND_CUES.brassDown);
-    await bar.click();
+    await pickBlock(bar);
     await expect(more(page)).toHaveAccessibleName("More cue commands");
     await more(page).hover();
     await expect(
@@ -476,13 +476,13 @@ test("the More button opens the menu the cue's bar opens in the lane", async ({
     expect(facing).toContain("facing-menu-cuePickAlike: Pick all like this");
     await page.keyboard.press("Escape");
 
-    // A Visible cue lasts until the next: no lengths in its menu
+    // A Visible cue can last a few counts too, and then what was there shows again (UI-41)
     await tab(page, "Visible").click();
-    await cueBar(page, "visible", BAND_CUES.guardOff).click();
+    await pickBlock(cueBar(page, "visible", BAND_CUES.guardOff));
     await more(page).click();
     const visible = await entries(page, "cue-menu");
     expect(visible).toContain("cue-menu-cueCopyToPlayhead: Copy to playhead");
-    expect(visible.some((entry) => entry.includes("momentary"))).toBe(false);
+    expect(visible.some((entry) => entry.includes("momentary-2"))).toBe(true);
 });
 
 test("a Facing cue copies with its turn, and a Visible cue copies too", async ({
@@ -520,7 +520,7 @@ test("a Facing cue copies with its turn, and a Visible cue copies too", async ({
 
     const hidden = await cuesOf(show, "visible");
     await tab(page, "Visible").click();
-    await cueBar(page, "visible", BAND_CUES.guardOff).click();
+    await pickBlock(cueBar(page, "visible", BAND_CUES.guardOff));
     await goTo(page, "m6");
     await fromMore(page, "cueCopyToPlayhead");
     await expect
@@ -544,7 +544,7 @@ test.describe("on a tablet", () => {
         const before = await cuesOf(show, "equipment");
         await tab(page, "Equipment").click();
         const bar = cueBar(page, "equipment", BAND_CUES.guardFlags);
-        await bar.click();
+        await pickBlock(bar);
         await expect(settings(page)).toBeVisible();
         const button = (await more(page).boundingBox())!;
         expect(button.width).toBeGreaterThanOrEqual(44);

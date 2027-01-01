@@ -6,13 +6,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import { useTranslate } from "@tolgee/react";
-import {
-    SegmentedTextSwitch,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTriggerButton,
-} from "@openmarch/ui";
+import { SegmentedTextSwitch } from "@openmarch/ui";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
     CaretDownIcon,
@@ -50,51 +44,47 @@ import {
 } from "@/cues/libraryCues";
 import { tossName } from "@/cues/libraryValueName";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
-import { deleteRemoves, type CueCommands } from "@/cues/useCueCommands";
+import { useCountsWhere } from "@/cues/useCountsWhere";
+import type { CueCommands } from "@/cues/useCueCommands";
 import { useWhoNamer } from "@/cues/useWhoNamer";
-import { useTimingObjects } from "@/hooks/useTimingObjects";
 import ActionButton from "@/shortcuts/ActionButton";
 import {
     isActionEnabled,
     runAction,
     subscribeToActionHandlers,
 } from "@/shortcuts/registry";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { beatWhere } from "@/timeline/timelineRangeWords";
-import { translateTimelineText } from "@/timeline/translateTimelineText";
 import ToolbarSection from "../ToolbarSection";
 import { LegendDot } from "./ChipParts";
 import { CHIP_CLASS } from "./ChipRow";
+import CueValueSettings from "./CueValueSettings";
 import { toneOf } from "./cueOptionTone";
-import {
-    cueCandidates,
-    CUE_WHO_ACTIONS,
-    useSay,
-    type CueWords,
-} from "./useCueWords";
+import { cueCandidates, useSay, type CueWords } from "./useCueWords";
 
 /**
- * The picked cue's settings, at the end of its cue tab (docs/timeline/ui.md, UI-40). Left to
- * right, the same for every kind:
+ * The picked cue's line: while a cue is picked it is all its cue tab shows, across the whole row
+ * (docs/timeline/ui.md, UI-41). Left to right, the same for every kind, and only what applies
+ * to the cue:
  *
- * - who and where it is;
  * - **what it is**, a button that changes it to another value its performers can do there;
- * - **its counts**, "− N +": a toss's or spin's own, the counts a held value's change takes
- *   before it (0 is a snap), a turn's, or how long equipment lasts;
- * - for a toss, **Rotations** "− N +", up to what its thing takes. They follow the counts
- *   until they are set here, then stay as set;
- * - who a change is for, the cue's menu, delete and Done.
+ * - **who and where** in words: "Color Guard 16 · Page 3, counts 9–14";
+ * - **Counts** "− N +" for a cue that lasts some counts (a toss, a spin, anything held for
+ *   counts and then let go);
+ * - **Rotations** "− N +" for a toss, up to what its thing takes. They are chosen when the toss
+ *   is added and change only here: its counts are its time;
+ * - **Over** "− N + counts" for the change into something held from here on (0 reads "At
+ *   once"), and a Facing turn's counts;
+ * - how the value is set, where it has a setting (Horns up's angle), while there is room: it is
+ *   in the line's menu too;
+ * - **Only | All** while some of its performers are selected ("Only G1", "All 16"): who a
+ *   change is for (UI-30). It starts on Only each time a cue is picked;
+ * - taking the selected out ("Take G1 out"), which is never the trash;
+ * - the cue's menu, **Delete**, which deletes the cue whoever is selected, and **Done**, as
+ *   Escape is.
  *
  * It is outlined in the accent color while the selection is of the cue and the playhead is on
- * it. When the cue was made for more than the selected performers, a switch says who a change
- * is for (UI-30): "Only Trumpet 24", who then get a cue of their own on its count, or "All
- * Brass 68". It starts on Only each time a cue is picked. The trash follows the switch (UI-31):
- * on Only it takes the selected out of the cue ("Remove Trumpet 24 from this cue"), on All it
- * deletes the cue; so the switch's "Remove selected" button isn't shown beside it.
- *
- * Its More button opens the cue's menu, the one its bar shows in the lane (UI-32). With several
- * cues picked ("Pick all like this", or a run written by Same again), the line says how many in
- * place of where, and keeps only what reaches them all.
+ * it. Its More button opens the cue's menu, the one its bar shows in the lane (UI-32). With
+ * several cues picked ("Pick all like this", or a run written by Same again), the line says how
+ * many in place of where, and keeps only what reaches them all.
  */
 export default function CueSettings({
     kind,
@@ -109,9 +99,8 @@ export default function CueSettings({
     const { t } = useTranslate();
     const pickedId = useCueSelectionStore((s) => s.cueId);
     const pick = useCueSelectionStore((s) => s.pick);
-    const beats = useTimingObjects()?.beats;
-    const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const namer = useWhoNamer();
+    const countsWhere = useCountsWhere(commands.show);
     const cue = commands.cue;
     if (!cue || pickedId !== cue.id || cue.type !== kind) return null;
     // Every cue a change reaches: the picked one, and the others picked with it (UI-32)
@@ -120,32 +109,27 @@ export default function CueSettings({
     const editing = commands.editing?.id === cue.id;
     // The selected part of a cue made for more: the switch then names both
     const part = editing ? commands.part : null;
-    // The who button names them already while they're the ones selected
-    const theirs =
-        commands.facingIds.length === cue.marcherIds.length &&
-        commands.facingIds.every((id) => cue.marcherIds.includes(id));
-    const where = beatWhere(
-        beats?.findIndex((b) => b.id === cue.beatId) ?? 0,
-        pageBoxes,
-    );
+    const start = commands.show?.countOfBeat.get(cue.beatId);
     const named = (ids: readonly number[], label?: string | null) => {
         const { name, count, counted } = namer(ids, label);
         return counted ? name : t("cues.who.named", { name, count });
     };
-    // What the trash removes, said on it while the switch shows: the selected, or the cue
-    const leaving = deleteRemoves(commands);
-    const deleteWords = several
-        ? leaving
-            ? t("actions.cues.removeFromCues", {
-                  who: named(leaving),
-                  count: picked.length,
-              })
-            : t("actions.cues.deleteCues", { count: picked.length })
-        : !part
-          ? undefined
-          : leaving
-            ? t("actions.cues.removeFromCue", { who: named(leaving) })
-            : t("toolbar.cues.deleteThisCue");
+    // One naming rule (UI-30): the name the switch and the lanes give them. Beside "3 cues" it
+    // goes without its count of performers: two numbers in a row read as one
+    const who = several
+        ? namer(cue.marcherIds, cue.label).name
+        : named(cue.marcherIds, cue.label);
+    // Several sit on several counts: how many they are says more than one's
+    const where = several
+        ? t("toolbar.cues.pickedCount", { count: picked.length })
+        : start === undefined
+          ? t("timeline.readout.home")
+          : countsWhere(start, start + (cue.length ?? 1));
+    // Picked together they are alike in what they are, but one may last and another not:
+    // a number is shown only where it means the same for all of them
+    const momentary = picked.every((one) => one.length !== null);
+    const lasting = picked.every((one) => one.length === null);
+    const value = cueLibraryValue(cue.value);
     return (
         <ToolbarSection
             aria-label={t("toolbar.cues.settingsLabel")}
@@ -153,56 +137,48 @@ export default function CueSettings({
             data-editing={editing || undefined}
             data-picked={picked.length}
             className={clsx(
-                "shrink-0 gap-12 px-12",
+                "w-full min-w-0 gap-12 px-12",
                 editing && "border-accent",
             )}
         >
-            <span className="text-body touch:items-center flex items-baseline gap-6 whitespace-nowrap">
-                {!theirs && !part && (
-                    <span className="max-w-144 truncate @max-[1100px]:max-w-80">
-                        {/* One naming rule (UI-30): the name the switch and the lanes give
-                            them. Beside "3 cues" it goes without its count of performers: two
-                            numbers in a row read as one */}
-                        {several
-                            ? namer(cue.marcherIds, cue.label).name
-                            : named(cue.marcherIds, cue.label)}
-                    </span>
-                )}
-                <span
-                    data-testid={several ? "cue-settings-count" : undefined}
-                    className={clsx(
-                        "text-sub",
-                        editing ? "text-accent" : "text-text-subtitle",
-                    )}
-                >
-                    {/* Several sit on several counts: how many they are says more than one's */}
-                    {several
-                        ? t("toolbar.cues.pickedCount", {
-                              count: picked.length,
-                          })
-                        : where
-                          ? translateTimelineText(where)
-                          : t("timeline.readout.home")}
-                </span>
-            </span>
             <ValueChanger
                 kind={kind}
                 cue={cue}
                 commands={commands}
                 words={words}
             />
+            <span
+                data-testid="cue-settings-who"
+                title={t("toolbar.cues.whoWhere", { who, where })}
+                className="text-body touch:items-center flex min-w-0 shrink items-baseline gap-6 whitespace-nowrap"
+            >
+                <span className="min-w-0 truncate font-medium">{who}</span>
+                <span aria-hidden className="text-text-subtitle">
+                    ·
+                </span>
+                <span
+                    data-testid={several ? "cue-settings-count" : undefined}
+                    className={clsx(
+                        "shrink-0",
+                        editing ? "text-accent" : "text-text-subtitle",
+                    )}
+                >
+                    {where}
+                </span>
+            </span>
+            {momentary && <Counts cues={picked} commands={commands} />}
+            {kind === "position" && momentary && (
+                <Rotations cues={picked} commands={commands} />
+            )}
+            {isLibraryKind(kind) && lasting && !isMomentaryValue(value) && (
+                <Lead cues={picked} commands={commands} />
+            )}
             {kind === "facing" && (
                 <TurnCounts cues={picked} commands={commands} />
             )}
-            {kind === "equipment" && (
-                <Lasts cues={picked} commands={commands} />
-            )}
-            {isLibraryKind(kind) && (
-                <PoseCounts cues={picked} commands={commands} />
-            )}
-            {kind === "position" && (
-                <Rotations cues={picked} commands={commands} />
-            )}
+            {/* How the value is set (Horns up's angle), while the row has room: the line's
+                menu has it too */}
+            {!several && <CueValueSettings kind={kind} commands={commands} />}
             {part && (
                 <ChangeScope
                     cue={cue}
@@ -211,38 +187,45 @@ export default function CueSettings({
                     named={named}
                 />
             )}
-            {/* With all of them selected, removing them is what delete does; and with the switch
-                showing, the trash removes them on Only. They change one cue: not for several */}
-            {CUE_WHO_ACTIONS.filter(
-                (action) =>
-                    !several &&
-                    (action === "cueAddSelected" || (!theirs && !part)),
-            ).map((action) => (
-                <WhenEnabled key={action} action={action}>
+            {/* Taking the selected out of the cue is its own control, worded by who, and
+                never the trash (UI-41). They change one cue: not for several */}
+            {part && !several && (
+                <ActionButton
+                    action="cueRemoveSelected"
+                    data-testid="cue-settings-take-out"
+                    className="text-body whitespace-nowrap @max-[1100px]:hidden"
+                >
+                    {t("toolbar.cues.takeOut", { who: named(part) })}
+                </ActionButton>
+            )}
+            {!several && (
+                <WhenEnabled action="cueAddSelected">
                     <ActionButton
-                        action={action}
+                        action="cueAddSelected"
                         className="text-body whitespace-nowrap"
                     >
-                        {t(
-                            action === "cueAddSelected"
-                                ? "toolbar.cues.addSelected"
-                                : "toolbar.cues.removeSelected",
-                        )}
+                        {t("toolbar.cues.addSelected")}
                     </ActionButton>
                 </WhenEnabled>
-            ))}
-            {/* One group, so that where the line wraps (a narrow tablet panel) the three move to
-                the next row together, at its end, and Done is never left on a row of its own */}
-            <div className="touch:ml-auto touch:gap-0 flex shrink-0 items-center gap-12">
-                {/* The menu's commands are for one cue */}
-                {!several && <MoreCommands kind={kind} cue={cue} />}
+            )}
+            {/* One group, at the row's end, so that where the line wraps (a narrow tablet panel)
+                the three move to the next row together and Done is never left on a row of its
+                own */}
+            <div className="touch:gap-0 ml-auto flex shrink-0 items-center gap-12">
+                {/* With several picked the menu stays: how long they last is set for all of
+                    them there, and its commands for one cue are greyed out and say why */}
+                <MoreCommands kind={kind} cue={cue} />
                 <ActionButton
                     action="cueDelete"
-                    data-testid="cue-settings-delete"
-                    data-removes={
-                        part ? (leaving ? "selected" : "cue") : undefined
+                    // With several picked it says how many it deletes
+                    tooltip={
+                        several
+                            ? t("actions.cues.deleteCues", {
+                                  count: picked.length,
+                              })
+                            : undefined
                     }
-                    tooltip={deleteWords}
+                    data-testid="cue-settings-delete"
                     className="touch:min-h-44 touch:min-w-44 touch:justify-center"
                 >
                     <TrashIcon size={16} />
@@ -251,6 +234,7 @@ export default function CueSettings({
                     <button
                         type="button"
                         aria-label={t("toolbar.cues.done")}
+                        data-testid="cue-settings-done"
                         className="hover:text-accent focus-visible:text-accent touch:min-h-44 touch:min-w-44 flex items-center justify-center outline-hidden"
                         onClick={() => pick(null)}
                     >
@@ -358,10 +342,11 @@ function ChangeScope({
                     "only",
                     t("toolbar.cues.scopeOnly", { who: named(part) }),
                 ),
+                // Who they all are is said at the line's start: here, how many
                 option(
                     "all",
                     t("toolbar.cues.scopeAll", {
-                        who: named(cue.marcherIds, cue.label),
+                        count: cue.marcherIds.length,
                     }),
                 ),
             ]}
@@ -373,7 +358,7 @@ function WhenEnabled({
     action,
     children,
 }: {
-    action: (typeof CUE_WHO_ACTIONS)[number];
+    action: "cueAddSelected";
     children: React.ReactNode;
 }) {
     const enabled = useSyncExternalStore(subscribeToActionHandlers, () =>
@@ -457,7 +442,9 @@ function TurnCounts({
     };
     return (
         <span className="text-body flex items-center gap-4 whitespace-nowrap">
-            {t("toolbar.cues.turnOver")}
+            {counts === 0
+                ? t("toolbar.cues.atOnce")
+                : t("toolbar.cues.turnOver")}
             <button
                 type="button"
                 aria-label={t("toolbar.cues.turnFewer")}
@@ -495,18 +482,22 @@ function TurnCounts({
             >
                 <PlusIcon size={12} />
             </button>
-            {t("toolbar.cues.turnCounts", { count: counts ?? 0 })}
+            {/* At once has no counts to name */}
+            {counts !== 0 &&
+                t("toolbar.cues.turnCounts", { count: counts ?? 0 })}
         </span>
     );
 }
 
+const NUMBER_CLASS =
+    "rounded-6 border-stroke bg-fg-2 text-body focus:border-accent touch:h-44 touch:w-44 h-26 w-32 border text-center outline-hidden";
+
 /**
- * A Position or Posture cue's counts (UI-36). A lasting one changes over the counts before it
- * ("Over 4 counts"; 0 is a snap), ending on its count as a Facing turn does. A toss or spin takes
- * its own counts ("For 2 counts", at least 1). With several cues picked whose counts differ, the
- * field is empty until a number is typed, which they all then take.
+ * How many counts a cue lasts (UI-41): a toss's or a spin's own, or how long something is held
+ * before its people go back to what they had. At least 1. With several cues picked whose counts
+ * differ, the field is empty until a number is typed, which they all then take.
  */
-function PoseCounts({
+function Counts({
     cues,
     commands,
 }: {
@@ -515,65 +506,41 @@ function PoseCounts({
     commands: CueCommands;
 }) {
     const { t } = useTranslate();
-    // Picked together they are alike (the same value): all tosses, or all lasting
-    const toss = cues[0]!.length !== null;
-    const same = shared(cues, (cue) => {
-        const value = cueLibraryValue(cue.value);
-        return isMomentaryValue(value) || cue.length !== null
-            ? tossCounts(value, cue.length)
-            : leadCounts(value, cue.transition);
-    });
+    const same = shared(cues, (cue) =>
+        tossCounts(cueLibraryValue(cue.value), cue.length),
+    );
     const counts = same ? same.value : null;
-    const least = toss ? 1 : 0;
     const shown = counts === null ? "" : String(counts);
     const key = cues.map((cue) => cue.id).join(",");
     const [text, setText] = useState(shown);
     useEffect(() => setText(shown), [shown, key]);
-    // A lasting change can't start before its performers' cue before it ends (UI-36): the most
-    // counts it can take, as a typed lead-in and the lane's lead-in drag have it
-    const most = toss ? null : commands.leadRoom();
-    const atMost = most !== null && counts !== null && counts >= most;
     const set = (next: number) => {
-        if (!Number.isFinite(next) || next < least) {
+        if (!Number.isFinite(next) || next < 1) {
             setText(shown);
             return;
         }
-        if (toss) {
-            commands.setLength(Math.round(next));
-            return;
-        }
-        // A number typed past the limit is shortened to it
-        const fits = most === null ? next : Math.min(next, most);
-        if (Math.round(fits) === counts) setText(shown);
-        else commands.setTransition(transitionForLead(fits));
+        commands.setLength(Math.round(next));
     };
     const steps = useStepFrom(counts, key);
     const step = (by: number) => {
-        // From the count the last click asked for, so quick clicks can't pass the limit either
         const from = steps.from();
-        if (from === null || from + by < least) return;
-        if (by > 0 && most !== null && from + by > most) return;
+        if (from === null || from + by < 1) return;
         steps.ask(from + by);
         set(from + by);
     };
-    const label = t(
-        toss ? "toolbar.cues.tossLabel" : "toolbar.cues.changeLabel",
-    );
+    const label = t("toolbar.cues.countsLabel");
     return (
         <span
             data-testid="cue-settings-pose"
-            data-sort={toss ? "toss" : "lasting"}
+            data-sort="toss"
             className="text-body flex items-center gap-4 whitespace-nowrap"
         >
-            {toss
-                ? t("toolbar.cues.tossFor")
-                : counts === 0
-                  ? t("toolbar.cues.snap")
-                  : t("toolbar.cues.changeOver")}
+            {t("toolbar.cues.counts")}
             <button
                 type="button"
+                data-testid="cue-settings-counts-fewer"
                 aria-label={t("toolbar.cues.turnFewer")}
-                disabled={counts === null || counts <= least}
+                disabled={counts === null || counts <= 1}
                 className={STEP_CLASS}
                 onClick={() => step(-1)}
             >
@@ -590,15 +557,112 @@ function PoseCounts({
                 onBlur={() => {
                     // Left empty while they differ, they stay as they are
                     if (text === shown) return;
-                    set(Number(text || least));
+                    set(Number(text || 1));
                 }}
                 onKeyDown={(e) => {
                     e.stopPropagation();
                     if (e.key === "Enter") e.currentTarget.blur();
                 }}
-                className="rounded-6 border-stroke bg-fg-2 text-body focus:border-accent touch:h-44 touch:w-44 h-26 w-32 border text-center outline-hidden"
+                className={NUMBER_CLASS}
             />
-            {/* At the limit it is greyed out and says why (not `disabled`, which shows no tip) */}
+            <button
+                type="button"
+                data-testid="cue-settings-counts-more"
+                aria-label={t("toolbar.cues.turnMore")}
+                disabled={counts === null}
+                className={STEP_CLASS}
+                onClick={() => step(1)}
+            >
+                <PlusIcon size={12} />
+            </button>
+        </span>
+    );
+}
+
+/**
+ * The counts the change into a lasting Position or Posture takes (UI-36): "Over 4 counts",
+ * ending on its count as a Facing turn does; 0 reads "At once". With several cues picked whose
+ * counts differ, the field is empty until a number is typed, which they all then take.
+ */
+function Lead({
+    cues,
+    commands,
+}: {
+    /** The picked cues: the first is the one picked first */
+    cues: readonly DatabaseCue[];
+    commands: CueCommands;
+}) {
+    const { t } = useTranslate();
+    const same = shared(cues, (cue) =>
+        leadCounts(cueLibraryValue(cue.value), cue.transition),
+    );
+    const counts = same ? same.value : null;
+    const shown = counts === null ? "" : String(counts);
+    const key = cues.map((cue) => cue.id).join(",");
+    const [text, setText] = useState(shown);
+    useEffect(() => setText(shown), [shown, key]);
+    // A lasting change can't start before its performers' cue before it ends (UI-36): the most
+    // counts it can take, as the lane's lead-in drag has it
+    const most = commands.leadRoom();
+    const atMost = most !== null && counts !== null && counts >= most;
+    const set = (next: number) => {
+        if (!Number.isFinite(next) || next < 0) {
+            setText(shown);
+            return;
+        }
+        // A number typed past the limit is shortened to it
+        const fits = most === null ? next : Math.min(next, most);
+        if (Math.round(fits) === counts) setText(shown);
+        else commands.setTransition(transitionForLead(fits));
+    };
+    const steps = useStepFrom(counts, key);
+    const step = (by: number) => {
+        // From the count the last click asked for, so quick clicks can't pass the limit either
+        const from = steps.from();
+        if (from === null || from + by < 0) return;
+        if (by > 0 && most !== null && from + by > most) return;
+        steps.ask(from + by);
+        set(from + by);
+    };
+    return (
+        <span
+            data-testid="cue-settings-pose"
+            data-sort="lasting"
+            className="text-body flex items-center gap-4 whitespace-nowrap"
+        >
+            {counts === 0
+                ? t("toolbar.cues.atOnce")
+                : t("toolbar.cues.changeOver")}
+            <button
+                type="button"
+                data-testid="cue-settings-counts-fewer"
+                aria-label={t("toolbar.cues.turnFewer")}
+                disabled={counts === null || counts <= 0}
+                className={STEP_CLASS}
+                onClick={() => step(-1)}
+            >
+                <MinusIcon size={12} />
+            </button>
+            <input
+                data-testid="cue-settings-counts"
+                aria-label={t("toolbar.cues.changeLabel")}
+                data-mixed={counts === null || undefined}
+                inputMode="numeric"
+                value={text}
+                placeholder={counts === null ? "–" : undefined}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={() => {
+                    // Left empty while they differ, they stay as they are
+                    if (text === shown) return;
+                    set(Number(text || 0));
+                }}
+                onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                className={NUMBER_CLASS}
+            />
+            {/* At the limit it is grayed out and says why (not `disabled`, which shows no tip) */}
             <Tip label={atMost ? t("cues.reason.leadLimit") : undefined}>
                 <button
                     type="button"
@@ -615,8 +679,8 @@ function PoseCounts({
                     <PlusIcon size={12} />
                 </button>
             </Tip>
-            {/* A snap has no counts to name */}
-            {(toss || counts !== 0) &&
+            {/* At once has no counts to name */}
+            {counts !== 0 &&
                 t("toolbar.cues.turnCounts", { count: counts ?? 0 })}
         </span>
     );
@@ -624,9 +688,9 @@ function PoseCounts({
 
 /**
  * A toss's rotations (UI-40): how many times it turns in the air, from 1 to what its thing takes
- * (a rifle 10, a sabre 6, a flag 4). Shown only for tosses. A new toss turns once a count, and
- * keeps doing so as its counts change until the number is set here; then it stays as set. With
- * several tosses picked that differ, the field is empty until a number is typed.
+ * (a rifle 10, a sabre 6, a flag 4). Shown only for tosses. They are chosen when the toss is
+ * added (one a count, to start with) and change only here (UI-41). With several tosses picked
+ * that differ, the field is empty until a number is typed.
  */
 function Rotations({
     cues,
@@ -889,68 +953,5 @@ function ValueChanger({
                 </DropdownMenu.Content>
             </DropdownMenu.Portal>
         </DropdownMenu.Root>
-    );
-}
-
-const LENGTHS = [1, 2, 4, 8, 16] as const;
-const LASTING = "lasting";
-
-/** No one length to show: the select then shows its label ("Mixed lengths") */
-const MIXED = "";
-
-/**
- * How long equipment lasts: until their next change, or some counts. With several cues picked
- * whose lengths differ it says so, and a choice gives them all that length.
- */
-function Lasts({
-    cues,
-    commands,
-}: {
-    /** The picked cues: the first is the one picked first */
-    cues: readonly DatabaseCue[];
-    commands: CueCommands;
-}) {
-    const { t } = useTranslate();
-    const same = shared(cues, (cue) => cue.length);
-    const lengths = [
-        ...new Set([
-            ...LENGTHS,
-            ...cues.flatMap((cue) => (cue.length === null ? [] : [cue.length])),
-        ]),
-    ].sort((a, b) => a - b);
-    const nameOf = (length: number | null) =>
-        length === null
-            ? t("toolbar.cues.untilNext")
-            : t("cues.lane.forCounts", { count: length });
-    return (
-        <Select
-            value={
-                !same
-                    ? MIXED
-                    : same.value === null
-                      ? LASTING
-                      : String(same.value)
-            }
-            onValueChange={(value) => {
-                if (value === MIXED) return;
-                commands.setLength(value === LASTING ? null : Number(value));
-            }}
-        >
-            <SelectTriggerButton
-                label={same ? nameOf(same.value) : t("toolbar.cues.lastsMixed")}
-                data-testid="cue-settings-lasts"
-                data-mixed={!same || undefined}
-                aria-label={t("toolbar.cues.lastsLabel")}
-                className="h-26 px-10"
-            />
-            <SelectContent>
-                <SelectItem value={LASTING}>{nameOf(null)}</SelectItem>
-                {lengths.map((length) => (
-                    <SelectItem key={length} value={String(length)}>
-                        {nameOf(length)}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
     );
 }

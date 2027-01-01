@@ -613,7 +613,7 @@
         "bindings": []
     },
     "cueRemoveSelected": {
-        "label": "Remove selected from this cue",
+        "label": "Take selected out of this cue",
         "category": "batchEdit",
         "bindings": []
     },
@@ -628,12 +628,12 @@
         "bindings": []
     },
     "cueMakeLasting": {
-        "label": "Make cue lasting",
+        "label": "Hold from here on",
         "category": "batchEdit",
         "bindings": []
     },
     "cueMakeMomentary": {
-        "label": "Make cue momentary",
+        "label": "Last some counts, then back",
         "category": "batchEdit",
         "bindings": []
     },
@@ -3763,7 +3763,7 @@
         "bindings": []
     },
     "equipmentNone": {
-        "label": "Equipment: Nothing",
+        "label": "Equipment: No equipment",
         "category": "batchEdit",
         "bindings": []
     },

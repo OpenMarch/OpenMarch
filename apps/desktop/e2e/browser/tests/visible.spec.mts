@@ -4,10 +4,19 @@ import {
     clickMarcher,
     drawnMarchers,
     goTo,
+    openCueTab,
     showAnimate,
+    showAnimateOn,
     waitForIdle,
 } from "../app.mjs";
-import { ROW, blockSpan, blocks, cueBlock, rowNames } from "../cueRows.mjs";
+import {
+    ROW,
+    blockSpan,
+    blocks,
+    cueBlock,
+    keepInView,
+    rowNames,
+} from "../cueRows.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Visible cues (fork #1245): a marcher or prop goes off the field from a count, or comes back on.
@@ -64,11 +73,13 @@ test("hides a marcher from the playhead, faint while selected, gone once not", a
         "true",
     );
     await expect(page.getByTestId("cues-row-visible")).toBeVisible();
-    // The first Visible cue makes its lane appear, in Animate
-    await showAnimate(page);
-    await expect(blocks(page, "visible")).toHaveAccessibleName(
+    // The first Visible cue makes its lane appear, in Animate with its tab open
+    await showAnimateOn(page, "Visible");
+    await expect(blocks(page, "visible", ROW.selected)).toHaveAccessibleName(
         "Selected 1: Hidden. From Page 1 count 8 on",
     );
+    // (The Visible tab draws everyone hidden faint: the rest is with another tab open)
+    await openCueTab(page, "Position");
     // Still selected: drawn faint
     await expect.poll(async () => (await opacities(page)).T1).toBeLessThan(1);
     await expect
@@ -154,7 +165,10 @@ test.describe("with T2 off the field from measure 3", () => {
         const { page } = show;
         await waitForIdle(page);
         await showAnimate(page);
+        // Animate opens on Position and draws only that lane (UI-41): Visible is kept in view
         const lane = page.getByTestId("visible-lane");
+        await expect(lane).toHaveCount(0);
+        await keepInView(page, "visible");
         await expect(lane).toBeVisible();
         // One row while its tab is closed: it says who is off the field and from where
         await expect(lane.getByTestId("visible-lane-row")).toHaveCount(0);

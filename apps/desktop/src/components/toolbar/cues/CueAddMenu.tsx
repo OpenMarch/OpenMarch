@@ -1,13 +1,18 @@
 /**
- * The add menu (docs/timeline/ui.md, UI-40): what the people some counts were marked for can do
+ * The add menu (docs/timeline/ui.md, UI-40, UI-41): what the people some counts were marked for can do
  * there. Counts are marked on a lane's row (a drag across it, or a click), or it opens on the
  * playhead's count for the selection from the cue tab's Add button; then one line is picked and
  * it is written, as one undo step, and the cue it makes is picked.
  *
- * - Its heading says who and which counts, with a stepper that marks more or fewer.
+ * - Its heading says who and which counts, with a stepper that marks more or fewer. Counts typed
+ *   in the box are the ones written, so the heading follows them as they are typed.
  * - Its filter box narrows the lines by name, and takes counts with the name as the Type box
- *   did: "toss 6x" is a toss of six rotations, "down 4" Horns down over 4 counts, "rifle 8" a
- *   rifle for 8, "drop 2 x4" four drop spins back to back. Each line says what it would write.
+ *   did: "toss 6x" is a toss of six rotations, "down 2" Horns down for 2 counts, "rifle 8" a
+ *   rifle for 8, "drop 2 x4" four drop spins back to back.
+ * - Each line says exactly what it would write (UI-41): "6 counts" for a toss or spin, "for 2
+ *   counts, then back" for anything else over marked counts, "from here on" on one count.
+ * - Opened by a click on what the row's people hold, its first line is that cue ("Horns down,
+ *   since Page 3, count 16"): picking it picks the cue, as a click on its name does.
  * - People holding different things (a Color Guard row) get one Toss that writes each group its
  *   own, then each group's values under its own heading.
  * - Opened from the + after a picked toss or spin, "Same again" is its first line.
@@ -20,11 +25,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {
     ArrowsClockwiseIcon,
+    CursorClickIcon,
     MagnifyingGlassIcon,
     MinusIcon,
     PlusIcon,
 } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
+import { takersOf } from "@/cues/doesNow";
 import clsx from "clsx";
 import { cueLibraryValue } from "@openmarch/core";
 import { FlagPicture } from "@/components/assets/FlagPicture";
@@ -41,7 +48,7 @@ import {
 import { useCueAddStore, type AddAt } from "@/cues/cueAddStore";
 import type { CueChoice, CueKind } from "@/cues/cueChoice";
 import { useCuePreviewStore } from "@/cues/cuePreview";
-import { parseCueText } from "@/cues/cueText";
+import { parseCueText, readCueText } from "@/cues/cueText";
 import { formatDegrees } from "@/cues/facing";
 import {
     isTossValue,
@@ -82,6 +89,10 @@ interface Line {
     readonly writes?: readonly AddWrite[];
     readonly times?: number;
     readonly again?: boolean;
+    /** What the row's people hold on the count clicked: the line picks it */
+    readonly covered?: boolean;
+    /** The counts it would be there for, from the first marked count; null when it lasts */
+    readonly span?: number | null;
 }
 
 /** A place on screen as Radix reads an anchor */
@@ -269,17 +280,28 @@ function Body({
     const lines = useMemo((): Line[] => {
         if (!show || !spot) return [];
         const out: Line[] = [];
-        const counts = (count: number) => t("cues.add.for", { count });
-        /** What a landing says of itself, and why it is less than asked */
+        /** What a landing says of itself (exactly what is written), and why it is less than asked */
         const said = (landing: AddLanding | null, times: number) => {
-            if (!landing) return { says: null, note: null };
+            if (!landing) return { says: null, note: null, span: null };
+            const { how, counts } = landing;
+            const lasting = landing.choice.kind !== "facing";
             const base =
-                landing.how === "for" && landing.counts !== null
-                    ? counts(landing.counts)
-                    : landing.how === "over" && landing.counts !== null
-                      ? t("cues.add.over", { count: landing.counts })
-                      : null;
+                how === "for" && counts !== null
+                    ? t("cues.add.for", { count: counts })
+                    : how === "back" && counts !== null
+                      ? t("cues.add.back", { count: counts })
+                      : how === "over" && counts !== null
+                        ? t(lasting ? "cues.add.fromOver" : "cues.add.over", {
+                              count: counts,
+                          })
+                        : how === "from"
+                          ? t("cues.add.from")
+                          : null;
             return {
+                span:
+                    (how === "for" || how === "back") && counts !== null
+                        ? counts * times
+                        : null,
                 says:
                     base !== null && times > 1
                         ? t("cues.add.times", { what: base, times })
@@ -313,6 +335,20 @@ function Body({
                 ? tossName(1, say)
                 : (options.get(entry.key)?.label ?? entry.key);
         };
+        const covered = at.covered;
+        if (covered && text.trim() === "")
+            out.push({
+                key: "held",
+                label: covered.name,
+                says: t("cues.add.since", {
+                    where: where(covered.since, covered.since + 1),
+                }),
+                note: null,
+                disabled: false,
+                group: null,
+                covered: true,
+                run: () => commands.pickCues(covered.cueIds),
+            });
         if (at.again && text.trim() === "") {
             const room = commands.repeatRoom();
             const tail = commands.tail?.cues[0];
@@ -346,11 +382,15 @@ function Body({
             );
             const plan =
                 times > 1 ? commands.addPlan(spot, writes, times) : null;
-            const { says, note } = said(landings[0] ?? null, plan?.times ?? 1);
+            const { says, note, span } = said(
+                landings[0] ?? null,
+                plan?.times ?? 1,
+            );
             out.push({
                 key: entry.key,
                 label: nameOf(entry, landings),
                 says,
+                span,
                 note: typed.noCounts
                     ? t("cues.add.noCounts")
                     : plan?.stoppedBy
@@ -394,6 +434,8 @@ function Body({
         show,
         spot,
         at.again,
+        at.covered,
+        where,
         text,
         entries,
         typedAs,
@@ -423,6 +465,22 @@ function Body({
             ?.scrollIntoView?.({ block: "nearest" });
     }, [hand]);
 
+    // Counts typed with a name are the ones written: the heading, the stepper's number and the
+    // row's outline follow them as they are typed (UI-41)
+    const typedCounts = useMemo(() => {
+        const parts = readCueText(text);
+        if (
+            !parts ||
+            (parts.counts === null &&
+                parts.rotations === null &&
+                parts.times === null)
+        )
+            return null;
+        return inHand?.span ?? null;
+    }, [text, inHand]);
+    const setTyped = useCueAddStore((s) => s.setTyped);
+    useEffect(() => setTyped(typedCounts), [setTyped, typedCounts]);
+    const length = typedCounts ?? at.length;
     const pick = (line: Line | undefined) => {
         if (!line || line.disabled) return;
         line.run();
@@ -432,10 +490,21 @@ function Body({
     const step = (by: number) =>
         setLength(Math.max(1, Math.min(at.length + by, Math.max(1, last))));
     const who = spot ? namer(spot.ids) : null;
+    // The whole band is named as its row is (UI-41): "Everyone 48", not "48 performers"
+    const everyone =
+        show !== null &&
+        who !== null &&
+        who.counted &&
+        who.count === takersOf(kind, show).length;
     const whoText = who
-        ? who.counted
-            ? who.name
-            : t("cues.who.named", { name: who.name, count: who.count })
+        ? everyone
+            ? t("cues.who.named", {
+                  name: t("cues.rows.band"),
+                  count: who.count,
+              })
+            : who.counted
+              ? who.name
+              : t("cues.who.named", { name: who.name, count: who.count })
         : "";
     return (
         <div
@@ -472,16 +541,13 @@ function Body({
                     <span
                         data-testid="cue-add-range"
                         data-count={spot?.count}
-                        data-length={at.length}
+                        data-length={length}
                         className="text-text-subtitle block leading-snug"
                     >
                         {spot
                             ? t("cues.add.range", {
-                                  where: where(
-                                      spot.count,
-                                      spot.count + at.length,
-                                  ),
-                                  count: at.length,
+                                  where: where(spot.count, spot.count + length),
+                                  count: length,
                               })
                             : t("cues.reason.noCount")}
                     </span>
@@ -492,7 +558,7 @@ function Body({
                         data-testid="cue-add-fewer"
                         aria-label={t("cues.add.fewer")}
                         title={t("cues.add.fewer")}
-                        disabled={at.length <= 1}
+                        disabled={at.length <= 1 || typedCounts !== null}
                         className={STEP_CLASS}
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => step(-1)}
@@ -503,14 +569,14 @@ function Body({
                         aria-hidden
                         className="text-body min-w-16 text-center tabular-nums"
                     >
-                        {at.length}
+                        {length}
                     </span>
                     <button
                         type="button"
                         data-testid="cue-add-more"
                         aria-label={t("cues.add.more")}
                         title={t("cues.add.more")}
-                        disabled={at.length >= last}
+                        disabled={at.length >= last || typedCounts !== null}
                         className={STEP_CLASS}
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => step(1)}
@@ -590,6 +656,11 @@ function Body({
                             >
                                 {line.again ? (
                                     <ArrowsClockwiseIcon
+                                        size={14}
+                                        className="text-text-subtitle shrink-0"
+                                    />
+                                ) : line.covered ? (
+                                    <CursorClickIcon
                                         size={14}
                                         className="text-text-subtitle shrink-0"
                                     />

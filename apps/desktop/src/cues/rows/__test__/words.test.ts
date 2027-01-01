@@ -133,6 +133,28 @@ describe("what a row's moves say", () => {
         });
     });
 
+    it("something held for its counts says its people go back (UI-41); a toss doesn't", () => {
+        const kneel = flags(doing(12, () => [[8, 2, "kneel"]])).moves[0]!;
+        const held = { ...words, back: () => true };
+        expect(say(kneel, held)).toEqual({
+            labels: ["Kneel, then back", "Kneel"],
+            text: "Kneel, then back",
+        });
+        expect(say(kneel, words).text).toBe("Kneel");
+        const but = flags(
+            doing(20, (id) => (id === 3 ? [] : [[8, 2, "kneel"]])),
+        ).moves[0]!;
+        expect(say(but, held).text).toBe("Kneel, all but FL3, then back");
+        expect(
+            lineWords(
+                exactMoves(flags(doing(12, () => [[8, 2, "kneel"]]))).find(
+                    (line) => line.layer === "moves",
+                )!,
+                held,
+            ).move,
+        ).toBe("Kneel, then back");
+    });
+
     it("all but: the move and who doesn't, shortest last", () => {
         expect(
             move(
@@ -400,7 +422,7 @@ describe("what a row's moves say", () => {
 });
 
 describe("what a row holds says", () => {
-    it("all: the value's name, and going home as going back to it", () => {
+    it("all: the value's name, the home value's too", () => {
         expect(held(holding(8, () => [[16, "rifle"]]))).toEqual({
             kind: "all",
             labels: ["Rifle"],
@@ -415,12 +437,12 @@ describe("what a row holds says", () => {
             ),
         ).toEqual({
             kind: "all",
-            labels: ["Back to Flag"],
-            text: "Back to Flag",
+            labels: ["Flag"],
+            text: "Flag",
         });
     });
 
-    it("going home where people's home values differ: back to their usual", () => {
+    it("going home where people's home values differ: their own, or the value a cue picked", () => {
         const d = flags(
             holding(8, () => [
                 [8, "rifle"],
@@ -434,9 +456,15 @@ describe("what a row holds says", () => {
             group: { ...d.group, what: { ...d.group.what, value: null } },
         };
         expect(say(own, words)).toEqual({
-            labels: ["Back to their usual"],
-            text: "Back to their usual",
+            labels: ["Their own"],
+            text: "Their own",
         });
+        // A cue sent them there by one value: that is what the block says (UI-41)
+        const picked: Description = {
+            ...own,
+            group: { ...own.group, joined: d.group.what },
+        };
+        expect(say(picked, words)).toEqual({ labels: ["Flag"], text: "Flag" });
     });
 
     it("all but: the value, who holds it, and what the few hold", () => {
@@ -569,7 +597,7 @@ describe("a line of the list", () => {
         expect(changes).toEqual([
             { move: "Rifle", who: "all but FL3, FL9" },
             { move: "Port", who: "FL3, FL9" },
-            { move: "Back to Flag", who: "All 20" },
+            { move: "Flag", who: "All 20" },
         ]);
     });
 

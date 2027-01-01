@@ -1931,7 +1931,9 @@ from it. The spec still wins on the model; this file decides presentation.
     is the request `useTimelineFollow` takes to bring the playhead in. The switch is
     `StepToggle` in `toolbar/cues/CueTab.tsx`, on the `cueStepEntry` action.
     `cue-step.spec.mts` holds it to these rules.
-- **UI-35: Who has what on a count (project owner, 2026-12-25).** In a show where the
+- **UI-35: Who has what on a count (project owner, 2026-12-25).** _UI-41 takes the head
+  counts and the select buttons off the chips (the dots, the readout and the field's pips
+  stay)._ In a show where the
   performers differ, the lanes said that they differ ("Each of 48 differs") and the readout
   said "mixed", but nothing said _who has what_ without unfolding rows. Now the cue tab's own
   chips answer it: each one is the legend for its color in the lanes, says how many have it on
@@ -2351,7 +2353,8 @@ from it. The spec still wins on the model; this file decides presentation.
     shown, that row is marked instead (its name in the accent color) and there is no pinned
     row; if it is out of sight in a scrolled lane the rows scroll to it. A row that holds some
     of the selection says how many, quietly, after its name: a small dot and "3". A click on a
-    row's name opens the exact-moves list about it (below); the arrow opens and closes it,
+    row's name opens the exact-moves list about it (below; _UI-41: the name now selects the
+    row's performers_); the arrow opens and closes it,
     and so does the name of a row that is open, which draws nothing of its own.
   - **A lane whose tab isn't open is one row**: the selected performers if any are, else
     everyone. With performers selected the lane's name is followed by a dot and how many of
@@ -2456,7 +2459,8 @@ from it. The spec still wins on the model; this file decides presentation.
     the scroll bar have 44 px to press; the list's lines are 44 px tall; a tap on a block
     does what a click does; a mark for a cue that changes nothing takes a press 18 px either
     side. The list is reached by the switch and by a tap on a row's name, never only by a
-    double tap.
+    double tap. _UI-41: a row's name now selects its performers; the list is reached by the
+    switch._
   - **How.** `cues/consolidate/` is the rule for what a row says (`kindHistory`,
     `createConsolidator`, `consolidateRow`, `exactMoves`, `mapLevels`), pure and unit-tested;
     `cues/rows/` is the rows themselves (`rowTree.ts`), the wording (`words.ts`), the map's
@@ -2487,7 +2491,8 @@ from it. The spec still wins on the model; this file decides presentation.
     toss's rotations are what its counts give, they follow when it is made longer or shorter
     (an edge drag, the counts' − and +). Once they are set to something else they stay. The
     rule is stateless: "if they matched before the change, they match after"
-    (`followRotations`).
+    (`followRotations`). _Replaced by UI-41: a toss's rotations are chosen when it is added
+    and never change by themselves._
   - **Its name says it.** "Toss" for one rotation, "Toss 6×" for more, on the row's block, in
     the list, in the readout and in the menu. The tones are unchanged.
   - **Marking counts.** In the lane whose tab is open, a press on a row's bare space and a
@@ -2500,7 +2505,8 @@ from it. The spec still wins on the model; this file decides presentation.
     picks it; once picked its body drags it, and a second click on it opens the add menu on
     the clicked count, which is how one count is marked where there is no bare space. A
     double-click still opens the list, so that second click only counts when it comes more
-    than half a second after the pick. A toss or a spin (a solid block) always drags, as do
+    than half a second after the pick. _Replaced by UI-41: a click on a held bar opens the
+    add menu with the held cue as its first line; its start, mark and name pick it._ A toss or a spin (a solid block) always drags, as do
     every block's edges and lead-in handle. The map, the names, the list and scrolling are
     untouched. A lane with no cue yet shows its rows, so the first cue is added the same way.
   - **The add menu** has the palette's look. Its heading says who and which counts, with −
@@ -2519,7 +2525,8 @@ from it. The spec still wins on the model; this file decides presentation.
     change, as a chip's does. Equipment is held for the marked counts, or until their next
     change when one count is marked. Hidden and shown start on the first marked count. A
     value is written only for the people it fits. The menu always adds: it never changes the
-    picked cue.
+    picked cue. _Replaced in part by UI-41: marked counts are how long the value is held, for
+    any value, never a lead-in; one count is lasting._
   - **The filter box reads what the Type box read.** "toss 6" is a toss for 6 counts (a 6×),
     "toss 6x" a toss of 6 rotations, "toss 6x 8" or "6x toss 8" 6 rotations over 8 counts,
     "down 4" Horns down over 4 counts, "rifle 8" a rifle for 8, "spin 2 x4" four spins back to
@@ -2567,6 +2574,157 @@ from it. The spec still wins on the model; this file decides presentation.
     gone, lying over the next page's own heading, so for a stretch of scrolling a line read
     as being on the page before. The next heading now pushes the pinned one up and out as
     it arrives (`pinnedHeadings` in `cues/rows/list.ts`).
+
+- **UI-41: Animate, simpler: one meaning for a drag, one toolbar line, one lane (project
+  owner, 2026-12-31).** Owner, on the build through UI-40: "closer but still complex", and
+  "go through individual user journeys with how someone will actually use this". Fourteen
+  journeys were walked in the running app (all winds horns down and up again, trumpets down
+  for two counts, a six from the rifles, one guard out of a toss, and so on); this rule is
+  what they asked for. It replaces parts of UI-30, UI-31, UI-35, UI-36, UI-39 and UI-40, each
+  marked where it is. The details are _lead defaults_; the calls the owner has not seen are
+  listed at the end. No schema, migration, file format or IPC change, and nothing in the core
+  package: a cue is still lasting or momentary (ADR 0015 D-2), and only what the app writes
+  for a gesture changed. Write mode is unchanged.
+  - **A drag is "for these counts". A click is "from here on".** In every value lane, dragging
+    across counts on a row writes a cue that is held for exactly those counts, whatever the
+    value: Horns down across counts 9 and 10 is down for those two counts, and what the
+    people held before shows again after. It has no lead-in (it starts on the first count),
+    so a value whose own change takes counts (a kneel) is stored with a snap. One clicked
+    count writes a value that can last as lasting, with the value's own change; a toss or a
+    spin takes its own counts there (a rifle's toss: two counts, 2×). Each line of the add
+    menu says what it would write: "for 2 counts, then back", "from here on", "from here on,
+    over 2 counts", "10 counts". Counts typed in the filter box follow the same rule ("down
+    2" is down for two counts), and the heading, the stepper and the row's outline show the
+    counts the pick would write, typed or marked. (UI-40 made the marked counts the lead-in
+    of a lasting cue; that is gone.)
+  - **What is held for counts says so.** Its block, its tooltip and its list line read
+    "Horns down, then back"; a toss or a spin, which is over when it ends, keeps its plain
+    name. The + after a picked cue ("Same again") stays for tosses and spins only.
+  - **A toss's rotations never change by themselves.** They are chosen when the toss is
+    added (one per count, up to what its thing takes) and stay when its counts change, by an
+    edge drag or by − and +. Changing what a picked cue is never changes its counts either.
+    `followRotations` is removed.
+  - **A click on a row opens the add menu.** Anywhere on a row's track that is not a solid
+    block (a toss, a spin, something held for counts) or a mark: bare space, or the pale bar
+    of what the row holds. Where a held cue covers the click the menu's first line is that
+    cue ("Horns down · since Page 1, count 8"), which picks it. A held bar's start, its
+    mark and its first name pick it, and once picked its body drags it. The half-second rule
+    of UI-40 is removed.
+  - **The menu and the clock agree.** Marking counts moves the playhead to the first of them
+    and the start flag to the start of that count's page (`seekOnPage`), so the edit window
+    never stretches back over earlier pages. The Add button, the + and a click on a list line
+    go the same way.
+  - **The toolbar line shows one thing at a time.** In a cue tab, exactly one of:
+    - _Nothing selected, no cue picked:_ the **Add** button and one sentence ("Drag across
+      counts on a row to add a move. Click a row's name to select its performers."). Add then
+      opens the add menu for everyone at the playhead.
+    - _Performers selected, no cue picked:_ who and where ("Color Guard 16 · Page 3, count
+      15"; a row's own name when the selection is exactly a row), a chip for each thing they
+      can do (its color dot kept; it adds at the playhead) and **More…** (the add menu, the
+      key **A**). The head counts and the split select buttons of UI-35 are gone; chips that
+      do not fit are left out and are in More…'s menu.
+    - _A cue picked:_ only its line, the whole row. The value button; who and where ("Color
+      Guard 16 · Page 3, counts 9–14"); then only what applies: **Counts** − N + for a cue
+      held for counts, **Rotations** − N + for a toss, the lead-in of a lasting held value
+      (**Over** N counts, "At once" at 0: "Snap" is gone), a turn's counts; how the value is
+      set (Horns up's **Angle**, while the row is 1100 px or wider; always in the menu);
+      Only | All ("Only G1" | "All 16"); **Take G1 out**; the menu button, the trash and the
+      close button at the row's end. No chips and no Add button. Escape leaves the cue first,
+      and clears the selection on the next press.
+  - **Deleting a cue and taking people out of it are apart.** The trash always deletes the
+    whole cue, whatever Only | All says. Taking the selected out is its own button in the
+    line and its own entry in the menu, worded by who and what ("Take G1 out of this toss"),
+    and the cue stays picked. (UI-31's trash that followed the switch is gone.)
+  - **The cue's menu converts.** "Hold from here on" makes a cue held for counts lasting;
+    "Last 2 (4, 8) counts, then back" makes a lasting one momentary, and the line's Counts
+    then adjusts it. A momentary held value has its lead-in here too ("Changes over": At
+    once, 1, 2, 4 counts). A toss or a spin has neither, and a turn always lasts.
+  - **Words.** A cue that sends people back to their default is named by the value that was
+    picked ("Horns up") on its mark, its tooltip and its list line, never "Back to their
+    usual"; where a row's people have different defaults and no cue named one, it reads
+    "Their own" ("Their own instrument" for equipment). Empty hands are "No equipment"
+    everywhere. The exact-moves list gives an explicit cue a line on its own count even
+    when it changes nothing (it used to be listed under the start of the show).
+  - **One lane on screen.** In Animate only the open tab's lane is drawn. The Lanes menu has
+    a section **Keep in view** there, with a tick per other lane in the show; a kept lane
+    draws as its one row beside the open one, until the app is closed (`CueRowsStore`, as the
+    open rows are). Beside a lane with a names column the Facing lane has one too, with its
+    name in it, so none of its diamonds is drawn left of the first count, at rest or
+    scrolled. While no cue tab is open (the tablet's Select tab, in place of a cue tab)
+    there is no lane to prefer: every shown lane draws as its one row, as before, and a tap
+    on a lane's name opens its tab.
+  - **The room goes back.** The open lane's rows take a row for each lane left out, in a
+    window with height to spare (one per 60 px over 700; `rowsRoomWith`), so the timeline is
+    no taller than it was at 1440×900; a short window gives the height to the field. The
+    whole-show map is not drawn while the whole show is in view at the current zoom; when it
+    is drawn it is in the text color at low strength, with its view box and playhead tick, so
+    it does not read as a row of cues.
+  - **Small windows.** Switching between Write and Animate fits the field to its new pane
+    when the view was still at its fit; a view the user moved or zoomed is kept. The tool
+    rail left of the field ends at the field's edge and scrolls inside itself.
+  - **An Everyone row** at the top of the open lane ("Everyone 48"): everyone who takes the
+    lane's kind of cue. It draws, marks and adds as any row, and is how one mark writes for
+    the whole band. A show of one row has none. Working it out costs one more row in the
+    consolidator, redone only when someone's cues change.
+  - **A row's name selects its performers**, as a selection on the field would: a click
+    replaces the selection, Shift (or the tablet's Add toggle) adds to it. It no longer opens
+    the list. The arrow opens and closes a family. Rows | List opens the list about the
+    selection, or about everyone with nobody selected, each time it is switched; a block that
+    stands for many cues still opens it at itself. A selection that is exactly a row marks
+    that row; any other pins the Selected row, whose own name opens the list about them.
+  - **Fixed on the way.** The list's heading for the block it was opened from ("Pick its
+    cue", "Pick all 4 cues") goes when the last cue behind it is deleted. The Groups row's
+    accessible name says how many groups it opens into ("Groups 2", not "Groups 0"). The Add
+    button's tooltip opens below it, clear of the toolbar's tabs.
+  - **What is gone.** Marked counts as a lead-in; rotations that follow a toss's counts; the
+    half-second second click; the head counts and select buttons on the chips; "Adds to…"
+    beside Add; the chips' own "More" fold; the Lasts menu (Counts and the menu's two
+    entries take its place); the trash that took the selection out on Only; the Angle
+    control with no cue picked; a row's name opening the list; the other tabs' lanes under
+    the open one.
+  - **Tablet.** The three toolbar states are the same in the tab's panel (the sentence says
+    to hold a row, or tap Add). A finger's drag along a row still scrolls the timeline, so
+    counts are marked by a long press and the menu's − and +; a tap on a held bar opens the
+    add menu with the held cue first, as a click does. Every control of the picked line, the
+    Keep in view ticks and the rows' names are a finger's size (44 px).
+  - **Lead's calls the owner has not seen.** (1) A one-count held value written "for 1
+    count" is reached only by typing ("down 1"): one count clicked or stepped to is "from
+    here on". (2) On a tablet a tap on a row's bare space still seeks, as everywhere on the
+    timeline, while a tap on a held bar opens the add menu. (3) "Last N counts, then back"
+    offers 2, 4 and 8; the lead-in choices in the menu are At once, 1, 2 and 4. (4) Chips
+    that do not fit are left out instead of folded into a second menu. (5) Angle is hidden
+    under 1100 px instead of wrapping. (6) Where defaults differ the row says "Their own"
+    without listing the values. (7) The pin is a section of the Lanes menu, and a kept
+    lane's saved show/hide choice is not touched. (8) The freed height goes to the rows only
+    in a tall window. (9) The Everyone row is left out of a show of one row, and shows no
+    "N selected" mark. (10) The Selected row's name still opens the list. (11) The map's
+    quieter drawing uses the text color at 14%, 28% and 45%. (12) With the tablet's Select
+    tab open, every shown lane draws as one row. (13) While a cue is picked the tab's line
+    has no chips, so the kneel's "shows on holds" sentence is read once the cue is let go
+    of. (14) A Visible cue can last counts and then give way, as any value can; its menu
+    has the "Last N counts" entries. (15) A row's name selects the way the who panel does
+    (`useSelectBy`), so it reaches performers who are hidden on the playhead's count; the
+    add menu names the whole band "Everyone 48", as its row is named. (16) With several cues
+    picked the picked line keeps its three-dot menu (UI-32 took it away): with the length
+    select gone from the line, the menu is where several lasting cues are given counts, and
+    its one-cue commands are greyed out and say why. (17) Beside lanes with a names column
+    the Facing lane's name marks the selection as they do, a dot and how many ("Facing •16"),
+    with the name in its tip and for a screen reader: "Facing · Color Guard 16" did not fit
+    the column and was cut to "Facing · C… 16".
+  - **How.** `cues/cueAdd.ts` (`AddHow`, `addLanding`, `planAdd`) and `cues/cueMark.ts`
+    (`pressMarks`) are the drag and click rule; `stores/TimelineSelectionStore.ts`
+    (`seekOnPage`) the edit window. `toolbar/cues/CueTab.tsx` is the three states,
+    `CueSettings.tsx` the picked line (`Counts`, `Lead`, `Rotations`, `ChangeScope`),
+    `CueValueSettings.tsx` with `cues/valueSettings.ts` the value's own settings,
+    `timeline/cues/CueMenu.tsx` the conversions; `shortcuts/handlers/useCueActionHandlers.ts`
+    words `cueRemoveSelected` and opens Add for everyone. `cues/rows/words.ts` (`heldName`,
+    `moveName`) and `cues/consolidate/held.ts` (`HeldGroup.joined`) are the wording,
+    `cues/rows/list.ts` (`onOwnCounts`) the list's own-count lines. `timeline/cueLaneDrawn.ts`
+    decides which lanes draw, `timeline/cues/LanesMenu.tsx` has Keep in view,
+    `cues/rows/rowTree.ts` the Everyone row and `rowsRoomWith`, `timeline/cues/CueLanes.tsx`
+    the names that select and the map's hiding, `field/three/fieldNavigation.ts` the refit,
+    `sidebar/Sidebar.tsx` the rail. `cue-add.spec.mts` and `cue-simple.spec.mts` hold it to
+    these rules.
 
 ## Mapping the spec onto the view model
 

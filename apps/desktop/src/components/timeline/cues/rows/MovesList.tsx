@@ -34,6 +34,7 @@ import {
     pinnedHeadings,
     rowLines,
     type KindLine,
+    type OwnCues,
     type ListItem,
 } from "@/cues/rows/list";
 import { spanAt, type CountSpan } from "@/cues/rows/map";
@@ -158,8 +159,21 @@ export function MovesList(props: MovesListProps) {
             count: people.length,
         });
     }, [about, people, person, roster, everyone, words, t]);
-    // The block it was opened from, while it is still about that block's row
-    const block = about === row ? target.block : undefined;
+    // The block it was opened from, while it is still about that block's row and has a cue
+    // left: once the last one is deleted there is nothing for its words and "Pick" to be about
+    // (UI-41)
+    const showCues = props.show.cues;
+    const opened = target.block;
+    const liveBlock = useMemo(() => {
+        if (!opened) return undefined;
+        const live = new Set(showCues.map((cue) => cue.id));
+        const cueIds = opened.cueIds.filter((id) => live.has(id));
+        if (cueIds.length === 0) return undefined;
+        return cueIds.length === opened.cueIds.length
+            ? opened
+            : { ...opened, cueIds };
+    }, [opened, showCues]);
+    const block = about === row ? liveBlock : undefined;
     // Its words and "Pick all" speak for everyone in the block, so they go once the list is
     // narrowed to some of them
     const headed = asked === null ? block : undefined;
@@ -358,13 +372,14 @@ function RowLines({
             ),
         [row, history, roster],
     );
+    const own = useOwnCues(props.show);
     const lines = useMemo(
         (): KindLine<CueKind>[] =>
-            rowLines(consolidated, people ?? undefined).map((line) => ({
+            rowLines(consolidated, people ?? undefined, own).map((line) => ({
                 kind,
                 ...line,
             })),
-        [consolidated, people, kind],
+        [consolidated, people, kind, own],
     );
     return (
         <Lines
@@ -374,6 +389,20 @@ function RowLines({
             everyKind={false}
         />
     );
+}
+
+/** Where each stored cue starts and who it is for: a cue that changes nothing is listed there */
+function useOwnCues(show: EditorCues): OwnCues {
+    return useMemo(() => {
+        const cues = new Map(show.cues.map((cue) => [cue.id, cue]));
+        return {
+            start: (id) => {
+                const cue = cues.get(id);
+                return cue ? show.countOfBeat.get(cue.beatId) : undefined;
+            },
+            people: (id) => cues.get(id)?.marcherIds,
+        };
+    }, [show]);
 }
 
 /** One person's list: every kind of cue, and who in their section does each move with them */
@@ -388,6 +417,7 @@ function PersonLines({
     const facing = useKindHistory("facing", show);
     const equipment = useKindHistory("equipment", show);
     const visible = useKindHistory("visible", show);
+    const own = useOwnCues(show);
     const lines = useMemo(() => {
         const histories = { position, posture, facing, equipment, visible };
         return KINDS.flatMap((kind): KindLine<CueKind>[] => {
@@ -398,9 +428,13 @@ function PersonLines({
                 history,
                 roster,
             );
-            return rowLines(row, [person]).map((line) => ({ kind, ...line }));
+            return rowLines(row, [person], own).map((line) => ({
+                kind,
+                ...line,
+            }));
         });
     }, [
+        own,
         position,
         posture,
         facing,

@@ -2,6 +2,8 @@
  * The rows a cue lane draws (docs/timeline/ui.md, UI-39): fixed rows about people, the same for
  * every kind of cue, so a show of 250 reads the way a score does.
  *
+ * - An "Everyone" row at the top, about everyone who takes the lane's kind of cue: how one mark
+ *   writes for the whole band (UI-41). Not in a show of one row, where that row is everyone.
  * - A row per family, in the app's own order, which opens into a row per section. A family with
  *   one section in the show is that section's row.
  * - Under them a "Groups" row, which opens into one row per saved group (tag).
@@ -208,6 +210,18 @@ export function shownRows(
                 draws: true,
             });
     };
+    // Everyone, above the families: the whole band as one row. A show of one row needs none
+    if (tree.top.length > 1)
+        out.push({
+            key: BAND_KEY,
+            kind: "band",
+            name: "",
+            people: tree.everyone,
+            depth: 0,
+            opens: 0,
+            open: false,
+            draws: true,
+        });
     for (const row of tree.top) add(row, familiesOpen);
     if (tree.groups) add(tree.groups, false);
     return out;
@@ -248,7 +262,8 @@ export function selectionOnRows(
         let count = 0;
         for (const id of row.people) if (selected.has(id)) count++;
         if (count === 0) continue;
-        counts.set(row.key, count);
+        // The Everyone row holds whoever is selected: a count on it would say nothing
+        if (row.key !== BAND_KEY) counts.set(row.key, count);
         if (
             exact === null &&
             count === people.length &&
@@ -279,4 +294,15 @@ export function closedLaneRow(
 export function rowsRoom(windowHeight: number): number {
     // The field keeps the room: three rows in a short window, one more per 60 px, eight at most
     return Math.max(3, Math.min(8, 3 + Math.floor((windowHeight - 700) / 60)));
+}
+
+/**
+ * The rows area's room in Animate, where the lanes of the tabs that aren't open are no longer
+ * drawn under the open one (UI-41): each of the `leftOut` lanes was a row, and the open lane's
+ * rows take that height, so the timeline is no taller than it was. Only in a window with height
+ * to spare (one row per 60 px over 700): a short one gives the height to the field instead.
+ */
+export function rowsRoomWith(windowHeight: number, leftOut: number): number {
+    const spare = Math.max(0, Math.floor((windowHeight - 700) / 60));
+    return rowsRoom(windowHeight) + Math.min(leftOut, spare);
 }

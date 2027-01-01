@@ -157,7 +157,10 @@ function angleOf(name: string, tab: CueKind): CueChoice | null {
     };
 }
 
-/** `choice` over `counts`; null when that kind takes no counts */
+/**
+ * `choice` for `counts` (a facing: turning over them). Null when that kind takes no counts: none
+ * does now, and the callers still say so if one ever doesn't
+ */
 export function withCounts(
     choice: CueChoice,
     counts: number,
@@ -168,13 +171,16 @@ export function withCounts(
         case "facing":
             return { ...choice, transition: transitionForTurn(counts) };
         case "visible":
-            return null;
+            return { ...choice, length: counts === 0 ? null : counts };
         case "position":
         case "posture":
-            // A toss or spin for that many counts; a lasting value over that many (UI-36)
-            return isMomentaryValue(cueLibraryValue(choice.value))
-                ? { ...choice, length: Math.max(1, counts) }
-                : { ...choice, transition: transitionForLead(counts) };
+            // For that many counts, whatever it is (UI-41): a toss or spin takes them, and any
+            // other value is held for them and then what was there shows again. No counts is a
+            // value that lasts, at once
+            return counts === 0 &&
+                !isMomentaryValue(cueLibraryValue(choice.value))
+                ? { ...choice, transition: transitionForLead(0) }
+                : { ...choice, length: Math.max(1, counts) };
     }
 }
 

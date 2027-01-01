@@ -1,4 +1,8 @@
-import { equipmentCatalog, EQUIPMENT_NONE } from "@openmarch/core";
+import {
+    cueLibraryValue,
+    equipmentCatalog,
+    EQUIPMENT_NONE,
+} from "@openmarch/core";
 import { showPropsPanel } from "@/components/items/openProps";
 import { parseShowAssetRef } from "@/showAssets/ref";
 import { publishCueCommands } from "@/cues/latestCueCommands";
@@ -7,11 +11,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import type { EquipmentIconPlace, EquipmentIcons } from "@/cues/equipmentIcons";
-import {
-    deleteRemoves,
-    useCueCommands,
-    type CueCommands,
-} from "@/cues/useCueCommands";
+import { useCueCommands, type CueCommands } from "@/cues/useCueCommands";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { useCueAddStore } from "@/cues/cueAddStore";
 import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
@@ -47,7 +47,7 @@ import {
 import { useEffect, useMemo } from "react";
 import { changeCounts, changeFrom, countToSpecBeat } from "@/cues/kindRows";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
-import { doesNow } from "@/cues/doesNow";
+import { doesNow, takersOf } from "@/cues/doesNow";
 import { openToolbarTab } from "@/components/toolbar/openToolbarTab";
 import { isCueTab, useToolbarTabStore } from "@/stores/ToolbarTabStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
@@ -61,7 +61,8 @@ import {
 import { setEquipmentIcons } from "@/field/fieldShow";
 import type { LibraryChoice } from "@/cues/cueChoice";
 import {
-    isLibraryKind,
+    isMomentaryValue,
+    isTossValue,
     libraryValues,
     valueKey,
     type LibraryKind,
@@ -539,11 +540,31 @@ export function useCueActionHandlers() {
                     ? tolgee.t("cues.reason.allIn")
                     : undefined),
     });
+    const namer = useWhoNamer();
+    const named = (ids: readonly number[]) => {
+        const { name, count, counted } = namer(ids);
+        return counted ? name : tolgee.t("cues.who.named", { name, count });
+    };
+    // Taking the selected out of the picked cue, which stays for the rest. Its own command,
+    // worded by who and by what the cue is ("Take G1 out of this toss"), and never the trash's
+    // (UI-41)
+    const takenOut =
+        commands.cue && !several && commands.edited("remove") !== null
+            ? commands.cue.marcherIds.filter((id) => reachedIds.includes(id))
+            : null;
+    const cueValue = commands.cue
+        ? cueLibraryValue(commands.cue.value)
+        : undefined;
+    const takeOutKey = isTossValue(cueValue)
+        ? "actions.cues.takeOutToss"
+        : isMomentaryValue(cueValue)
+          ? "actions.cues.takeOutSpin"
+          : "actions.cues.takeOutCue";
     useActionHandler(
         "cueRemoveSelected",
         () => commands.editPerformers("remove"),
         {
-            enabled: editable && !several && commands.edited("remove") !== null,
+            enabled: editable && takenOut !== null,
             disabledReason:
                 oneCueWhy ??
                 (reachedIds.length === 0
@@ -551,6 +572,10 @@ export function useCueActionHandlers() {
                     : commands.edited("remove") === null
                       ? tolgee.t("cues.reason.noneIn")
                       : undefined),
+            label:
+                takenOut !== null && takenOut.length > 0
+                    ? () => tolgee.t(takeOutKey, { who: named(takenOut) })
+                    : undefined,
         },
     );
     // Who a change to the picked cue is for (UI-30): a choice only while the cue being changed was
@@ -571,23 +596,12 @@ export function useCueActionHandlers() {
     const lasting =
         commands.cue !== null &&
         commands.picked.every((cue) => cue.length === null);
-    // A Position or Posture cue is one sort for good (UI-36): a toss or spin has its own counts,
-    // and the rest last until the next one
-    const poseCue =
-        commands.cue && isLibraryKind(commands.cue.type) ? commands.cue : null;
-    const tossCue = poseCue !== null && poseCue.length !== null;
-    // Facing cues are lasting only (#993), and Visible cues (#1245)
+    // A toss or a spin is always its own counts. Anything else can last from here on or for
+    // some counts, and be made the other (UI-41), but a Facing turn, which always lasts (#993)
+    const tossCue = isMomentaryValue(cueValue);
     const lastingOnly = facingCue
         ? tolgee.t("cues.reason.facingLasting")
-        : visibleCue
-          ? tolgee.t("cues.reason.visibleLasting")
-          : poseCue && !tossCue
-            ? tolgee.t(
-                  poseCue.type === "position"
-                      ? "cues.reason.positionLasting"
-                      : "cues.reason.postureLasting",
-              )
-            : undefined;
+        : undefined;
     useActionHandler("cueMakeLasting", () => commands.setLength(null), {
         enabled: editable && !lasting && !tossCue,
         checked: editable && lasting,
@@ -598,7 +612,7 @@ export function useCueActionHandlers() {
     useActionHandler(
         "cueMakeMomentary",
         (args) => {
-            const length = Number(args?.length ?? 8);
+            const length = Number(args?.length ?? 4);
             if (Number.isInteger(length) && length >= 1)
                 commands.setLength(length);
         },
@@ -623,11 +637,6 @@ export function useCueActionHandlers() {
     });
     // The cue again on the playhead's count (UI-32): for its performers, or for only the selected
     // while the cue tab's switch is on Only, which its name then says
-    const namer = useWhoNamer();
-    const named = (ids: readonly number[]) => {
-        const { name, count, counted } = namer(ids);
-        return counted ? name : tolgee.t("cues.who.named", { name, count });
-    };
     const canCopy = editable && !several && commands.canCopy();
     useActionHandler("cueCopyToPlayhead", () => commands.copyToPlayhead(), {
         enabled: canCopy,
@@ -763,56 +772,42 @@ export function useCueActionHandlers() {
                   ? lastingOnly
                   : tolgee.t(END_REASONS[endRefused])),
     });
-    // What Delete removes follows the cue tab's Only/All switch (UI-31): on Only, with a cue made
-    // for more than the selected, they leave it and it stays for the rest. `whole` (a lane menu's
-    // Delete cue, beside its own Remove selected) always deletes the cue
-    const leaving = deleteRemoves(commands);
-    useActionHandler(
-        "cueDelete",
-        (args) => {
-            if (!leaving || args?.whole === true) return commands.deleteCue();
-            commands.editPerformers("remove");
-            // Unpicked, as after deleting it: left picked, a second press would delete the cue
-            // for the rest
-            useCueSelectionStore.getState().pick(null);
-        },
-        {
-            enabled: editable,
-            disabledReason: cueWhy,
-            // With several picked it says how many it reaches
-            label: leaving
-                ? () =>
-                      several
-                          ? tolgee.t("actions.cues.removeFromCues", {
-                                who: named(leaving),
-                                count: commands.picked.length,
-                            })
-                          : tolgee.t("actions.cues.removeFromCue", {
-                                who: named(leaving),
-                            })
-                : several
-                  ? () =>
-                        tolgee.t("actions.cues.deleteCues", {
-                            count: commands.picked.length,
-                        })
-                  : undefined,
-        },
-    );
+    // Delete deletes the picked cue, whoever is selected (UI-41): taking the selected out of it
+    // is `cueRemoveSelected`, its own control in the cue's line and menu
+    useActionHandler("cueDelete", () => commands.deleteCue(), {
+        enabled: editable,
+        disabledReason: cueWhy,
+        // With several picked it says how many it reaches
+        label: several
+            ? () =>
+                  tolgee.t("actions.cues.deleteCues", {
+                      count: commands.picked.length,
+                  })
+            : undefined,
+    });
 
-    // Add a cue (UI-40): the open cue tab's menu, on the playhead's count for the selection
+    // Add a cue (UI-40): the open cue tab's menu, on the playhead's count, for the selection, or
+    // with nobody selected for everyone who takes that kind of cue (UI-41), so Add is never a
+    // dead end
     const animate = useIsAnimateMode();
     const addKind = useToolbarTabStore((s) => (s.mounted ? s.cueTab : null));
-    const addReached =
+    const addSelected =
         addKind === "facing" || addKind === "visible"
             ? commands.facingIds
             : commands.selectedIds;
+    const addEveryone = useMemo(
+        () =>
+            addKind && commands.show ? takersOf(addKind, commands.show) : [],
+        [addKind, commands.show],
+    );
+    const addReached = addSelected.length > 0 ? addSelected : addEveryone;
     useActionHandler(
         "cueAdd",
         () =>
             addKind &&
             useCueAddStore.getState().open({
                 kind: addKind,
-                ids: null,
+                ids: addSelected.length > 0 ? null : addEveryone,
                 rowKey: null,
                 count: null,
                 length: 1,
@@ -824,7 +819,8 @@ export function useCueActionHandlers() {
                 animate &&
                 addKind !== null &&
                 !isPlaying &&
-                commands.canChoose(addKind),
+                commands.count !== null &&
+                addReached.length > 0,
             disabledReason:
                 !animate || addKind === null
                     ? tolgee.t("cues.reason.addAnimate")

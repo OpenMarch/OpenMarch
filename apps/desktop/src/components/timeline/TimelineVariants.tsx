@@ -833,6 +833,7 @@ const TimelineSurface = memo(function TimelineSurface({
         showWaveform,
         rowCount: rows.length,
         measureRow,
+        spareRow: !props.lanes?.noSpareRow,
     });
     // Basic (UI-19): under each box's header (the page row) its body: the measure numbers, the
     // waveform, then the count ticks along the bottom. With no waveform (no audio, or hidden in

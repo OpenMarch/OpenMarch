@@ -8,6 +8,7 @@ import {
     waitForField,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 import { addFilter, addLines, addMenu } from "../cueAdd.mjs";
@@ -67,14 +68,9 @@ const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
 const shot = (page: Page, name: string) =>
     page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string, add = false) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .click({ modifiers: add ? ["Shift"] : [] });
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string, add = false) =>
+    pickWhoIn(page, name, { add });
 /** Right-clicks a marcher, by the number drawn beside it */
 async function openFieldMenu(page: Page, drillNumber: string) {
     const marcher = (await drawnMarchers(page)).find(
@@ -101,7 +97,9 @@ test("who, then what: a section picked in the who panel takes rifles at the play
 }) => {
     const { page } = show;
     await openTab(page, "Equipment");
-    await expect(chip(page, "rifle")).toHaveAttribute("aria-disabled", "true");
+    // Nobody selected: no choices yet, only Add and how to start (UI-41)
+    await expect(page.getByTestId("cue-chips")).toHaveCount(0);
+    await expect(page.getByTestId("cue-start-hint")).toBeVisible();
     await pickWho(page, "Color Guard");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
     await expect(page.getByTestId("who-button")).toContainText("Color Guard");
@@ -115,14 +113,15 @@ test("who, then what: a section picked in the who panel takes rifles at the play
         length: null,
         who: "1,2,3,4,5,6",
     });
-    await expect(chip(page, "rifle")).toHaveAttribute("aria-pressed", "true");
-
-    // Its settings are at hand, and another choice changes it rather than adding a second
+    // The new cue is picked and the line is its own: its name changes what it is
     await expect(page.getByTestId("cue-settings")).toHaveAttribute(
         "data-editing",
         "true",
     );
-    await chip(page, "sabre").click();
+    await expect(page.getByTestId("cue-chips")).toHaveCount(0);
+    await expect(page.getByTestId("cue-settings-what")).toHaveText("Rifle");
+    await page.getByTestId("cue-settings-what").click();
+    await page.getByTestId("cue-what-sabre").click();
     await expect
         .poll(async () => (await cues(show)).map((c) => c.value))
         .toEqual(["builtin:equipment.sabre"]);
@@ -179,7 +178,7 @@ test("pointing at a choice saves nothing", async ({ show }) => {
     expect(await cues(show)).toEqual([]);
 });
 
-test("after the playhead moves on, a choice adds a cue instead of changing the picked one", async ({
+test("after the playhead moves on and the cue is let go of, a choice adds another cue", async ({
     show,
 }) => {
     const { page } = show;
@@ -195,11 +194,15 @@ test("after the playhead moves on, a choice adds a cue instead of changing the p
         "data-editing",
         "true",
     );
+    // The line is still the picked cue's: Escape lets go of it, and the choices are back
+    await expect(page.getByTestId("cue-chips")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("cue-settings")).toHaveCount(0);
+    await expect(chip(page, "flag")).toHaveAttribute("aria-pressed", "true");
     await chip(page, "rifle").click();
     await expect.poll(() => cues(show)).toHaveLength(2);
     expect((await cues(show))[0]).toEqual(first);
-    await expect(chip(page, "rifle")).toHaveAttribute("aria-pressed", "true");
-    await expect(chip(page, "flag")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("cue-settings-what")).toHaveText("Rifle");
     await waitForIdle(page);
     await shot(page, "second-cue");
 });
@@ -363,13 +366,24 @@ for (const [width, height] of [
             expect(box!.x).toBeGreaterThanOrEqual(0);
             expect(box!.x + box!.width).toBeLessThanOrEqual(width);
         }
-        // What doesn't fit is under More, and chosen from there
+        // What doesn't fit is left out of the row, and More… lists everything (UI-41). The
+        // line is the picked cue's until it is let go of
         if (width >= 1600) return;
-        await page.getByTestId("cue-more").click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("cue-settings")).toHaveCount(0);
+        const more = page.getByTestId("cue-add-button");
+        await expect(more).toHaveText("More…");
+        const box = (await more.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        await more.click();
+        await expect(addMenu(page)).toBeVisible();
         await shot(page, `more-${width}`);
-        await chip(page, "trumpet").click();
+        await addFilter(page).fill("trumpet");
+        await page.keyboard.press("Enter");
         await expect
             .poll(async () => (await cues(show)).map((c) => c.value))
             .toEqual(["builtin:equipment.trumpet"]);
-        await expect(page.getByTestId("cue-more")).toContainText("Trumpet");
+        await expect(page.getByTestId("cue-settings-what")).toHaveText(
+            "Trumpet",
+        );
     });

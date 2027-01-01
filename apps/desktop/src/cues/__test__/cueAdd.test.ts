@@ -301,11 +301,14 @@ describe("what is typed in the add menu's box (UI-40)", () => {
         });
     });
 
-    it("reads the counts a held value changes over, and a turn takes", () => {
-        expect(typed(trumpets, "down 4")[0]).toMatchObject({
+    it("reads the counts a value is held for, and a turn takes (UI-41)", () => {
+        // "down 2" is Horns down for 2 counts, then back: counts, and no change into it
+        const down = typed(trumpets, "down 2")[0]!;
+        expect(down).toMatchObject({
             entry: { key: "hornDown" },
-            writes: [{ choice: { ...pose("horn.down"), transition: 5 } }],
+            writes: [{ choice: { ...pose("horn.down"), length: 2 } }],
         });
+        expect(down.writes[0]!.choice).not.toHaveProperty("transition");
         const facing = entriesFor(GUARD, 8, FACING);
         expect(typed(facing, "back 4")[0]!.writes[0]!.choice).toEqual({
             kind: "facing",
@@ -326,10 +329,16 @@ describe("what is typed in the add menu's box (UI-40)", () => {
         });
     });
 
-    it("says when counts were typed for something that takes none", () => {
+    it("reads hiding for a number of counts too: nothing takes none (UI-41)", () => {
         const visible = entriesFor(GUARD, 8, [HIDE]);
         expect(typed(visible, "hide")[0]).toMatchObject({ noCounts: false });
-        expect(typed(visible, "hide 4")[0]).toMatchObject({ noCounts: true });
+        const four = typed(visible, "hide 4")[0]!;
+        expect(four.noCounts).toBe(false);
+        expect(four.writes[0]!.choice).toEqual({
+            kind: "visible",
+            on: false,
+            length: 4,
+        });
     });
 
     it("reads equipment for a number of counts", () => {
@@ -355,7 +364,7 @@ const write = (
     ids,
 });
 
-describe("where a pick lands on the marked counts (UI-40)", () => {
+describe("where a pick lands on the marked counts (UI-40, UI-41)", () => {
     const land = (
         at: AddSpot,
         choice: CueChoice,
@@ -377,9 +386,15 @@ describe("where a pick lands on the marked counts (UI-40)", () => {
             counts: 4,
             how: "for",
         });
-        // One count marked is one count
+        // One count marked is where it starts: it takes its own counts, as a chip's does
         expect(land(spot(8, 1), pose("rifle.toss1"))).toMatchObject({
-            counts: 1,
+            count: 8,
+            counts: 2,
+            how: "for",
+            choice: { length: 2 },
+        });
+        expect(land(spot(8, 1), pose("rifle.dropSpin"))).toMatchObject({
+            counts: 2,
         });
     });
 
@@ -410,43 +425,90 @@ describe("where a pick lands on the marked counts (UI-40)", () => {
         });
     });
 
-    it("changes into a held value over the marked counts, landing after the last", () => {
+    it("holds a value that can last for the marked counts, then back: no change into it (UI-41)", () => {
+        // Counts 9–12 marked: Horns down on exactly those, on the first of them
         expect(land(spot(8, 4, [1, 2]), pose("horn.down"))).toEqual({
-            choice: { ...pose("horn.down"), transition: 5 },
+            choice: { ...pose("horn.down"), length: 4 },
             ids: [1, 2],
-            count: 12,
+            count: 8,
             counts: 4,
-            how: "over",
+            how: "back",
             cutFrom: null,
+        });
+        // A posture the same, whatever its own change is
+        expect(
+            land(spot(8, 2, [1, 2]), {
+                kind: "posture",
+                value: "builtin:posture.kneel",
+            }),
+        ).toMatchObject({
+            count: 8,
+            counts: 2,
+            how: "back",
+            choice: { length: 2 },
         });
     });
 
-    it("lands a held value on one marked count with its own change, as a chip does", () => {
+    it("uses the counts typed for a held value in place of the marked ones", () => {
+        // "down 2" on six marked counts, and on one
+        const typed = { ...pose("horn.down"), length: 2 };
+        expect(land(spot(8, 6, [1, 2]), typed)).toMatchObject({
+            count: 8,
+            counts: 2,
+            how: "back",
+        });
+        expect(land(spot(8, 1, [1, 2]), typed)).toMatchObject({
+            count: 8,
+            counts: 2,
+            how: "back",
+        });
+        // Never past the end of the show
+        expect(land(spot(30, 1, [1, 2]), typed)).toMatchObject({ counts: 2 });
+        expect(
+            land(spot(31, 1, [1, 2]), { ...typed, length: 8 }),
+        ).toMatchObject({ counts: 1 });
+    });
+
+    it("lands a held value on one marked count lasting, with its own change, as a chip does", () => {
         const own = land(spot(8, 1, [1, 2]), pose("horn.down"))!;
         expect(own.count).toBe(8);
         // Written as the choice is: no transition stored where it is the value's own
         expect(own.choice).toEqual(pose("horn.down"));
-        expect(own.cutFrom).toBeNull();
+        expect(own).toMatchObject({ how: "from", counts: null, cutFrom: null });
+        // A kneel changes over the two counts before it
+        expect(
+            land(spot(8, 1, [1, 2]), {
+                kind: "posture",
+                value: "builtin:posture.kneel",
+            }),
+        ).toMatchObject({ count: 8, how: "over", counts: 2, cutFrom: null });
     });
 
-    it("cuts a change short where their cue before it leaves less room, and says from what", () => {
-        // The trumpets come down on count 10: a change marked from 8 to land on 12 has 2 counts
+    it("cuts a lasting value's own change short where their cue before it leaves less room", () => {
+        // They stand up on count 7: a kneel on count 8 has one count to change over, not two
         const show = showOf([
             ...HANDED,
             cue({
-                value: "builtin:horn.down",
-                beatId: beatOf(10),
+                type: "posture",
+                value: "builtin:posture.neutral",
+                beatId: beatOf(7),
                 length: null,
                 marcherIds: [1, 2],
             }),
         ]);
         expect(
-            land(spot(8, 4, [1, 2]), pose("horn.up"), [1, 2], show),
+            land(
+                spot(8, 1, [1, 2]),
+                { kind: "posture", value: "builtin:posture.kneel" },
+                [1, 2],
+                show,
+            ),
         ).toMatchObject({
-            count: 12,
-            counts: 2,
-            cutFrom: 4,
-            choice: { transition: 3 },
+            count: 8,
+            counts: 1,
+            how: "over",
+            cutFrom: 2,
+            choice: { transition: 2 },
         });
     });
 
@@ -455,7 +517,7 @@ describe("where a pick lands on the marked counts (UI-40)", () => {
         expect(land(spot(8, 4, [3, 4]), rifle)).toMatchObject({
             count: 8,
             counts: 4,
-            how: "for",
+            how: "back",
             choice: { length: 4 },
         });
         expect(land(spot(8, 1, [3, 4]), rifle)).toMatchObject({
@@ -480,10 +542,20 @@ describe("where a pick lands on the marked counts (UI-40)", () => {
         });
     });
 
-    it("hides and shows from the first marked count", () => {
-        expect(
-            land(spot(8, 4, [1, 2]), { kind: "visible", on: false }),
-        ).toMatchObject({ count: 8, counts: null, how: "from" });
+    it("hides for the marked counts, or from one count on (UI-41)", () => {
+        const hide: CueChoice = { kind: "visible", on: false };
+        expect(land(spot(8, 4, [1, 2]), hide)).toMatchObject({
+            count: 8,
+            counts: 4,
+            how: "back",
+            choice: { length: 4 },
+        });
+        expect(land(spot(8, 1, [1, 2]), hide)).toMatchObject({
+            count: 8,
+            counts: null,
+            how: "from",
+            choice: { length: null },
+        });
     });
 
     it("lands nothing for nobody", () => {
@@ -566,18 +638,75 @@ describe("what a pick writes (planAdd, UI-40)", () => {
         ]);
     });
 
-    it("writes a held value where its change lands, the marked counts its lead-in", () => {
+    it("writes a held value over marked counts as a cue of that length on the first, with no lead-in (UI-41)", () => {
         const plan = add(HANDED, spot(8, 4, [1, 2]), [
             write(pose("horn.down"), [1, 2]),
         ]);
         expect(plan.edit?.newCues).toHaveLength(1);
         expect(plan.edit?.newCues[0]).toMatchObject({
-            beatId: beatOf(12),
+            beatId: beatOf(8),
             value: "builtin:horn.down",
-            transition: 5,
+            length: 4,
             marcherIds: [1, 2],
         });
+        expect(plan.edit?.newCues[0]?.transition ?? null).toBeNull();
+        // After it they are as they were: horns up again on count 12
+        const { compiled } = showOf(cuesAfterEdit(HANDED, plan.edit));
+        const held = (count: number) =>
+            compiled
+                .segments(1, "position")
+                .find((seg) => seg.from <= count && count < seg.to)?.value;
+        expect(held(7)).toBe("builtin:horn.up");
+        expect(held(8)).toBe("builtin:horn.down");
+        expect(held(11)).toBe("builtin:horn.down");
+        expect(held(12)).toBe("builtin:horn.up");
+    });
+
+    it("writes a kneel over marked counts as a snap, so the counts marked are when it shows", () => {
+        const kneel: CueChoice = {
+            kind: "posture",
+            value: "builtin:posture.kneel",
+        };
+        const plan = add(HANDED, spot(8, 2, [1, 2]), [write(kneel, [1, 2])]);
+        // Its own change takes counts before it: stored as a snap instead
+        expect(plan.edit?.newCues[0]).toMatchObject({
+            type: "posture",
+            beatId: beatOf(8),
+            length: 2,
+            transition: 1,
+        });
+        const { compiled } = showOf(cuesAfterEdit(HANDED, plan.edit));
+        const kinds = compiled
+            .segments(1, "posture")
+            .filter((seg) => seg.value === "builtin:posture.kneel")
+            .map((seg) => [seg.kind, seg.from, seg.to]);
+        expect(kinds.filter(([kind]) => kind === "momentary")).toEqual([
+            ["momentary", 8, 10],
+        ]);
+        // Nothing of it before count 8 but the snap on the count itself
+        expect(kinds.every(([, from]) => (from as number) >= 8)).toBe(true);
+    });
+
+    it("writes a held value on one count lasting, as before", () => {
+        const plan = add(HANDED, spot(8, 1, [1, 2]), [
+            write(pose("horn.down"), [1, 2]),
+        ]);
+        expect(plan.edit?.newCues[0]).toMatchObject({
+            beatId: beatOf(8),
+            value: "builtin:horn.down",
+        });
         expect(plan.edit?.newCues[0]?.length ?? null).toBeNull();
+    });
+
+    it("hides for marked counts as a cue of that length, and they are back after it", () => {
+        const plan = add(HANDED, spot(8, 4, [1, 2]), [
+            write({ kind: "visible", on: false }, [1, 2]),
+        ]);
+        expect(plan.edit?.newCues[0]).toMatchObject({
+            type: "visible",
+            beatId: beatOf(8),
+            length: 4,
+        });
     });
 
     it("writes a toss or spin several times back to back, as many as fit", () => {

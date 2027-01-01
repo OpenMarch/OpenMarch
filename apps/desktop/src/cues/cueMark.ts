@@ -1,5 +1,5 @@
 /**
- * Marking counts on a cue lane's row (docs/timeline/ui.md, UI-40): the press that starts it, the
+ * Marking counts on a cue lane's row (docs/timeline/ui.md, UI-40, UI-41): the press that starts it, the
  * counts a drag covers, and the + after a picked toss or spin. The lane draws from these and
  * the tests read the same answers.
  *
@@ -20,59 +20,31 @@ export function markedCounts(
 }
 
 /**
- * Whether a press on a block's body marks counts rather than dragging the block.
+ * Whether a press on a block marks counts rather than picking or dragging the block (UI-41).
  *
  * A row's people hold something on nearly every count, so what they hold (a pale block) covers
- * most of a row: were its body always a drag of its cue, there would be nowhere to mark counts
- * after the first cue. So on a row of the open tab's lane:
+ * most of a row. Its body is therefore the row's own space: a drag across it marks counts and
+ * a click on it opens the add menu on the count clicked, exactly as on a bare stretch of the
+ * row, picked or not, with a mouse, a pen or a finger. So a click on a row always means the
+ * same thing:
  *
- * - what they hold, **not picked**: a drag marks counts, and a click picks it;
- * - what they hold, **picked**: its body drags it to another count, as before, and a click on
- *   it marks the count clicked (`clickAdds`);
- * - a move (a toss, a spin: solid) always drags, picked or not;
+ * - what they hold: its **body** marks counts; its **name** and its **start** (its mark, or the
+ *   first few px of its bar) pick it, and drag it;
+ * - a move (a toss, a spin, a value held for counts: solid) is picked and dragged by its body;
  * - an edge or a lead-in handle always drags.
- *
- * A finger never marks by dragging: on a touch screen a drag over a block moves it, as it
- * always has, and a long press on the row's bare space opens the add menu.
  */
 export function pressMarks({
     layer,
-    picked,
     mode,
-    pointerType,
     locked,
 }: {
     layer: "held" | "moves";
-    picked: boolean;
-    /** What of the block was pressed */
-    mode: "move" | "start" | "end" | "lead";
-    pointerType: string;
+    /** What of the block was pressed; `name` is a held block's name or start */
+    mode: "move" | "start" | "end" | "lead" | "name";
     /** The show plays: nothing is added then */
     locked: boolean;
 }): boolean {
-    return (
-        mode === "move" &&
-        layer === "held" &&
-        !picked &&
-        !locked &&
-        pointerType !== "touch"
-    );
-}
-
-/**
- * Whether a click on a block's body opens the add menu on the count clicked: what a row's
- * people hold, **already picked**. The first click on it picks it (`pressMarks`); it covers the
- * row, so a second click is how one count under it is marked. A drag still moves it, a move (a
- * toss, a spin) never opens the menu, and a finger has the long press.
- */
-export function clickAdds(press: Parameters<typeof pressMarks>[0]): boolean {
-    return (
-        press.mode === "move" &&
-        press.layer === "held" &&
-        press.picked &&
-        !press.locked &&
-        press.pointerType !== "touch"
-    );
+    return mode === "move" && layer === "held" && !locked;
 }
 
 /**

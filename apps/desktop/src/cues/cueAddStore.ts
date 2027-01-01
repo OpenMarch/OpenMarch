@@ -23,6 +23,22 @@ export interface AddAt {
     readonly count: number | null;
     /** How many counts are marked, at least 1 */
     readonly length: number;
+    /**
+     * Counts typed in the menu's box ("spin 8") while they are in charge: the heading and the
+     * row's outline show these instead of the marked ones (UI-41). Null or left out: the marked
+     */
+    readonly typed?: number | null;
+    /**
+     * What the row's people hold on the count clicked, when that is cues a click can pick: the
+     * menu's first line picks them (UI-41). Only for one count clicked on what they hold
+     */
+    readonly covered?: {
+        readonly cueIds: readonly number[];
+        /** What they hold, as the row says it */
+        readonly name: string;
+        /** The count it has been held since */
+        readonly since: number;
+    };
     /** Where the menu opens; null at the toolbar's Add button */
     readonly anchor: AddAnchor | null;
     /**
@@ -38,6 +54,8 @@ interface CueAddState {
     readonly open: (at: AddAt) => void;
     /** Marks more or fewer counts from the same first count (the menu's stepper) */
     readonly setLength: (length: number) => void;
+    /** The counts typed in the menu's box, or null when none are */
+    readonly setTyped: (typed: number | null) => void;
     /** Closes the menu and lets go of the counts */
     readonly close: () => void;
 }
@@ -49,7 +67,20 @@ export const useCueAddStore = create<CueAddState>((set) => ({
     setLength: (length) =>
         set((s) =>
             s.at
-                ? { at: { ...s.at, length: Math.max(1, Math.round(length)) } }
+                ? {
+                      at: {
+                          ...s.at,
+                          length: Math.max(1, Math.round(length)),
+                          // One count is no longer the count clicked on what they hold
+                          covered: undefined,
+                      },
+                  }
+                : s,
+        ),
+    setTyped: (typed) =>
+        set((s) =>
+            s.at && (s.at.typed ?? null) !== typed
+                ? { at: { ...s.at, typed } }
                 : s,
         ),
     close: () => set((s) => (s.at ? { at: null } : s)),

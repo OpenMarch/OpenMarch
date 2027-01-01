@@ -263,8 +263,12 @@ export default function TimelineModePanel() {
             createTimelineBeatAxis(beats).offset,
         );
         // A show with no audio plays a silent placeholder: nothing to draw, so in Basic, where the
-        // lane sets the pane's height, it counts as no waveform (UI-19)
-        if (basic && !peaks.some((beat) => beat.some((peak) => peak > 0)))
+        // lane sets the pane's height, it counts as no waveform (UI-19). In Animate too, where
+        // the empty lane was a blank band between the ruler and the cue lane (UI-41)
+        if (
+            (basic || animate) &&
+            !peaks.some((beat) => beat.some((peak) => peak > 0))
+        )
             return null;
         return { peaksByBeat: peaks };
     }, [
@@ -274,6 +278,7 @@ export default function TimelineModePanel() {
         musicEnd,
         waveformHidden,
         basic,
+        animate,
         tempoMode,
     ]);
     const zoomFitted = useUiSettingsStore(

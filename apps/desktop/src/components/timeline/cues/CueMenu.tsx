@@ -4,7 +4,14 @@
  * long-pressed (`CueMenuAt`), and the picked cue's settings line opens it from its More button
  * (`CueMenuContent` under the button's own trigger).
  *
- * Every entry is an action on the picked cue, so whoever opens the menu picks the cue first.
+ * Every entry acts on the picked cue, so whoever opens the menu picks the cue first. Most are
+ * actions; what belongs to the cue's own line and has no room there in a narrow window is here
+ * too, by the cue's commands (UI-41): the change into something held for counts, and how its
+ * value is set (Horns up's angle).
+ *
+ * A cue that can be either sort converts here: "Hold from here on" makes one that lasts some
+ * counts last until the next change, and "Last N counts, then back" the other way. A toss or a
+ * spin is always its own counts, and a Facing turn always lasts.
  */
 import { useSyncExternalStore } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -20,8 +27,18 @@ import {
     MENU_LABEL_CLASS,
     MENU_SEPARATOR_CLASS,
 } from "@/components/ui/popupClasses";
+import { cueLibraryValue } from "@openmarch/core";
+import { useSay } from "@/components/toolbar/cues/useCueWords";
 import type { CueKind } from "@/cues/cueChoice";
-import { isLibraryKind } from "@/cues/libraryCues";
+import { latestCueCommands } from "@/cues/latestCueCommands";
+import {
+    isLibraryKind,
+    isMomentaryValue,
+    leadCounts,
+    transitionForLead,
+} from "@/cues/libraryCues";
+import { settingName, settingOptionName } from "@/cues/libraryValueName";
+import { setValueSetting, valueSettingsOf } from "@/cues/valueSettings";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
@@ -35,8 +52,11 @@ import {
     subscribeToActionHandlers,
 } from "@/shortcuts/registry";
 
-/** The lengths the menu offers a momentary cue, in counts */
-export const MOMENTARY_LENGTHS = [1, 2, 4, 8, 16] as const;
+/** The lengths "Last N counts, then back" is offered in; the cue's line then steps it by one */
+export const MOMENTARY_LENGTHS = [2, 4, 8] as const;
+
+/** The counts the change into something held for counts can take, from the menu: 0 is at once */
+const LEAD_COUNTS = [0, 1, 2, 4] as const;
 
 /** Every command a cue's menu can offer, whatever its kind */
 const CUE_MENU_ACTIONS: readonly ActionId[] = [
@@ -94,9 +114,27 @@ export function CueMenuContent({
     // later, so the menu follows them rather than showing them as they were (greyed out)
     useSyncExternalStore(subscribeToActionHandlers, cueMenuSnapshot);
     const id = kind === "facing" ? "facing-menu" : "cue-menu";
+    const say = useSay();
     const facing = kind === "facing";
-    // An Equipment cue lasts until the next or for some counts; the others have no such choice
     const lengths = kind === "equipment";
+    // Read as the handlers last saw them: the menu draws again whenever they change
+    const commands = latestCueCommands();
+    const value = cue ? cueLibraryValue(cue.value) : undefined;
+    // What can last from here on or for some counts: anything but a toss or a spin, which is
+    // always its own counts, and a Facing turn, which always lasts (#993)
+    const either =
+        cue != null &&
+        !facing &&
+        !(isLibraryKind(kind) && isMomentaryValue(value));
+    // Something held for counts changes at once unless asked otherwise here: its line has
+    // the counts it lasts (UI-41)
+    const lead =
+        cue != null && either && isLibraryKind(kind) && cue.length !== null
+            ? leadCounts(value, cue.transition)
+            : null;
+    const leadRoom = lead === null ? null : (commands?.leadRoom() ?? null);
+    const settings =
+        cue && commands?.cue?.id === cue.id ? valueSettingsOf(commands) : null;
     /** A command's name: what its handler says it does now ("Pick all 3 like this"), if it says */
     const label = (action: ActionId, live = false) =>
         (live ? actionLabelNow(action) : undefined) ??
@@ -160,7 +198,8 @@ export function CueMenuContent({
                         />
                     )}
                     {item("cueAddSelected")}
-                    {item("cueRemoveSelected")}
+                    {/* Worded by who: "Take G1 out of this toss" */}
+                    {item("cueRemoveSelected", { live: true })}
                     <DropdownMenu.Item
                         data-testid={`${id}-select`}
                         disabled={!cue}
@@ -180,14 +219,17 @@ export function CueMenuContent({
                         isLibraryKind(kind) &&
                         item("cueSameAgain", { live: true })}
                     {(facing || lengths) && item("cueEndAtPlayhead")}
-                    {lengths && item("cueMakeLasting")}
-                    {lengths && (
-                        <DropdownMenu.Label className={MENU_LABEL_CLASS}>
-                            {label("cueMakeMomentary")}
-                        </DropdownMenu.Label>
+                    {either && (
+                        <DropdownMenu.Separator
+                            className={MENU_SEPARATOR_CLASS}
+                        />
                     )}
-                    {(lengths ? MOMENTARY_LENGTHS : []).map((length) => (
-                        // The length in effect shows chosen; greyed out, the reason says why
+                    {either && cue.length !== null && item("cueMakeLasting")}
+                    {(either && cue.length === null
+                        ? MOMENTARY_LENGTHS
+                        : []
+                    ).map((length) => (
+                        // Greyed out, the reason says why
                         <MenuItemWithReason
                             key={length}
                             testId={`${id}-momentary-${length}`}
@@ -199,20 +241,89 @@ export function CueMenuContent({
                                       ) ?? null)
                             }
                             reasonTestId={`${id}-momentary-${length}-reason`}
-                            checked={cue?.length === length}
                             onSelect={() =>
-                                cue?.length !== length &&
                                 runAction("cueMakeMomentary", { length })
                             }
                         >
-                            {t("cues.lane.forCounts", { count: length })}
+                            {t("cues.lane.lastCounts", { count: length })}
                         </MenuItemWithReason>
                     ))}
+                    {lead !== null && (
+                        <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                            {t("cues.lane.changesOver")}
+                        </DropdownMenu.Label>
+                    )}
+                    {(lead === null ? [] : LEAD_COUNTS).map((counts) => (
+                        // The one in effect shows chosen; one with no room before the cue
+                        // says why
+                        <MenuItemWithReason
+                            key={counts}
+                            testId={`${id}-lead-${counts}`}
+                            reason={
+                                counts !== lead &&
+                                leadRoom !== null &&
+                                counts > leadRoom
+                                    ? t("cues.reason.leadLimit")
+                                    : null
+                            }
+                            reasonTestId={`${id}-lead-${counts}-reason`}
+                            checked={counts === lead || undefined}
+                            onSelect={() =>
+                                counts !== lead &&
+                                latestCueCommands()?.setTransition(
+                                    transitionForLead(counts),
+                                )
+                            }
+                        >
+                            {counts === 0
+                                ? t("toolbar.cues.atOnce")
+                                : t("cues.lane.leadCounts", { count: counts })}
+                        </MenuItemWithReason>
+                    ))}
+                    {(settings?.fields ?? []).map((field) =>
+                        field.kind !== "choice" ? null : (
+                            <div key={field.key} className="contents">
+                                <DropdownMenu.Label
+                                    className={MENU_LABEL_CLASS}
+                                >
+                                    {settingName(field.key, say)}
+                                </DropdownMenu.Label>
+                                {field.options.map((option) => (
+                                    <MenuItemWithReason
+                                        key={option}
+                                        testId={`${id}-setting-${field.key}-${option}`}
+                                        reason={null}
+                                        reasonTestId={`${id}-setting-${field.key}-${option}-reason`}
+                                        checked={
+                                            settings?.current[field.key] ===
+                                                option || undefined
+                                        }
+                                        onSelect={() => {
+                                            const now = latestCueCommands();
+                                            if (now)
+                                                setValueSetting(
+                                                    now,
+                                                    field,
+                                                    option,
+                                                );
+                                        }}
+                                    >
+                                        {settingOptionName(
+                                            field.key,
+                                            option,
+                                            say,
+                                        )}
+                                    </MenuItemWithReason>
+                                ))}
+                            </div>
+                        ),
+                    )}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {item("cuePickAlike", { live: true })}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
-                    {/* The cue, whoever is selected: Remove selected is above it */}
-                    {item("cueDelete", { args: { whole: true } })}
+                    {/* The cue, whoever is selected. Taking the selected out is far above it,
+                        in its own group */}
+                    {item("cueDelete", { live: true })}
                 </TimelineMenuClose.Provider>
             </DropdownMenu.Content>
         </DropdownMenu.Portal>

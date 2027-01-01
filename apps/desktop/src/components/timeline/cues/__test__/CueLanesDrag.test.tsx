@@ -176,6 +176,7 @@ function Lane({
                 selectedIds,
                 list: undefined,
                 room: 8,
+                map: true,
             }),
         [kind, history, roster, tree, selectedIds],
     );
@@ -678,7 +679,10 @@ describe("a lasting cue's lead-in in the Position lane (UI-36)", () => {
         const stand = blockOf(container, "posture", 2)!;
         expect(parseFloat(stand.style.width)).toBeLessThan(PPB);
         expect(stand.textContent).toBe("");
-        expect(stand.getAttribute("aria-label")).toContain("Back to");
+        // Named as the value that was picked, never as going back to something (UI-41)
+        const name = stand.getAttribute("aria-label")!;
+        expect(name).toContain("Neutral");
+        expect(name).not.toContain("Back to");
     });
 });
 

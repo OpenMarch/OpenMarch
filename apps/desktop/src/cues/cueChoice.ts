@@ -32,11 +32,13 @@ import { planVisibleSet, visibleAlready } from "./visible";
 import {
     isLibraryKind,
     isMomentaryValue,
+    leadCounts,
     libraryAlready,
     libraryWrite,
     planLibrarySet,
     storedTransition,
     tossCounts,
+    transitionForLead,
     type LibraryKind,
 } from "./libraryCues";
 
@@ -54,7 +56,12 @@ export type CueChoice =
           /** The stored turn length; null instant. Left out: instant, or as the cue has it */
           readonly transition?: number | null;
       }
-    | { readonly kind: "visible"; readonly on: boolean }
+    | {
+          readonly kind: "visible";
+          readonly on: boolean;
+          /** Counts it lasts, then what was there shows again; null from here on. Left out: from here on, or as the cue has it */
+          readonly length?: number | null;
+      }
     | {
           /** Position or Posture: a value of the cue library (`libraryCues.ts`, UI-36) */
           readonly kind: LibraryKind;
@@ -65,7 +72,11 @@ export type CueChoice =
            * for a cue being changed, and either way when asked whether it is in effect
            */
           readonly settings?: Readonly<Record<string, unknown>>;
-          /** A toss or spin: its counts. Left out: the value's own, or as the cue has it */
+          /**
+           * Its counts. A toss or spin always has them (left out: the value's own, or as the cue
+           * has it). A value that can last is held for them and then what was there shows again
+           * (UI-41); left out, it lasts from its count on, or stays as the cue has it
+           */
           readonly length?: number;
           /**
            * A lasting value: the stored transition; null the value's own. Left out: the value's
@@ -234,13 +245,25 @@ export function planCueRevalue(
 ): CueEdit | null {
     const part = partOf(cue, ids);
     if (isLibraryChoice(choice)) {
-        // A toss or spin has counts and no lead-in; a lasting value the reverse. Changing one
-        // into the other changes which the cue is
+        // A toss or spin always has counts and never a lead-in. A value that can last keeps
+        // the cue's own sort (UI-41): a cue with counts keeps them, so changing what a cue is
+        // never changes when it happens; a lasting cue stays lasting unless counts are given
         const value = cueLibraryValue(choice.value);
-        const momentary = value ? isMomentaryValue(value) : cue.length !== null;
-        const length = momentary
-            ? tossCounts(value, choice.length ?? cue.length)
-            : null;
+        const toss = value ? isMomentaryValue(value) : false;
+        const asked = choice.length ?? cue.length;
+        const momentary = value ? toss || asked !== null : cue.length !== null;
+        const length = !momentary
+            ? null
+            : toss || asked === null
+              ? tossCounts(value, asked)
+              : Math.max(1, asked);
+        // A held value with counts keeps the lead-in the cue has, in counts: none unless one
+        // was set (a new one is a snap, whatever the value's own change is)
+        const was = cueLibraryValue(cue.value);
+        const heldLead =
+            cue.length !== null && !isMomentaryValue(was)
+                ? transitionForLead(leadCounts(was, cue.transition))
+                : 1;
         // The cue's own settings stay while it keeps its value
         const keeps = cue.value === choice.value;
         const settings =
@@ -255,16 +278,18 @@ export function planCueRevalue(
             part,
             change: {
                 length,
-                transition: momentary
+                transition: toss
                     ? null
-                    : storedTransition(
-                          value,
-                          choice.transition !== undefined
-                              ? choice.transition
-                              : cue.length === null
-                                ? cue.transition
-                                : null,
-                      ),
+                    : momentary
+                      ? storedTransition(value, choice.transition ?? heldLead)
+                      : storedTransition(
+                            value,
+                            choice.transition !== undefined
+                                ? choice.transition
+                                : cue.length === null
+                                  ? cue.transition
+                                  : null,
+                        ),
             },
             // A cue that becomes a toss turns once a count, as a new toss does (UI-40); one
             // that stays what it is keeps how it was set
@@ -289,7 +314,8 @@ export function planCueRevalue(
             relabelFor,
         });
     const length =
-        choice.kind === "equipment" && choice.length !== undefined
+        (choice.kind === "equipment" || choice.kind === "visible") &&
+        choice.length !== undefined
             ? choice.length
             : cue.length;
     const next = { ...cue, ...setting, length };
@@ -369,6 +395,10 @@ export function planCueChoice({
                     choice: choice.choice,
                     transition: choice.transition ?? null,
                 })
-              : planVisibleSet({ ...common, on: choice.on });
+              : planVisibleSet({
+                    ...common,
+                    on: choice.on,
+                    length: choice.length ?? null,
+                });
     return equipmentSetIsEmpty(plan) ? null : plan;
 }

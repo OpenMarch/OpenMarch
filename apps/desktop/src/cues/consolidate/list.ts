@@ -244,7 +244,7 @@ function rowLines(row: RowLike): ExactLine[] {
                 kind: "change",
                 from,
                 to: commonEnd(index, people, from),
-                what: group.what,
+                what: group.joined ?? group.what,
                 lead: leads.size === 1 ? group.joins[0]!.lead : 0,
                 people,
                 who: row.name(people),

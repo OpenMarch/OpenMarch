@@ -3,119 +3,44 @@
  * library gives it, read from the library, so a value that gains a setting shows it here with no
  * change. Today that is Horns up's angle: Box or +10°.
  *
- * It shows for the value of the picked cue, and changing it changes that cue
- * (`CueCommands.revalue`). With no cue of the tab's kind picked it shows for the value everyone
- * it fits already has (the pressed chip), and changing it sets the value that way at the
- * playhead, as choosing a chip does. A toss's rotations aren't listed here: they have their own
- * field in the cue's settings line (UI-40).
+ * It is part of the picked cue's line (UI-41), under a label that says what it sets, and
+ * changing it changes that cue (`CueCommands.revalue`). Where the row is too narrow for it, it
+ * steps aside: the line's menu has the same choices (`cues/valueSettings.ts`). A
+ * toss's rotations aren't listed here: they have their own field in the line (UI-40).
  */
-import { useTranslate } from "@tolgee/react";
-import {
-    cueSettings,
-    type CueSettingField,
-    type CueValue,
-} from "@openmarch/core";
+import type { CueSettingField } from "@openmarch/core";
 import { SegmentedTextSwitch } from "@openmarch/ui";
-import type { CueChoice, CueKind } from "@/cues/cueChoice";
-import {
-    isLibraryKind,
-    libraryValueOf,
-    libraryValues,
-    ROTATIONS,
-    sharedSettingsAt,
-    type LibraryKind,
-} from "@/cues/libraryCues";
+import type { CueKind } from "@/cues/cueChoice";
+import { isLibraryKind } from "@/cues/libraryCues";
 import { settingName, settingOptionName } from "@/cues/libraryValueName";
 import type { CueCommands } from "@/cues/useCueCommands";
-import ToolbarSection from "../ToolbarSection";
+import { setValueSetting, valueSettingsOf } from "@/cues/valueSettings";
 import { useSay } from "./useCueWords";
-
-/** A value's settings that are set here: every one but a toss's rotations */
-const fieldsOf = (value: CueValue): readonly CueSettingField[] =>
-    (value.settings ?? []).filter((field) => field.key !== ROTATIONS);
-
-/**
- * The value the tab's settings are about, how it is set now (null: not all the same way), and
- * whether it is the picked cue's
- */
-function valueInHand(
-    kind: LibraryKind,
-    commands: CueCommands,
-): {
-    value: CueValue;
-    current: Record<string, unknown> | null;
-    picked: boolean;
-} | null {
-    const { show, count, cue } = commands;
-    if (!show || count === null) return null;
-    if (cue?.type === kind) {
-        const value = libraryValueOf(kind, cue.value);
-        return value && fieldsOf(value).length > 0
-            ? {
-                  value,
-                  current: cueSettings(value, cue.settings),
-                  picked: true,
-              }
-            : null;
-    }
-    for (const value of libraryValues(kind)) {
-        if (fieldsOf(value).length === 0) continue;
-        const choice: CueChoice = { kind, value: value.id };
-        if (!commands.chosen(choice)) continue;
-        return {
-            value,
-            current: sharedSettingsAt({
-                compiled: show.compiled,
-                value,
-                marcherIds: commands.reaches(choice),
-                count,
-            }),
-            picked: false,
-        };
-    }
-    return null;
-}
 
 export default function CueValueSettings({
     kind,
     commands,
-    disabledReason,
 }: {
     kind: CueKind;
     commands: CueCommands;
-    /** Why nothing can be chosen now (the show plays): the settings are greyed out with it */
-    disabledReason?: string;
 }) {
-    const { t } = useTranslate();
     const say = useSay();
-    if (!isLibraryKind(kind)) return null;
-    const hand = valueInHand(kind, commands);
+    if (!isLibraryKind(kind) || commands.cue?.type !== kind) return null;
+    const hand = valueSettingsOf(commands);
     if (!hand) return null;
-    const { value, current, picked } = hand;
-    const defaults = cueSettings(value);
-    const set = (field: CueSettingField, to: unknown) => {
-        const next = { ...(current ?? defaults), [field.key]: to };
-        (picked ? commands.revalue : commands.choose)({
-            kind,
-            value: value.id,
-            // A cue stores only what isn't the value's own
-            settings: Object.fromEntries(
-                Object.entries(next).filter(
-                    ([key, own]) => own !== defaults[key],
-                ),
-            ),
-        });
-    };
+    const { value, fields, current } = hand;
+    const set = (field: CueSettingField, to: unknown) =>
+        setValueSetting(commands, field, to);
     return (
-        <ToolbarSection
-            aria-label={t("toolbar.cues.valueSettingsLabel")}
+        <span
             data-testid="cue-value-settings"
             data-value={value.id}
-            className="shrink-0 gap-12 px-12"
+            // The first to step aside where the row is narrow: the line's menu has it too
+            className="flex shrink-0 items-center gap-12 @max-[1100px]:hidden"
         >
-            {fieldsOf(value).map((field) => {
+            {fields.map((field) => {
                 const name = settingName(field.key, say);
-                const now = current?.[field.key];
+                const now = current[field.key];
                 return (
                     <span
                         key={field.key}
@@ -132,7 +57,6 @@ export default function CueValueSettings({
                                 options={field.options.map((option) => ({
                                     value: option,
                                     testId: `cue-setting-${field.key}-${option}`,
-                                    disabled: disabledReason !== undefined,
                                     label: settingOptionName(
                                         field.key,
                                         option,
@@ -145,7 +69,6 @@ export default function CueValueSettings({
                                 data-testid={`cue-setting-${field.key}`}
                                 aria-label={name}
                                 inputMode="decimal"
-                                disabled={disabledReason !== undefined}
                                 // Typed again when its value changes under it
                                 key={String(now)}
                                 defaultValue={
@@ -171,6 +94,6 @@ export default function CueValueSettings({
                     </span>
                 );
             })}
-        </ToolbarSection>
+        </span>
     );
 }

@@ -9,7 +9,7 @@ import {
     waitForSettledField,
     waitForIdle,
 } from "../app.mjs";
-import { cueBlock } from "../cueRows.mjs";
+import { cueBlock, pickBlock } from "../cueRows.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 // The Equipment lane (fork #992): a cue's bar has edges like a move's clip. Dragging the end edge
@@ -243,7 +243,7 @@ test("a show with no cues has no Cues row", async ({ show }) => {
     await expect(page.getByTestId("cues-row")).toBeVisible();
     // The show's only cue, deleted from its tab in Animate
     await showAnimateOn(page, "Equipment");
-    await cueBlock(page, "equipment", 1).click();
+    await pickBlock(cueBlock(page, "equipment", 1));
     await page.getByTestId("cue-settings-delete").click();
     await expect.poll(() => show.query("SELECT id FROM cues")).toHaveLength(0);
     await showWorkspaceMode(page, "write");

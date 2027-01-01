@@ -83,10 +83,10 @@ A position belongs to what's in the hands, so the tab shows the positions for wh
 | A sabre | <Ui k="cues.pose.sabreSet" plain />, <Ui k="cues.pose.sabreToss1" plain /> |
 
 - When everyone selected holds the same kind of thing, its positions are in the row, one choice each.
-- When they hold different things, such as the whole band, the row has one choice for each: <Ui k="cues.poseGroup.winds" />, <Ui k="cues.poseGroup.battery" />, <Ui k="cues.poseGroup.flag" />, <Ui k="cues.poseGroup.rifle" /> and <Ui k="cues.poseGroup.sabre" />. Select one to open its positions. While everyone who holds that thing is in the same position, the choice is named for the position, such as "Horns up", instead. Where the window is narrow, the choices that don't fit are under <Ui k="toolbar.cues.more" />.
-- A position is set only for the selected performers it fits. With the whole band selected, <Ui k="cues.pose.hornDown" plain /> brings down the horns and leaves the drums and the guard as they are. The line after the choices says who it's for.
+- When they hold different things, such as the whole band, the row has one choice for each: <Ui k="cues.poseGroup.winds" />, <Ui k="cues.poseGroup.battery" />, <Ui k="cues.poseGroup.flag" />, <Ui k="cues.poseGroup.rifle" /> and <Ui k="cues.poseGroup.sabre" />. Select one to open its positions. While everyone who holds that thing is in the same position, the choice is named for the position, such as "Horns up", instead. Where the window is narrow, the choices that don't fit are left out, and <Ui k="toolbar.cues.moreAdd" /> after them lists everything.
+- A position is set only for the selected performers it fits. With the whole band selected, <Ui k="cues.pose.hornDown" plain /> brings down the horns and leaves the drums and the guard as they are. The tab's line starts with who it's for and the count.
 - When the selected performers hold nothing on that count, the tab has no choices and says so: "<Ui k="toolbar.cues.noPositionSelected" plain />".
-- With nobody selected the choices are grayed out, and the tab is about everyone.
+- With nobody selected the tab has no choices: it has <Ui k="toolbar.cues.add" />, which lists what everyone can do on the playhead's count, and a line on how to start.
 
 ## Change position over counts
 
@@ -95,7 +95,7 @@ A position that lasts can be reached at once (a snap) or over the counts before 
 <Steps>
 
 1. Select the change's bar in the <Ui k="cues.lane.position" plain /> lane to pick it.
-2. In the toolbar, after <Ui k="toolbar.cues.snap" />, select the plus button, or type a number of counts. The label becomes "Over 4 counts".
+2. In the toolbar, select the box that reads <Ui k="toolbar.cues.atOnce" /> and type a number of counts, or use the plus button beside it. It then reads "<Ui k="toolbar.cues.changeOver" plain /> 4". The bar's right-click menu has the same choices: at once, or over 1, 2 or 4 counts.
 
 </Steps>
 
@@ -124,12 +124,11 @@ The toss is written for those counts and those performers as one step of undo (<
 
 - A new toss turns once a count, up to the most its equipment takes: 10 for a rifle, 6 for a sabre and 4 for a flag. Ten counts on a rifle row is a toss of 10 rotations; on a flag row it's 4 rotations over the 10 counts. Its bar says "Toss" for one rotation and "Toss 6×" for more.
 - To set the rotations yourself, pick the toss and use the minus and plus buttons after <Ui k="toolbar.cues.rotations" /> in the toolbar, or type a number. The plus button stops at the most that equipment takes and says so.
-- To change its counts, use the counts after <Ui k="toolbar.cues.tossFor" /> in the toolbar ("For 4 counts"), or drag its end in the lane. While the rotations are what the counts give (6 rotations over 6 counts), they follow the counts. Once you set them to something else, they stay as you set them.
+- To change its counts, use the <Ui k="toolbar.cues.counts" /> box in the toolbar, with its minus and plus buttons, or drag its end in the lane. While the rotations are what the counts give (6 rotations over 6 counts), they follow the counts. Once you set them to something else, they stay as you set them.
 - To mark one count, click the row without dragging. The minus and plus buttons at the top of the menu mark fewer or more counts.
 - A row whose performers hold different things, such as Color Guard with flags, rifles and sabres, gets one <Ui k="cues.toss.name" plain /> at the top of the menu. It gives the flags a flag toss, the rifles a rifle toss and the sabres a sabre toss, each with the rotations its equipment takes, as one step of undo. Under it are each group's own positions, with a heading for what they hold.
-- Press on the row's empty space, or on a pale bar (a position they hold) that isn't picked: dragging from either marks counts, and clicking the pale bar still picks it. A solid bar (a toss or a drop spin) and a picked bar move when you drag them.
-- To mark one count where a pale bar covers the row, click the bar to pick it, wait a moment, then click it again on that count. (A double-click opens the list instead.)
-- A drop spin is added the same way and lasts the counts you marked. A position that lasts (<Ui k="cues.pose.flagPort" plain />, <Ui k="cues.pose.hornDown" plain />) changes over the counts you marked and is reached on the count after them; with one count marked it's reached on that count.
+- A pale bar (a position they hold) is part of the row: dragging across it marks counts, and clicking it opens the menu for that count with that position first in the list. To pick it, click its name on the bar, or its start. A solid bar (a toss or a drop spin) is picked by a click and moves when you drag it.
+- A drop spin is added the same way and lasts the counts you marked. So does any other position: with several counts marked, <Ui k="cues.pose.hornDown" plain /> is held for those counts and the performers then go back to what they did before ("Horns down, then back"). With one count marked, it lasts from that count until their next change.
 - <Kbd keys="Escape" /> closes the menu without adding anything.
 - A toss can't be made to last, so <Ui k="actions.cues.makeLasting" plain /> is grayed out for it, and it has no change over counts in front of it.
 
@@ -183,9 +182,9 @@ Pick a bar in the lane and its settings are in the toolbar, in this order:
 - The button that names it, such as <Ui k="cues.toss.name" plain />. Select it to change the cue to another position those performers can take.
 - Its counts, with minus and plus buttons.
 - For a toss, <Ui k="toolbar.cues.rotations" plain />.
-- The Only / All switch when it was made for more performers than you have selected, the three dots for its menu, and the trash.
+- The Only / All switch when it was made for more performers than you have selected, with a button that takes the selected performers out of it, then the three dots for its menu, the trash, which deletes the whole cue, and the × that lets go of it (<Kbd keys="Escape" />).
 
-The choices in the tab's row never change a picked cue: they always add a new one on the playhead's count for the selected performers.
+While a cue is picked, the tab shows only its line. Let go of the cue to get the choices back: they always add a new cue on the playhead's count for the selected performers.
 
 ## Set the Horns up angle
 
@@ -197,8 +196,8 @@ The <Ui k="cues.lane.position" plain /> and <Ui k="cues.lane.posture" plain /> l
 
 They work as the Equipment lane does ([The Equipment lane](/guides/marchers/equipment/#the-equipment-lane)):
 
-- Each is one row about the performers you have selected, and its name says who: "Position · Trumpet 12". Select the name to open its tab, and the lane then adds a row for each part of the selection with a change of its own.
-- While its tab is open, a lane has a row for each family or section, the saved groups under <Ui k="cues.rows.groups" plain />, and a <Ui k="cues.rows.selected" plain /> row for the performers you have selected. A lane with no change yet shows the same rows, so you can add the first one there.
+- Only the lane of the open tab is drawn. To keep another in sight, tick it under <Ui k="cues.lane.keepInView" /> in the <Ui k="cues.lane.lanes" plain /> list ([See the changes for part of the selection](/guides/marchers/equipment/#see-the-changes-for-part-of-the-selection)).
+- A lane has a row for <Ui k="cues.rows.band" plain />, then one for each family or section, the saved groups under <Ui k="cues.rows.groups" plain />, and a <Ui k="cues.rows.selected" plain /> row for the performers you have selected. A lane with no change yet shows the same rows, so you can add the first one there. Click a row's name to select its performers.
 - A position that lasts is a pale bar up to their next change. A toss or a drop spin is a solid bar on top of it, named with its rotations, such as "Toss 6×". Where they're in the position they started in, the row is empty.
 - Drag a solid bar, or a picked pale one, sideways to move its change. Right-click a bar, or press and hold it on a tablet, for its menu, with <Ui k="actions.cues.copyToPlayhead" plain />, <Ui k="actions.cues.sameAgain" plain /> for a toss or spin, <Ui k="actions.cues.pickAlike" plain /> and <Ui k="actions.cues.delete" plain /> ([Make the same change again](/guides/marchers/equipment/#make-the-same-change-again), [Change every cue of a kind at once](/guides/marchers/equipment/#change-every-cue-of-a-kind-at-once)).
 - <Ui k="actions.cues.addSelected" plain /> in a position change's menu adds only the selected performers it fits: for a rifle toss, the ones holding a rifle on that count. When none of them do, it's grayed out and says why ([Change who a cue applies to](/guides/marchers/equipment/#change-who-a-cue-applies-to)).
@@ -229,10 +228,9 @@ A kneel counts only on the counts where those performers hold. While they travel
 
 ## See who is in which position on a count
 
-The choices in both tabs count and select the way the Equipment tab's do ([See who has what on a count](/guides/marchers/equipment/#see-who-has-what-on-a-count)):
+The tabs show who does what the way the Equipment tab does ([See who has what on a count](/guides/marchers/equipment/#see-who-has-what-on-a-count)):
 
 - Each choice's dot is its color in the lane. The position everyone starts in has a pale gray dot.
-- When the selected performers aren't all in the same position, each choice that some of them are in ends with how many, such as "Horns down 4". Select the number to select those performers.
 - On the field, while the <Ui k="cues.lane.position" plain /> or <Ui k="cues.lane.posture" plain /> tab is open, each performer a change has put in something other than their starting position has a small dot of its color beside their own.
 - The readout at the bottom of the field names the selected performers' position and posture when they aren't the ones they started in, such as "Horns down", or "Horns down 8 · Trail 4" when they differ.
 

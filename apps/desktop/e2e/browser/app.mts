@@ -64,8 +64,68 @@ export type CueTabName =
 /** Opens one of Animate's cue tabs, with the mouse toolbar */
 export async function openCueTab(page: Page, name: CueTabName) {
     const tab = page.getByRole("tab", { name, exact: true });
-    await tab.click();
+    // The touch toolbar folds its panel away on a tap on the open tab: leave an open one be
+    const open =
+        (await tab.getAttribute("aria-selected")) === "true" &&
+        (await tab.getAttribute("aria-expanded")) === "true";
+    if (!open) await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/**
+ * Picks a group in the who panel, and with `size` waits until that many are selected. The touch
+ * layout has no who button: its Select tab's panel lists the groups, one kind at a time, and has
+ * Select all for everyone; the tab that was open is opened again after.
+ */
+export async function pickWho(
+    page: Page,
+    name: string,
+    { size, add = false }: { size?: number; add?: boolean } = {},
+) {
+    const button = page.getByTestId("who-button");
+    const modifiers = add ? (["Shift"] as const) : [];
+    if (await button.isVisible()) {
+        await button.click();
+        await page
+            .getByTestId("who-panel")
+            .getByRole("button", { name, exact: true })
+            // A group picked before is listed again under the recent ones
+            .first()
+            .click({ modifiers: [...modifiers] });
+    } else {
+        // By its id: a tab's text there is its long and its short name together
+        const open = page.getByRole("tab", { selected: true }).first();
+        const select = page.getByRole("tab", { name: "Select", exact: true });
+        const back =
+            (await open.count()) > 0 ? await open.getAttribute("id") : null;
+        const selectId = await select.getAttribute("id");
+        await select.click();
+        const panel = page.getByTestId("toolbar-panel");
+        const selectBy = panel.getByRole("button", { name: /^Select by/ });
+        await expect(selectBy).toBeVisible();
+        if (name === "Everyone") {
+            await panel
+                .getByRole("button", { name: "Select all", exact: true })
+                .click();
+        } else {
+            // The panel lists one kind of group at a time: sections, families or tags
+            const group = panel
+                .getByRole("button", { name: new RegExp(`^${name}`) })
+                .first();
+            for (const by of ["Section", "Family", "Tag"]) {
+                if ((await group.count()) > 0) break;
+                await selectBy.click();
+                await page
+                    .getByRole("button", { name: by, exact: true })
+                    .click();
+            }
+            await group.click({ modifiers: [...modifiers] });
+        }
+        if (back && back !== selectId)
+            await page.locator(`[id="${back}"]`).click();
+    }
+    if (size !== undefined)
+        await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(size);
 }
 
 /** Shows Animate with `tab` open, for a scenario about that kind of cue */

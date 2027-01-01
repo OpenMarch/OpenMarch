@@ -157,6 +157,7 @@ export function LaneNameButton({
     who,
     open,
     more,
+    compact = false,
 }: {
     kind: CueKind;
     /** The lane's test id: the button is `<testId>-name` */
@@ -164,6 +165,11 @@ export function LaneNameButton({
     laneName: string;
     /** Who the row is about, as the who button names them; null with nobody selected */
     who: WhoName | null;
+    /**
+     * The name is in a names column, which has no room for who: they are a dot and how many,
+     * as the other lanes mark a selection, with the name in the tip and for a screen reader
+     */
+    compact?: boolean;
     /** The lane's tab is open in the toolbar, so its rows show */
     open: boolean;
     /** How many more rows it would unfold */
@@ -190,7 +196,21 @@ export function LaneNameButton({
                 onClick={() => openToolbarTab(kind)}
             >
                 <span className="font-medium">{laneName}</span>
-                {who && (
+                {who && compact && (
+                    <span
+                        data-testid={`${testId}-who`}
+                        title={who.name}
+                        className="text-accent flex shrink-0 items-center gap-2"
+                    >
+                        <span
+                            aria-hidden
+                            className="bg-accent size-4 rounded-full"
+                        />
+                        <span className="sr-only">{who.name}</span>
+                        <span aria-hidden={who.counted}>{who.count}</span>
+                    </span>
+                )}
+                {who && !compact && (
                     <span
                         data-testid={`${testId}-who`}
                         className="before:text-text-subtitle flex min-w-0 items-center gap-4 before:content-['·']"

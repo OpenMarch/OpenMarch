@@ -1,13 +1,16 @@
 import { test, expect, type Show } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
+    clickMarcher,
     goTo,
+    openCueTab,
     selectedDrillNumbers,
     showAnimate,
     tap,
     touchDrag,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import { ROW, blockTexts, blocks, cueBlock } from "../cueRows.mjs";
@@ -90,16 +93,9 @@ const done = (page: Page) =>
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
 const longer = (page: Page) => page.getByTestId("cue-settings-counts-more");
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string, size: number) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .first()
-        .click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(size);
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string, size: number) =>
+    pickWhoIn(page, name, { size });
 /** The playhead on the first count of a measure, from the start (UI-26) */
 async function toMeasure(page: Page, measure: number, countInPage: number) {
     await goTo(page, "m1");
@@ -112,11 +108,15 @@ async function openAdd(page: Page) {
     await expect(addMenu(page)).toBeVisible();
     await addFilter(page).focus();
 }
-/** Selects G1 to G4 by the number on the Sabre chip, on count 24 where only they hold one */
+/** Selects G1 to G4 on the field, on count 24 where only they hold a sabre */
 async function selectFour(page: Page) {
-    await pickWho(page, "Color Guard", 16);
     await toMeasure(page, 7, 8);
-    await page.getByTestId("cue-count-sabre").click();
+    await clickMarcher(page, "G1");
+    for (const guard of ["G2", "G3", "G4"]) {
+        // (a selection of its own gets a row in the lane, which moves the field a little)
+        await waitForIdle(page);
+        await clickMarcher(page, guard, { add: true });
+    }
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
 }
 test.beforeEach(async ({ show }) => {
@@ -161,7 +161,9 @@ test("each thing held has one Toss chip that writes its toss, and the tab has no
     await expect(bar(page, first!.id).locator("svg")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("toss.png") });
 
-    // The chip adds every time: a second toss right after, each its own undo step
+    // Let go of, the chips are back, and a chip adds every time: a second toss right after,
+    // each its own undo step
+    await done(page);
     await toMeasure(page, 11, 8);
     await chip(page, "rifleToss1").click();
     await waitForIdle(page);
@@ -203,7 +205,8 @@ test("a selection holding flags and rifles gets one Toss that writes each group 
 
     // The add menu has one Toss for both, first; the rest is each group's own under its name
     await openAdd(page);
-    expect((await addLines(page))[0]).toEqual(["toss", "Toss · 1 count"]);
+    // (On one count a toss takes its own counts, as its chip writes it)
+    expect((await addLines(page))[0]).toEqual(["toss", "Toss 2× · 2 counts"]);
     await page.keyboard.type("toss 3");
     expect(await addLines(page)).toEqual([["toss", "Toss 3× · 3 counts"]]);
     await page.keyboard.press("Enter");
@@ -259,6 +262,8 @@ test("Add selected on a Position cue reaches only who its value fits, and says s
     // A rifle toss for G1 to G4 alone, on count 36
     await selectFour(page);
     await toMeasure(page, 10, 4);
+    // (the touch toolbar's panel is folded away until a tab is tapped)
+    await openCueTab(page, "Position");
     await chip(page, "rifleToss1").click();
     await waitForIdle(page);
     await expect
@@ -302,7 +307,7 @@ test("Add selected on a Position cue reaches only who its value fits, and says s
     await page.keyboard.press("Escape");
 });
 
-test("a lead-in typed in the add menu stops where the cue before it ends, and says it was shortened", async ({
+test("a picked cue's lead-in stops where the cue before it ends, and says why", async ({
     show,
 }) => {
     const { page } = show;
@@ -313,12 +318,13 @@ test("a lead-in typed in the add menu stops where the cue before it ends, and sa
     await waitForIdle(page);
     await done(page);
 
-    // Present arms on count 40, asked to change over four counts: only two are free
+    // Present arms from count 40 on. Added, it has no lead-in (UI-41: that is set on the
+    // picked cue); asked for there, only two counts are free
     await toMeasure(page, 11, 8);
     await openAdd(page);
-    await page.keyboard.type("present 4");
+    await page.keyboard.type("present");
     expect(await addLines(page)).toEqual([
-        ["riflePresent", "Present · over 2 counts · shortened from 4"],
+        ["riflePresent", "Present · from here on"],
     ]);
     await page.screenshot({ path: test.info().outputPath("typed.png") });
     await page.keyboard.press("Enter");
@@ -327,8 +333,15 @@ test("a lead-in typed in the add menu stops where the cue before it ends, and sa
         .poll(() => cues(show))
         .toEqual([
             [37, "rifle.toss1", 2, null, GUARD],
-            [41, "rifle.present", null, 3, GUARD],
+            [41, "rifle.present", null, null, GUARD],
         ]);
+    await expect(poseCounts(page)).toHaveValue("0");
+    await longer(page).click();
+    await longer(page).click();
+    await waitForIdle(page);
+    await expect
+        .poll(async () => (await cues(show)).at(-1))
+        .toEqual([41, "rifle.present", null, 3, GUARD]);
     // The lane draws the two counts it has, and neither cue is flagged
     const present = (await positionCues(show)).at(-1)!;
     await expect(
@@ -389,29 +402,28 @@ test("a lead-in typed in the add menu stops where the cue before it ends, and sa
         .poll(async () => (await cues(show)).at(-1))
         .toEqual([41, "rifle.present", null, 3, GUARD]);
 
-    // Right on a catch count nothing is free: it is written as a snap, and the line says so.
+    // Right on a catch count nothing is free: its lead-in can't be lengthened at all.
     // A toss on counts 44 and 45, then the menu on the row's count 46
     await done(page);
     await toMeasure(page, 12, 12);
     await chip(page, "rifleToss1").click();
     await waitForIdle(page);
     await done(page);
-    // (Present arms covers the row there: a click picks it, and a click on it picked marks
-    // the count)
+    // (Present arms covers the row there: a click on it opens the menu for the count, with
+    // Present arms first)
     const at = await countPoint(page, "position", GUARD_ROW, 46);
     await page.mouse.click(at.x, at.y);
-    await expect(settings(page)).toBeVisible();
-    await page.waitForTimeout(600);
-    await page.mouse.click(at.x, at.y);
     await expect(addMenu(page)).toBeVisible();
+    await expect(page.getByTestId("cue-add-held")).toContainText("Present");
     await addFilter(page).focus();
-    await page.keyboard.type("port 4");
-    // (No "over": no count is free before it)
+    await page.keyboard.type("port");
     expect(await addLines(page)).toEqual([
-        ["riflePortArms", "Port arms · shortened from 4"],
+        ["riflePortArms", "Port arms · from here on"],
     ]);
     await page.keyboard.press("Enter");
     await waitForIdle(page);
+    await expect(poseCounts(page)).toHaveValue("0");
+    await expect(longer(page)).toHaveAttribute("aria-disabled", "true");
     await expect
         .poll(async () => (await cues(show)).slice(-2))
         .toEqual([
@@ -455,7 +467,10 @@ test("a chip's own change is cut to the room it has, and the add menu's line say
     await openAdd(page);
     await page.keyboard.type("kneel");
     expect(await addLines(page)).toEqual([
-        ["postureKneel", "Kneel · over 1 count · shortened from 2"],
+        [
+            "postureKneel",
+            "Kneel · from here on, over 1 count · shortened from 2",
+        ],
     ]);
     await page.keyboard.press("Escape");
     await expect(addMenu(page)).toHaveCount(0);

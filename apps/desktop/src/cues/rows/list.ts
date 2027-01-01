@@ -41,6 +41,77 @@ function firstFrom(lines: readonly ExactLine[], count: number): number {
     return low;
 }
 
+/** Each cue's own count and people, for the cues that change nothing (`onOwnCounts`) */
+export interface OwnCues {
+    readonly start: (cueId: number) => number | undefined;
+    readonly people: (cueId: number) => readonly number[] | undefined;
+}
+
+/**
+ * A lasting cue that sets what its people already hold changes nothing, so no line starts on its
+ * count: it rides on the change before it (`consolidate/history.ts`), which for the home value
+ * is the start of the show. The list still owes it a line (UI-41): on its own count, for its
+ * own people, so it can be seen, gone to and picked where it was put. What is left of the line
+ * it rode on keeps the cues that did start it; the home value nothing set is then left out as
+ * ever (`isStartingHome`).
+ */
+function onOwnCounts(
+    lines: readonly ExactLine[],
+    row: ExactRow,
+    cues: OwnCues | undefined,
+): ExactLine[] {
+    if (!cues) return [...lines];
+    const out: ExactLine[] = [];
+    for (const line of lines) {
+        if (line.layer !== "held" || line.kind !== "change") {
+            out.push(line);
+            continue;
+        }
+        const later = new Map<number, number[]>();
+        const started: number[] = [];
+        for (const id of line.cueIds) {
+            const at = cues.start(id);
+            if (at === undefined || at <= line.from) started.push(id);
+            else later.set(at, [...(later.get(at) ?? []), id]);
+        }
+        if (later.size === 0) {
+            out.push(line);
+            continue;
+        }
+        // With no cue of its own left, a value that isn't the home one still began here (a
+        // change that landed under a move): its line stays whole
+        if (started.length === 0 && line.what?.isDefault !== true) {
+            out.push(line);
+            continue;
+        }
+        out.push({ ...line, cueIds: started });
+        for (const [at, ids] of later) {
+            const theirs = new Set(ids.flatMap((id) => cues.people(id) ?? []));
+            const people = line.people.filter((id) => theirs.has(id));
+            const whole =
+                people.length === 0 || people.length === line.people.length;
+            out.push({
+                ...line,
+                from: at,
+                lead: 0,
+                cueIds: ids,
+                ...(whole
+                    ? {}
+                    : {
+                          people,
+                          who: row.name(people),
+                          allOfThem: false,
+                      }),
+            });
+        }
+    }
+    return out.sort(
+        (a, b) =>
+            a.from - b.from ||
+            (a.layer === b.layer ? 0 : a.layer === "held" ? -1 : 1),
+    );
+}
+
 /**
  * The exact-moves list of a row, or of some of its people (`exactMoves`), as the list shows it:
  *
@@ -50,8 +121,16 @@ function firstFrom(lines: readonly ExactLine[], count: number): number {
  *   the cue to pick. That is what makes the list exact: the row says "Toss ripple", the list
  *   says who tosses on which count.
  */
-export function rowLines(row: ExactRow, people?: readonly number[]): RowLine[] {
-    const lines = exactMoves(row, people).flatMap(eachTime);
+export function rowLines(
+    row: ExactRow,
+    people?: readonly number[],
+    cues?: OwnCues,
+): RowLine[] {
+    const lines = onOwnCounts(
+        exactMoves(row, people).flatMap(eachTime),
+        row,
+        cues,
+    );
     if (people || !lines.some(saysMany)) return lines.map((line) => ({ line }));
     // Everyone's own moves, once: most blocks are read off it
     const all = exactMoves(row, row.people);

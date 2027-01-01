@@ -2,10 +2,10 @@ import { test, expect, type Show } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
     goTo,
-    selectedDrillNumbers,
     showAnimate,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import { cueBlock } from "../cueRows.mjs";
@@ -48,7 +48,6 @@ const ids = (list: readonly number[]) => list.join(",");
 const tab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
 const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
-const count = (page: Page, key: string) => page.getByTestId(`cue-count-${key}`);
 const readout = (page: Page) => page.getByTestId("timeline-readout");
 const settings = (page: Page) => page.getByTestId("cue-settings");
 const poseCounts = (page: Page) => page.getByTestId("cue-settings-counts");
@@ -58,26 +57,15 @@ const bar = (page: Page, cueId: number) => cueBlock(page, "posture", cueId);
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
 
-async function pickWho(page: Page, name: string, size: number) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        // A group picked before is listed again under the recent ones
-        .first()
-        .click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(size);
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string, size: number) =>
+    pickWhoIn(page, name, { size });
 /** The playhead on the first count of a measure, from the start (UI-26) */
 async function toMeasure(page: Page, measure: number, countInPage: number) {
     await goTo(page, "m1");
     await goTo(page, `m${measure}`);
     await expect(readout(page)).toContainText(`ct ${countInPage}/16`);
 }
-const selectedIds = (page: Page) =>
-    page.evaluate(() =>
-        [...window.fieldTest!.selection()].sort((a, b) => a - b),
-    );
 const pipTally = (page: Page) =>
     page.evaluate(() => {
         const tally: Record<string, number> = {};
@@ -119,14 +107,8 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
         .poll(() => cues(show))
         .toEqual([[37, "kneel", null, null, ids(BAND.trumpets)]]);
     const [kneel] = await postureCues(show);
-    await expect(chip(page, "postureKneel")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
-    // A kneel shows only while they hold: the tab says so
-    await expect(page.getByTestId("cue-hint")).toHaveText(
-        "A kneel shows on the counts where they hold. While they travel, they stand.",
-    );
+    // The new cue is picked: the line is its own (UI-41)
+    await expect(page.getByTestId("cue-settings-what")).toHaveText("Kneel");
     const line = page.getByTestId("cue-settings-pose");
     await expect(line).toHaveAttribute("data-sort", "lasting");
     await expect(line).toContainText("Over");
@@ -152,10 +134,19 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "kneel", null, 1, ids(BAND.trumpets)]]);
-    await expect(line).toContainText("Snap");
+    await expect(line).toContainText("At once");
 
     // Undo brings the lead-in back, then takes the cue away
     await done(page);
+    // Let go of, the chips are back: Kneel is what they do, and since a kneel shows only while
+    // they hold, the tab says so
+    await expect(chip(page, "postureKneel")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await expect(page.getByTestId("cue-hint")).toHaveText(
+        "A kneel shows on the counts where they hold. While they travel, they stand.",
+    );
     await page.keyboard.press("ControlOrMeta+z");
     await expect
         .poll(() => cues(show))
@@ -163,6 +154,8 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => cues(show)).toEqual([]);
     await expect(does(page)).toHaveCount(0);
+    // (The pointer off the chips, which preview what they would set)
+    await page.mouse.move(700, 450);
     await expect.poll(() => pipTally(page)).toEqual({});
 });
 
@@ -184,8 +177,9 @@ test("typed in the add menu: kneel with counts, then stand, each on the playhead
     };
     await pickWho(page, "Color Guard", 16);
     await toMeasure(page, 10, 4);
+    // Counts typed with a name are how long it is held (UI-41): down for four, then up
     expect(await add("kneel 4")).toEqual([
-        ["postureKneel", "Kneel · over 4 counts"],
+        ["postureKneel", "Kneel · for 4 counts, then back"],
     ]);
     // "stand" is Neutral's other name
     await toMeasure(page, 11, 8);
@@ -196,21 +190,21 @@ test("typed in the add menu: kneel with counts, then stand, each on the playhead
     await add("kneel");
     await toMeasure(page, 13, 16);
     expect(await add("neutral 2")).toEqual([
-        ["postureNeutral", "Neutral · over 2 counts"],
+        ["postureNeutral", "Neutral · for 2 counts, then back"],
     ]);
     const guard = ids(BAND.guard);
     await expect
         .poll(() => cues(show))
         .toEqual([
-            [37, "kneel", null, 5, guard],
+            [37, "kneel", 4, 1, guard],
             [41, "neutral", null, null, guard],
             [45, "kneel", null, null, guard],
-            [49, "neutral", null, 3, guard],
+            [49, "neutral", 2, null, guard],
         ]);
     await expect(settings(page)).toHaveCount(0);
 });
 
-test("the chips count who kneels, the number selects them, and Neutral brings them back", async ({
+test("the readout says who kneels, and Neutral brings them back", async ({
     show,
 }) => {
     const { page } = show;
@@ -221,11 +215,8 @@ test("the chips count who kneels, the number selects them, and Neutral brings th
     await done(page);
 
     await pickWho(page, "Brass", BRASS.length);
-    await expect(count(page, "postureKneel")).toHaveText("12");
-    await expect(count(page, "postureNeutral")).toHaveText("14");
+    await expect(page.locator('[data-testid^="cue-count-"]')).toHaveCount(0);
     await expect(does(page)).toHaveText("Neutral 14 · Kneel 12");
-    await count(page, "postureKneel").click();
-    await expect.poll(() => selectedIds(page)).toEqual([...BAND.trumpets]);
 
     // Later, Neutral for the brass: the trumpets stand, and the rest have it already
     await pickWho(page, "Brass", BRASS.length);
@@ -239,5 +230,4 @@ test("the chips count who kneels, the number selects them, and Neutral brings th
             [45, "neutral", null, null, ids(BRASS)],
         ]);
     await expect(does(page)).toHaveCount(0);
-    await expect(count(page, "postureKneel")).toHaveCount(0);
 });

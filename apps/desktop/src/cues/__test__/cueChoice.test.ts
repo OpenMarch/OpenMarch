@@ -243,23 +243,96 @@ describe("Position and Posture choices (UI-36)", () => {
         });
     });
 
-    it("turns a lasting cue into a toss and back: counts for one, a lead-in for the other", () => {
+    it("turns a lasting cue into a toss, and a toss into a value held for its counts", () => {
         const port = pose({ transition: 5 });
         expect(after([port], position(TOSS), port)).toMatchObject({
             value: TOSS,
             length: 2,
             transition: null,
         });
+        // A cue with counts keeps them, whatever it becomes (UI-41): a toss made Port arms is
+        // Port arms for those counts, then back, with no change leading into it
         const toss = pose({ value: TOSS, length: 4 });
         expect(after([toss], position(PORT), toss)).toMatchObject({
             value: PORT,
-            length: null,
+            length: 4,
             transition: null,
         });
         // Another toss keeps the cue's counts
         expect(
             after([toss], position("builtin:flag.dropSpin"), toss),
         ).toMatchObject({ value: "builtin:flag.dropSpin", length: 4 });
+    });
+
+    it("adds a value held for counts as a cue of that length, a snap whatever its own change (UI-41)", () => {
+        // Horns down for two counts: no transition stored, its own is a snap
+        const down = plan([], position(DOWN, { length: 2 }), [1, 2], null)!;
+        expect(down.newCues[0]).toMatchObject({ value: DOWN, length: 2 });
+        expect(down.newCues[0]?.transition ?? null).toBeNull();
+        // A kneel's own change takes counts before it: with counts it is stored as a snap
+        const kneel = plan(
+            [],
+            { kind: "posture", value: KNEEL, length: 2 },
+            [1],
+            null,
+        )!;
+        expect(kneel.newCues[0]).toMatchObject({
+            value: KNEEL,
+            length: 2,
+            transition: 1,
+        });
+        // A lasting cue and one with counts share a count: neither replaces the other
+        const lasting = pose({ value: DOWN });
+        const both = plan(
+            [lasting],
+            position(TRAIL, { length: 2 }),
+            [1],
+            null,
+        )!;
+        expect(both.deletedCueIds).toEqual([]);
+        expect(both.modifiedCues).toEqual([]);
+        expect(both.newCues).toHaveLength(1);
+    });
+
+    it("keeps a held cue's counts and lead-in as its value changes (UI-41)", () => {
+        // Horns down for 2 counts, a snap: made a kneel it is still a snap, for 2 counts
+        const down = pose({ value: DOWN, length: 2 });
+        expect(after([down], position(TRAIL), down)).toMatchObject({
+            value: TRAIL,
+            length: 2,
+            transition: null,
+        });
+        const stand = cue({
+            type: "posture",
+            value: "builtin:posture.neutral",
+            beatId: 9,
+            length: 2,
+        });
+        expect(
+            after([stand], { kind: "posture", value: KNEEL }, stand),
+        ).toMatchObject({ value: KNEEL, length: 2, transition: 1 });
+        // A lead-in someone set stays, in counts
+        const led = pose({ value: DOWN, length: 2, transition: 3 });
+        expect(after([led], position(TRAIL), led)).toMatchObject({
+            length: 2,
+            transition: 3,
+        });
+    });
+
+    it("hides for counts as a cue of that length, beside one that lasts", () => {
+        const hide = plan(
+            [],
+            { kind: "visible", on: false, length: 4 },
+            [1, 2],
+            null,
+        )!;
+        expect(hide.newCues[0]).toMatchObject({
+            type: "visible",
+            length: 4,
+            marcherIds: [1, 2],
+        });
+        const lasting = plan([], { kind: "visible", on: false }, [1], null)!;
+        expect(lasting.newCues[0]?.length ?? null).toBeNull();
     });
 
     it("splits off the selected part of the picked cue", () => {

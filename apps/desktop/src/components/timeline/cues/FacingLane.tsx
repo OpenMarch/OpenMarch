@@ -55,6 +55,7 @@ import { T, useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
+    LANE_LABEL_INSET,
     LANE_LABEL_STICKY_CLASS,
     type TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
@@ -184,7 +185,7 @@ import {
 } from "@/shortcuts/definitions";
 import { isActionKey } from "@/shortcuts/keymap";
 import { getActionLabel } from "@/shortcuts/labels";
-import { useLaneShown } from "@/timeline/timelineLanes";
+import { useCueLaneDrawn } from "@/timeline/cueLaneDrawn";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { useLatestCallback } from "../useLatestCallback";
 import { useLaneReveal } from "@/timeline/laneReveal";
@@ -300,9 +301,10 @@ function useSelectedPerformerIds(show: EditorCues | null): readonly number[] {
  */
 export function useFacingLaneParts(): {
     height: number;
-    render: (geometry: TimelineBandGeometry) => ReactNode;
+    /** `names`: a lane beside it has a column of row names left of the first count */
+    render: (geometry: TimelineBandGeometry, names?: boolean) => ReactNode;
 } {
-    const shown = useLaneShown("facing");
+    const shown = useCueLaneDrawn("facing");
     const show = useShowCues();
     const beats = useTimingObjects()?.beats;
     const selectedIds = useSelectedPerformerIds(show);
@@ -330,10 +332,11 @@ export function useFacingLaneParts(): {
     return useMemo(
         () => ({
             height: shown && beats ? facingLaneHeight(lane, rowCount) : 0,
-            render: (geometry: TimelineBandGeometry) =>
+            render: (geometry: TimelineBandGeometry, names?: boolean) =>
                 shown && beats ? (
                     <FacingLaneView
                         geometry={geometry}
+                        namesColumn={names === true}
                         lane={lane}
                         show={show}
                         beats={beats}
@@ -384,6 +387,7 @@ const selectPerformers = (ids: readonly number[]) =>
 
 export function FacingLaneView({
     geometry,
+    namesColumn = false,
     lane,
     show,
     beats,
@@ -392,6 +396,8 @@ export function FacingLaneView({
     namer,
 }: {
     geometry: TimelineBandGeometry;
+    /** The lanes beside it have a names column left of the first count: it has one too */
+    namesColumn?: boolean;
     lane: FacingLaneData | null;
     show: EditorCues | null;
     beats: readonly { id: number; duration: number; position: number }[];
@@ -1533,13 +1539,36 @@ export function FacingLaneView({
                 e.stopPropagation();
             }}
         >
+            {/* Beside lanes with a names column the lane has one too: its name is in it, and
+                nothing of the lane is drawn left of the first count, at rest or scrolled (UI-41) */}
+            {namesColumn && (
+                <div
+                    data-testid="facing-lane-names"
+                    className="bg-bg-1 border-stroke sticky left-0 z-[9] border-r"
+                    style={{
+                        marginLeft: -geometry.leadingInset,
+                        width: geometry.leadingInset,
+                        height,
+                        marginBottom: -height,
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                />
+            )}
             <div
                 data-testid="facing-lane-header"
                 className={clsx(
                     "text-micro text-text-subtitle z-10 flex w-fit max-w-240 items-center gap-4 px-4 whitespace-nowrap",
                     LANE_LABEL_STICKY_CLASS,
                 )}
-                style={{ height: HEADER }}
+                style={
+                    namesColumn
+                        ? {
+                              height: HEADER,
+                              marginLeft: `calc(${LANE_LABEL_INSET} - ${geometry.leadingInset}px)`,
+                              maxWidth: `calc(${geometry.leadingInset}px - ${LANE_LABEL_INSET})`,
+                          }
+                        : { height: HEADER }
+                }
                 onContextMenu={nameMenu.onContextMenu}
             >
                 {nameMenu.menu}
@@ -1551,6 +1580,7 @@ export function FacingLaneView({
                         who={who}
                         open={open}
                         more={moreRows}
+                        compact={namesColumn}
                     />
                 </span>
                 <button
@@ -1570,7 +1600,11 @@ export function FacingLaneView({
                         "text-micro text-text-subtitle flex w-fit items-center px-24",
                         LANE_LABEL_STICKY_CLASS,
                     )}
-                    style={{ height: EMPTY }}
+                    // Past the names column, where there is one
+                    style={{
+                        height: EMPTY,
+                        ...(namesColumn ? { left: geometry.leadingInset } : {}),
+                    }}
                 >
                     {t("cues.lane.facingEmpty")}
                 </div>

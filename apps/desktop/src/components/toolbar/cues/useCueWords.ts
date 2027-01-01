@@ -23,7 +23,6 @@ import type { CueChoice, CueKind } from "@/cues/cueChoice";
 import type { FacingPick } from "@/cues/facing";
 import { useSideNamesStore } from "@/cues/turnPopoverStore";
 import type { ShowFlag } from "@/showAssets/flags";
-import type { ActionId } from "@/shortcuts/definitions";
 import { EQUIPMENT_FAMILY_KEYS } from "@/shortcuts/definitions";
 
 /** One choice in a cue tab: what it sets, and its name */
@@ -232,9 +231,3 @@ export function cueCandidates(
     }
     return { candidates, options };
 }
-
-/** The picked-cue entries the toolbar shows only while they can run */
-export const CUE_WHO_ACTIONS = [
-    "cueAddSelected",
-    "cueRemoveSelected",
-] as const satisfies readonly ActionId[];

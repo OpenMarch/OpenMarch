@@ -9,7 +9,6 @@ import { libraryWrite, offeredValues, planLibrarySet } from "../libraryCues";
 import { libraryCueName, tossName } from "../libraryValueName";
 import {
     clampRotations,
-    followRotations,
     isOffered,
     isTossValue,
     offeredToss,
@@ -204,72 +203,8 @@ describe("how a toss is stored (UI-40)", () => {
     });
 });
 
-describe("rotations as a toss's counts change (UI-40)", () => {
-    const follow = (
-        settings: Record<string, unknown>,
-        from: number,
-        to: number,
-        toss = RIFLE,
-    ) => followRotations({ value: toss, settings, from, to });
-
-    it("follow the counts while they match them", () => {
-        // 6 counts and 6×: made 8 counts it is an 8×, made 4 a 4×
-        expect(follow({ rotations: 6 }, 6, 8)).toEqual({
-            value: RIFLE.id,
-            settings: { rotations: 8 },
-        });
-        expect(follow({ rotations: 6 }, 6, 4)).toEqual({
-            value: RIFLE.id,
-            settings: { rotations: 4 },
-        });
-        // Down to one count the setting is the value's own, and isn't stored
-        expect(follow({ rotations: 2 }, 2, 1)).toEqual({
-            value: RIFLE.id,
-            settings: {},
-        });
-    });
-
-    it("stay as set once they were set by hand", () => {
-        // 8 counts with 6×: someone chose six
-        expect(follow({ rotations: 6 }, 8, 10)).toBeNull();
-        expect(follow({ rotations: 6 }, 8, 4)).toBeNull();
-        // A toss written before rotations were stored: one turn over two counts stays one
-        expect(follow({}, 2, 6)).toBeNull();
-    });
-
-    it("match at the most too: past it they stay the most, and come back down with the counts", () => {
-        // A 12-count rifle toss is a 10×; at 14 it is still 10×, so nothing is written
-        expect(follow({ rotations: 10 }, 12, 14)).toBeNull();
-        expect(follow({ rotations: 10 }, 12, 8)).toEqual({
-            value: RIFLE.id,
-            settings: { rotations: 8 },
-        });
-        expect(follow({ rotations: 4 }, 6, 3, FLAG)).toEqual({
-            value: FLAG.id,
-            settings: { rotations: 3 },
-        });
-    });
-
-    it("leave anything that isn't a toss alone", () => {
-        expect(
-            followRotations({ value: SPIN, settings: {}, from: 2, to: 4 }),
-        ).toBeNull();
-        expect(
-            followRotations({ value: undefined, settings: {}, from: 2, to: 4 }),
-        ).toBeNull();
-    });
-
-    it("an old double whose counts match is written as the one toss as it follows", () => {
-        expect(
-            followRotations({ value: DOUBLE, settings: {}, from: 2, to: 5 }),
-        ).toEqual({ value: RIFLE.id, settings: { rotations: 5 } });
-        // Over four counts it was set apart from its counts: it stays a double
-        expect(
-            followRotations({ value: DOUBLE, settings: {}, from: 4, to: 5 }),
-        ).toBeNull();
-    });
-
-    it("is what a change of length writes, in the one write (planCueChange)", () => {
+describe("rotations as a toss's counts change (UI-41)", () => {
+    it("stay as they are: a change of length changes the time only (planCueChange)", () => {
         const change = (toss: DatabaseCue, length: number) => {
             const cues = [toss];
             return cuesAfterEdit(
@@ -282,14 +217,24 @@ describe("rotations as a toss's counts change (UI-40)", () => {
                 }),
             )[0];
         };
-        // Matched: an edge dragged from 6 to 9 counts leaves a 9×
+        // One a count when it was added: an edge dragged from 6 to 9 counts is still a 6×
         expect(
             change(cue({ length: 6, settings: { rotations: 6 } }), 9),
-        ).toMatchObject({ length: 9, settings: { rotations: 9 } });
-        // Set by hand: 6× over 8 counts made 10 counts is still 6×
+        ).toMatchObject({ length: 9, settings: { rotations: 6 } });
+        // Set by hand: a 5× over 4 counts made 5, 6 and 7 counts is a 5× all the way
+        let five = cue({ length: 4, settings: { rotations: 5 } });
+        for (const length of [5, 6, 7]) {
+            five = change(five, length)!;
+            expect(five).toMatchObject({ length, settings: { rotations: 5 } });
+        }
+        // Shorter too, and down to one count
         expect(
-            change(cue({ length: 8, settings: { rotations: 6 } }), 10),
-        ).toMatchObject({ length: 10, settings: { rotations: 6 } });
+            change(cue({ length: 6, settings: { rotations: 6 } }), 1),
+        ).toMatchObject({ length: 1, settings: { rotations: 6 } });
+        // An old double stays the double it was written as
+        expect(
+            change(cue({ value: DOUBLE.id, length: 2, settings: {} }), 5),
+        ).toMatchObject({ value: DOUBLE.id, length: 5, settings: {} });
         // A move to another count changes no rotations
         const moved = cue({ length: 6, settings: { rotations: 6 } });
         expect(

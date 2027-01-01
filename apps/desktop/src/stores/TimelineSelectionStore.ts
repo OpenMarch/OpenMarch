@@ -234,6 +234,15 @@ export interface TimelineSelectionState {
     /** Moves the playhead and leaves S where it is. */
     readonly seekKeepingStart: (beat: number) => void;
     /**
+     * A cue lane's own seek (docs/timeline/ui.md, UI-41): the playhead goes to `beat` and S to
+     * the start of the page holding it, in Expert too, so the window is that page's counts up
+     * to the playhead: what a click on the page and then on the count leaves. Counts marked on
+     * a row, a line of the exact-moves list and the add menu move the playhead this way, so
+     * the window never reaches back to wherever S was (or swaps with it, which left the
+     * playhead on the wrong count). Isolation and tempo mode keep their own windows (`seek`).
+     */
+    readonly seekOnPage: (beat: number) => void;
+    /**
      * A gesture that moves the playhead began (a scrub, a page-box drag, arrow keys): in Basic
      * `seek` leaves S where it is until `endScrub`; in Expert the gesture is a playhead line drag.
      */
@@ -887,6 +896,27 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                         playheadRevision: s.playheadRevision + 1,
                     };
                 }),
+            seekOnPage: (beat) => {
+                if (!Number.isFinite(beat)) return;
+                const state = useTimelineSelectionStore.getState();
+                if (state.isolation || state.startHidden) {
+                    state.seek(beat);
+                    return;
+                }
+                set((s) => {
+                    const playhead = clamp(s, beat);
+                    return {
+                        scrubbing: false,
+                        lineDrag: null,
+                        ...windowFields(
+                            followingStart(playhead, s.pageBoxes),
+                            playhead,
+                            s.pageBoxes,
+                        ),
+                        playheadRevision: s.playheadRevision + 1,
+                    };
+                });
+            },
             beginScrub: () =>
                 set((s) => {
                     if (s.scrubbing) return {};

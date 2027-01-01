@@ -68,6 +68,48 @@ describe("TimelineSelectionStore (UI-9, UI-10)", () => {
         expect(store().playheadRevision).toBe(revision + 2);
     });
 
+    it("a cue lane's seek puts the window on the playhead's own page, in Expert too (UI-41)", () => {
+        store().setPageBoxes(BOXES);
+        // The start flag is back on page 1
+        store().selectRange(1, 9);
+        store().seek(3);
+        expect(store().startBeat).toBe(1);
+        // The timeline's own seek keeps it: the window grows over two pages
+        store().seek(20);
+        expect(store().selection).toEqual({ kind: "range", start: 1, end: 20 });
+        // A lane's doesn't: page 3's counts up to the playhead
+        store().seek(3);
+        const revision = store().playheadRevision;
+        store().seekOnPage(20);
+        expect(store().playheadBeat).toBe(20);
+        expect(store().startBeat).toBe(17);
+        expect(store().selection).toEqual({
+            kind: "range",
+            start: 17,
+            end: 20,
+        });
+        expect(store().playheadRevision).toBe(revision + 1);
+        // A count behind the start flag is where the playhead goes: the two never swap
+        store().seekOnPage(12);
+        expect(store().playheadBeat).toBe(12);
+        expect(store().selection).toEqual({ kind: "range", start: 9, end: 12 });
+        // On a page's flag the window is the page it ends
+        store().seekOnPage(17);
+        expect(store().selection).toEqual({ kind: "range", start: 9, end: 17 });
+        // Beat 0 is home
+        store().seekOnPage(0);
+        expect(store().selection).toEqual({ kind: "home" });
+    });
+
+    it("a cue lane's seek stays inside an isolated move", () => {
+        store().setPageBoxes(BOXES);
+        store().setStoredTimelines([timeline(2, 9, 17, [1])]);
+        store().isolate(2);
+        store().seekOnPage(22);
+        expect(store().playheadBeat).toBe(17);
+        expect(store().startBeat).toBe(9);
+    });
+
     it("keeps the selection object when a write leaves the window unchanged", () => {
         store().setPageBoxes(BOXES);
         store().selectRange(1, 9);

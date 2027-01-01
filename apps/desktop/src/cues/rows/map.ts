@@ -14,12 +14,15 @@ export interface CountSpan {
     readonly name?: string;
 }
 
-/** How strong each level draws, of the accent: nothing, together, in groups, a ripple or many */
+/**
+ * How strong each level draws, of the text color: nothing, together, in groups, a ripple or many.
+ * Quiet on purpose (UI-41): in the accent and at full strength the map read as a row of cues.
+ */
 export const MAP_ALPHA: Readonly<Record<MapLevel, number>> = {
     0: 0,
-    1: 0.25,
-    2: 0.55,
-    3: 1,
+    1: 0.14,
+    2: 0.28,
+    3: 0.45,
 };
 
 /** How many counts an unnamed stretch gets where the show has no pages to go by */

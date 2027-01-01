@@ -8,8 +8,10 @@
  *   held, and a choice is written only for the performers it fits on that count.
  * - **Posture** is the body's own: every value fits every performer.
  *
- * A value is lasting (it changes over a lead-in of counts and holds until the next one) or a toss
- * or spin (momentary only: it takes its own counts, then what was there shows again).
+ * A toss or spin is momentary only: it takes its own counts, then what was there shows again.
+ * Any other value lasts from its count until the next one, changing over a lead-in of counts, or
+ * is held for counts of its own and then what was there shows again (UI-41: counts dragged
+ * across a row), with no lead-in unless one is set.
  *
  * Pure, so the commands, the toolbar, the lanes and their tests read the same answers.
  */
@@ -43,7 +45,6 @@ import {
 
 export {
     clampRotations,
-    followRotations,
     isOffered,
     isTossValue,
     offeredToss,
@@ -349,36 +350,6 @@ export function libraryAlready({
 }
 
 /**
- * The settings everyone in `marcherIds` has `value` set with at `count`, the value's defaults
- * filled in; null when they don't all have it, or have it set differently.
- */
-export function sharedSettingsAt({
-    compiled,
-    value,
-    marcherIds,
-    count,
-}: {
-    compiled: CompiledCues;
-    value: CueValue;
-    marcherIds: readonly number[];
-    count: number;
-}): Record<string, unknown> | null {
-    if (marcherIds.length === 0 || !isLibraryKind(value.type)) return null;
-    let key: string | null = null;
-    let shared: Record<string, unknown> | null = null;
-    for (const id of marcherIds) {
-        const seg = landedAt(compiled.segments(id, value.type), count);
-        if (seg?.value !== value.id) return null;
-        const own = settingsKey(value, seg.settings);
-        if (key === null) {
-            key = own;
-            shared = cueSettings(value, seg.settings);
-        } else if (key !== own) return null;
-    }
-    return shared;
-}
-
-/**
  * The value and settings a new cue of `value` stores. A toss turns once a count unless its
  * rotations are given (UI-40), and is always written as the one toss, never an old double; any
  * other value is stored as given.
@@ -410,11 +381,13 @@ const sameSort = (length: number | null) => (cue: DatabaseCue) =>
 
 /**
  * Setting a Position or Posture value for `marcherIds` on `beatId`, as one undo step. A lasting
- * value replaces their lasting cue of the kind on that count, and a toss or spin their other toss
- * or spin there, whatever its counts (a cue left with nobody is deleted). Then they join the cue
- * there that sets the same thing the same way (its settings, lead-in and counts), or a new one is
- * made. Who the value fits is the caller's to decide (`fitsAt`): everyone given is written. A
- * toss is stored with its rotations (`libraryWrite`).
+ * value replaces their lasting cue of the kind on that count, and one with counts (a toss, a spin,
+ * or a value held for counts, UI-41) their other cue with counts there, whatever its counts (a cue
+ * left with nobody is deleted). Then they join the cue there that sets the same thing the same way
+ * (its settings, lead-in and counts), or a new one is made. Who the value fits is the caller's to
+ * decide (`fitsAt`): everyone given is written. A toss is stored with its rotations
+ * (`libraryWrite`). A value held for counts snaps on its first count unless `transition` says
+ * otherwise, whatever the value's own change is, so the counts given are exactly when it shows.
  */
 export function planLibrarySet({
     cues,
@@ -430,9 +403,12 @@ export function planLibrarySet({
     cues: readonly DatabaseCue[];
     value: CueValue;
     settings?: Readonly<Record<string, unknown>>;
-    /** A toss or spin's counts; left out, the value's own */
+    /**
+     * A toss or spin's counts (left out, the value's own); for any other value, the counts it
+     * is held for before what was there shows again (left out or null, it lasts)
+     */
     length?: number | null;
-    /** A lasting value's transition; left out or null, the value's own */
+    /** A lasting value's transition; left out or null, the value's own (a snap, with counts) */
     transition?: number | null;
     marcherIds: readonly number[];
     beatId: number;
@@ -441,9 +417,18 @@ export function planLibrarySet({
 }): EquipmentSet {
     const plan = emptyPlan();
     if (marcherIds.length === 0 || !isLibraryKind(value.type)) return plan;
-    const momentary = isMomentaryValue(value);
-    const counts = momentary ? tossCounts(value, length) : null;
-    const lead = momentary ? null : storedTransition(value, transition);
+    const toss = isMomentaryValue(value);
+    const counts = toss
+        ? tossCounts(value, length)
+        : length == null
+          ? null
+          : Math.max(1, Math.round(length));
+    const lead = toss
+        ? null
+        : storedTransition(
+              value,
+              counts === null ? transition : (transition ?? 1),
+          );
     const written = libraryWrite(value, settings, counts);
     const wanted = JSON.stringify(written.settings);
     const target = landOn({

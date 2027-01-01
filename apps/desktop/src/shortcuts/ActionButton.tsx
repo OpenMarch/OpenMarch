@@ -76,6 +76,8 @@ export type ActionButtonProps =
          * when its name alone doesn't say enough. A long press shows it too.
          */
         hint?: string;
+        /** Which side of the button its tooltip opens on, when above would cover something */
+        tipSide?: "top" | "bottom" | "left" | "right";
         /** Called after the action runs, e.g. to close the menu the button sits in */
         onRun?: () => void;
     };
@@ -95,6 +97,7 @@ export default function ActionButton({
     toggleState,
     caption,
     hint,
+    tipSide,
     onRun,
     children,
     className,
@@ -289,6 +292,7 @@ export default function ActionButton({
                 hint={reason ?? hint}
                 action={showShortcut ? action : undefined}
                 disabled={isTouch}
+                side={tipSide}
             >
                 {button}
             </Tip>

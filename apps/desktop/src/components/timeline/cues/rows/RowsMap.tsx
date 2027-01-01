@@ -102,7 +102,6 @@ export const RowsMap = memo(function RowsMap({
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         const style = getComputedStyle(canvas);
-        const accent = style.getPropertyValue("--color-accent").trim();
         const text = style.getPropertyValue("--color-text").trim();
         ctx.scale(ratio, ratio);
         ctx.clearRect(0, 0, width, height);
@@ -113,8 +112,10 @@ export const RowsMap = memo(function RowsMap({
                 const level = row.levels[p] ?? 0;
                 const x = xOf(page.from);
                 const wide = Math.max(xOf(page.to) - x - 0.5, 0.5);
-                ctx.globalAlpha = level === 0 ? 0.05 : MAP_ALPHA[level];
-                ctx.fillStyle = level === 0 ? text || "#888" : accent || "#63f";
+                // In the text color, not the accent: it is a map of where things happen, and
+                // must not read as the cues themselves (UI-41)
+                ctx.globalAlpha = level === 0 ? 0.04 : MAP_ALPHA[level];
+                ctx.fillStyle = text || "#888";
                 ctx.fillRect(x, y, wide, tall);
             });
         });

@@ -81,6 +81,13 @@ export interface TimelineBand {
      */
     gutter?: number;
     /**
+     * The timeline keeps no empty clip row above these lanes. It keeps one by default so the
+     * first off-page clip doesn't move the ruler; above Animate's cue lanes, where no clip is
+     * made, that row was a blank band between the ruler and the lane (UI-41). Rows that hold
+     * clips still show.
+     */
+    noSpareRow?: boolean;
+    /**
      * A control the timeline draws in its bottom-left corner, over the viewport, where it stays in
      * view however the timeline scrolls (the Lanes button). It takes no room in the band; lane
      * labels stick clear of it (`LANE_LABEL_STICKY_CLASS`).

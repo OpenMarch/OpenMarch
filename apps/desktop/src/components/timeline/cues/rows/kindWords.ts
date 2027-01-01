@@ -5,7 +5,7 @@
  */
 import { useMemo, useRef } from "react";
 import { useTranslate } from "@tolgee/react";
-import { VISIBLE_OFF } from "@openmarch/core";
+import { cueLibraryValue, VISIBLE_OFF } from "@openmarch/core";
 import type { CueKind } from "@/cues/cueChoice";
 import { FAMILIES } from "@/global/classes/Sections";
 import { useSay } from "@/components/toolbar/cues/useCueWords";
@@ -108,6 +108,12 @@ export function useKindWords(show: EditorCues | null): KindWords {
                             FAMILIES[name] ? t(FAMILIES[name].tName) : name,
                         list: formatAndList,
                         series: formatList,
+                        // A toss or a spin is over when it ends; anything else done for
+                        // counts is held, and its people go back to what they had (UI-41)
+                        back: (what) =>
+                            what.value === null ||
+                            cueLibraryValue(what.value)?.natural !==
+                                "momentary",
                     };
                     made.set(kind, words);
                 }

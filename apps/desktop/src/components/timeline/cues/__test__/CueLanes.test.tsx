@@ -24,6 +24,7 @@ import type { EditorCues } from "@/cues/useShowCues";
 import type { WhoTag } from "@/cues/whoName";
 import { useCueRowsStore } from "@/stores/CueRowsStore";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { useCueAddStore } from "@/cues/cueAddStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import type { TimelineBandGeometry } from "../../TimelineBand";
 import {
@@ -46,6 +47,23 @@ vi.mock("@/cues/rows/words", async (original) => {
     const real = await original<typeof import("@/cues/rows/words")>();
     return { ...real, describe: vi.fn(real.describe) };
 });
+
+// The field's selection, which a row's name sets (UI-41)
+const field = {
+    selection: [] as number[],
+    select: vi.fn((ids: readonly number[]) => {
+        field.selection = [...ids];
+    }),
+    selected: () => field.selection,
+};
+vi.mock("@/field/editor/activeFieldEditor", () => ({
+    activeFieldEditor: () => field,
+}));
+// A row's name selects as the who panel does (UI-41): who it asks for, and whether to add
+const by = {
+    selectIds: vi.fn<(ids: readonly number[], add: boolean) => void>(),
+};
+vi.mock("@/selection/useSelectBy", () => ({ useSelectBy: () => by }));
 
 // The edits a drag writes, instead of the database
 const written: CueEdit[] = [];
@@ -179,6 +197,7 @@ function Lane({
                 selectedIds,
                 list,
                 room: 8,
+                map: true,
             }),
         [open, view, history, roster, tree, opened, selectedIds, list],
     );
@@ -258,6 +277,7 @@ beforeEach(() => {
     useCueRowsStore.getState().reset();
     useIsPlayingStore.setState({ isPlaying: false });
     useTimelineSelectionStore.setState({ playheadBeat: 0, pageBoxes: [] });
+    useCueAddStore.getState().close();
     vi.mocked(sayDescription).mockClear();
 });
 afterEach(cleanup);
@@ -265,7 +285,9 @@ afterEach(cleanup);
 describe("the rows of an open lane", () => {
     it("are the families and their sections by name and head count, with no cap and no “+N more”", () => {
         const { container } = renderLane({ show: showOf(guardCues()) });
+        // Everyone first: the whole band as one row (UI-41)
         expect(rowNames(container)).toEqual([
+            "Everyone13",
             "Brass7",
             "Trumpet4",
             "Mellophone3",
@@ -273,7 +295,7 @@ describe("the rows of an open lane", () => {
             "Groups1",
         ]);
         expect(all(container, "equipment-lane-more")).toEqual([]);
-        expect(all(container, "equipment-lane-row")).toHaveLength(5);
+        expect(all(container, "equipment-lane-row")).toHaveLength(6);
         expect(lane(container).dataset.view).toBe("rows");
     });
 
@@ -283,12 +305,14 @@ describe("the rows of an open lane", () => {
         expect(toggles()[0]!.getAttribute("aria-expanded")).toBe("true");
         fireEvent.click(toggles()[0]!);
         expect(rowNames(container)).toEqual([
+            "Everyone13",
             "Brass7",
             "Color Guard6",
             "Groups1",
         ]);
         fireEvent.click(toggles()[1]!);
         expect(rowNames(container)).toEqual([
+            "Everyone13",
             "Brass7",
             "Color Guard6",
             "Groups1",
@@ -322,7 +346,7 @@ describe("the rows of an open lane", () => {
             "Color Guard 6: Rifle. Counts 5–48",
         );
         expect(block(container, guard, "allBut").title).toBe(
-            "Color Guard 6: Sabre, all but G3. Counts 13–14",
+            "Color Guard 6: Sabre, all but G3, then back. Counts 13–14",
         );
         expect(block(container, guard, "ripple").title).toBe(
             "Color Guard 6: Flag, passed down the line every count. Counts 25–31. Click for the exact moves.",
@@ -358,6 +382,7 @@ describe("the rows of an open lane", () => {
                 rows: 5,
                 pinned: false,
                 room: 8,
+                map: true,
             }),
         );
         expect(lane(container).style.height).toBe(`${ROW + 1}px`);
@@ -411,8 +436,8 @@ describe("what moves the playhead costs the rows", () => {
     it("works nothing out again and redraws no block as the playhead moves and the timeline draws again", () => {
         const show = showOf(guardCues());
         const { container, update } = renderLane({ show });
-        // Brass, Trumpet, Mellophone and Color Guard (the Groups row draws nothing)
-        expect(worked(container)).toBe(4);
+        // Everyone, Brass, Trumpet, Mellophone and Color Guard (the Groups row draws nothing)
+        expect(worked(container)).toBe(5);
         const drawn = described();
         expect(drawn).toBeGreaterThan(0);
         for (const beat of [4, 5, 6, 20]) {
@@ -422,7 +447,7 @@ describe("what moves the playhead costs the rows", () => {
             // The timeline draws again each beat, with callbacks made anew
             update({ show, onSeek: () => {} });
         }
-        expect(worked(container)).toBe(4);
+        expect(worked(container)).toBe(5);
         expect(described()).toBe(drawn);
     });
 
@@ -440,17 +465,17 @@ describe("what moves the playhead costs the rows", () => {
             });
             update({ show, onSeek: () => {} });
         }
-        expect(worked(container)).toBe(4);
+        expect(worked(container)).toBe(5);
         expect(described()).toBe(drawn);
     });
 
     it("works out only the rows holding the person an edit touched", () => {
         const cues = guardCues();
         const { container, update } = renderLane({ show: showOf(cues) });
-        expect(worked(container)).toBe(4);
-        // T1 alone takes a rifle: the trumpets' row and the brass's, and no other
+        expect(worked(container)).toBe(5);
+        // T1 alone takes a rifle: the trumpets' row, the brass's and Everyone's, and no other
         update({ show: showOf([...cues, cue(30, "rifle", [7])]) });
-        expect(worked(container)).toBe(6);
+        expect(worked(container)).toBe(8);
         expect(
             blocksOf(container, "section:Trumpet").map((found) => found.title),
         ).toEqual(["Trumpet 4: T1: Rifle. Counts 31–48"]);
@@ -462,7 +487,7 @@ describe("what moves the playhead costs the rows", () => {
         const { container } = renderLane({ show: showOf(guardCues()) });
         fireEvent.click(all(container, "equipment-lane-row-toggle")[1]!);
         // The saved group's row is new: one more
-        expect(worked(container)).toBe(5);
+        expect(worked(container)).toBe(6);
     });
 });
 
@@ -480,16 +505,70 @@ describe("pressing a block", () => {
         return [cueId, ...alike.map((other) => other.id)];
     };
 
-    it("backed by one cue picks that cue, as a click on its bar always has", () => {
+    it("on the name of what they hold picks its cue, as a click on its bar always has", () => {
         const { container } = renderLane({ show: showOf(guardCues()) });
         const held = block(container, "section:Color Guard", "all");
         expect(held.dataset.cueIds).toBe("1");
-        press(held);
+        const name = held.querySelector(
+            '[data-testid="equipment-lane-block-label"]',
+        )!;
+        expect(name.hasAttribute("data-picks")).toBe(true);
+        press(name);
         expect(pickedIds()).toEqual([1]);
         expect(
             block(container, "section:Color Guard", "all").dataset.picked,
         ).toBe("true");
         expect(useCueRowsStore.getState().view.equipment).toBeUndefined();
+        expect(useCueAddStore.getState().at).toBeNull();
+    });
+
+    it("on the start of what they hold picks its cue too", () => {
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        const held = block(container, "section:Color Guard", "all");
+        press(
+            held.querySelector('[data-testid="equipment-lane-block-start"]')!,
+        );
+        expect(pickedIds()).toEqual([1]);
+        expect(useCueAddStore.getState().at).toBeNull();
+    });
+
+    it("on the body of what they hold opens the add menu there, with what they hold first (UI-41)", () => {
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        useCueSelectionStore.getState().pick(guardCues()[1]!);
+        const held = block(container, "section:Color Guard", "all");
+        press(held);
+        // It adds: nothing stays picked, and no second click or wait is needed
+        expect(pickedIds()).toEqual([null]);
+        expect(useCueAddStore.getState().at).toMatchObject({
+            kind: "equipment",
+            rowKey: "section:Color Guard",
+            length: 1,
+            covered: { cueIds: [1], since: 4 },
+        });
+        // Picked or not, a click on it means the same thing
+        act(() => {
+            useCueAddStore.getState().close();
+        });
+        useCueSelectionStore.getState().pick(guardCues()[0]!);
+        press(block(container, "section:Color Guard", "all"));
+        expect(useCueAddStore.getState().at).toMatchObject({
+            covered: { cueIds: [1] },
+        });
+    });
+
+    it("dragged across what they hold marks those counts, with nothing of it offered", () => {
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        const held = block(container, "section:Color Guard", "all");
+        const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+        act(() => {
+            fireEvent.pointerDown(held, { ...pointer, clientX: 300 });
+            fireEvent.pointerMove(window, { ...pointer, clientX: 340 });
+            fireEvent.pointerUp(window, { ...pointer, clientX: 340 });
+        });
+        const at = useCueAddStore.getState().at;
+        expect(at?.length).toBeGreaterThan(1);
+        expect(at?.covered).toBeUndefined();
+        expect(pickedIds()).toEqual([null]);
     });
 
     it("that is all but a few picks its cue too", () => {
@@ -562,13 +641,20 @@ describe("the exact-moves list", () => {
                 .join(" | "),
         );
 
-    it("opens from a row's name, in place of the rows, and lists what the row draws, with each move of a ripple under it", () => {
-        const { container } = renderLane({ show: showOf(guardCues()) });
+    /** The Rows | List switch: the list is about who is selected, or everyone (UI-41) */
+    const openList = (container: HTMLElement) =>
         fireEvent.click(
-            all(container, "equipment-lane-row-name").find(
-                (name) => name.textContent === "Color Guard6",
+            container.querySelector(
+                '[data-testid="equipment-lane-view-list"]',
             )!,
         );
+
+    it("opens from the switch about the selected row, in place of the rows, and lists what the row draws, with each move of a ripple under it", () => {
+        const { container } = renderLane({
+            show: showOf(guardCues()),
+            selectedIds: GUARD,
+        });
+        openList(container);
         expect(all(container, "equipment-lane-row")).toEqual([]);
         expect(
             container.querySelector('[data-testid="equipment-lane-list-title"]')
@@ -576,15 +662,15 @@ describe("the exact-moves list", () => {
         ).toBe("Exact moves · Color Guard 6");
         expect(lines(container)).toEqual([
             "5 on | Rifle | All 6",
-            "13–14 | Sabre | all but G3",
+            "13–14 | Sabre, then back | all but G3",
             "25–31 | Flag ripple | All 6",
             // The ripple, exactly: who tosses on which counts
-            "25–26 | Flag | G1",
-            "26–27 | Flag | G2",
-            "27–28 | Flag | G3",
-            "28–29 | Flag | G4",
-            "29–30 | Flag | G5",
-            "30–31 | Flag | G6",
+            "25–26 | Flag, then back | G1",
+            "26–27 | Flag, then back | G2",
+            "27–28 | Flag, then back | G3",
+            "28–29 | Flag, then back | G4",
+            "29–30 | Flag, then back | G5",
+            "30–31 | Flag, then back | G6",
         ]);
         expect(
             all(container, "equipment-lane-list-line").map(
@@ -646,21 +732,20 @@ describe("the exact-moves list", () => {
     });
 
     it("narrows to who the find box names, and to one person with who does each move with them", () => {
-        const { container } = renderLane({ show: showOf(guardCues()) });
-        fireEvent.click(
-            all(container, "equipment-lane-row-name").find(
-                (name) => name.textContent === "Color Guard6",
-            )!,
-        );
+        const { container } = renderLane({
+            show: showOf(guardCues()),
+            selectedIds: GUARD,
+        });
+        openList(container);
         const find = container.querySelector<HTMLInputElement>(
             '[data-testid="equipment-lane-list-find"]',
         )!;
         fireEvent.change(find, { target: { value: "G1-2" } });
         expect(lines(container)).toEqual([
             "5 on | Rifle | All 2",
-            "13–14 | Sabre | All 2",
-            "25–26 | Flag | G1",
-            "26–27 | Flag | G2",
+            "13–14 | Sabre, then back | All 2",
+            "25–26 | Flag, then back | G1",
+            "26–27 | Flag, then back | G2",
         ]);
         fireEvent.change(find, { target: { value: "g3" } });
         expect(
@@ -670,7 +755,7 @@ describe("the exact-moves list", () => {
         // One person: every kind of cue, each line naming its kind
         expect(lines(container)).toEqual([
             "5 on | Equipment · Rifle | With the whole section",
-            "27–28 | Equipment · Flag | Alone",
+            "27–28 | Equipment · Flag, then back | Alone",
         ]);
         // Anyone in the show can be named, not only who the list was opened about: the
         // trumpets, who have no Equipment cue
@@ -702,19 +787,34 @@ describe("the exact-moves list", () => {
 
     it("moves the playhead to a line's start and picks its cue when the line is clicked", () => {
         const onSeek = vi.fn();
+        // Pages of 8 counts, and the start flag back on the first of them, in Expert
+        useTimelineSelectionStore.setState({
+            startStays: true,
+            startBeat: 2,
+            playheadBeat: 4,
+            pageBoxes: [0, 8, 16, 24].map((start) => ({
+                start,
+                end: start + 8,
+            })),
+        });
         const { container } = renderLane({
             show: showOf(guardCues()),
+            selectedIds: GUARD,
             onSeek,
         });
-        fireEvent.click(
-            all(container, "equipment-lane-row-name").find(
-                (name) => name.textContent === "Color Guard6",
-            )!,
-        );
+        openList(container);
         fireEvent.click(all(container, "equipment-lane-list-line-go")[1]!);
         expect(useCueSelectionStore.getState().cueId).toBe(2);
-        // Where count 13 starts on the timeline's view axis, as a click on the timeline seeks
-        expect(onSeek).toHaveBeenCalledWith(12);
+        // The playhead goes to count 13 on its own page (UI-41, `seekOnPage`): the window
+        // is that page's counts up to it, not everything since the start flag. The
+        // timeline's own seek, which keeps the start flag, isn't used
+        expect(onSeek).not.toHaveBeenCalled();
+        const { playheadBeat, startBeat, selection } =
+            useTimelineSelectionStore.getState();
+        // Count 13 is timeline beat 13: beat 0 is the zero-length beat before count 1
+        expect(playheadBeat).toBe(13);
+        expect(startBeat).toBe(8);
+        expect(selection).toEqual({ kind: "range", start: 8, end: 13 });
     });
 
     it("goes back to the rows on the lane's Rows | List switch", () => {
@@ -734,7 +834,68 @@ describe("the exact-moves list", () => {
                 '[data-testid="equipment-lane-view-rows"]',
             )!,
         );
-        expect(all(container, "equipment-lane-row")).toHaveLength(5);
+        expect(all(container, "equipment-lane-row")).toHaveLength(6);
+    });
+
+    it("is about the selection again each time the switch opens it, whatever it was opened on before", () => {
+        const show = showOf(guardCues());
+        const { container, update } = renderLane({ show, selectedIds: GUARD });
+        openList(container);
+        const title = () =>
+            container.querySelector('[data-testid="equipment-lane-list-title"]')
+                ?.textContent;
+        expect(title()).toBe("Exact moves · Color Guard 6");
+        fireEvent.click(
+            container.querySelector(
+                '[data-testid="equipment-lane-view-rows"]',
+            )!,
+        );
+        // Three people who are no row: the list is about them, the pinned Selected row
+        update({ show, selectedIds: [1, 2, 7] });
+        openList(container);
+        expect(title()).toBe("Exact moves · Selected 3");
+    });
+});
+
+describe("a row's name (UI-41)", () => {
+    const nameOf = (container: HTMLElement, text: string) =>
+        all(container, "equipment-lane-row-name").find(
+            (name) => name.textContent === text,
+        )!;
+
+    it("selects the row's performers, and no longer opens the list", () => {
+        by.selectIds.mockClear();
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        const name = nameOf(container, "Color Guard6");
+        expect(name.title).toBe("Select Color Guard 6");
+        fireEvent.click(name);
+        expect(by.selectIds).toHaveBeenLastCalledWith(GUARD, false);
+        expect(lane(container).dataset.view).toBe("rows");
+        expect(all(container, "equipment-lane-list-line")).toEqual([]);
+    });
+
+    it("adds them to who is selected with Shift held", () => {
+        by.selectIds.mockClear();
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        fireEvent.click(nameOf(container, "Color Guard6"), { shiftKey: true });
+        expect(by.selectIds).toHaveBeenLastCalledWith(GUARD, true);
+    });
+
+    it("selects the whole band from the Everyone row", () => {
+        by.selectIds.mockClear();
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        fireEvent.click(nameOf(container, "Everyone13"));
+        expect(by.selectIds.mock.lastCall![0]).toHaveLength(13);
+        expect(by.selectIds.mock.lastCall![1]).toBe(false);
+    });
+
+    it("says how many groups the Groups row opens into, to a screen reader too", () => {
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        const groups = nameOf(container, "Groups1");
+        expect(groups.getAttribute("aria-label")).toBe("Groups 1");
+        // It is no group itself: its name opens it
+        fireEvent.click(groups);
+        expect(rowNames(container)).toContain("Rifle line3");
     });
 });
 
@@ -753,6 +914,7 @@ describe("the whole-show map", () => {
             '[data-testid="equipment-lane-map"]',
         )!;
         expect(map.dataset.rows!.split("|")).toEqual([
+            "band",
             "family:Brass",
             "section:Trumpet",
             "section:Mellophone",
@@ -761,6 +923,8 @@ describe("the whole-show map", () => {
         // Brass, Trumpet and Mellophone do nothing; the guard changes together on page 1 (and
         // all but one toss), and passes a toss down the line on page 2
         expect(map.dataset.levels!.split("|")).toEqual([
+            // Everyone: what the guard does is what the band does
+            "230",
             "000",
             "000",
             "000",

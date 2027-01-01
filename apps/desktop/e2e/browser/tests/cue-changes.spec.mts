@@ -7,12 +7,14 @@ import {
     showWorkspaceMode,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
-import { ROW, cueBlock } from "../cueRows.mjs";
+import { ROW, cueBlock, pickBlock, keepInView } from "../cueRows.mjs";
 
 // What the selection's cues are and do, in Animate (docs/timeline/ui.md, UI-31): the Facing lane
-// is one row about the selection like the other cue lanes, the trash follows the Only/All switch,
+// is one row about the selection like the other cue lanes, taking the selection out of a cue is
+// a button of its own beside the trash (UI-41),
 // the field's readout says what the selected do and picks the cue behind it, and Previous change
 // and Next change step the playhead between their cues.
 //
@@ -44,14 +46,8 @@ const diamonds = (page: Page) =>
 const diamondAt = (page: Page, count: number) =>
     page.locator(`[data-testid="facing-lane-key"][data-count="${count}"]`);
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        .click();
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string) => pickWhoIn(page, name);
 
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
@@ -59,10 +55,13 @@ test.beforeEach(async ({ show }) => {
     await waitForIdle(show.page);
 });
 
-test("the Facing lane is one row of diamonds with its tab closed, and shows the selection's rows with it open", async ({
+test("the Facing lane, kept in view, is one row of diamonds with its tab closed, and shows the selection's rows with it open", async ({
     show,
 }) => {
     const { page } = show;
+    // Animate opens on Equipment, and draws only that lane (UI-41): Facing is kept in view
+    await expect(page.getByTestId("facing-lane")).toHaveCount(0);
+    await keepInView(page, "facing");
     // Nobody selected: every change has its diamond, none quiet, and the name says no who
     await expect
         .poll(() => diamonds(page))
@@ -107,6 +106,7 @@ test("a facing change made for more than the selection is a quiet diamond that s
     show,
 }) => {
     const { page } = show;
+    await keepInView(page, "facing");
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
     // The whole band's two turns reach the trumpets: quiet. The guard's turn on count 24 isn't
@@ -148,7 +148,7 @@ test("a facing change made for more than the selection is a quiet diamond that s
     );
 });
 
-test("on Only the trash takes just the selection out of the cue, in one undo step", async ({
+test("taking the selection out of a cue is its own button, in one undo step, and the cue stays picked", async ({
     show,
 }) => {
     const { page } = show;
@@ -156,32 +156,28 @@ test("on Only the trash takes just the selection out of the cue, in one undo ste
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
     // The brass's cue has a block on the trumpets' own row
-    await cueBlock(
-        page,
-        "equipment",
-        BAND_CUES.brassDown,
-        ROW.section("Trumpet"),
-    ).click();
+    await pickBlock(
+        cueBlock(
+            page,
+            "equipment",
+            BAND_CUES.brassDown,
+            ROW.section("Trumpet"),
+        ),
+    );
     await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
         "aria-checked",
         "true",
     );
 
-    // The trash says what it removes, and the switch's own Remove selected button is gone
+    // The button says who it takes out; the trash is the whole cue's, whatever the switch
+    // says (UI-41)
+    const takeOut = page.getByTestId("cue-settings-take-out");
+    await expect(takeOut).toHaveText("Take Trumpet 12 out");
     const trash = page.getByTestId("cue-settings-delete");
-    await expect(trash).toHaveAccessibleName("Remove Trumpet 12 from this cue");
-    await expect(
-        page
-            .getByTestId("cue-settings")
-            .getByRole("button", { name: "Remove selected" }),
-    ).toHaveCount(0);
-    await trash.hover();
-    await expect(
-        page.getByRole("tooltip", { name: "Remove Trumpet 12 from this cue" }),
-    ).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("trash-only.png") });
+    await expect(trash).toHaveAccessibleName("Delete cue");
+    await page.screenshot({ path: test.info().outputPath("take-out.png") });
 
-    await trash.click();
+    await takeOut.click();
     const rest = BRASS.filter((id) => !BAND.trumpets.includes(id)).join(",");
     await expect
         .poll(async () =>
@@ -193,8 +189,9 @@ test("on Only the trash takes just the selection out of the cue, in one undo ste
                 c.id === BAND_CUES.brassDown ? rest : c.who,
             ]),
         );
-    // Nothing is left picked: a second press can't delete the cue for the rest
-    await expect(page.getByTestId("cue-settings")).toHaveCount(0);
+    // The cue is still picked, now without them: nothing more to take out
+    await expect(page.getByTestId("cue-settings")).toBeVisible();
+    await expect(takeOut).toHaveCount(0);
 
     // One undo puts the trumpets back in the brass's cue
     await waitForIdle(page);
@@ -202,7 +199,7 @@ test("on Only the trash takes just the selection out of the cue, in one undo ste
     await expect.poll(() => cuesOf(show, "equipment")).toEqual(before);
 });
 
-test("on All the trash deletes the cue for everyone in it", async ({
+test("the trash deletes the cue for everyone in it, on Only and on All", async ({
     show,
 }) => {
     const { page } = show;
@@ -210,15 +207,21 @@ test("on All the trash deletes the cue for everyone in it", async ({
     await pickWho(page, "Trumpet");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(12);
     // The brass's cue has a block on the trumpets' own row
-    await cueBlock(
-        page,
-        "equipment",
-        BAND_CUES.brassDown,
-        ROW.section("Trumpet"),
-    ).click();
-    await page.getByTestId("cue-scope-all").click();
+    await pickBlock(
+        cueBlock(
+            page,
+            "equipment",
+            BAND_CUES.brassDown,
+            ROW.section("Trumpet"),
+        ),
+    );
+    // The switch is on Only: the trash is the whole cue's all the same
+    await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
     const trash = page.getByTestId("cue-settings-delete");
-    await expect(trash).toHaveAccessibleName("Delete this cue");
+    await expect(trash).toHaveAccessibleName("Delete cue");
     await trash.click();
     await expect
         .poll(async () => (await cuesOf(show, "equipment")).map((c) => c.id))

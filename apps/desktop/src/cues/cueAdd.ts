@@ -1,23 +1,24 @@
 /**
- * Adding a cue over marked counts (docs/timeline/ui.md, UI-40): the one way every cue is added.
- * Counts are marked first (a drag across a row, a click on it, or one count at the playhead),
- * then what happens there is picked from a menu. This file says what that menu holds for the
- * people the counts were marked for, and what a pick writes.
+ * Adding a cue over marked counts (docs/timeline/ui.md, UI-40, UI-41): the one way every cue is
+ * added. Counts are marked first (a drag across a row, a click on it, or one count at the
+ * playhead), then what happens there is picked from a menu. This file says what that menu holds
+ * for the people the counts were marked for, and what a pick writes.
  *
- * What the marked counts mean, by what is picked:
+ * What the marked counts mean is one rule for everything but a facing (UI-41):
  *
- * - **A toss or a spin** takes them: it starts on the first and is as long as they are. A toss
- *   turns once a count, up to what its thing takes (`libraryWrite`).
- * - **A position or posture that is held** changes over them: the change starts on the first
- *   marked count and they hold it from the count after the last. One marked count is the value's
- *   own change, landing on that count, as a chip's is.
- * - **Equipment** is held for them, then what they held before shows again. One marked count
- *   holds it until their next change.
- * - **A facing** turns over them, ending on the count after the last; one count is an instant
- *   turn on it. **Visible** hides or shows from the first.
+ * - **Two counts or more** are when it happens: whatever is picked starts on the first and is
+ *   there for exactly those counts, and then what was there before shows again. A toss or spin
+ *   takes them (a toss turns once a count, up to what its thing takes, `libraryWrite`); a
+ *   position, a posture, a piece of equipment or being hidden is held for them, with no change
+ *   leading into it.
+ * - **One count** is where it starts: a value that can last is written from that count on, with
+ *   its own change (a kneel's lead-in), as a chip writes it; a toss or spin takes its own counts.
+ * - **A facing** turns over the marked counts, ending on the count after the last; one count is
+ *   an instant turn on it.
  *
- * Counts typed with the name ("toss 6", "down 4") are used instead of the marked ones, and "x4"
- * writes a toss or spin that many times, back to back.
+ * Counts typed with the name ("toss 6", "down 2") are used instead of the marked ones, with the
+ * same meaning ("down 2" is Horns down for 2 counts, then back), and "x4" writes a toss or spin
+ * that many times, back to back.
  *
  * Pure, so the menu, the commands and the tests read the same answers.
  */
@@ -49,6 +50,7 @@ import {
     leadRoom,
     offeredToss,
     ROTATIONS,
+    tossCounts,
     transitionForLead,
 } from "./libraryCues";
 import type { EditorCues } from "./useShowCues";
@@ -243,8 +245,16 @@ export function typedEntries({
         .map(({ one: { fit: _, ...typed } }) => typed);
 }
 
-/** How the counts of something added are said: it lasts them, changes over them, or neither */
-export type AddHow = "for" | "over" | "from" | "instant";
+/**
+ * How the counts of something added are said, which is what is written:
+ *
+ * - `for`: a toss or spin, for its counts.
+ * - `back`: a value that can last, held for its counts, then what was there shows again.
+ * - `from`: lasting from its count on, at once.
+ * - `over`: lasting from its count on, changing over the counts before it (a facing: its turn).
+ * - `instant`: a facing's turn at once.
+ */
+export type AddHow = "for" | "back" | "over" | "from" | "instant";
 
 /** One write as it lands */
 export interface AddLanding {
@@ -253,7 +263,7 @@ export interface AddLanding {
     readonly ids: readonly number[];
     /** The count its cue sits on */
     readonly count: number;
-    /** The counts it takes or lasts; null for one that lasts until their next change */
+    /** The counts it takes, is held for or changes over; null for one that lasts at once */
     readonly counts: number | null;
     readonly how: AddHow;
     /** The counts a change was shortened from, where it had less room than marked; else null */
@@ -268,7 +278,7 @@ const hasCounts = (choice: CueChoice): boolean =>
           ? choice.length !== undefined
           : choice.kind === "facing"
             ? choice.transition !== undefined
-            : false;
+            : choice.length !== undefined;
 
 /**
  * Where `write` lands for the counts marked (`AddSpot`), by the rules at the top of this file.
@@ -290,7 +300,6 @@ export function addLanding(
     const base = { ids, count: spot.count, cutFrom: null };
     switch (choice.kind) {
         case "visible":
-            return { ...base, choice, counts: null, how: "from" };
         case "equipment": {
             const length = typed
                 ? (choice.length ?? null)
@@ -305,7 +314,7 @@ export function addLanding(
                 ...base,
                 choice: { ...choice, length: fits },
                 counts: fits,
-                how: fits === null ? "from" : "for",
+                how: fits === null ? "from" : "back",
             };
         }
         case "facing": {
@@ -336,10 +345,13 @@ export function addLanding(
                 const turns = choice.settings?.[ROTATIONS];
                 const asked =
                     choice.length ??
-                    // "toss 6x" on one count is a 6-count toss: it turns once a count
-                    (marked === 1 && typeof turns === "number"
-                        ? turns
-                        : marked);
+                    (marked > 1
+                        ? marked
+                        : // "toss 6x" on one count is a 6-count toss: it turns once a count
+                          typeof turns === "number"
+                          ? turns
+                          : // One count is where it starts: its own counts, as a chip's
+                            tossCounts(value, null));
                 const length = Math.max(
                     1,
                     Math.min(Math.round(asked), end - spot.count),
@@ -351,31 +363,40 @@ export function addLanding(
                     how: "for",
                 };
             }
-            // A held value: where it lands, and the counts its change takes before that
-            const ranged = !typed && marked > 1;
-            const land = ranged
-                ? Math.min(spot.count + marked, last)
-                : spot.count;
-            const lead = ranged
-                ? land - spot.count
-                : leadCounts(value, choice.transition);
+            // A value that can last, for counts: held for exactly them, then back (UI-41)
+            const held =
+                choice.length ?? (!typed && marked > 1 ? marked : null);
+            if (held !== null) {
+                const length = Math.max(
+                    1,
+                    Math.min(Math.round(held), end - spot.count),
+                );
+                return {
+                    ...base,
+                    choice: { ...choice, length },
+                    counts: length,
+                    how: "back",
+                };
+            }
+            // On one count it lasts from there, its own change leading into it as far as
+            // there is room for
+            const lead = leadCounts(value, choice.transition);
             const room = leadRoom({
                 cues: show.cues,
                 type: choice.kind,
                 marcherIds: ids,
-                count: land,
+                count: spot.count,
                 countOf,
             });
             const fits = Math.min(lead, room);
-            const asIs = !ranged && fits === lead;
             return {
                 ...base,
-                count: land,
-                choice: asIs
-                    ? choice
-                    : { ...choice, transition: transitionForLead(fits) },
-                counts: fits,
-                how: fits === 0 ? "instant" : "over",
+                choice:
+                    fits === lead
+                        ? choice
+                        : { ...choice, transition: transitionForLead(fits) },
+                counts: fits === 0 ? null : fits,
+                how: fits === 0 ? "from" : "over",
                 cutFrom: fits < lead ? lead : null,
             };
         }

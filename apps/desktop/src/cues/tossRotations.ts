@@ -1,14 +1,13 @@
 /**
- * A toss's rotations (docs/timeline/ui.md, UI-40): how many times the equipment turns in the air.
+ * A toss's rotations (docs/timeline/ui.md, UI-40, UI-41): how many times the equipment turns in the air.
  * There is one toss per thing held (a flag's, a rifle's, a sabre's), and its cue stores the
  * rotations as a setting, up to what that thing can be thrown for (the cue library's `max`).
  *
  * - **A toss turns once a count unless told otherwise**: a 10-count rifle toss is a 10×. So the
  *   rotations of a new toss are its length in counts, up to the most its thing takes.
- * - **While they match the length they follow it.** A toss whose rotations are what its length
- *   gives is still on that rule: made longer or shorter, its rotations change with it. Once
- *   someone sets them to something else they stay as set. Nothing is stored to say which: "if
- *   they matched before the change, they match after" (`followRotations`).
+ * - **Then they stay as chosen** (UI-41). Making the toss longer or shorter changes its time,
+ *   never its rotations: only the Rotations stepper does. (Before UI-41 they followed the length
+ *   while they matched it, so a hand-set 5 over 4 counts turned into a 6 on its way to 7 counts.)
  * - **An old double reads as before.** `rifle.toss2` is kept in the library for cues written
  *   before rotations were stored, and reads as a 2× toss. It is never written again: any change
  *   to a toss's rotations writes the one toss with its rotations (`tossWrite`).
@@ -138,27 +137,4 @@ export function tossWrite(
                 ? rest
                 : { ...rest, [ROTATIONS]: turns },
     };
-}
-
-/**
- * What a toss stores after its length changes from `from` counts to `to`, or null when its
- * rotations stay as they are: they follow the length only while they match it ("if they matched
- * before the change, they match after").
- */
-export function followRotations({
-    value,
-    settings,
-    from,
-    to,
-}: {
-    value: CueValue | undefined;
-    settings?: Readonly<Record<string, unknown>> | null;
-    from: number;
-    to: number;
-}): TossWrite | null {
-    const before = tossRotations(value, settings);
-    if (!value || before === null) return null;
-    if (before !== rotationsFor(value, from)) return null;
-    const after = rotationsFor(value, to);
-    return after === before ? null : tossWrite(value, after, settings ?? {});
 }

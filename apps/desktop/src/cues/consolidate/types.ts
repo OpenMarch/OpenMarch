@@ -100,6 +100,12 @@ export interface HeldGroup {
      * already.
      */
     readonly joins: readonly HeldJoin[];
+    /**
+     * What the people who join it were given, when that is one value and `what` cannot say it:
+     * a home value reached by a cue ("Horns up") in a group whose homes differ. A change is named
+     * by this, as the value that was picked.
+     */
+    readonly joined?: What;
 }
 
 /** A stretch over which nobody in the row changes what they hold. */

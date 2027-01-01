@@ -138,6 +138,8 @@ function renderLane(
         selectedIds?: readonly number[];
         /** Whether the Facing tab is open, which shows the selection's rows (open unless said) */
         open?: boolean;
+        /** Beside lanes with a names column, as in Animate (none unless said) */
+        namesColumn?: boolean;
     } = {},
 ) {
     const compiled = compileShowCues(marchers, beats, cues);
@@ -169,6 +171,7 @@ function renderLane(
                         beats={beats}
                         selectedIds={timeline.selectedIds ?? [1, 2]}
                         open={timeline.open ?? true}
+                        namesColumn={timeline.namesColumn}
                         namer={(ids, label) =>
                             whoName({
                                 ids,
@@ -504,6 +507,20 @@ describe("one row of keyframes (#1315)", () => {
             container.querySelector('[data-testid="facing-lane-who"]')
                 ?.textContent,
         ).toContain("G2");
+    });
+
+    it("in a names column marks who with a dot and how many, and keeps the name for a screen reader (UI-41)", () => {
+        const { container } = renderLane(shared(), {
+            selectedIds: [2],
+            namesColumn: true,
+        });
+        const who = container.querySelector('[data-testid="facing-lane-who"]')!;
+        // The column has no room for "Facing · G2": the name is in the tip and unseen text
+        expect(who.getAttribute("title")).toContain("G2");
+        expect(who.querySelector(".sr-only")?.textContent).toContain("G2");
+        expect(who.querySelector(".bg-accent")).not.toBeNull();
+        expect(who.className).not.toContain("truncate");
+        expect(who.querySelector(".truncate")).toBeNull();
     });
 
     it("draws a change made for more than the selection as a quiet diamond (UI-31)", () => {

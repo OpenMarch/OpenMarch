@@ -72,10 +72,20 @@ describe("parseCueText", () => {
         expect(equipment("90")).toEqual({ error: "unknown" });
         expect(equipment("90°")).toMatchObject({ choice: angle });
     });
-    it("says when nothing matches, or counts mean nothing", () => {
+    it("says when nothing matches", () => {
         expect(facing("")).toBeNull();
         expect(facing("banana")).toEqual({ error: "unknown" });
-        expect(facing("hide 4")).toEqual({ error: "noCounts" });
+    });
+
+    it("reads hiding for counts: hidden for them, then back (UI-41)", () => {
+        expect(facing("hide 4")).toMatchObject({
+            choice: { kind: "visible", on: false, length: 4 },
+            counts: 4,
+        });
+        // No counts is from that count on
+        expect(facing("hide 0")).toMatchObject({
+            choice: { kind: "visible", on: false, length: null },
+        });
     });
 });
 
@@ -135,20 +145,22 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
         });
     });
 
-    it("reads the counts a lasting value's change takes, stored as a turn's is", () => {
-        expect(position("down 4")).toMatchObject({
-            choice: { kind: "position", value: DOWN, transition: 5 },
-            counts: 4,
+    it("reads the counts a value that can last is held for, then back (UI-41)", () => {
+        // "down 2" is Horns down for 2 counts
+        expect(position("down 2")).toMatchObject({
+            choice: { kind: "position", value: DOWN, length: 2 },
+            counts: 2,
         });
         expect(posture("kneel 4")).toMatchObject({
-            choice: { kind: "posture", value: KNEEL, transition: 5 },
+            choice: { kind: "posture", value: KNEEL, length: 4 },
             counts: 4,
         });
-        // "kneel 0" is a snap
-        expect(posture("kneel 0")).toMatchObject({
-            choice: { transition: 1 },
-        });
-        expect(position("down 4")).not.toHaveProperty("choice.length");
+        // Counts are when it shows, never a change into it
+        expect(position("down 2")).not.toHaveProperty("choice.transition");
+        // "kneel 0" lasts, at once
+        const snap = posture("kneel 0");
+        expect(snap).toMatchObject({ choice: { transition: 1 } });
+        expect(snap).not.toHaveProperty("choice.length");
     });
 
     it("reads the counts a toss or spin takes, and never a lead-in", () => {
@@ -179,7 +191,7 @@ describe("parseCueText: Position and Posture (UI-36)", () => {
 
     it("reads them from another tab too, after that tab's own words", () => {
         expect(equipmentIn(POSE, "kneel 2")).toMatchObject({
-            choice: { kind: "posture", value: KNEEL, transition: 3 },
+            choice: { kind: "posture", value: KNEEL, length: 2 },
         });
         // "r" is a Rifle in Equipment and a rifle toss in Position
         expect(equipmentIn(POSE, "r")).toMatchObject({ word: "Rifle" });

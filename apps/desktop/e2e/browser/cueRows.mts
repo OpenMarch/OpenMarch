@@ -11,7 +11,7 @@ export type ValueLane = "equipment" | "visible" | "position" | "posture";
 
 /** Row keys, as `data-row-key` and a block's `data-row` have them */
 export const ROW = {
-    /** The one row of a lane whose tab is not open */
+    /** Everyone: the first row of the open lane, and the one row of a lane kept in view */
     band: "band",
     selected: "selected",
     groups: "groups",
@@ -22,11 +22,16 @@ export const ROW = {
 export const laneOf = (page: Page, lane: ValueLane) =>
     page.getByTestId(`${lane}-lane`);
 
-/** Every block a lane draws, or only one row's */
+/**
+ * A row's part of a block selector. With no row named, every row but the one for everyone
+ * (UI-41), which draws again what the rows under it draw: name `ROW.band` to read that one.
+ */
+const inRow = (row?: string) =>
+    row ? `[data-row="${row}"]` : `:not([data-row="${ROW.band}"])`;
+
+/** The blocks a lane draws in its rows under Everyone, or only one row's */
 export const blocks = (page: Page, lane: ValueLane, row?: string) =>
-    page.locator(
-        `[data-testid="${lane}-lane-block"]${row ? `[data-row="${row}"]` : ""}`,
-    );
+    page.locator(`[data-testid="${lane}-lane-block"]${inRow(row)}`);
 
 /**
  * The block that is cue `cueId` alone: a click picks it, and it drags. A cue made for people on
@@ -41,11 +46,22 @@ export const cueBlock = (
 ): Locator =>
     page
         .locator(
-            `[data-testid="${lane}-lane-block"][data-cue-ids="${cueId}"]${
-                row ? `[data-row="${row}"]` : ""
-            }`,
+            `[data-testid="${lane}-lane-block"][data-cue-ids="${cueId}"]${inRow(row)}`,
         )
         .first();
+
+/**
+ * Picks the cue a block is. A move is picked by a click on it. What a row holds is the row's
+ * own space (UI-41: a click on it opens the add menu), so it is picked by its name, which stays
+ * in view while any of it is, or by its start when it has no room for a name.
+ */
+export async function pickBlock(block: Locator) {
+    const name = block.locator("[data-picks]");
+    const start = block.locator('[data-testid$="-lane-block-start"]');
+    if ((await name.count()) > 0) await name.first().click();
+    else if ((await start.count()) > 0) await start.first().click();
+    else await block.click();
+}
 
 export const rows = (page: Page, lane: ValueLane) =>
     page.getByTestId(`${lane}-lane-row`);
@@ -101,4 +117,27 @@ export async function pickInList(
         .getByTestId(`${lane}-lane-list-line-go`)
         .click();
     await showRows(page, lane);
+}
+
+/**
+ * Opens the exact-moves list about a row. A row's name selects its performers (UI-41), and the
+ * view switch's list is about the row the selection is exactly, so it takes the two.
+ */
+export async function openRowList(page: Page, lane: ValueLane, rowKey: string) {
+    await row(page, lane, rowKey).getByTestId(`${lane}-lane-row-name`).click();
+    await page.getByTestId(`${lane}-lane-view-list`).click();
+    await list(page, lane).waitFor();
+}
+
+/**
+ * Ticks (or clears) a lane's "Keep in view" in the Lanes menu. In Animate only the open tab's
+ * lane is drawn (UI-41); a lane kept in view stays beside it as one row.
+ */
+export async function keepInView(page: Page, lane: ValueLane | "facing") {
+    await page.getByTestId("timeline-lanes-button").click();
+    await page.getByTestId(`lanes-menu-pin-${lane}`).click();
+    await page.keyboard.press("Escape");
+    await page
+        .getByTestId("timeline-lanes-menu")
+        .waitFor({ state: "detached" });
 }

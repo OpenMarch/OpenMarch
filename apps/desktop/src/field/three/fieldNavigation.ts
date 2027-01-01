@@ -1,4 +1,5 @@
 import { isPreviewMode } from "@/stores/PreviewModeStore";
+import { useWorkspaceModeStore } from "@/stores/WorkspaceModeStore";
 import { useInputModeStore } from "@/stores/InputModeStore";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { rulerPx } from "@/field/editMode/lines";
@@ -471,6 +472,19 @@ export function settleView() {
 }
 
 /**
+ * When Write or Animate was last switched to. The timeline is a different height in each, so
+ * the field's pane changes size just after; a field still at its fit is then fitted to the new
+ * pane (docs/timeline/ui.md, UI-41). Keeping the zoom and the top-left, as any other resize
+ * does, left a small window in Animate showing a corner of the field with nobody on it.
+ */
+let modeChangedAt = -Infinity;
+/** How long after the switch a resize is taken to be the switch's own, in ms */
+const MODE_RESIZE_MS = 1000;
+useWorkspaceModeStore.subscribe((state, before) => {
+    if (state.workMode !== before.workMode) modeChangedAt = performance.now();
+});
+
+/**
  * The pane was resized (after the show opened). In order: a Preview switch's
  * glide waiting for the new size starts; Preview keeps the field fitted; until
  * the view has `settled`, the field fits again. Otherwise a resize keeps the
@@ -487,6 +501,13 @@ export function fitAfterResize(settled: boolean) {
         pendingGlide = null;
         glideToFit();
     } else if (isPreviewMode() || viewLocked()) {
+        if (gliding === null) resetView();
+    } else if (
+        // The mode just changed, and the view was where the app had put it: fit again. A view
+        // the user moved or zoomed is theirs, and is kept as on any resize
+        !navigated &&
+        performance.now() - modeChangedAt < MODE_RESIZE_MS
+    ) {
         if (gliding === null) resetView();
     } else if (!settled) {
         settleView();

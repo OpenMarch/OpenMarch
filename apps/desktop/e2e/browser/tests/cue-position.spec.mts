@@ -1,14 +1,16 @@
 import { test, expect, type Show } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
+    clickMarcher,
     goTo,
-    selectedDrillNumbers,
     showAnimate,
     waitForIdle,
     waitForSettledField,
+    pickWho as pickWhoIn,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
-import { ROW, blocks, cueBlock } from "../cueRows.mjs";
+import { ROW, blocks, cueBlock, row } from "../cueRows.mjs";
+import { addLine } from "../cueAdd.mjs";
 
 // The Position tab, in Animate (docs/timeline/ui.md, UI-36): how performers hold what they hold.
 // Its choices come from the cue library, in groups by what is held, and a choice is written only
@@ -53,7 +55,6 @@ const tab = (page: Page, name: string) =>
 const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
 const family = (page: Page, key: string) =>
     page.getByTestId(`cue-family-${key}`);
-const count = (page: Page, key: string) => page.getByTestId(`cue-count-${key}`);
 const chipKeys = (page: Page) =>
     page
         .locator('[data-testid^="cue-chip-"], [data-testid^="cue-family-"]')
@@ -73,17 +74,9 @@ const bar = (page: Page, cueId: number) => cueBlock(page, "position", cueId);
 const done = (page: Page) =>
     settings(page).getByRole("button", { name: "Done with this cue" }).click();
 
-/** Picks a group in the who panel */
-async function pickWho(page: Page, name: string, size: number) {
-    await page.getByTestId("who-button").click();
-    await page
-        .getByTestId("who-panel")
-        .getByRole("button", { name, exact: true })
-        // A group picked before is listed again under the recent ones
-        .first()
-        .click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(size);
-}
+/** Picks a group in the who panel (in the touch layout, in its Select tab) */
+const pickWho = (page: Page, name: string, size: number) =>
+    pickWhoIn(page, name, { size });
 /** The playhead on the first count of a measure, from the start (UI-26) */
 async function toMeasure(page: Page, measure: number, countInPage: number) {
     await goTo(page, "m1");
@@ -186,9 +179,8 @@ test("a mixed selection has a chip per thing held, and a choice is written only 
     // A chip names what its group does now, as Equipment's name what is held
     await expect(family(page, "flag")).toContainText("Flag set");
     await expect(family(page, "sabre")).toContainText("Sabre set");
-    // They are split between the two, so each chip says how many, and the number selects them
-    await expect(count(page, "flag")).toHaveText("12");
-    await expect(count(page, "sabre")).toHaveText("4");
+    // The chips say what, and never how many (UI-41)
+    await expect(page.locator('[data-testid^="cue-count-"]')).toHaveCount(0);
 
     await family(page, "flag").click();
     await expect(chip(page, "flagSet")).toHaveAttribute("aria-pressed", "true");
@@ -200,8 +192,13 @@ test("a mixed selection has a chip per thing held, and a choice is written only 
         .toEqual([[25, "flag.toss1", 2, null, ids(BAND.guard.slice(4))]]);
     await done(page);
 
-    // The number on Sabre selects the four who hold one
-    await count(page, "sabre").click();
+    // The four who hold a sabre, selected on the field
+    await clickMarcher(page, "G1");
+    for (const guard of ["G2", "G3", "G4"]) {
+        // (a selection of its own gets a row in the lane, which moves the field a little)
+        await waitForIdle(page);
+        await clickMarcher(page, guard, { add: true });
+    }
     await expect
         .poll(() => selectedIds(page))
         .toEqual([...BAND.guard.slice(0, 4)]);
@@ -264,11 +261,11 @@ test("a lasting position changes over the counts set, and its lane bar shows the
         .poll(() => cues(show))
         .toEqual([[37, "horn.down", null, null, ids(BRASS)]]);
     const [cue] = await positionCues(show);
-    // The cue made is picked: the chip is pressed, the field's readout names it
-    await expect(chip(page, "hornDown")).toHaveAttribute(
-        "aria-pressed",
-        "true",
+    // The cue made is picked: the line is its own (UI-41), and the field's readout names it
+    await expect(page.getByTestId("cue-settings-what")).toHaveText(
+        "Horns down",
     );
+    await expect(page.getByTestId("cue-chips")).toHaveCount(0);
     await expect(does(page)).toHaveText("Horns down");
     await expect(bar(page, cue!.id)).toHaveAttribute("data-picked", "true");
     // The field marks who a cue has in something other than the usual (the pointer off the
@@ -279,7 +276,7 @@ test("a lasting position changes over the counts set, and its lane bar shows the
     // A snap to start with; two counts longer is a change over two counts, stored as three
     const line = page.getByTestId("cue-settings-pose");
     await expect(line).toHaveAttribute("data-sort", "lasting");
-    await expect(line).toContainText("Snap");
+    await expect(line).toContainText("At once");
     await expect(poseCounts(page)).toHaveValue("0");
     await line.getByRole("button", { name: "One count longer" }).click();
     await line.getByRole("button", { name: "One count longer" }).click();
@@ -337,7 +334,7 @@ test("a toss takes its own counts, by the number or stepped, and never a lead-in
         .toEqual([[37, "rifle.toss1", 2, null, ids(BAND.guard)]]);
     const line = page.getByTestId("cue-settings-pose");
     await expect(line).toHaveAttribute("data-sort", "toss");
-    await expect(line).toContainText("For");
+    await expect(line).toContainText("Counts");
     await expect(poseCounts(page)).toHaveValue("2");
     await line.getByRole("button", { name: "One count longer" }).click();
     await expect
@@ -348,14 +345,15 @@ test("a toss takes its own counts, by the number or stepped, and never a lead-in
     await poseCounts(page).press("Enter");
     await expect(poseCounts(page)).toHaveValue("3");
 
-    // Four counts by the number: still a toss, with a rotation for each count
+    // Four counts by the number: still a toss, and still the two rotations it was added with
+    // (UI-41: its counts are its time, and only the rotations' own control changes them)
     await poseCounts(page).fill("4");
     await poseCounts(page).press("Enter");
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "rifle.toss1", 4, null, ids(BAND.guard)]]);
     await expect(page.getByTestId("cue-settings-rotations-count")).toHaveValue(
-        "4",
+        "2",
     );
     const [cue] = await positionCues(show);
     // In the lane it is a bar of its counts with an end to drag, and no lead-in handle
@@ -382,8 +380,12 @@ test("Horns up has an angle, set for who is selected from the playhead", async (
     const { page } = show;
     await pickWho(page, "Trumpet", 12);
     await toMeasure(page, 10, 4);
-    // Horns up is what they do with no cue: its setting shows with it pressed
+    // A value's setting is in its cue's own line (UI-41): none until a Horns up cue is picked
     const angle = page.getByTestId("cue-value-settings");
+    await expect(angle).toHaveCount(0);
+    await page.getByTestId("cue-add-button").click();
+    await addLine(page, "hornUp").click();
+    await waitForIdle(page);
     await expect(angle).toBeVisible();
     await expect(angle).toContainText("Angle");
     await expect(page.getByTestId("cue-setting-angle-box")).toHaveAttribute(
@@ -408,8 +410,9 @@ test("Horns up has an angle, set for who is selected from the playhead", async (
         "aria-checked",
         "true",
     );
-    // Another position has no setting
-    await chip(page, "hornDown").click();
+    // Another position has no setting: the cue changed to Horns down
+    await page.getByTestId("cue-settings-what").click();
+    await page.getByTestId("cue-what-hornDown").click();
     await waitForIdle(page);
     await expect(angle).toHaveCount(0);
     await expect
@@ -422,7 +425,7 @@ test("Horns up has an angle, set for who is selected from the playhead", async (
         .toEqual([["builtin:horn.down", {}]]);
 });
 
-test("the chips count who has what, and the readout words a split", async ({
+test("the readout words how the selected are split between positions", async ({
     show,
 }) => {
     const { page } = show;
@@ -433,25 +436,21 @@ test("the chips count who has what, and the readout words a split", async ({
     await done(page);
 
     await pickWho(page, "Brass", BRASS.length);
-    await expect(count(page, "hornDown")).toHaveText("12");
-    await expect(count(page, "hornUp")).toHaveText("14");
-    await expect(count(page, "hornDown")).toHaveAccessibleName(
-        "Select the 12 on Horns down",
-    );
+    // The chips say what and never how many (UI-41): the readout has the split
+    await expect(page.locator('[data-testid^="cue-count-"]')).toHaveCount(0);
     await expect(does(page)).toHaveText("Horns up 14 · Horns down 12");
     await page.waitForTimeout(600);
-    await page.screenshot({ path: test.info().outputPath("counts.png") });
-    await count(page, "hornDown").click();
+    await page.screenshot({ path: test.info().outputPath("split.png") });
+    // The trumpets' row name selects them: one position
+    await row(page, "position", ROW.section("Trumpet"))
+        .getByTestId("position-lane-row-name")
+        .click();
     await expect.poll(() => selectedIds(page)).toEqual([...BAND.trumpets]);
-    await expect(count(page, "hornDown")).toHaveCount(0);
     await expect(does(page)).toHaveText("Horns down");
 
     // With everyone selected the horns are one chip: named for the group while they are split
-    // between positions, with each position's number in its menu
+    // between positions
     await pickWho(page, "Everyone", 48);
     await expect(family(page, "winds")).toContainText("Horns");
     await expect(family(page, "winds")).not.toContainText("Horns up");
-    await family(page, "winds").click();
-    await expect(count(page, "hornDown")).toHaveText("12");
-    await expect(count(page, "hornUp")).toHaveText("14");
 });

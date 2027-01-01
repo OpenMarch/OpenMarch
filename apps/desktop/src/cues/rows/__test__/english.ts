@@ -20,7 +20,9 @@ export const words: RowWords = {
     t,
     value: (what) =>
         what.isDefault
-            ? "Flag"
+            ? what.value === null
+                ? t("cues.rows.usual")
+                : "Flag"
             : what.key.charAt(0).toUpperCase() + what.key.slice(1),
     family: (name) => (FAMILIES[name] ? t(FAMILIES[name].tName) : name),
     list: formatAndList,

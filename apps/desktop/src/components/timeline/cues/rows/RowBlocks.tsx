@@ -11,9 +11,11 @@
  * - A repeat: what repeats, once, on a tint as long as the repeats, with a mark at each start.
  * - Parts: up to three stacked, each its own description in miniature. More: stripes.
  *
- * A block backed by cues is picked by a click, as a cue's bar is, and drags when it is one cue.
- * Any other block opens the exact-moves list, and so does a double-click on any block. A label
- * is drawn whole or not at all. Only what is in view is drawn (`span`), and blocks too close to
+ * A move backed by cues is picked by a click, as a cue's bar is, and drags when it is one cue.
+ * What they hold covers the row, so its body is the row's own space (UI-41): a click there adds
+ * on that count and a drag marks counts, while its name and its start pick it. A block that
+ * stands for more than a click can pick opens the exact-moves list. A label is drawn whole or
+ * not at all. Only what is in view is drawn (`span`), and blocks too close to
  * tell apart at this zoom are one striped block that says how many.
  *
  * Nothing here reads the playhead: a row draws again only when its own consolidation, the view
@@ -124,11 +126,15 @@ export interface BlockRef {
 
 /** What a row's blocks do when pressed. The same object for the lane's life */
 export interface LaneActs {
-    /** A press on a block backed by cues: picks them, and drags when it is one cue */
+    /**
+     * A press on a block backed by cues. A move, an edge, or the name or start of what they
+     * hold (`name`) picks them, and drags when it is one cue; the body of what they hold marks
+     * counts to add on (`pressMarks`)
+     */
     press(
         e: React.PointerEvent<HTMLElement>,
         block: BlockRef,
-        mode: CueDragMode,
+        mode: CueDragMode | "name",
     ): void;
     menu(block: BlockRef, clientX: number, clientY: number): void;
     /** Picks the block's cues with no press: the keyboard's click */
@@ -489,6 +495,11 @@ function clearRooms(
 
 /** How wide the handle at the start of a lead-in is, in px */
 const LEAD_GRIP = 6;
+/**
+ * How much of the start of what they hold picks it, in px: with a mouse, and under a finger.
+ * Never more than half the bar, so there is always some of it left to add on
+ */
+const HELD_START = 8;
 
 interface HitProps {
     lane: LaneDraw;
@@ -609,14 +620,33 @@ function Hit({
                   labels,
                   room - 2 * LABEL_PAD - (picture ? PICTURE : 0),
               );
-    const labelIn = (text: string) => (
+    // The name of what they hold picks it: its body is the row's own space (UI-41). Its
+    // first name only: the ones repeated further along it, after each move over it, are
+    // reminders, and the counts they sit on (the count after a toss) stay the row's to add on
+    const namePicks = layer === "held" && pick !== null && !marker;
+    const labelIn = (text: string, first = true) => (
         <span
             data-testid={`${lane.testId}-block-label`}
-            className="pointer-events-none sticky z-[1] flex shrink-0 items-center"
+            data-picks={namePicks && first ? "" : undefined}
+            className={clsx(
+                "sticky z-[1] flex shrink-0 items-center",
+                namePicks && first
+                    ? "touch:before:absolute touch:before:-inset-y-12 touch:before:-inset-x-4 touch:before:content-[''] pointer-events-auto relative h-full cursor-pointer"
+                    : "pointer-events-none",
+            )}
             style={{
                 left: lane.labelInset + LABEL_PAD,
                 paddingInline: LABEL_PAD,
             }}
+            onPointerDown={
+                namePicks && first
+                    ? (e) => {
+                          e.stopPropagation();
+                          acts.press(e, block, "name");
+                          longPress.start(e);
+                      }
+                    : undefined
+            }
         >
             {picture && (
                 <FlagPicture
@@ -727,9 +757,11 @@ function Hit({
                         ? "touch:before:absolute touch:before:inset-y-0 touch:before:-inset-x-18 touch:before:content-['']"
                         : "overflow-x-clip",
                     layer === "moves" ? "z-[2]" : "z-[1]",
-                    pick && !lane.locked && single
-                        ? "cursor-grab"
-                        : "cursor-pointer",
+                    namePicks && !lane.locked
+                        ? "cursor-cell"
+                        : pick && !lane.locked && single
+                          ? "cursor-grab"
+                          : "cursor-pointer",
                     flag && "opacity-60",
                     isPicked && "ring-accent z-[3] ring-2",
                     holdsPicked && "ring-accent/70 z-[3] ring-1",
@@ -740,7 +772,8 @@ function Hit({
                 onPointerDown={(e) => {
                     e.stopPropagation();
                     if (!pick) return;
-                    acts.press(e, block, "move");
+                    // A mark is all start: it picks, as the start of a bar does
+                    acts.press(e, block, marker ? "name" : "move");
                     longPress.start(e);
                 }}
                 onClick={() => {
@@ -758,15 +791,33 @@ function Hit({
                 }}
             >
                 {children?.(origin)}
+                {namePicks && (
+                    // Its start picks it, wider under a finger
+                    <span
+                        data-testid={`${lane.testId}-block-start`}
+                        className="touch:w-(--start-touch) absolute inset-y-0 left-0 z-[1] w-(--start) cursor-pointer"
+                        style={
+                            {
+                                "--start": `${Math.min(HELD_START, width / 2)}px`,
+                                "--start-touch": `${Math.min(TOUCH_HIT_SIZE, width / 2)}px`,
+                            } as CSSProperties
+                        }
+                        onPointerDown={(e) => {
+                            e.stopPropagation();
+                            acts.press(e, block, "name");
+                            longPress.start(e);
+                        }}
+                    />
+                )}
                 {label !== undefined && labelIn(label)}
-                {stretches.map(({ room, text }) => (
+                {stretches.map(({ room, text }, index) => (
                     // The label's own stretch: it pins to the view's left inside it
                     <span
                         key={room.offset}
                         className="pointer-events-none absolute inset-y-0 flex items-center"
                         style={{ left: room.offset, width: room.width }}
                     >
-                        {labelIn(text)}
+                        {labelIn(text, index === 0)}
                     </span>
                 ))}
                 {handle > 0 && (

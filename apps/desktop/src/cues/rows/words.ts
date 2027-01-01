@@ -32,6 +32,12 @@ export interface RowWords {
     readonly list: (items: readonly string[]) => string;
     /** "a, b, c" in the app's language: drill numbers */
     readonly series: (items: readonly string[]) => string;
+    /**
+     * Whether a move of this value is something held for its counts that people then go back
+     * from ("Horns down" for two counts), which is said so (UI-41); not a toss or a spin, which
+     * is over when it ends. Left out: no move says so.
+     */
+    readonly back?: (what: What) => boolean;
 }
 
 /**
@@ -100,15 +106,23 @@ export interface Described {
 const unique = (items: readonly string[]) => [...new Set(items)];
 
 /**
- * A held value by name; the home value as going back to it. People whose home values differ
- * (each to their own instrument) go back to "their usual", which has no one name.
+ * A held value by name, the home value too ("Horns up"): a cue that sends people back to it is
+ * read as the value that was picked, never as "back to" something (UI-41). People whose home
+ * values differ (each to their own instrument) have no one name for it: `words.value` then says
+ * "Their own instrument", or "Their own".
  */
-const heldName = (what: What, words: RowWords) =>
-    !what.isDefault
-        ? words.value(what)
-        : what.value === null
-          ? words.t("cues.rows.homeOwn")
-          : words.t("cues.rows.home", { what: words.value(what) });
+const heldName = (what: What, words: RowWords) => words.value(what);
+
+/**
+ * A move in full: a toss or a spin by its name; anything else, which is held for the move's
+ * counts and then gives way to what was there (UI-41), as that ("Horns down, then back").
+ */
+const moveName = (what: What, words: RowWords) => {
+    const name = words.value(what);
+    return words.back?.(what)
+        ? words.t("cues.rows.thenBack", { what: name })
+        : name;
+};
 
 /** "a; b; c": things that happen side by side */
 const sideBySide = (items: readonly string[], words: RowWords) =>
@@ -128,10 +142,16 @@ export function groupWords(
             ? words.list(
                   unique(group.moves.map((move) => words.value(move.what))),
               )
-            : heldName(group.what, words);
+            : heldName(group.joined ?? group.what, words);
+    const text = words.t("cues.rows.whoWhat", { who, what });
     return {
         labels: [words.t("cues.rows.label.whoWhat", { who, what }), who],
-        text: words.t("cues.rows.whoWhat", { who, what }),
+        // What a group holds only for its counts says that they go back (UI-41)
+        text:
+            "moves" in group &&
+            group.moves.every((move) => words.back?.(move.what))
+                ? words.t("cues.rows.thenBack", { what: text })
+                : text,
     };
 }
 
@@ -203,14 +223,14 @@ export function describe(
     if (d.layer === "held") {
         switch (d.kind) {
             case "all": {
-                const what = heldName(d.group.what, words);
+                const what = heldName(d.group.joined ?? d.group.what, words);
                 return { labels: [what], text: what };
             }
             case "allBut": {
                 // Most of them on the home value: what matters is the few who aren't
                 if (d.group.what.isDefault && !d.except.what.isDefault)
                     return groupWords(d.except, words, section);
-                const what = heldName(d.group.what, words);
+                const what = heldName(d.group.joined ?? d.group.what, words);
                 const who = whoText(d.group.who, words, section);
                 const other = words.value(d.except.what);
                 return {
@@ -268,7 +288,8 @@ export function describe(
     switch (d.kind) {
         case "all": {
             const what = words.value(d.move.what);
-            return { labels: [what], text: what };
+            const full = moveName(d.move.what, words);
+            return { labels: unique([full, what]), text: full };
         }
         case "allBut": {
             const what = words.value(d.move.what);
@@ -282,7 +303,12 @@ export function describe(
                     }),
                     what,
                 ],
-                text: t("cues.rows.whatWho", { what, who }),
+                // "Horns down, all but T3, then back": going back said last, of all of it
+                text: words.back?.(d.move.what)
+                    ? t("cues.rows.thenBack", {
+                          what: t("cues.rows.whatWho", { what, who }),
+                      })
+                    : t("cues.rows.whatWho", { what, who }),
             };
         }
         case "groups": {
@@ -468,7 +494,7 @@ export function lineWords(
             move = line.what ? heldName(line.what, words) : "";
             break;
         case "move":
-            move = line.what ? words.value(line.what) : "";
+            move = line.what ? moveName(line.what, words) : "";
             break;
     }
     if (line.times !== undefined && line.times > 1)

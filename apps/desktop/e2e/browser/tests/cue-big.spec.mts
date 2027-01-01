@@ -16,6 +16,7 @@ import {
     row,
     rowNames,
     showRows,
+    openRowList,
 } from "../cueRows.mjs";
 
 // The cue lanes of a big show (docs/timeline/ui.md, UI-39): 250 performers in 13 sections over
@@ -27,6 +28,7 @@ test.use({ seedSql: bigShowSeedSql() });
 test.setTimeout(90_000);
 
 const FAMILIES = [
+    "Everyone250",
     "Woodwind74",
     "Brass112",
     "Battery26",
@@ -61,6 +63,7 @@ test("a big show's rows are its families, which open into their sections; nothin
     await expect
         .poll(() => rowNames(page, "position"))
         .toEqual([
+            "Everyone250",
             "Woodwind74",
             "Brass112",
             "Trumpet36",
@@ -69,13 +72,20 @@ test("a big show's rows are its families, which open into their sections; nothin
             "Baritone16",
             "Tuba16",
             "Battery26",
+            "Color Guard38",
+            "Groups4",
         ]);
-    // Ten rows now, eight in view: the rest scroll inside the lane
-    await expect(page.getByTestId("position-lane-rows")).toHaveAttribute(
-        "data-rows",
-        "10",
-    );
+    // Eleven rows, which fit: the open lane has the room of the lanes that aren't drawn
+    // (UI-41). With the woodwinds open too there are more than fit, and the rest scroll
+    // inside the lane
+    const area = page.getByTestId("position-lane-rows");
+    await expect(area).toHaveAttribute("data-rows", "11");
+    await expect(page.getByTestId("position-lane-rows-scroll")).toHaveCount(0);
+    const woodwind = row(page, "position", ROW.family("Woodwind"));
+    await woodwind.getByTestId("position-lane-row-toggle").click();
     await expect(page.getByTestId("position-lane-rows-scroll")).toBeVisible();
+    expect(Number(await area.getAttribute("data-rows"))).toBeGreaterThan(12);
+    expect((await rowNames(page, "position")).length).toBeLessThanOrEqual(12);
     const lane = page.getByTestId("position-lane");
     await expect(
         lane.locator('[data-testid$="-more-rows"], [data-testid$="-more"]'),
@@ -84,6 +94,7 @@ test("a big show's rows are its families, which open into their sections; nothin
     // Several thousand cues, and the lane draws only the blocks in view
     expect(await lane.locator("*").count()).toBeLessThan(1500);
     await page.screenshot({ path: test.info().outputPath("rows.png") });
+    await woodwind.getByTestId("position-lane-row-toggle").click();
     await brass.getByTestId("position-lane-row-toggle").click();
     await expect.poll(() => rowNames(page, "position")).toEqual(FAMILIES);
 });
@@ -178,14 +189,12 @@ test("the map above the rows is the whole show: a click on it moves the view the
     expect(await readout(page).textContent()).toBe(at);
 });
 
-test("the list has the exact moves: of a row by its name, of a ripple by its block, and of one person", async ({
+test("the list has the exact moves: of a row, of a ripple by its block, and of one person", async ({
     show,
 }) => {
     const { page } = show;
-    // A row's name opens the list about its people, by page
-    await row(page, "position", ROW.family("Battery"))
-        .getByTestId("position-lane-row-name")
-        .click();
+    // A row's name selects its people, and the list is then about them, by page
+    await openRowList(page, "position", ROW.family("Battery"));
     await expect(list(page, "position")).toBeVisible();
     await expect(page.getByTestId("position-lane-rows")).toHaveCount(0);
     await expect(title(page)).toHaveText("Exact moves · Battery 26");

@@ -56,6 +56,8 @@ interface GroupDraft {
     mixed: boolean;
     people: number[];
     joins: Map<string, { people: number[]; lead: number; cueIds: number[] }>;
+    /** What those who join by a cue hold: undefined with none yet, null when it differs */
+    joined?: What | null;
 }
 
 /** The row's blocks: one per stretch over which nobody in it changes what they hold. */
@@ -107,6 +109,12 @@ export function heldBlocks(
             } else if (span.what.value !== draft.what.value) draft.mixed = true;
             draft.people.push(people[i]!);
             if (span.from === from) {
+                if (span.cueIds.length > 0)
+                    draft.joined =
+                        draft.joined === undefined ||
+                        draft.joined?.value === span.what.value
+                            ? (draft.joined ?? span.what)
+                            : null;
                 const joinKey = `${span.lead}|${span.cueIds.join(",")}`;
                 const join = draft.joins.get(joinKey);
                 if (join) join.people.push(people[i]!);
@@ -133,14 +141,15 @@ export function heldBlocks(
                 was !== undefined &&
                 was.people.length === draft.people.length &&
                 was.people.every((id, i) => id === draft.people[i]);
+            const mixed = draft.what.key === DEFAULT_KEY && draft.mixed;
             groups.push({
-                what:
-                    draft.what.key === DEFAULT_KEY && draft.mixed
-                        ? { key: DEFAULT_KEY, value: null, isDefault: true }
-                        : draft.what,
+                what: mixed
+                    ? { key: DEFAULT_KEY, value: null, isDefault: true }
+                    : draft.what,
                 people: same ? was.people : draft.people,
                 who: same ? was.who : name(draft.people),
                 joins: [...draft.joins.values()],
+                ...(mixed && draft.joined ? { joined: draft.joined } : {}),
             });
         }
         last.clear();

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
-import { exactMoves, consolidateRow } from "../../consolidate";
+import { DEFAULT_KEY, exactMoves, consolidateRow } from "../../consolidate";
 import {
     person,
     resetCues,
@@ -469,5 +469,76 @@ describe("the headings pinned over a scrolled list", () => {
             headings: [],
             y: 0,
         });
+    });
+});
+
+describe("a cue that changes nothing", () => {
+    const TRUMPETS = [9, 10, 11, 12];
+    /** The trumpets on their home value all show, with a cue on count 8 that sets it again */
+    const row = () =>
+        consolidateRow(
+            { key: "section:Trumpet", people: TRUMPETS },
+            new Map(
+                TRUMPETS.map((id) => [
+                    id,
+                    {
+                        held: [
+                            {
+                                from: 0,
+                                to: 48,
+                                what: {
+                                    key: DEFAULT_KEY,
+                                    value: "home",
+                                    isDefault: true,
+                                },
+                                lead: 0,
+                                cueIds: [7],
+                            },
+                        ],
+                        moves: [],
+                    },
+                ]),
+            ),
+            ROSTER,
+        );
+    const said = (lines: ReturnType<typeof rowLines>) =>
+        lines
+            .filter(({ line }) => !isStartingHome(line))
+            .map(
+                ({ line }) =>
+                    `${line.from} ${line.people.join(",")} cue ${line.cueIds.join(",")}`,
+            );
+
+    it("is listed on its own count, not on the start of the show", () => {
+        // Read from the row alone it rides on the start, where the home value began
+        expect(said(rowLines(row()))).toEqual(["0 9,10,11,12 cue 7"]);
+        expect(
+            said(
+                rowLines(row(), undefined, {
+                    start: () => 8,
+                    people: () => TRUMPETS,
+                }),
+            ),
+        ).toEqual(["8 9,10,11,12 cue 7"]);
+    });
+
+    it("is listed for the people it is for", () => {
+        const lines = rowLines(row(), undefined, {
+            start: () => 8,
+            people: () => [9, 10],
+        });
+        expect(said(lines)).toEqual(["8 9,10 cue 7"]);
+        expect(lines.at(-1)!.line.allOfThem).toBe(false);
+    });
+
+    it("stays where it is when it is the cue that started the line", () => {
+        expect(
+            said(
+                rowLines(row(), undefined, {
+                    start: () => 0,
+                    people: () => TRUMPETS,
+                }),
+            ),
+        ).toEqual(["0 9,10,11,12 cue 7"]);
     });
 });
