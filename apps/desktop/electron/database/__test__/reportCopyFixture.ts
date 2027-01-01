@@ -24,6 +24,9 @@ export const SECRETS = [
     "dana-models.example",
     "Made by Dana for Riley",
     "riley_face.png",
+    // Silk artwork's file name, a cinema sequence's name (names that can't be NULL)
+    "Riley's flag.png",
+    "Opening reveal for Riley",
 ];
 export const AUDIO = Uint8Array.from(
     { length: 4096 },
@@ -36,6 +39,19 @@ export const MODEL_PART = Uint8Array.from(
 );
 export const MODEL_PART_HASH = "a".repeat(64);
 export const THUMBNAIL_HASH = "b".repeat(64);
+/** Painted silk artwork, a field image and a baked figure: recognizable runs of bytes */
+export const ARTWORK = Uint8Array.from(
+    { length: 3000 },
+    (_, i) => (i * 59 + 11) % 239,
+);
+export const FIELD_IMAGE = Uint8Array.from(
+    { length: 2000 },
+    (_, i) => (i * 61 + 13) % 233,
+);
+export const FIGURE = Uint8Array.from(
+    { length: 1500 },
+    (_, i) => (i * 67 + 17) % 229,
+);
 
 /** A show with names, notes, a tag, a cue, an unknown table, history and music in it */
 export async function makeShowWithSecrets(showPath: string) {
@@ -107,6 +123,21 @@ export async function makeShowWithSecrets(showPath: string) {
                 sourceUrl: "https://dana-models.example/riser",
                 attribution: "Made by Dana for Riley",
             }),
+        );
+        // Silk artwork (fork #973): the painted PNG and the imported file's name
+        db.prepare(
+            "INSERT INTO view3d_silk_artwork (name, data, width, height) VALUES (?, ?, 512, 256)",
+        ).run("Riley's flag.png", ARTWORK);
+        // A picture the user set as the field's backdrop
+        db.prepare(
+            "INSERT INTO field_properties (id, json_data, image) VALUES (1, '{}', ?) ON CONFLICT(id) DO UPDATE SET image = excluded.image",
+        ).run(FIELD_IMAGE);
+        // A performer figure baked from a model (a cache)
+        db.prepare(
+            'INSERT INTO performer_figures (fingerprint, image, layout) VALUES (?, ?, \'{"w":64,"h":64}\')',
+        ).run("d".repeat(64), FIGURE);
+        db.exec(
+            "INSERT INTO cinema_sequences (name) VALUES ('Opening reveal for Riley')",
         );
     } finally {
         db.close();

@@ -1,8 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
-import { transactionWithHistory } from "@/db-functions/history";
+import {
+    forEditAskedNow,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import { saveShapeRecipeInTransaction } from "@/db-functions/shapeRecipes";
+import type { DbConnection } from "@/db-functions/types";
 import { historyKeys } from "@/hooks/queries/useHistory";
 import {
     planCanvasEdit,
@@ -57,6 +61,7 @@ export function ungroupShape(
     const plan = planCanvasEdit();
     const beat = displayedBeat(useTimelineSelectionStore.getState());
     const isolated = useTimelineSelectionStore.getState().isolation?.timelineId;
+    const database = forEditAskedNow(db);
     return queueHistoryStep(async () => {
         try {
             if (!plan.ok) {
@@ -68,7 +73,7 @@ export function ungroupShape(
             // An edit saved just before may have given this page its own copy
             const stored = storedBox(box, beat);
             if (carriedOnto(plan, stored))
-                await markUngrouped(stored, plan, queryClient);
+                await markUngrouped(stored, plan, queryClient, database);
             else if (
                 isolated !== undefined &&
                 stored.recipe.timelineId !== isolated
@@ -79,7 +84,7 @@ export function ungroupShape(
                         "Ungroup this shape outside isolation: it comes from an earlier page",
                     ),
                 );
-            else await ungroupInPlace(stored, queryClient);
+            else await ungroupInPlace(stored, queryClient, database);
         } catch (e) {
             console.error("Couldn't ungroup the shape", e);
         }
@@ -94,6 +99,7 @@ async function markUngrouped(
     box: PlacedBox,
     plan: CanvasEditPlan,
     queryClient: QueryClient,
+    database: DbConnection,
 ): Promise<void> {
     await writePlacement(
         {
@@ -105,6 +111,8 @@ async function markUngrouped(
         queryClient,
         failure(),
         plan,
+        undefined,
+        database,
     );
     await timelinePositionsSettled();
     await placedBoxesRead();
@@ -114,9 +122,10 @@ async function markUngrouped(
 async function ungroupInPlace(
     box: PlacedBox,
     queryClient: QueryClient,
+    database: DbConnection,
 ): Promise<void> {
     try {
-        await transactionWithHistory(db, "ungroupShape", (tx) =>
+        await transactionWithHistory(database, "ungroupShape", (tx) =>
             saveShapeRecipeInTransaction({
                 tx,
                 timelineId: box.recipe.timelineId,

@@ -157,6 +157,8 @@ The mobile app payload and the performer appearance export read every page row. 
 
 After undo or redo the app jumps to a page and selects marchers based on page-row statements only, and several page-mode queries keep running in timeline mode. Make undo and redo navigate and select for timeline table changes, add the timeline query keys that the other packages introduce, and stop the page-mode fetches in timeline mode. Needs `test:history` cases.
 
+Since 2026-12-31 (project owner), undo and redo select the marchers that were selected when the edit was made, those it left where they stood included. The step remembers them in memory, never in the show file. The changed marchers are selected, as before, when the edit changed someone who wasn't selected (on any page), when an agent made it, or when it was made before the show was opened. The page is chosen as before.
+
 ### P7.14: Per-marcher-per-page appearance, rotation and notes
 
 - Owner: project owner (decision)
@@ -738,6 +740,7 @@ Facts that change how to read the PR #14 note above:
     - A home change: that marcher. An assignment: its marcher. A slot destination: the marcher in that slot.
     - A transition or shape: everyone assigned to it, unless the batch also changes that transition's assignments or destinations. Then those rows name the marchers.
   - **Which page to show:** the current page if the action changed it. Otherwise the earliest changed page (where a ripple or marcher add begins). The marchers changed on it are selected; with none, the selection is left alone.
+  - **Exception, a restored page (#1551, owner decision 2026-12-12):** when the action brings back exactly one page (undoing a single page delete, from the toast's Undo or Ctrl+Z, or redoing a page add), it shows that page, ahead of the current page and the earliest changed page. When it brings back several (undoing a bulk delete), the rule above applies: the earliest changed page. The rule keys on the page rows the action brought back, not on which command or button ran it. Redo of a single delete takes the page away again, so it follows the rule above: the page before it, which took its beats.
   - **Timeline mode never reads `marcher_pages` statements after an undo**, even when the action also replayed some (page ops still write them inside the ripple).
 - **Not changed, on purpose:**
   - `Canvas.tsx` keeps its `marcher_pages` queries: P5's fallback draws from them until the resolver is ready, and P7.10's path visuals depend on them.

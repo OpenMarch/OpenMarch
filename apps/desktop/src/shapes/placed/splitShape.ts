@@ -10,6 +10,8 @@ import {
     timelinePositionsSettled,
 } from "@/timeline/timelineCoordinateWrites";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
+import { db } from "@/global/database/db";
+import { forEditAskedNow } from "@/db-functions/history";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import {
     displayedBeat,
@@ -780,6 +782,7 @@ export function splitShape(
     const plan = planCanvasEdit();
     const beat = displayedBeat(useTimelineSelectionStore.getState());
     const isolated = useTimelineSelectionStore.getState().isolation?.timelineId;
+    const database = forEditAskedNow(db);
     return queueHistoryStep(async () => {
         try {
             if (!plan.ok) {
@@ -819,6 +822,8 @@ export function splitShape(
                 queryClient,
                 failure(),
                 plan,
+                undefined,
+                database,
             );
             await timelinePositionsSettled();
             await placedBoxesRead();

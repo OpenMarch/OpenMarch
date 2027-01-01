@@ -13,9 +13,9 @@ export interface PendingHistoryFocus {
     readonly pageId: number;
     readonly marcherIds: Set<number> | undefined;
     /**
-     * The selected page's box when it was the timeline's window as the action started (#1553):
-     * if the action goes to that same page and changes its size, its box at the new size is
-     * selected.
+     * The selected page's box when it was the timeline's window as the action started (#1553). If
+     * it still is once the action goes to its page, the same one at a new size or another one, that
+     * page's box is selected.
      */
     readonly pageBox?: SelectedPageBox;
     /** What the user had as the action began; a page or selection they choose since wins (#1547) */
@@ -36,7 +36,26 @@ export interface HistoryIssue {
     readonly pageId: number | undefined;
     /** The selected marchers' ids, sorted and joined */
     readonly selection: string;
+    /** The box an undo or redo had last selected then */
+    readonly wentTo: SelectedPageBox | undefined;
 }
+
+/** The page box an undo or redo last selected, as big as it was then */
+let lastWentTo: SelectedPageBox | undefined;
+
+/** An undo or redo selected this page box. */
+export const recordHistoryWentTo = (box: SelectedPageBox): void => {
+    lastWentTo = box;
+};
+
+/**
+ * The box an earlier undo or redo selected after this one was asked for, if one did: in a quick run
+ * of them, a later step can be under way before the one ahead of it has selected its page.
+ */
+export const historyWentToSince = (
+    issued: HistoryIssue,
+): SelectedPageBox | undefined =>
+    lastWentTo === issued.wentTo ? undefined : lastWentTo;
 
 export const useHistoryFocusStore = create<{
     readonly pendingFocus: PendingHistoryFocus | null;
@@ -48,6 +67,12 @@ export const setPendingHistoryFocus = (
     useHistoryFocusStore.setState((state) =>
         state.pendingFocus === pendingFocus ? state : { pendingFocus },
     );
+
+/** A show opens or closes: nothing an undo or redo asked for in another show carries into it. */
+export const forgetHistoryFocus = (): void => {
+    lastWentTo = undefined;
+    setPendingHistoryFocus(null);
+};
 
 /** Keys that only change what the next key does: pressing one alone isn't acting yet */
 const MODIFIER_KEYS = new Set([
@@ -107,6 +132,7 @@ export const issueHistoryAction = (): HistoryIssue => {
         escapes: userEscapes,
         pageId: getSelectedPage()?.id,
         selection: selectionKey(),
+        wentTo: lastWentTo,
     };
 };
 
