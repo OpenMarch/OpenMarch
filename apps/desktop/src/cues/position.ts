@@ -24,11 +24,7 @@ import {
     type CueValue,
     type PerformerCarry,
 } from "@openmarch/core";
-import type {
-    DatabaseCue,
-    ModifiedCueArgs,
-    NewCueArgs,
-} from "@/db-functions/cues";
+import type { DatabaseCue, ModifiedCueArgs } from "@/db-functions/cues";
 import {
     guardMoveOf,
     guardPositionOf,
@@ -47,6 +43,7 @@ import {
     editedPerformers,
     emptyPlan,
     landOn,
+    planInSteps,
     sameCueKind,
     type CueChange,
     type EquipmentSet,
@@ -1101,53 +1098,24 @@ export function planPositionSets({
     labelFor: (marcherIds: readonly number[]) => string | null;
     relabelFor?: (marcherIds: readonly number[]) => string | null;
 }): EquipmentSet {
-    let now: DatabaseCue[] = [...cues];
-    const made: NewCueArgs[] = [];
-    for (const { marcherIds, length } of groups) {
-        const step = planPositionSet({
-            cues: now,
-            valueId,
-            turns,
-            marcherIds,
-            beatId,
-            length,
-            labelFor,
-            relabelFor,
-        });
-        const gone = new Set(step.deletedCueIds);
-        const changed = new Map(step.modifiedCues.map((m) => [m.id, m]));
-        now = now
-            .filter((c) => !gone.has(c.id))
-            .map((c) => {
-                const change = changed.get(c.id);
-                return change
-                    ? {
-                          ...c,
-                          marcherIds: [...(change.marcherIds ?? c.marcherIds)],
-                          label:
-                              change.label === undefined
-                                  ? c.label
-                                  : change.label,
-                      }
-                    : c;
-            });
-        // groups differ in length, so a later one never joins a cue an earlier one made
-        made.push(...step.newCues);
-    }
-    const plan = emptyPlan();
-    const after = new Map(now.map((c) => [c.id, c]));
-    for (const cue of cues) {
-        const next = after.get(cue.id);
-        if (!next) plan.deletedCueIds.push(cue.id);
-        else if (next.marcherIds.join() !== cue.marcherIds.join())
-            plan.modifiedCues.push({
-                id: cue.id,
-                marcherIds: next.marcherIds,
-                label: next.label,
-            });
-    }
-    plan.newCues.push(...made);
-    return plan;
+    // groups differ in length, so each makes a cue of its own
+    return planInSteps(
+        cues,
+        groups.map(
+            ({ marcherIds, length }) =>
+                (now) =>
+                    planPositionSet({
+                        cues: now,
+                        valueId,
+                        turns,
+                        marcherIds,
+                        beatId,
+                        length,
+                        labelFor,
+                        relabelFor,
+                    }),
+        ),
+    );
 }
 
 /** Whether a performer's lasting cue on `count` is a spin that keeps going, under any toss too. */

@@ -35,13 +35,16 @@ import type { FieldEditor } from "@/field/editor/fieldEditor";
 import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
+    LOWER_BODY_KEYS,
     POSITION_KEYS,
     equipmentActionOf,
+    lowerBodyActionOf,
     positionActionOf,
     selectFamilyActionOf,
     selectHoldingActionOf,
     type ActionId,
     type EquipmentItemKey,
+    type LowerBodyKey,
 } from "@/shortcuts/definitions";
 import { equipmentCatalog } from "@openmarch/core";
 import { itemKeyOf } from "@/cues/equipmentItems";
@@ -325,6 +328,21 @@ const POSITION_ENTRIES = POSITION_KEYS.map((key) => ({
 }));
 
 /**
+ * Lower body: what the selection's legs do from the playhead. The dance positions, each lunge and
+ * the kneel's ways are a list of their own; standing and the pliés are at the top.
+ */
+const LOWER_BODY_LISTS = [
+    { name: "position", prefix: "position" },
+    { name: "lunge", prefix: "lunge" },
+    { name: "barLunge", prefix: "barLunge" },
+    { name: "kneel", prefix: "kneel" },
+    { name: "rondDeJambe", prefix: "rond" },
+].map(({ name, prefix }) => ({
+    name,
+    keys: LOWER_BODY_KEYS.filter((key) => key.startsWith(prefix)),
+}));
+
+/**
  * The entries that say why they're ticked when their handler gives a reason (a position a toss was
  * caught in, which no cue set). The other ticked entries only show the tick: their handlers'
  * reasons say no more than that (a hold style in effect)
@@ -339,6 +357,7 @@ const EQUIPMENT_ACTIONS: readonly ActionId[] = [
     ...FAMILY_MENUS.flatMap((m) => m.set),
     NOTHING,
     ...POSITION_ENTRIES.map((e) => e.id),
+    ...LOWER_BODY_KEYS.map(lowerBodyActionOf),
     ...FACING_DIRECTIONS,
     ...FACING_TURNS,
     ...VISIBLE_ACTIONS,
@@ -421,6 +440,7 @@ const CHECKABLE: ReadonlySet<ActionId> = new Set([
     NOTHING,
     ...FAMILY_MENUS.flatMap((m) => m.set),
     ...POSITION_ENTRIES.map((e) => e.id),
+    ...LOWER_BODY_KEYS.map(lowerBodyActionOf),
 ]);
 
 /** A mode's menu: no wider than its words */
@@ -603,6 +623,9 @@ export default function FieldContextMenu({
             (EQUIPMENT_ITEM_KEYS as readonly string[]).includes(key),
         )
         .map((key) => ({ id: equipmentActionOf(key), key }));
+    /** A shape by its short name: under Lunge, only the way it goes */
+    const lowerBodyEntry = (key: LowerBodyKey) =>
+        entry(lowerBodyActionOf(key), "", t(`cues.lowerBodyMenu.${key}`));
     /**
      * One entry: checked (in effect), runnable, greyed out with its reason behind a ?, or nothing
      * when it can't run and can't say why (#1039). In a path's menu it has the mode's icon, and a
@@ -999,6 +1022,28 @@ export default function FieldContextMenu({
                                         {positionEntries(true)}
                                     </SubMenu>
                                 )}
+                                <SubMenu
+                                    testId="field-menu-lower-body"
+                                    label={t("field.menu.lowerBody")}
+                                >
+                                    {lowerBodyEntry("stand")}
+                                    {lowerBodyEntry("demiPlie")}
+                                    {lowerBodyEntry("grandPlie")}
+                                    <DropdownMenu.Separator
+                                        className={MENU_SEPARATOR_CLASS}
+                                    />
+                                    {LOWER_BODY_LISTS.map(({ name, keys }) => (
+                                        <SubMenu
+                                            key={name}
+                                            testId={`field-menu-lower-body-${name}`}
+                                            label={t(
+                                                `cues.lowerBodyValue.${name}`,
+                                            )}
+                                        >
+                                            {keys.map(lowerBodyEntry)}
+                                        </SubMenu>
+                                    ))}
+                                </SubMenu>
                                 <SubMenu
                                     testId="field-menu-facing"
                                     label={t("field.menu.facing")}

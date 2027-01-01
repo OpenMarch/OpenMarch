@@ -23,8 +23,11 @@ import {
 import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
+    LOWER_BODY_KEYS,
     POSITION_KEYS,
+    lowerBodyActionOf,
     positionActionOf,
+    type LowerBodyKey,
     type PositionKey,
     equipmentActionOf,
     selectFamilyActionOf,
@@ -187,6 +190,29 @@ function useSetPosition(
     );
 }
 
+/**
+ * One Lower body action: on with performers selected at a count, ticked when they're all in that
+ * shape already. It fits everyone, whatever they hold.
+ */
+function useSetLowerBody(
+    key: LowerBodyKey,
+    commands: CueCommands,
+    isPlaying: boolean,
+) {
+    const checked = commands.lowerBodyAlready(key);
+    const why = setReason(
+        commands,
+        isPlaying,
+        false,
+        "cues.reason.pausedLowerBody",
+    );
+    useActionHandler(lowerBodyActionOf(key), () => commands.setLowerBody(key), {
+        enabled: why === undefined && !checked,
+        checked,
+        disabledReason: checked ? undefined : why,
+    });
+}
+
 /** Every Equipment action, by what it sets: each catalog item, their own instrument, nothing. */
 const SET_CHOICES = ["usual", ...EQUIPMENT_ITEM_KEYS, "none"] as const;
 
@@ -254,7 +280,9 @@ function cueReason(
         return tolgee.t(
             commands.cue?.type === "position"
                 ? "cues.reason.pausedPosition"
-                : "cues.reason.paused",
+                : commands.cue?.type === "posture"
+                  ? "cues.reason.pausedLowerBody"
+                  : "cues.reason.paused",
         );
     if (!commands.cue) return tolgee.t("cues.reason.noCue");
     return undefined;
@@ -476,6 +504,9 @@ export function useCueActionHandlers() {
     for (const key of POSITION_KEYS)
         // eslint-disable-next-line react-hooks/rules-of-hooks -- POSITION_KEYS never changes
         useSetPosition(key, commands, isPlaying);
+    for (const key of LOWER_BODY_KEYS)
+        // eslint-disable-next-line react-hooks/rules-of-hooks -- LOWER_BODY_KEYS never changes
+        useSetLowerBody(key, commands, isPlaying);
     useSetVisible("hideFromPlayhead", false, commands, isPlaying);
     useSetVisible("showFromPlayhead", true, commands, isPlaying);
     const facingCue = commands.cue?.type === "facing";
@@ -593,9 +624,12 @@ export function useCueActionHandlers() {
             positionWhy ??
             (natural === null ? tolgee.t("cues.reason.noNatural") : undefined),
     });
+    // How long the way into a position or a lower body shape takes
+    const lowerBodyCue = commands.cue?.type === "posture" ? commands.cue : null;
+    const changingCue = positionCue ?? lowerBodyCue;
     const changes =
-        positionCue !== null &&
-        cueLibraryValue(positionCue.value)?.defaultTransition !== undefined;
+        changingCue !== null &&
+        cueLibraryValue(changingCue.value)?.defaultTransition !== undefined;
     useActionHandler(
         "cueChangeOver",
         (args) => {
@@ -609,14 +643,20 @@ export function useCueActionHandlers() {
         {
             enabled: editable && changes,
             disabledReason:
-                positionWhy ??
-                (changes ? undefined : tolgee.t("cues.reason.tossCuts")),
+                (lowerBodyCue ? cueWhy : positionWhy) ??
+                (changes
+                    ? undefined
+                    : tolgee.t(
+                          lowerBodyCue
+                              ? "cues.reason.rondCuts"
+                              : "cues.reason.tossCuts",
+                      )),
         },
     );
     const lasting = commands.cue?.length === null;
-    // A toss or spin always has a length (#1297)
+    // A toss, a flourish and a rond de jambe always have a length (#1297)
     const momentaryOnly =
-        positionCue !== null && isMomentaryOnly(positionCue.value);
+        changingCue !== null && isMomentaryOnly(changingCue.value);
     // Facing cues are lasting only (#993), and Visible cues (#1245)
     const lastingOnly = facingCue
         ? tolgee.t("cues.reason.facingLasting")
@@ -628,7 +668,13 @@ export function useCueActionHandlers() {
         checked: editable && lasting,
         disabledReason:
             cueWhy ??
-            (momentaryOnly ? tolgee.t("cues.reason.momentaryOnly") : undefined),
+            (momentaryOnly
+                ? tolgee.t(
+                      lowerBodyCue
+                          ? "cues.reason.rondMomentary"
+                          : "cues.reason.momentaryOnly",
+                  )
+                : undefined),
     });
     useActionHandler(
         "cueMakeMomentary",

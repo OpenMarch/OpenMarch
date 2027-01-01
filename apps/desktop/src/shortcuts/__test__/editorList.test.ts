@@ -134,7 +134,7 @@ describe("row families", () => {
         }
     });
 
-    it("takes the equipment rows from the catalog: every Equipment, Position and Select-holding action, and no other", () => {
+    it("takes the equipment rows from the catalog: every Equipment, Position, Lower body and Select-holding action, and no other", () => {
         const members = new Set(
             ROW_FAMILIES.flatMap((family) =>
                 family.id === "nudgeSizes" ? [] : family.members,
@@ -144,6 +144,7 @@ describe("row families", () => {
             (id) =>
                 id.startsWith("selectHolding") ||
                 /^position[A-Z]/.test(id) ||
+                /^lowerBody[A-Z]/.test(id) ||
                 (id.startsWith("equipment") &&
                     getActionDefinition(id).category === "batchEdit"),
         );

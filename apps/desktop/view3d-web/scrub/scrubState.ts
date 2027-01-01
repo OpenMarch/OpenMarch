@@ -5,11 +5,7 @@
  * bakes and plays the rows a show would.
  */
 import {
-    bodyWorkOf,
-    NO_BODY_WORK,
-    type BodyWork,
-} from "@/view3d/core/guard/bodyWork";
-import {
+    cueLibraryValue,
     CUE_ALIAS_SETTINGS,
     currentCueValueId,
     type CueSegment,
@@ -44,6 +40,24 @@ import {
     planHornChannel,
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
+import { loweredEvents } from "@/view3d/core/guard/lowered";
+import {
+    planLowerBody,
+    type LowerBodyPlan,
+} from "@/view3d/core/marchers/lowerBody";
+import type { MarcherPlan } from "@/view3d/core/marchers/planner";
+
+/** The Lower body values, by the end of their ids. */
+export const LEGS = [
+    "neutral",
+    "position",
+    "plie",
+    "kneel",
+    "lunge",
+    "barLunge",
+    "rondDeJambe",
+] as const;
+export type Legs = (typeof LEGS)[number];
 
 export const FEET = ["stand", "inPlace", "forward"] as const;
 export type Feet = (typeof FEET)[number];
@@ -89,6 +103,12 @@ export interface ScrubState {
     t: number;
     view: View;
     feet: Feet;
+    /** What the lower body holds, for a performer who stands. */
+    legs: Legs;
+    /** Its settings, as `direction:135,foot:left`; the value's own defaults for the rest. */
+    legsSet: string;
+    /** The count from the first click a Lower body cue brings it in on; null for in it all along. */
+    legsAt: number | null;
     step: number;
     zoom: Zoom;
 }
@@ -186,6 +206,12 @@ export function parseState(search: string): ScrubState {
         t: numberOr(q.get("t"), 0, -16, 128),
         view: pick(VIEWS, q.get("view"), "both"),
         feet: pick(FEET, q.get("feet"), "stand"),
+        legs: pick(LEGS, q.get("legs"), "neutral"),
+        legsSet: q.get("legsSet") ?? "",
+        legsAt:
+            q.get("legsAt") === null
+                ? null
+                : numberOr(q.get("legsAt"), 0, -4, 64),
         step: q.get("step") === "0.25" ? 0.25 : 0.5,
         zoom: pick(ZOOMS, q.get("zoom"), "fit"),
     };
@@ -207,6 +233,9 @@ export function stateSearch(s: ScrubState): string {
     if (s.again !== null) q.set("again", String(s.again));
     if (s.then !== null) q.set("then", s.then);
     if (s.feet !== "stand") q.set("feet", s.feet);
+    if (s.legs !== "neutral") q.set("legs", s.legs);
+    if (s.legsSet !== "") q.set("legsSet", s.legsSet);
+    if (s.legsAt !== null) q.set("legsAt", String(s.legsAt));
     if (s.step !== 0.5) q.set("step", String(s.step));
     if (s.zoom !== "fit") q.set("zoom", s.zoom);
     return `?${q.toString()}`;
@@ -267,8 +296,8 @@ export interface ScrubPlan {
      * again, with `again`), named as the piece names them.
      */
     events: HornEvent[];
-    /** What the legs do about its moves, for a performer who stands (`bodyWorkOf`). */
-    legs: BodyWork;
+    /** What the legs do, for a performer who stands (`planLowerBody`); null for nothing. */
+    legs: LowerBodyPlan | null;
     /** The first and last count the page scrubs, from the first click. */
     start: number;
     end: number;
@@ -309,6 +338,9 @@ type PlanInput = Pick<
     | "then"
     | "bpm"
     | "feet"
+    | "legs"
+    | "legsSet"
+    | "legsAt"
 >;
 
 /** The cue value that names hold `ref`: a guard position's, or the horn value of a hold state. */
@@ -451,7 +483,7 @@ function movePlan(
     move: GuardMove,
     from: HoldRef,
     to: HoldRef,
-): ScrubPlan {
+): BasePlan {
     const length = playedLength(move, s.length);
     const secondsPerCount = 60 / s.bpm;
     const segments = moveSegments(s, BUILTIN + move.id, length, from, to);
@@ -492,7 +524,6 @@ function movePlan(
         kind: "move",
         piece: s.piece,
         events,
-        legs: bodyWorkOf(events, s.piece, (c) => c * secondsPerCount),
         start,
         end,
         move,
@@ -507,8 +538,94 @@ function movePlan(
 export const eventAt = (plan: ScrubPlan, t: number): HornEvent =>
     plan.events[hornEventAt(plan.events, BASE_COUNT + t)];
 
-/** The events and scrub range of `s`. */
+/** The marching plan of a performer who stands on their dot. */
+export const STANDS = [
+    { kind: "rest", clip: "attention", count: 0 },
+] as unknown as MarcherPlan["events"];
+
+const STANDING = `${BUILTIN}posture.neutral`;
+
+/** The Lower body segments of `s` as the compile gives them, and the counts its cue's change spans. */
+function legsSegments(s: PlanInput): { segments: CueSegment[]; span: number } {
+    const value = `${BUILTIN}posture.${s.legs}`;
+    const settings = Object.fromEntries(
+        s.legsSet
+            .split(",")
+            .map((part) => part.split(":"))
+            .filter((part) => part.length === 2),
+    ) as Record<string, string>;
+    const span = (cueLibraryValue(value)?.defaultTransition ?? 2) - 1;
+    const segment = (
+        from: number,
+        to: number,
+        kind: CueSegment["kind"],
+        v: string,
+        cueId: number | null,
+    ): CueSegment => ({
+        from,
+        to,
+        kind,
+        value: v,
+        label: "",
+        settings,
+        cueId,
+    });
+    if (s.legs === "rondDeJambe") {
+        const at = BASE_COUNT + (s.legsAt ?? 0);
+        const end = at + s.length;
+        return {
+            segments: [
+                segment(0, at, "lasting", STANDING, null),
+                segment(at, end, "momentary", value, 9),
+                segment(end, 512, "lasting", STANDING, null),
+            ],
+            span: 0,
+        };
+    }
+    if (s.legsAt === null)
+        return { segments: [segment(0, 512, "lasting", value, 9)], span };
+    const at = BASE_COUNT + s.legsAt;
+    return {
+        segments: [
+            segment(0, at - span, "lasting", STANDING, null),
+            segment(at - span, at, "transition", value, 9),
+            segment(at, 512, "lasting", value, 9),
+        ],
+        span,
+    };
+}
+
+/** The events and scrub range of `s`, and what the legs do meanwhile. */
 export function planOf(s: PlanInput): ScrubPlan {
+    const plan = armsPlan(s);
+    if (s.feet !== "stand") return { ...plan, legs: null };
+    const { segments, span } = legsSegments(s);
+    const legs = planLowerBody(
+        plan.events,
+        s.piece,
+        (c) => (c * 60) / s.bpm,
+        s.legs === "neutral" ? null : { segments, events: STANDS, lead: 0 },
+    );
+    if (s.legs === "neutral") return { ...plan, legs };
+    const rond = s.legs === "rondDeJambe";
+    const at = rond ? (s.legsAt ?? 0) : s.legsAt;
+    return {
+        ...plan,
+        legs,
+        events: [...loweredEvents(plan.events, s.piece, legs?.postures ?? [])],
+        // the change into the posture too
+        start: at === null ? plan.start : Math.min(plan.start, at - span),
+        end:
+            at === null
+                ? plan.end
+                : Math.max(plan.end, at + (rond ? s.length : 1)),
+    };
+}
+
+type BasePlan = Omit<ScrubPlan, "legs">;
+
+/** The events and scrub range of `s`, standing. */
+function armsPlan(s: PlanInput): BasePlan {
     const from = familyRef(s.piece, s.from);
     const move = guardMoveIn(s.move, s.piece);
     if (move)
@@ -526,7 +643,6 @@ export function planOf(s: PlanInput): ScrubPlan {
     const base = {
         piece: s.piece,
         move: null,
-        legs: NO_BODY_WORK,
         sample: () => null,
         toss: null,
         peak: null,

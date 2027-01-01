@@ -13,6 +13,9 @@
 // (0: on the count of its catch).
 // --then is a momentary position after the move: two counts of it, from two counts after the move
 // ends.
+// --legs position|plie|kneel|lunge|barLunge|rondDeJambe puts the lower body there, --legs-set its
+// settings (direction:135,foot:left); --legs-at is the count a cue brings it in on (without it, they
+// are in it all along).
 // --to is the position a spin settles into, when another arrives as its cue ends.
 // --zoom close frames the hands, from the hips to a raised hand, instead of the whole move.
 // --step 0.25 shoots quarter counts; --start and --end (counts from the first click) cut the range.
@@ -58,6 +61,9 @@ if (opt("to")) query.set("to", opt("to"));
 if (turns) query.set("turns", turns);
 if (opt("again")) query.set("again", opt("again"));
 if (opt("then")) query.set("then", opt("then"));
+if (opt("legs")) query.set("legs", opt("legs"));
+if (opt("legs-set")) query.set("legsSet", opt("legs-set"));
+if (opt("legs-at")) query.set("legsAt", opt("legs-at"));
 
 let server = null;
 let base = opt("url");

@@ -95,13 +95,14 @@ export function useLongPressMenu(
 
 /**
  * Why a Position cue's bar doesn't play whole here, and what to do about it: no time to prepare,
- * too short for one turn, or nobody in it holds what it needs. Null for a bar that plays. The
- * bar's tooltip and its menu both say it: a finger has no tooltip.
+ * too short for one turn, nobody in it holds what it needs, or (a Lower body cue) they march all
+ * through it. Null for a bar that plays. The bar's tooltip and its menu both say it: a finger has no tooltip.
  */
 export function pieceProblem(
-    piece: Pick<LanePiece, "prep" | "short" | "unfit">,
+    piece: Pick<LanePiece, "prep" | "short" | "unfit" | "marching">,
     t: (key: string, params?: Record<string, number>) => string,
 ): string | null {
+    if (piece.marching) return t("cues.lane.marching");
     if (piece.prep === 0.5) return t("cues.lane.noPrepHalf");
     if (piece.prep === 0.75) return t("cues.lane.noPrepThreeQuarters");
     if (piece.prep !== undefined)

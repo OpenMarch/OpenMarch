@@ -22,6 +22,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: true, shown: true },
             equipment: { inShow: false, shown: false },
             position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -37,6 +38,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: false, shown: false },
             equipment: { inShow: true, shown: true },
             position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -58,6 +60,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: true, shown: false },
             equipment: { inShow: true, shown: false },
             position: { inShow: false, shown: false },
+            posture: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
             visible: { inShow: false, shown: false },
         });
@@ -88,6 +91,7 @@ describe("the Lanes menu (#992)", () => {
         ).toEqual([
             // Position is how equipment is held: the same family (ADR 0015 D-3)
             ["cues.laneFamily.equipment", ["equipment", "position"]],
+            ["cues.laneFamily.lowerBody", ["posture"]],
             ["cues.laneFamily.facing", ["facing"]],
             ["cues.laneFamily.visible", ["visible"]],
         ]);
@@ -100,6 +104,7 @@ describe("the Lanes menu (#992)", () => {
                 cueCounts: counts([
                     ["equipment", 1],
                     ["position", 4],
+                    ["posture", 1],
                     ["facing", 2],
                     ["visible", 1],
                 ]),
@@ -112,6 +117,7 @@ describe("the Lanes menu (#992)", () => {
             "moves",
             "equipment",
             "position",
+            "posture",
             "facing",
             "visible",
         ]);

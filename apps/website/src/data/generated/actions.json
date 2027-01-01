@@ -707,6 +707,11 @@
         "category": "timeline",
         "bindings": []
     },
+    "toggleLowerBodyLane": {
+        "label": "Show or hide the Lower body lane",
+        "category": "timeline",
+        "bindings": []
+    },
     "cueTossNumber": {
         "label": "Set toss number…",
         "category": "batchEdit",
@@ -718,7 +723,7 @@
         "bindings": []
     },
     "cueChangeOver": {
-        "label": "Set how long the position change takes…",
+        "label": "Set how long the change takes…",
         "category": "batchEdit",
         "bindings": []
     },
@@ -4258,6 +4263,176 @@
     },
     "positionSwingToss": {
         "label": "Position: Swing flag toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyStand": {
+        "label": "Lower body: Standing",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition1": {
+        "label": "Lower body: 1st position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition2": {
+        "label": "Lower body: 2nd position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition3": {
+        "label": "Lower body: 3rd position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition4": {
+        "label": "Lower body: 4th position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition5": {
+        "label": "Lower body: 5th position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyPosition6": {
+        "label": "Lower body: 6th position",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyDemiPlie": {
+        "label": "Lower body: Plié",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyGrandPlie": {
+        "label": "Lower body: Grand plié",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeForward": {
+        "label": "Lower body: Lunge forward",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeForwardLeft": {
+        "label": "Lower body: Lunge forward left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeLeft": {
+        "label": "Lower body: Lunge left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeBackLeft": {
+        "label": "Lower body: Lunge back left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeBack": {
+        "label": "Lower body: Lunge back",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeBackRight": {
+        "label": "Lower body: Lunge back right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeRight": {
+        "label": "Lower body: Lunge right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyLungeForwardRight": {
+        "label": "Lower body: Lunge forward right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeForward": {
+        "label": "Lower body: Bar lunge forward",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeForwardLeft": {
+        "label": "Lower body: Bar lunge forward left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeLeft": {
+        "label": "Lower body: Bar lunge left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeBackLeft": {
+        "label": "Lower body: Bar lunge back left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeBack": {
+        "label": "Lower body: Bar lunge back",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeBackRight": {
+        "label": "Lower body: Bar lunge back right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeRight": {
+        "label": "Lower body: Bar lunge right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyBarLungeForwardRight": {
+        "label": "Lower body: Bar lunge forward right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyKneelForward": {
+        "label": "Lower body: Kneel",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyKneelForwardLeft": {
+        "label": "Lower body: Kneel forward left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyKneelLeft": {
+        "label": "Lower body: Kneel left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyKneelRight": {
+        "label": "Lower body: Kneel right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyKneelForwardRight": {
+        "label": "Lower body: Kneel forward right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyRondOut": {
+        "label": "Lower body: Rond de jambe outward",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyRondIn": {
+        "label": "Lower body: Rond de jambe inward",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyRondOutAir": {
+        "label": "Lower body: Rond de jambe outward, in the air",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "lowerBodyRondInAir": {
+        "label": "Lower body: Rond de jambe inward, in the air",
         "category": "batchEdit",
         "bindings": []
     }

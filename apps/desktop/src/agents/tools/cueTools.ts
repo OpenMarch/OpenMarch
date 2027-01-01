@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { CUE_TYPES, VISIBLE_OFF, VISIBLE_ON } from "@openmarch/core";
+import {
+    CUE_TYPES,
+    cueLibraryValue,
+    cueSettings,
+    VISIBLE_OFF,
+    VISIBLE_ON,
+} from "@openmarch/core";
 import tolgee from "@/global/singletons/Tolgee";
 import { db, schema } from "@/global/database/db";
 import { refuse } from "@/commands/runCommand";
@@ -7,6 +13,7 @@ import { getCues, type DatabaseCue } from "@/db-functions/cues";
 import { getShowAssets } from "@/db-functions/showAssets";
 import { turnCounts } from "@/cues/cueEdges";
 import { itemKeyOf } from "@/cues/equipmentItems";
+import { lowerBodyValueName } from "@/cues/lowerBody";
 import { positionKeyOf, tossNumberOf } from "@/cues/position";
 import { showFlags } from "@/showAssets/flags";
 import { readShowTiming } from "@/timeline/showTiming";
@@ -36,7 +43,7 @@ const listParams = z
             .enum(CUE_TYPES as unknown as [string, ...string[]])
             .optional()
             .describe(
-                "Only cues of this type. equipment, facing and visible are the ones agents set; position (how they hold or move what they hold, such as rifle.rightFlat or rifle.toss) you can move, lengthen and delete, not set; the others are listed with their stored value.",
+                "Only cues of this type. equipment, facing and visible are the ones agents set; position (how they hold or move what they hold, such as rifle.rightFlat or rifle.toss) and posture (their lower body: position, plie, lunge, barLunge, kneel, rondDeJambe or neutral for standing) you can move, lengthen and delete, not set; the others are listed with their stored value.",
             ),
         performers: z
             .array(idSchema("m"))
@@ -60,7 +67,7 @@ const cueSchema = z
         /**
          * Equipment: a catalog key, usual, none or a flag's `library:` value; Facing: front, back,
          * side1, side2, travel, turn_left, turn_right or degrees; Visible: true or false; Position:
-         * its key ("rifle.toss"); else stored
+         * its key ("rifle.toss"); posture: its name ("lunge"); else stored
          */
         value: z.union([z.string(), z.number(), z.boolean()]),
         lasting: z.boolean(),
@@ -70,6 +77,11 @@ const cueSchema = z
         turn_counts: z.number().nullable(),
         /** A numbered toss's number (a 5 is 5); null for every other cue */
         toss_number: z.number().nullable(),
+        /**
+         * A lower body cue's settings, such as a lunge's direction in degrees from the way they
+         * face (90 to their left); null for other types
+         */
+        lower_body: z.record(z.string(), z.unknown()).nullable(),
         at: z
             .object({
                 beat: z.number(),
@@ -120,6 +132,8 @@ export function agentValueOf(cue: DatabaseCue): string | number | boolean {
         case "position":
             // An id the library has renamed reads as its new key
             return positionKeyOf(cue.value) ?? cue.value;
+        case "posture":
+            return lowerBodyValueName(cue.value) ?? cue.value;
         default:
             return cue.value;
     }
@@ -161,6 +175,10 @@ const listedCue = (cue: DatabaseCue, moment: CueMoment) => ({
     length: cue.length,
     turn_counts: cue.type === "facing" ? turnCounts(cue.transition) : null,
     toss_number: cue.type === "position" ? tossNumberOf(cue) : null,
+    lower_body:
+        cue.type === "posture"
+            ? cueSettings(cueLibraryValue(cue.value), cue.settings)
+            : null,
     at: {
         beat: moment.beat,
         page_id: moment.pageId === null ? null : encodeId("pg", moment.pageId),

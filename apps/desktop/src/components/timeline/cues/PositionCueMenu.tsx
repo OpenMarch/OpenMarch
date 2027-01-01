@@ -13,7 +13,6 @@
  *
  * Both run the cue commands (`useCueCommands`), which act on the picked cue: the menu's.
  */
-import { useEffect, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
@@ -39,6 +38,7 @@ import {
     tossTurnsField,
 } from "@/cues/position";
 import type { EditorCues } from "@/cues/useShowCues";
+import { CueNumberField } from "./CueNumberField";
 
 /** Change to ›: the values that fit the cue's performers, positions then spins and tosses */
 export function PositionValueMenu({
@@ -116,10 +116,8 @@ export function PositionValueMenu({
 }
 
 /**
- * A numbered toss's number, typed. Nothing for a cue whose value takes no number. What's typed is
- * kept whole and inside the value's range (`cueSettingNumber`); text that isn't a number goes
- * back to the number it has. Written on Enter, on leaving the field, and when the menu closes
- * with a number still typed (a click outside closes it without a blur).
+ * A numbered toss's number, typed, kept whole and inside the value's range (`cueSettingNumber`).
+ * Nothing for a cue whose value takes no number.
  */
 export function TossNumberField({
     cue,
@@ -132,85 +130,22 @@ export function TossNumberField({
     const { t } = useTranslate();
     const field = tossTurnsField(cue.value);
     const number = tossNumberOf(cue);
-    const [text, setText] = useState(String(number ?? ""));
-    const input = useRef<HTMLInputElement>(null);
-    /** The number the typed text means, or null when it isn't one */
-    const typed = (value: string): number | null => {
-        const trimmed = value.trim();
-        return !field || trimmed === "" || !Number.isFinite(Number(trimmed))
-            ? null
-            : cueSettingNumber(field, trimmed);
-    };
-    // What closing would still have to write: the typed number, until it's written
-    const pending = useRef<number | null>(null);
-    pending.current = typed(text);
-    const written = useRef(number);
-    const commit = (next: number | null) => {
-        if (reason !== null || next === null || next === written.current)
-            return;
-        written.current = next;
-        latestCueCommands()?.setTossNumber(next);
-    };
-    // The number written (or changed elsewhere) is what the field shows, the cursor staying in
-    // it. So is it when the show starts playing: a number still being typed is dropped
-    useEffect(() => {
-        written.current = number;
-        setText(String(number ?? ""));
-    }, [number, reason]);
-    const onClose = useRef(commit);
-    onClose.current = commit;
-    useEffect(() => () => onClose.current(pending.current), []);
     if (!field || number === null) return null;
-    const write = () => {
-        const next = typed(text);
-        setText(String(next ?? number));
-        commit(next);
-    };
     return (
-        <div className="flex items-center gap-8 pr-8">
-            <MenuItemWithReason
-                testId="cue-menu-toss-number-row"
-                reason={reason}
-                reasonTestId="cue-menu-toss-number-reason"
-                // Enter on the row (the arrow keys reach it) goes into the field
-                onSelect={(event) => {
-                    event.preventDefault();
-                    input.current?.focus();
-                    input.current?.select();
-                }}
-                className={`${MENU_ITEM_CLASS} min-w-0 flex-1`}
-            >
-                <span className="flex flex-col">
-                    {t("cues.lane.tossNumber")}
-                    <span className="text-sub text-text-subtitle">
-                        {t("cues.lane.tossRange", {
-                            min: field.min ?? 1,
-                            max: field.max ?? 10,
-                        })}
-                    </span>
-                </span>
-            </MenuItemWithReason>
-            <input
-                ref={input}
-                disabled={reason !== null}
-                data-testid="cue-menu-toss-number"
-                aria-label={t("cues.lane.tossNumber")}
-                type="number"
-                inputMode="numeric"
-                min={field.min}
-                max={field.max}
-                step={field.whole ? 1 : "any"}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onBlur={write}
-                // Typing stays in the field: the menu's own keys (type-ahead) would take it
-                onKeyDown={(e) => {
-                    if (e.key === "Escape") return;
-                    e.stopPropagation();
-                    if (e.key === "Enter") write();
-                }}
-                className="rounded-6 border-stroke bg-fg-2 text-body touch:h-44 h-26 w-64 border px-8 text-right disabled:opacity-50"
-            />
-        </div>
+        <CueNumberField
+            testId="cue-menu-toss-number"
+            label={t("cues.lane.tossNumber")}
+            hint={t("cues.lane.tossRange", {
+                min: field.min ?? 1,
+                max: field.max ?? 10,
+            })}
+            value={number}
+            min={field.min}
+            max={field.max}
+            step={field.whole ? 1 : "any"}
+            parse={(text) => cueSettingNumber(field, text)}
+            write={(turns) => latestCueCommands()?.setTossNumber(turns)}
+            reason={reason}
+        />
     );
 }

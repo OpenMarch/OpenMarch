@@ -125,3 +125,8 @@ ends. `--step 0.25` shoots quarter counts, `--start` and `--end` cut the range,
 sets a frame's size, and `--url` uses a page that is already being served
 instead of serving it for the run. `--move` also takes a position, and `--to`
 is the position a spin settles into when it is not the one underneath.
+
+`--legs lunge` puts the lower body in a shape (`position`, `plie`, `kneel`,
+`lunge`, `barLunge`, `rondDeJambe`) and `--legs-set direction:135,foot:left`
+gives its settings. They are in it all along, or with `--legs-at 0` go into it
+on that count.

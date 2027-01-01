@@ -42,7 +42,11 @@ import {
     resolveSites,
 } from "@/view3d/core/marchers/planner";
 import type { HeightClass } from "@/view3d/core/marchers/looks";
-import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
+import {
+    marcherCueInputs,
+    samePlannerCues,
+    type MarcherCueInputs,
+} from "@/view3d/core/marchers/cueInputs";
 import { eyesFrontYaw } from "@/view3d/core/marchers/facing";
 import type {
     DirectionChange,
@@ -57,13 +61,12 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
 import {
-    bodyWorkAt,
-    hasBodyWork,
-    isStanding,
-    standingShare,
-    type BodyWork,
-    type BodyWorkClip,
-} from "@/view3d/core/guard/bodyWork";
+    bodyOfLegs,
+    legPoseAt,
+    type LegRow,
+    type LowerBodyPlan,
+} from "@/view3d/core/marchers/lowerBody";
+import type { BodyPose } from "@/view3d/core/marchers/postures";
 import { hornPlay, silkInPlaneAt, workBehind } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import type { ChannelRow } from "@/view3d/render/bakeLayout";
@@ -80,8 +83,14 @@ import type { LiveSiteIndex, SiteRef } from "./liveSites";
 export interface HornSlot {
     family: HoldFamily | null;
     events: readonly (HornEvent | HeldHornEvent)[];
-    /** What the legs do about its moves while it stands still (`bodyWorkOf`); none leaves them standing. */
-    legs?: BodyWork;
+}
+
+/** What the slots' legs do apart from their steps (`core/marchers/lowerBody.ts`), and the Feet rows they do it in. */
+export interface MotionLegs {
+    /** Per slot; null leaves it standing between its steps. */
+    plans: readonly (LowerBodyPlan | null)[];
+    /** Per leg row some slot plays (`legRowsOf`): its name per slot, for its height class. */
+    rows: Readonly<Partial<Record<LegRow, readonly string[]>>>;
 }
 
 export interface ShowPlans {
@@ -290,6 +299,40 @@ export function bandMovingCounts(
 }
 
 /**
+ * What the cues ask of marcher `id`, whose drill samples are `sampled`. Out
+ * here because a plan that faces its direction of travel keeps what this
+ * makes: inside `planShow` it would keep the plans before it as well.
+ */
+function cueInputsOf(
+    cues: WindowCues,
+    id: number,
+    sampled: Float64Array,
+    positions: ShowPositions | null,
+    clock: CountClock,
+    fieldProperties: FieldProperties,
+): MarcherCueInputs {
+    const point = { x: 0, z: 0 };
+    return marcherCueInputs(cues.compiled, id, sampled, {
+        // a Facing point is in field coordinates, like the dots
+        pointToWorld: (x, y) => {
+            const w = pixelsToWorld(fieldProperties, { x, y });
+            return [w.x, w.z];
+        },
+        pointAt: (count) => {
+            const at = positions?.pathPointInto(
+                id,
+                msAtCount(clock, count),
+                fieldProperties,
+                point,
+            );
+            return at ? [point.x, point.z] : [0, 0];
+        },
+        secondsPerCount: (k) => countSeconds(clock, k),
+        stepOffFoot: cues.stepOffFoot,
+    });
+}
+
+/**
  * Samples every marcher's drill at each count boundary and plans its clips.
  * Each marcher is planned on its own; what a hold does comes from the hold
  * style (the hold's own style, else the show setting, `compileWindowCues`).
@@ -332,31 +375,30 @@ export function planShow(
         ? prev.positions
         : (preSampled ?? sampleDrill(ids, positions, clock, fieldProperties));
     // Reuse every plan whose inputs are unchanged (same marcher, drill
-    // samples, class, manifest and cues).
+    // samples, class, manifest and, of the cues, those the planner reads: a
+    // Position or Equipment edit moves no feet).
     const reuseAll =
         !!prev &&
         prev.manifest === manifest &&
         prev.deferTurns === deferTurns &&
-        prev.cues === cues &&
         prev.dotMode === dotMode &&
         prev.directionChange === directionChange &&
         sameArray(prev.bpm, clock.bpm) &&
         clock.counts + 1 === (prev.positions.find((p) => p)?.length ?? 0) / 2;
+    /** Whether marcher `id`'s cues plan as they did in `prev` */
+    const sameCues = (id: number) => {
+        const before = prev?.cues ?? null;
+        if (before === cues) return true;
+        return (
+            !!before &&
+            !!cues &&
+            before.stepOffFoot === cues.stepOffFoot &&
+            samePlannerCues(before.compiled, cues.compiled, id)
+        );
+    };
     const prevIndex = new Map((prev?.ids ?? []).map((id, i) => [id, i]));
-    const secondsPerCount = (k: number) => countSeconds(clock, k);
-    const point = { x: 0, z: 0 };
-    /** Marcher `id`'s drill position at a count clock, in world meters */
-    const drillPointAt =
-        (id: number) =>
-        (count: number): [number, number] => {
-            const at = positions?.pathPointInto(
-                id,
-                msAtCount(clock, count),
-                fieldProperties,
-                point,
-            );
-            return at ? [point.x, point.z] : [0, 0];
-        };
+    // `positions` is one marcher's samples below
+    const showPositions = positions;
     let replanned = 0;
     let needsTurns = false;
     const plans = sampled.map((positions, i) => {
@@ -364,26 +406,24 @@ export function planShow(
         const h = heightClasses[i] ?? 1;
         const j = prevIndex.get(ids[i]);
         const inputsFromCues = () =>
-            cues
-                ? marcherCueInputs(cues.compiled, ids[i], positions, {
-                      // a Facing point is in field coordinates, like the dots
-                      pointToWorld: (x, y) => {
-                          const w = pixelsToWorld(fieldProperties, { x, y });
-                          return [w.x, w.z];
-                      },
-                      pointAt: drillPointAt(ids[i]),
-                      secondsPerCount,
-                      stepOffFoot: cues.stepOffFoot,
-                  })
-                : null;
-        let fromCues: ReturnType<typeof inputsFromCues> | undefined;
+            cues &&
+            cueInputsOf(
+                cues,
+                ids[i],
+                positions,
+                showPositions,
+                clock,
+                fieldProperties,
+            );
+        let fromCues: MarcherCueInputs | null | undefined;
         if (
             reuseAll &&
             j !== undefined &&
             prev!.heightClasses[j] === h &&
             (prev!.crabs?.[j] ?? false) === (crabs?.[i] ?? false) &&
             sameArray(prev!.positions[j], positions) &&
-            previous!.plans[j]
+            previous!.plans[j] &&
+            sameCues(ids[i])
         ) {
             const kept = previous!.plans[j]!;
             // Facing the direction of travel also follows the path between
@@ -501,6 +541,8 @@ export class MarcherMotion {
     private readonly hornCursor: Int32Array;
     /** Per slot: how far behind its move the row it plays is (`workBehind`). */
     private readonly hornBehind: Float64Array;
+    /** Per slot, 1 while its hands play a posture's event as standing (`hornPlayOf`). */
+    private readonly hornStood: Uint8Array;
     private readonly out = { x: 0, z: 0 };
     private readonly shift: [number, number, number] = [0, 0, 0];
     /** Each slot's plan with its built changes put in (`resolveSites`). */
@@ -555,13 +597,8 @@ export class MarcherMotion {
         private readonly steady: readonly boolean[] = [],
         /** The show's direction changes and the pool they're built into; none plays every swap. */
         private readonly live: MotionLive | null = null,
-        /**
-         * Per slot: the Feet row of each kind of guard body work, for its
-         * height class. None given, everyone stands through their moves.
-         */
-        private readonly bodyWork: Partial<
-            Record<BodyWorkClip, readonly string[]>
-        > = {},
+        /** None given, everyone stands between their steps. */
+        private readonly legs: MotionLegs | null = null,
     ) {
         this.plans = [...base];
         this.chosen = base.map((p) =>
@@ -573,6 +610,7 @@ export class MarcherMotion {
         this.giving = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
         this.hornBehind = new Float64Array(base.length);
+        this.hornStood = new Uint8Array(base.length);
     }
 
     /**
@@ -716,10 +754,9 @@ export class MarcherMotion {
     }
 
     /**
-     * What slot `slot`'s Feet play at plan count `planC` for its moves
-     * (`bodyWork.ts`), standing in event `index`: null while they ask
-     * nothing of the legs, or it isn't standing still, or the row isn't
-     * baked.
+     * What slot `slot`'s Feet play at plan count `planC`, in event `index`,
+     * for legs doing something other than the plan's steps (`legPoseAt`):
+     * null while they aren't, or their row isn't baked.
      */
     private legsAt(
         slot: number,
@@ -727,27 +764,44 @@ export class MarcherMotion {
         index: number,
         planC: number,
     ): (FeetPlay & { row: ChannelRow }) | null {
-        const legs = this.horns[slot]?.legs;
-        if (!legs || !hasBodyWork(legs)) return null;
-        const { events } = plan;
-        const stands = (e: MarcherPlan["events"][number] | undefined) =>
-            !!e && e.kind === "rest" && isStanding(e.clip);
-        if (!stands(events[index])) return null;
-        const { kind, at } = bodyWorkAt(legs, planC - STEP_AHEAD);
-        if (at === 0) return null;
-        let first = index;
-        while (stands(events[first - 1])) first--;
-        let next = index + 1;
-        while (stands(events[next])) next++;
-        const share = standingShare(
-            planC,
-            // standing since the show began: nothing to come to rest from
-            first === 0 ? -Infinity : events[first].count,
-            events[next]?.count ?? Infinity,
-        );
-        const row = this.bodies.bake.rows[this.bodyWork[kind]?.[slot] ?? ""];
-        if (!row || share === 0) return null;
-        return bodyWorkPlay(row, at * share);
+        const legs = this.legs?.plans[slot];
+        if (!legs) return null;
+        const pose = legPoseAt(legs, plan.events, index, planC, STEP_AHEAD);
+        if (!pose) return null;
+        const name = this.legs!.rows[pose.row]?.[slot];
+        const row = name === undefined ? null : this.bodies.bake.rows[name];
+        return row ? bodyWorkPlay(row, pose.at) : null;
+    }
+
+    /** Whether slot `slot` holds an instrument's or a podium's stance instead of its plan. */
+    private stands(slot: number): boolean {
+        const at = this.cursor[slot];
+        return at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION;
+    }
+
+    /** What slot `slot` plays of its event `e`: without what a posture asks of the hands where the legs aren't in it (`stands`). */
+    private hornPlayOf(
+        slot: number,
+        e: HornEvent,
+        family: HoldFamily,
+        count: number,
+    ): ChannelPlay | null {
+        const { rows } = this.bodies.bake;
+        if (e.body === undefined || !this.stands(slot))
+            return hornPlay(e, family, rows, count);
+        return hornPlay({ ...e, body: undefined }, family, rows, count);
+    }
+
+    /** Where the lower body of slot `slot` has the rest of it at show count `count` (`postures.ts`): null standing, or marching. */
+    bodyPoseAt(slot: number, count: number): BodyPose | null {
+        const legs = this.legs?.plans[slot];
+        const plan = this.plans[slot];
+        if (!plan || !legs || legs.postures.length === 0) return null;
+        if (this.stands(slot)) return null;
+        const c = count + STEP_AHEAD;
+        const index = eventIndexAt(plan, c);
+        const pose = legPoseAt(legs, plan.events, index, c, STEP_AHEAD);
+        return pose && bodyOfLegs(pose);
     }
 
     /** Glides slot `slot`'s upper body at plan clock `planCount`, if it glides at all. */
@@ -799,7 +853,6 @@ export class MarcherMotion {
         const planCount = count + STEP_AHEAD;
         this.pickChanges(planCount, paused || this.freeNext);
         this.freeNext = false;
-        this.updateHorns(count);
         this.frames++;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
@@ -846,6 +899,8 @@ export class MarcherMotion {
             xz[i * 2] = out.x;
             xz[i * 2 + 1] = out.z;
         }
+        // (after who stands on what is known)
+        this.updateHorns(count);
     }
 
     /**
@@ -867,7 +922,6 @@ export class MarcherMotion {
         players?: Int32Array,
         onPodium?: Uint8Array,
     ): void {
-        this.updateHorns(count);
         // standing still: the changes built by now play from here, which a flag's silk shows
         // already (`feetPlayAt`), and the next `update` plays those built by then
         this.freeNext = true;
@@ -909,6 +963,7 @@ export class MarcherMotion {
             // `update` finds the event again and writes its clip
             this.cursor[i] = CLOSED;
         }
+        this.updateHorns(count);
     }
 
     /**
@@ -1001,9 +1056,7 @@ export class MarcherMotion {
         const e = this.heldEventAt(slot, count);
         if (!h || !e) return undefined;
         const family = "held" in e ? e.family : h.family;
-        return family
-            ? hornPlay(e, family, this.bodies.bake.rows, count)
-            : null;
+        return family ? this.hornPlayOf(slot, e, family, count) : null;
     }
 
     /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1, and to 2 where it opens out (`silkInPlaneAt`). */
@@ -1035,9 +1088,7 @@ export class MarcherMotion {
     feetPlayAt(slot: number, count: number): FeetPlay | undefined {
         const plan = this.plans[slot];
         if (!plan || plan.events.length === 0) return undefined;
-        const at = this.cursor[slot];
-        if (at === PLAYING || at === ON_PODIUM || at === ON_PODIUM_ATTENTION)
-            return undefined;
+        if (this.stands(slot)) return undefined;
         const c = count + STEP_AHEAD;
         const index = eventIndexAt(plan, c);
         return (
@@ -1066,21 +1117,27 @@ export class MarcherMotion {
      * the plan clock the feet run a count ahead on.
      */
     private updateHorns(count: number): void {
-        const rows = this.bodies.bake.rows;
         for (let i = 0; i < this.horns.length; i++) {
             const h = this.horns[i];
             if (!h || h.events.length === 0) continue;
             const index = hornEventAt(h.events, count, this.hornCursor[i]);
             const e = h.events[index];
+            // on a podium's stance or off it the hands are elsewhere, in a posture
+            const stood = e.body !== undefined && this.stands(i) ? 1 : 0;
             const behind = workBehind(e, count);
-            if (index === this.hornCursor[i] && behind === this.hornBehind[i])
+            if (
+                index === this.hornCursor[i] &&
+                stood === this.hornStood[i] &&
+                behind === this.hornBehind[i]
+            )
                 continue;
             this.hornCursor[i] = index;
+            this.hornStood[i] = stood;
             this.hornBehind[i] = behind;
             const family = "held" in e ? e.family : h.family;
             this.bodies.setHorn(
                 i,
-                family ? hornPlay(e, family, rows, count) : null,
+                family ? this.hornPlayOf(i, e, family, count) : null,
             );
             if ("held" in e) this.bodies.setHeld(i, e.held);
         }

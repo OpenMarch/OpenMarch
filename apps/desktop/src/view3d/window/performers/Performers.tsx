@@ -122,11 +122,12 @@ import {
     writePerformerLifts,
     writePerformerPodiumStands,
 } from "../props/performerLift";
+import { loweredEvents } from "@/view3d/core/guard/lowered";
 import {
-    BODY_WORK_CLIP,
-    bodyWorkOf,
-    SWAY_CLIP,
-} from "@/view3d/core/guard/bodyWork";
+    legRowsOf,
+    planLowerBody,
+    type LowerBodyPlan,
+} from "@/view3d/core/marchers/lowerBody";
 import { PLAYING_CLIP, writePlayers } from "@/view3d/core/pit/pitPlayers";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
@@ -632,37 +633,65 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const flags = new Set(silkKey ? silkKey.split(",").map(Number) : []);
         return new LiveSiteIndex(showPlans.plans, silkMemory(clock, flags));
     }, [showPlans, silkKey, clock]);
-    // Each carrier's Horn/Equipment channel: its poses over the show.
-    const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
+    // Each carrier's Horn/Equipment channel: its poses over the show, standing.
+    const standingSlots = useMemo<(HornSlot | null)[] | null>(() => {
         if (!marcherLooks || !performerLooks) return null;
         return marcherLooks.map((look, i) => {
             const carry = look.uniform.options.carry;
             const over = performerLooks[i];
             if (!carry && over.dresses.length === 1) return null;
-            const family = carry?.family ?? null;
-            // what its legs do about its moves while it stands
-            const legs = bodyWorkOf(
-                over.poses,
-                family,
-                (c) => msAtCount(clock, c) / 1000,
-            );
-            return { family, events: over.poses, legs };
+            return { family: carry?.family ?? null, events: over.poses };
         });
-    }, [marcherLooks, performerLooks, clock]);
-    // The body work rows someone's legs play, for their height class
-    const bodyWorkKey = useMemo(() => {
+    }, [marcherLooks, performerLooks]);
+    // What each performer's legs do apart from their steps, empty hands or not
+    const lowerBodies = useMemo<(LowerBodyPlan | null)[] | null>(
+        () =>
+            standingSlots &&
+            standingSlots.map((h, i) => {
+                const plan = showPlans?.plans[i];
+                return planLowerBody(
+                    h?.events ?? [],
+                    h?.family ?? null,
+                    (c) => msAtCount(clock, c) / 1000,
+                    plan && cues
+                        ? {
+                              segments: cues.compiled.segments(
+                                  slots.ids[i],
+                                  "posture",
+                              ),
+                              events: plan.events,
+                              lead: STEP_AHEAD,
+                          }
+                        : null,
+                );
+            }),
+        [standingSlots, showPlans, cues, slots.ids, clock],
+    );
+    // The same poses, with what a posture asks of the hands and the piece
+    const hornSlots = useMemo<(HornSlot | null)[] | null>(
+        () =>
+            standingSlots &&
+            standingSlots.map((h, i) => {
+                const moves = lowerBodies?.[i]?.postures ?? [];
+                return h && moves.length > 0
+                    ? { ...h, events: loweredEvents(h.events, h.family, moves) }
+                    : h;
+            }),
+        [standingSlots, lowerBodies],
+    );
+    // The leg rows someone plays, for their height class
+    const legRowKey = useMemo(() => {
         const out = new Set<string>();
-        hornSlots?.forEach((h, i) => {
-            if (!h?.legs || !marcherLooks) return;
+        lowerBodies?.forEach((legs, i) => {
+            if (!legs || !marcherLooks) return;
             const c = assetsFull ? marcherLooks[i].body.heightClass : 1;
-            if (h.legs.gives.length) out.add(clipName(BODY_WORK_CLIP, c));
-            if (h.legs.sways.length) out.add(clipName(SWAY_CLIP, c));
+            for (const row of legRowsOf(legs)) out.add(clipName(row, c));
         });
         return [...out].sort().join(",");
-    }, [hornSlots, marcherLooks, assetsFull]);
-    const bodyWorkRows = useMemo(
-        () => (bodyWorkKey ? bodyWorkKey.split(",") : []),
-        [bodyWorkKey],
+    }, [lowerBodies, marcherLooks, assetsFull]);
+    const legRows = useMemo(
+        () => (legRowKey ? legRowKey.split(",") : []),
+        [legRowKey],
     );
     const clipNames = useMemo(() => {
         const names = plannedClips(
@@ -673,13 +702,13 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             names.add(clipName(PLAYING_CLIP, h));
             names.add(clipName(PODIUM_CLIP, h));
         }
-        for (const r of bodyWorkRows) names.add(r);
+        for (const r of legRows) names.add(r);
         // a right-foot move's rows are baked from their mirrored partners
         return clipsToLoad([...names], "left");
-    }, [showPlans, activeHeightClasses, bodyWorkRows]);
+    }, [showPlans, activeHeightClasses, legRows]);
     // Only the Feet rows some marcher plays: its planned clips, and
     // attention, the pit's playing pose and the podium stance for its height
-    // class, and the body work rows.
+    // class, and the leg rows.
     const bakeRows = useMemo(() => {
         if (!marcherLooks) return undefined;
         const out = new Set<string>();
@@ -692,9 +721,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             if (!plan) return;
             for (const r of planRows(plan)) out.add(r);
         });
-        for (const r of bodyWorkRows) out.add(r);
+        for (const r of legRows) out.add(r);
         return [...out];
-    }, [marcherLooks, showPlans, assetsFull, bodyWorkRows]);
+    }, [marcherLooks, showPlans, assetsFull, legRows]);
     const hornRows = useMemo(() => {
         const out = new Set<string>();
         for (const h of hornSlots ?? [])
@@ -789,6 +818,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 plans: showPlans,
                 liveIndex,
                 hornSlots,
+                lowerBodies,
                 eyesFront,
                 crabs,
             }),
@@ -799,6 +829,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 showPlans,
                 liveIndex,
                 hornSlots,
+                lowerBodies,
                 eyesFront,
                 crabs,
             ],
@@ -1059,6 +1090,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             looks.map((l) =>
                 clipName(clip, played.assetsFull ? l.body.heightClass : 1),
             );
+        const legRows = new Set(
+            (played.lowerBodies ?? []).flatMap((l) => (l ? legRowsOf(l) : [])),
+        );
         return new MarcherMotion(
             plans.plans,
             assets.manifest,
@@ -1078,8 +1112,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                   }
                 : null,
             {
-                [BODY_WORK_CLIP]: rowsOf(BODY_WORK_CLIP),
-                [SWAY_CLIP]: rowsOf(SWAY_CLIP),
+                plans: played.lowerBodies ?? [],
+                rows: Object.fromEntries(
+                    [...legRows].map((r) => [r, rowsOf(r)]),
+                ),
             },
         );
     }, [marcherBodies, played, livePool, liveScheduler]);

@@ -36,6 +36,10 @@
  * A long spin, such as one that keeps on until the next cue, plays the row
  * of a short one (`rowLength`), its middle loop over and over: each time
  * round, what plays is the same row a loop further back (`workBehind`).
+ *
+ * Any of a guard piece's rows but `trans:` may end in `/` and what the body
+ * does under it (`core/guard/lowered.ts`): `hold:flag:up/kneel` is carry in
+ * a kneel, and `hold:flag:up/stand~kneel@0+1` carry on the way down into it.
  */
 import type * as THREE from "three";
 import {
@@ -58,6 +62,7 @@ import {
     type HoldRef,
 } from "@/view3d/core/guard";
 import {
+    airCounts,
     moveSpan,
     prepCounts,
     changeSample,
@@ -66,7 +71,16 @@ import {
     sampleMove,
     type MoveContext,
 } from "@/view3d/core/guard/sample";
+import {
+    lowered,
+    readBody,
+    type LoweredSample,
+    type Path,
+    type UnderBody,
+} from "@/view3d/core/guard/lowered";
+import { poseOfHold } from "@/view3d/core/guard/pose";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
+import { isPosture } from "@/view3d/core/marchers/postures";
 import { poseArms } from "./armPose";
 import { handShapes, handsOfHold, type HandSample } from "./handGrip";
 import { gripMatrix } from "./instrumentGeometry";
@@ -121,6 +135,9 @@ const betweenRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
         ? transitionRowName(family, from, to)
         : changeRowName(family, from, to);
 
+/** Whether a long spin's row may leave out loops: not where the body moves under it, which every loop would do again (`loweredEvents` cuts those short). */
+const loops = ({ body }: HornEvent) => body === undefined || isPosture(body);
+
 /**
  * The row of the move `event` plays, from the position the performer is in
  * at its start (`fromState`) into the one it is caught in or settles into
@@ -128,7 +145,7 @@ const betweenRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
  */
 const workRowOf = (family: HoldFamily, event: HornEvent) => {
     const work = event.work!;
-    const move = guardMoveIn(work.move, family);
+    const move = loops(event) ? guardMoveIn(work.move, family) : null;
     return workRowName(
         family,
         work.move,
@@ -144,9 +161,17 @@ const workRowOf = (family: HoldFamily, event: HornEvent) => {
 /** How many counts behind `event`'s move its row is at count clock `count` (`rowBehind`): 0 but for a long spin. What {@link hornPlay} plays changes when this does. */
 export function workBehind(event: HornEvent, count: number): number {
     const { work } = event;
-    const move = work && guardMoveById(work.move);
+    const move = work && loops(event) && guardMoveById(work.move);
     return move ? rowBehind(move, work.length, count - work.release) : 0;
 }
+
+/** Row `name` for a body that does `body` under it (`HornEvent.body`). */
+const under = (name: string, body: string | undefined) =>
+    body === undefined ? name : `${name}/${body}`;
+
+/** The row `event` holds its position in: all of it, or a change of posture under it. */
+const holdRowOf = (family: HoldFamily, event: HornEvent) =>
+    under(holdRowName(holdId(family, event.state)), event.body);
 
 /**
  * The arm pose of `hold` and the grip that puts the prop bone at its
@@ -210,7 +235,7 @@ export function hornPlay(
         once: true,
     });
     if (event.work) {
-        const r = rows[workRowOf(family, event)];
+        const r = rows[under(workRowOf(family, event), event.body)];
         const move = guardMoveById(event.work.move);
         // a move cut down to nothing plays the hold
         if (r && move && event.to > event.from)
@@ -222,11 +247,19 @@ export function hornPlay(
                     workBehind(event, count),
             );
     } else if (event.fromState !== null && event.to > event.from) {
-        const r = rows[betweenRowName(family, event.fromState, event.state)];
+        const name = betweenRowName(family, event.fromState, event.state);
+        const r = rows[under(name, event.body)];
+        if (r) return once(r, r.counts / (event.to - event.from), event.from);
+    } else if (event.to > event.from) {
+        // held along a change of posture
+        const r = rows[holdRowOf(family, event)];
         if (r) return once(r, r.counts / (event.to - event.from), event.from);
     }
     const held = event.work ? (event.fromState ?? event.state) : event.state;
-    const r = rows[holdRowName(holdId(family, held))];
+    const still = !event.work && event.to === event.from;
+    const r =
+        (still ? rows[holdRowOf(family, event)] : undefined) ??
+        rows[holdRowName(holdId(family, held))];
     if (!r) return null;
     return {
         row: r.row,
@@ -281,12 +314,13 @@ export function hornRowsOf(
         if (!f) continue;
         out.add(holdRowName(holdId(f, e.state)));
         if (e.work) {
-            out.add(workRowOf(f, e));
+            out.add(under(workRowOf(f, e), e.body));
             // what it plays until its row is baked
             if (e.fromState !== null)
                 out.add(holdRowName(holdId(f, e.fromState)));
         } else if (e.fromState !== null)
-            out.add(betweenRowName(f, e.fromState, e.state));
+            out.add(under(betweenRowName(f, e.fromState, e.state), e.body));
+        else if (e.body) out.add(holdRowOf(f, e));
     }
     return [...out];
 }
@@ -319,12 +353,18 @@ function sampledRow(
     sample: (u: number) => Pick<HandSample, "hold" | "on">,
     ends: readonly [from: Hold, to: Hold],
     frames?: number,
+    /** Every sample for what the body does under the row (`lowered`); none leaves them as they are. */
+    lower: ((samples: LoweredSample[]) => Hold[]) | null = null,
 ): HornRowSpec {
     const last = frames ?? TRANSITION_FRAMES;
     let holds: ArmHold[] | null = null;
     const all = () => {
-        const posed = Array.from({ length: last + 1 }, (_, i) => {
-            const { hold, on } = sample(i / last);
+        const samples = Array.from({ length: last + 1 }, (_, i) =>
+            sample(i / last),
+        );
+        const low = lower?.(samples);
+        const posed = samples.map(({ hold: own, on }, i) => {
+            const hold = low?.[i] ?? own;
             const pose = poseArms(skeleton, hold);
             const grip = gripMatrix(skeleton, pose, hold);
             return { hold, on, pose, grip };
@@ -333,7 +373,8 @@ function sampledRow(
         const hands = handShapes(
             posed.map((p, i) => ({
                 ...p,
-                hold: i === 0 ? ends[0] : i === last ? ends[1] : p.hold,
+                hold:
+                    low || (i > 0 && i < last) ? p.hold : ends[i === 0 ? 0 : 1],
             })),
         );
         return posed.map(({ pose, grip }, i) => ({
@@ -342,10 +383,12 @@ function sampledRow(
             hands: hands[i],
         }));
     };
-    const first = {
-        ...armHoldOf(skeleton, sample(0).hold),
-        hands: armHoldOf(skeleton, ends[0]).hands,
-    };
+    const first = lower
+        ? (holds = all())[0]
+        : {
+              ...armHoldOf(skeleton, sample(0).hold),
+              hands: armHoldOf(skeleton, ends[0]).hands,
+          };
     return {
         name,
         from: first,
@@ -359,13 +402,14 @@ function sampledRow(
  * `from` position and into its `to`, at its number and prep when it has
  * them, a sample every 1 / `SAMPLES_PER_COUNT` of a count from the start
  * of the move's prep to its end (a toss's catch, the end of a spin's settle
- * count). Null for a move that isn't the family's, or a length that isn't
- * one.
+ * count), the body doing `body` meanwhile. Null for a move that isn't
+ * the family's, or a length that isn't one.
  */
 function workRowSpec(
     name: string,
     skeleton: THREE.Skeleton,
     [, family, id, from, to, length, nudge, turns, prep]: RegExpExecArray,
+    body: UnderBody | null,
 ): HornRowSpec | null {
     const move = guardMoveIn(id, family);
     if (!move || !(Number(length) > 0)) return null;
@@ -387,6 +431,45 @@ function workRowSpec(
         (u) => sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead),
         [ctx.from, ctx.to],
         frames,
+        body
+            ? (samples) =>
+                  lowered(
+                      move.family,
+                      samples,
+                      body.path,
+                      move.air
+                          ? [
+                                lead * SAMPLES_PER_COUNT,
+                                (lead + airCounts(move, ctx.length)) *
+                                    SAMPLES_PER_COUNT,
+                            ]
+                          : null,
+                      true,
+                      body.shown,
+                  )
+            : null,
+    );
+}
+
+/** The spec of a position held while the body does `path`: one sample in a posture, a row of them along a change. */
+function loweredHoldSpec(
+    name: string,
+    skeleton: THREE.Skeleton,
+    hold: Hold,
+    path: Path,
+): HornRowSpec {
+    const { on } = poseOfHold(hold);
+    if (typeof path === "string") {
+        const [low] = lowered(hold.family, [{ hold, on }], path);
+        return { name, from: armHoldOf(skeleton, low) };
+    }
+    return sampledRow(
+        name,
+        skeleton,
+        () => ({ hold, on }),
+        [hold, hold],
+        undefined,
+        (samples) => lowered(hold.family, samples, path),
     );
 }
 
@@ -395,7 +478,18 @@ export function hornRowSpec(
     name: string,
     skeleton: THREE.Skeleton,
 ): HornRowSpec | null {
-    const hold = HOLD_ROW.exec(name);
+    const [plain, text] = name.split("/");
+    const body = text === undefined ? null : readBody(text);
+    if (text !== undefined && !body) return null;
+    const path = body && body.path;
+    const hold = HOLD_ROW.exec(plain);
+    if (hold && path)
+        return loweredHoldSpec(
+            name,
+            skeleton,
+            holdOf(hold[1] as HoldFamily, hold[2] as HoldRef),
+            path,
+        );
     if (hold)
         return {
             name,
@@ -408,17 +502,21 @@ export function hornRowSpec(
             from: armHold(skeleton, tr[1] as HoldFamily, tr[2] as HoldRef),
             to: armHold(skeleton, tr[1] as HoldFamily, tr[3] as HoldRef),
         };
-    const change = CHANGE_ROW.exec(name);
+    const change = CHANGE_ROW.exec(plain);
     if (change) {
         const family = change[1] as HoldFamily;
         const from = holdOf(family, change[2] as HoldRef);
         const to = holdOf(family, change[3] as HoldRef);
         // `changeSample` eases, so the row is sampled at an even pace
-        return sampledRow(name, skeleton, (u) => changeSample(from, to, u), [
-            from,
-            to,
-        ]);
+        return sampledRow(
+            name,
+            skeleton,
+            (u) => changeSample(from, to, u),
+            [from, to],
+            undefined,
+            path ? (samples) => lowered(family, samples, path) : null,
+        );
     }
-    const work = WORK_ROW.exec(name);
-    return work ? workRowSpec(name, skeleton, work) : null;
+    const work = WORK_ROW.exec(plain);
+    return work ? workRowSpec(name, skeleton, work, body) : null;
 }

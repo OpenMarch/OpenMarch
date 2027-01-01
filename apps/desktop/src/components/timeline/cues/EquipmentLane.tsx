@@ -36,6 +36,11 @@
  * the catch position's name, not as the bar of the cue that was underneath. A cue that fits none
  * of its performers any more (they were given other equipment) has a hollow, red-edged bar on a
  * row of its own, so it can be picked, moved or deleted.
+ *
+ * The Lower body lane is this lane drawn from Lower body cues (`kind` "posture", the cue type's
+ * stored name): a bar for a stance, a lunge, a kneel or a plié, a pill for a rond de jambe, and the
+ * counts the way in takes drawn faint before it. A cue its performers march all through is
+ * hollow, since legs only leave the step on a stop. Its menu is `LowerBodyCueMenu.tsx`'s.
  */
 import {
     useMemo,
@@ -97,6 +102,10 @@ import {
 } from "@/cues/position";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { PositionValueMenu, TossNumberField } from "./PositionCueMenu";
+import { LowerBodyCueMenu } from "./LowerBodyCueMenu";
+import { LOWER_BODY_STANDING } from "@/cues/lowerBody";
+import { lowerBodyShapeName } from "@/cues/lowerBodyNames";
+import { useShowPaths } from "@/cues/useTravelHeadings";
 import { withEquipmentSet } from "@/cues/equipment";
 import { compileShowCues } from "@/cues/showCues";
 import type { CueEdit } from "@/hooks/queries/useCues";
@@ -162,6 +171,7 @@ import {
 import {
     countToSpecBeat,
     equipmentLane,
+    lowerBodyLane,
     positionLane,
     visibleLane,
     type EquipmentLane as LaneData,
@@ -171,10 +181,10 @@ import {
 } from "@/cues/equipmentLane";
 
 /**
- * Which cue lane this is: Equipment, Position (fork #1297) or Visible (fork #1245), drawn the same
- * way
+ * Which cue lane this is: Equipment, Position (fork #1297), Lower body or Visible (fork #1245),
+ * drawn the same way
  */
-export type ValueLaneKind = "equipment" | "position" | "visible";
+export type ValueLaneKind = "equipment" | "position" | "posture" | "visible";
 
 /** Each thing held, or on or off the field, as a lane color. */
 const FILL: Readonly<Record<LaneTone, string>> = {
@@ -187,6 +197,9 @@ const FILL: Readonly<Record<LaneTone, string>> = {
     battery: "bg-red/30",
     none: "bg-text/10",
     on: "bg-green/40",
+    // Lower body: in a shape, or standing
+    shape: "bg-accent/40",
+    stand: "bg-text/10",
     // Hidden: faint stripes, as the field draws hidden ones faint
     off: "bg-text/10 bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_srgb,currentColor_18%,transparent)_4px_8px)]",
 };
@@ -205,6 +218,12 @@ const KIND = {
         emptyKey: "cues.lane.positionEmpty",
         toggle: "togglePositionLane",
     },
+    posture: {
+        testId: "lower-body-lane",
+        labelKey: "cues.lane.lowerBody",
+        emptyKey: "cues.lane.lowerBodyEmpty",
+        toggle: "toggleLowerBodyLane",
+    },
     visible: {
         testId: "visible-lane",
         labelKey: "cues.lane.visible",
@@ -221,7 +240,16 @@ function laneOf(
     kind: ValueLaneKind,
     show: Pick<EditorCues, "compiled" | "cues" | "usual" | "countOfBeat">,
     takers: () => readonly number[],
+    /** The Lower body lane: each performer's path */
+    paths?: ReturnType<typeof useShowPaths>,
 ): LaneData {
+    if (kind === "posture")
+        return lowerBodyLane({
+            compiled: show.compiled,
+            cues: show.cues,
+            usual: show.usual,
+            paths,
+        });
     if (kind === "position")
         return positionLane({
             compiled: show.compiled,
@@ -266,6 +294,8 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
     const folded = useLaneFolded("equipment");
     const positionShown = useLaneShown("position");
     const positionFolded = useLaneFolded("position");
+    const lowerBodyShown = useLaneShown("posture");
+    const lowerBodyFolded = useLaneFolded("posture");
     const visibleShown = useLaneShown("visible");
     const visibleFolded = useLaneFolded("visible");
     const facing = useFacingLaneParts();
@@ -278,6 +308,16 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
     const position = useMemo(
         () => (show ? laneOf("position", show, () => []) : null),
         [show],
+    );
+    // Paths are read only for a show with Lower body cues, and apart from its compile: an edit to
+    // the drill draws this lane again and compiles nothing
+    const paths = useShowPaths(
+        beats,
+        lowerBodyShown && !!show?.cues.some((c) => c.type === "posture"),
+    );
+    const lowerBody = useMemo(
+        () => (show ? laneOf("posture", show, () => [], paths) : null),
+        [show, paths],
     );
     const visible = useMemo(
         () =>
@@ -293,7 +333,11 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         const positionHeight = positionShown
             ? equipmentLaneHeight(position, positionFolded)
             : 0;
-        const facingTop = equipmentHeight + positionHeight;
+        const lowerBodyTop = equipmentHeight + positionHeight;
+        const lowerBodyHeight = lowerBodyShown
+            ? equipmentLaneHeight(lowerBody, lowerBodyFolded)
+            : 0;
+        const facingTop = lowerBodyTop + lowerBodyHeight;
         const facingHeight = facing.height;
         const visibleHeight = visibleShown
             ? equipmentLaneHeight(visible, visibleFolded)
@@ -303,7 +347,11 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
             height: lanesHeight,
             // Only a shown cue lane keeps the playhead and start flag above it
             takesPresses:
-                shown || positionShown || facingHeight > 0 || visibleShown,
+                shown ||
+                positionShown ||
+                lowerBodyShown ||
+                facingHeight > 0 ||
+                visibleShown,
             render: (geometry) => (
                 <>
                     {shown && (
@@ -327,6 +375,20 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
                             show={show}
                             beats={beats}
                             folded={positionFolded}
+                        />
+                    )}
+                    {lowerBodyShown && (
+                        <EquipmentLaneView
+                            kind="posture"
+                            geometry={{
+                                ...geometry,
+                                top: geometry.top + lowerBodyTop,
+                            }}
+                            lane={lowerBody}
+                            paths={paths}
+                            show={show}
+                            beats={beats}
+                            folded={lowerBodyFolded}
                         />
                     )}
                     {facing.render({
@@ -357,6 +419,10 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         positionShown,
         positionFolded,
         position,
+        lowerBodyShown,
+        lowerBodyFolded,
+        lowerBody,
+        paths,
         visibleShown,
         visibleFolded,
         visible,
@@ -383,6 +449,7 @@ export function EquipmentLaneView({
     kind = "equipment",
     geometry,
     lane,
+    paths,
     show,
     beats: storedBeats,
     folded,
@@ -390,6 +457,8 @@ export function EquipmentLaneView({
     kind?: ValueLaneKind;
     geometry: TimelineBandGeometry;
     lane: LaneData | null;
+    /** The Lower body lane: each performer's path, for a drag's preview */
+    paths?: ReturnType<typeof useShowPaths>;
     show: EditorCues | null;
     beats: readonly { id: number; duration: number; position: number }[];
     folded: boolean;
@@ -460,8 +529,9 @@ export function EquipmentLaneView({
                 countOfBeat: compiled.countOfBeat,
             },
             () => facingMarcherIds(show),
+            paths,
         );
-    }, [drag, show, beats, storedBeats, kind]);
+    }, [drag, show, beats, storedBeats, kind, paths]);
     const rows = (previewLane ?? lane)?.rows ?? [];
     const flagOf = (value: string | null): ShowFlag | undefined => {
         const flags = show?.flags ?? [];
@@ -496,6 +566,15 @@ export function EquipmentLaneView({
         value: string | null,
         short = false,
     ) => {
+        if (kind === "posture")
+            return lowerBodyShapeName(
+                {
+                    value: value ?? LOWER_BODY_STANDING,
+                    settings: cue?.settings ?? {},
+                },
+                (key, params) => t(key, params),
+                short,
+            );
         const key = kind === "position" ? positionKeyOf(value) : null;
         if (short && !key) return undefined;
         const name = short ? t(`cues.positionShort.${key}`) : valueName(value);
@@ -630,8 +709,8 @@ export function EquipmentLaneView({
         );
         const pieceEnd = specAt(piece.to);
         const span = { start: at, length: cue.length };
-        // A toss keeps a length: its end stops at the next position (#1297)
-        const momentaryOnly = kind === "position" && isMomentaryOnly(cue.value);
+        // A toss or a rond de jambe keeps a length: its end stops at the next position (#1297)
+        const momentaryOnly = isMomentaryOnly(cue.value);
         let dragging = false;
         let result = { ...span, end: pieceEnd };
         /** The fewest counts it's kept at, and whether the drag last asked for fewer */
@@ -1507,11 +1586,19 @@ function CueMenuView({
         );
     };
     const position = kind === "position" && cue ? cue : null;
-    /** Why a Position cue's own entries can't change it now: the show plays */
-    const paused = isPlaying ? t("cues.reason.pausedPosition") : null;
+    const lowerBody = kind === "posture" && cue ? cue : null;
+    /** Why a Position or Lower body cue's own entries can't change it now: the show plays */
+    const paused = isPlaying
+        ? t(
+              lowerBody
+                  ? "cues.reason.pausedLowerBody"
+                  : "cues.reason.pausedPosition",
+          )
+        : null;
     // A position's change takes counts; a toss or spin cuts in (the library's rule)
-    const changeDefault = position
-        ? cueLibraryValue(position.value)?.defaultTransition
+    const changing = position ?? lowerBody;
+    const changeDefault = changing
+        ? cueLibraryValue(changing.value)?.defaultTransition
         : undefined;
     // Worked out here from the menu's own cue, not read from the commands' last pick
     // The fewest counts it's kept at: a flourish's 3, a cone's whole figure from where they are
@@ -1602,6 +1689,14 @@ function CueMenuView({
                             />
                         </>
                     )}
+                    {lowerBody && (
+                        <>
+                            <LowerBodyCueMenu cue={lowerBody} reason={paused} />
+                            <DropdownMenu.Separator
+                                className={MENU_SEPARATOR_CLASS}
+                            />
+                        </>
+                    )}
                     {item("cueMoveToPlayhead")}
                     {!lastingOnly && item("cueEndAtPlayhead")}
                     {!lastingOnly &&
@@ -1660,7 +1755,7 @@ function CueMenuView({
                             {t("cues.lane.forCounts", { count: length })}
                         </MenuItemWithReason>
                     ))}
-                    {position && changeDefault !== undefined && (
+                    {changing && changeDefault !== undefined && (
                         <>
                             <DropdownMenu.Label className={MENU_LABEL_CLASS}>
                                 {t("cues.lane.changeTakes")}
@@ -1668,7 +1763,7 @@ function CueMenuView({
                             {CHANGE_COUNTS.map((counts) => {
                                 const now =
                                     turnCounts(
-                                        position.transition ?? changeDefault,
+                                        changing.transition ?? changeDefault,
                                     ) === counts;
                                 return (
                                     <MenuItemWithReason

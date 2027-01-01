@@ -12,8 +12,8 @@ import type { TravelPath } from "./travel";
  * A cue type controls exactly one parameter of a performer (ADR 0015 D-3):
  * what they hold (Equipment), how they hold it (Position), a held flag's
  * design (Silk), their uniform look (Look), where they face (Facing), their
- * body's posture (Posture) and whether they're on the field (Visible, fork
- * #1245).
+ * lower body does on a hold (`posture`, shown as Lower body) and whether
+ * they're on the field (Visible, fork #1245).
  */
 export type CueType =
     | "equipment"

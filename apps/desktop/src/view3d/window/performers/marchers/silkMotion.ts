@@ -30,7 +30,12 @@ import {
 /** What the slots' channels play at any count. */
 type Played = Pick<
     MarcherMotion,
-    "feetPlayAt" | "heldPlayAt" | "inPlaneAt" | "pastKey" | "switches"
+    | "feetPlayAt"
+    | "heldPlayAt"
+    | "inPlaneAt"
+    | "bodyPoseAt"
+    | "pastKey"
+    | "switches"
 >;
 
 export class SilkMotion {
@@ -87,6 +92,7 @@ export class SilkMotion {
                 hornAt: (slot, count) => motion.heldPlayAt(slot, count),
                 feetAt: (slot, count) => motion.feetPlayAt(slot, count),
                 inPlaneAt: (slot, count) => motion.inPlaneAt(slot, count),
+                bodyAt: (slot, count) => motion.bodyPoseAt(slot, count),
                 key: (slot) => motion.pastKey(slot),
                 changes: (slot) => motion.switches(slot).length,
                 changedFrom: (slot, seen) => {

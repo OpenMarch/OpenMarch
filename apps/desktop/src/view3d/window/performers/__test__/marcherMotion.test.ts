@@ -24,9 +24,13 @@ import { CUE_LEAD } from "@/view3d/core/marchers/cueInputs";
 import {
     hornEventAt,
     planHornChannel,
+    type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import { planMarcher } from "@/view3d/core/marchers/planner";
-import { BODY_WORK_CLIP, bodyWorkOf } from "@/view3d/core/guard/bodyWork";
+import { BODY_WORK_CLIP, SWAY_CLIP } from "@/view3d/core/guard/bodyWork";
+import { hornRowsOf } from "../marchers/hornRows";
+import { legRowsOf, planLowerBody } from "@/view3d/core/marchers/lowerBody";
+import type { HoldFamily } from "@/view3d/core/instruments/holds";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import type { MarcherBodies } from "../marchers/marcherBodies";
 import type { MarcherClip } from "@/view3d/render/instanced-marchers.js";
@@ -257,6 +261,121 @@ describe("planning from the window's cues", () => {
             first,
         );
         expect(next.replanned).toBe(2);
+    });
+
+    describe("after a cue edit", () => {
+        const guard = [1, 2].map((id) => ({ id, section: "Color Guard" }));
+        const cue = (change: Partial<CueInput>): CueInput => ({
+            id: 1,
+            type: "position",
+            beatId: 53,
+            value: "builtin:flag.toss",
+            settings: { turns: 2 },
+            length: 2,
+            marcherIds: [1],
+            ...change,
+        });
+        const compile = (cues: CueInput[]) =>
+            compileWindowCues(guard, beats, "left", {
+                cues,
+                carries: () => "flag" as PerformerCarry,
+            });
+        const plan = (
+            cues: ReturnType<typeof compile>,
+            previous: ReturnType<typeof planShow> | null = null,
+        ) => planShow(ids, lines, [1, 1], clock, fp, manifest, cues, previous);
+        /** Edits `before` into `after`: who is planned again, and that it is what a fresh plan gives */
+        const edit = (before: CueInput[], after: CueInput[]) => {
+            const compiled = compile(after);
+            const next = plan(compiled, plan(compile(before)));
+            const fresh = plan(compiled);
+            next.plans.forEach((p, i) => {
+                expect(p!.events).toEqual(fresh.plans[i]!.events);
+                expect(p!.headings).toEqual(fresh.plans[i]!.headings);
+                for (let c = 0; c <= 16; c += 0.25)
+                    expect(headingAt(p!, c)).toBe(
+                        headingAt(fresh.plans[i]!, c),
+                    );
+            });
+            return next.replanned;
+        };
+
+        it("keeps every plan when a Position cue moves", () => {
+            const moved = cue({ beatId: 54 });
+            const at = (c: CueInput) =>
+                compile([c]).compiled.segments(1, "position");
+            expect(at(moved)).not.toEqual(at(cue({})));
+            expect(edit([cue({})], [moved])).toBe(0);
+        });
+
+        it.each([
+            ["Facing", "facing", "builtin:facing.angle", { degrees: 90 }],
+            ["Posture", "posture", "builtin:posture.kneel", {}],
+        ])(
+            "plans again only the performers whose %s changed",
+            (_, type, value, settings) => {
+                const added = cue({ type, value, settings, length: null });
+                const seen = compile([added]).compiled.segments(
+                    1,
+                    type as "facing",
+                );
+                expect(seen.some((s) => s.value === value)).toBe(true);
+                expect(edit([], [added])).toBe(1);
+                expect(edit([added], [])).toBe(1);
+            },
+        );
+
+        it("keeps facing the direction of travel when a Position cue moves", () => {
+            const travel = cue({
+                id: 2,
+                type: "facing",
+                value: "builtin:facing.travel",
+                settings: {},
+                length: null,
+            });
+            expect(plan(compile([travel])).plans[0]!.travel).toBeDefined();
+            expect(edit([travel, cue({})], [travel, cue({ beatId: 54 })])).toBe(
+                0,
+            );
+        });
+
+        it("plans again when what holds do changes", () => {
+            const compileHolds = (holdWhileBandMoves: "stand" | "markTime") =>
+                compileWindowCues(guard, beats, "left", {
+                    bandMoving: new Uint8Array(16).fill(1),
+                    holdWhileBandMoves,
+                });
+            const marking = compileHolds("markTime");
+            const next = plan(marking, plan(compileHolds("stand")));
+            expect(next.replanned).toBe(2);
+            next.plans.forEach((p, i) =>
+                expect(p!.events).toEqual(plan(marking).plans[i]!.events),
+            );
+        });
+
+        it("turns the performer whose Facing changed", () => {
+            const turned = cue({
+                type: "facing",
+                value: "builtin:facing.angle",
+                settings: { degrees: 90 },
+                length: null,
+            });
+            const before = plan(compile([]));
+            const after = plan(compile([turned]), before);
+            expect(after.plans[0]!.headings[16]).toBeCloseTo(Math.PI / 2);
+            expect(after.plans[1]).toBe(before.plans[1]);
+        });
+
+        it("plans again only the performers whose Facing settings changed", () => {
+            const point = (x: number) =>
+                cue({
+                    type: "facing",
+                    value: "builtin:facing.point",
+                    settings: { x, y: 545 },
+                    length: null,
+                });
+            expect(edit([point(2000)], [point(300)])).toBe(1);
+        });
     });
 });
 
@@ -1346,7 +1465,6 @@ describe("a guard's body work", () => {
         fromState: "up" as const,
         work: { move: "rifle.toss", release, length: 2, nudge: 0, turns: 4 },
     }));
-    const legs = bodyWorkOf(events, "rifle", (c) => c * 0.5);
     const planned = (dy: number) =>
         planShow(
             [1],
@@ -1358,7 +1476,11 @@ describe("a guard's body work", () => {
             null,
         ).plans[0]!;
 
-    function motion(dy: number) {
+    function motion(
+        dy: number,
+        family: HoldFamily = "rifle",
+        played: readonly HornEvent[] = events,
+    ) {
         const plan = planned(dy);
         const rows: Record<
             string,
@@ -1368,6 +1490,7 @@ describe("a guard's body work", () => {
             for (const r of eventRows(e))
                 if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
         rows[BODY_WORK_CLIP] = { row: 500, frames: 30, counts: 1 };
+        rows[SWAY_CLIP] = { row: 600, frames: 30, counts: 1 };
         let clip: MarcherClip | null = null;
         const m = new MarcherMotion(
             [plan],
@@ -1377,14 +1500,20 @@ describe("a guard's body work", () => {
                 setClip: (_: number, c: MarcherClip) => (clip = c),
                 setHorn() {},
             } as unknown as MarcherBodies,
-            [{ family: "rifle", events, legs }],
+            [{ family, events: played }],
             ["attention"],
             [],
             [],
             [],
             [],
             null,
-            { [BODY_WORK_CLIP]: [BODY_WORK_CLIP] },
+            {
+                plans: [planLowerBody(played, family, (c) => c * 0.5)],
+                rows: {
+                    [BODY_WORK_CLIP]: [BODY_WORK_CLIP],
+                    [SWAY_CLIP]: [SWAY_CLIP],
+                },
+            },
         );
         const at = (count: number, closed = false) => {
             if (closed) m.updateClosed(count);
@@ -1409,6 +1538,19 @@ describe("a guard's body work", () => {
         expect(at(6.45, true).row).toBe(rows.attention);
     });
 
+    it("shifts the weight of a performer whose swing flag circles", () => {
+        const circle = {
+            from: 1,
+            to: 10,
+            state: "up" as const,
+            fromState: "up" as const,
+            work: { move: "swing.circle", release: 1, length: 8, nudge: 0 },
+        };
+        const { at, rows } = motion(0, "swingFlag", [circle]);
+        const played = [3, 4, 5, 6].map((c) => at(c).row);
+        expect(new Set(played)).toEqual(new Set([rows[SWAY_CLIP]]));
+    });
+
     it("leaves the feet to the drill while the performer marches", () => {
         const { at, rows } = motion(90);
         for (let c = 4; c < 11; c += 0.125)
@@ -1429,6 +1571,79 @@ describe("a guard's body work", () => {
             expect(Math.abs(phases[i] - phases[i - 1])).toBeLessThan(0.06);
     });
 
+    it("kneels a performer with empty hands, playing, paused and to a silk", () => {
+        const plan = planned(90);
+        const base = {
+            value: "builtin:posture.kneel",
+            label: "",
+            settings: {},
+            cueId: 1,
+        };
+        const legs = planLowerBody([], null, (c) => c * 0.5, {
+            segments: [
+                { ...base, kind: "transition", from: 0, to: 1 },
+                { ...base, kind: "lasting", from: 1, to: 16 },
+            ],
+            events: plan.events,
+            lead: STEP_AHEAD,
+        })!;
+        const rows: Record<
+            string,
+            { row: number; frames: number; counts: number }
+        > = { attention: { row: 0, frames: 30, counts: 1 } };
+        for (const e of plan.events)
+            for (const r of eventRows(e))
+                if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
+        const low = legRowsOf(legs);
+        low.forEach((r, i) => {
+            rows[r] = { row: 500 + i, frames: 31, counts: 1 };
+        });
+        let clip: MarcherClip | null = null;
+        const m = new MarcherMotion(
+            [plan],
+            manifest,
+            {
+                bake: { rows },
+                setClip: (_: number, c: MarcherClip) => (clip = c),
+                setHorn() {},
+            } as unknown as MarcherBodies,
+            [null],
+            ["attention"],
+            [],
+            [],
+            [],
+            [],
+            null,
+            {
+                plans: [legs],
+                rows: Object.fromEntries(low.map((r) => [r, [r]])),
+            },
+        );
+        const seen = new Set<number>();
+        for (let c = 0; c < 15; c += 0.125) {
+            m.update(c, new Float32Array(2), Uint8Array.from([1]));
+            const played = clip as unknown as MarcherClip;
+            const kneels = played.row.row >= 500;
+            if (kneels) seen.add(played.row.row);
+            // the silk's body is down exactly when the legs are
+            expect(m.bodyPoseAt(0, c) !== null, `count ${c}`).toBe(kneels);
+            if (!kneels) continue;
+            // on a podium nobody's legs are in it, and off it they are again
+            const on = Uint8Array.from([1]);
+            m.update(c, new Float32Array(2), on, undefined, undefined, on);
+            expect(m.bodyPoseAt(0, c)).toBeNull();
+            m.update(c, new Float32Array(2), on);
+            expect(clip).toEqual(played);
+            expect(m.feetPlayAt(0, c)).toEqual(played);
+            m.updateClosed(c);
+            expect(clip).toEqual(played);
+        }
+        expect(seen.size).toBe(low.length);
+        // marching from count 4 to 12, on their feet
+        for (const c of [4, 6, 8, 10, 11.9])
+            expect(m.bodyPoseAt(0, c), `count ${c}`).toBeNull();
+    });
+
     it("leaves a performer on a podium in the podium's stance", () => {
         const { m, rows } = motion(0);
         const on = Uint8Array.from([1]);
@@ -1446,5 +1661,47 @@ describe("a guard's body work", () => {
         expect(m.feetPlayAt(0, 1.4)).toBeUndefined();
         set(Uint8Array.from([0]));
         expect(m.feetPlayAt(0, 1.4)!.row).toBe(rows[BODY_WORK_CLIP]);
+    });
+
+    it("holds the piece as standing on a podium, whatever posture a cue asks for", () => {
+        const plan = planned(0);
+        const still: HornEvent = {
+            from: 0,
+            to: 0,
+            state: "up",
+            fromState: null,
+            body: "kneel0l",
+        };
+        const rows: Record<
+            string,
+            { row: number; frames: number; counts: number }
+        > = { attention: { row: 0, frames: 30, counts: 1 } };
+        for (const e of plan.events)
+            for (const r of eventRows(e))
+                if (r) rows[r] ??= { row: 100, frames: 60, counts: 2 };
+        const [plain, low] = hornRowsOf([still], "flag");
+        rows[plain] = { row: 700, frames: 1, counts: 1 };
+        rows[low] = { row: 701, frames: 1, counts: 1 };
+        const played: number[] = [];
+        const m = new MarcherMotion(
+            [plan],
+            manifest,
+            {
+                bake: { rows },
+                setClip() {},
+                setHorn: (_: number, p: { row: number }) => played.push(p.row),
+            } as unknown as MarcherBodies,
+            [{ family: "flag", events: [still] }],
+            ["attention"],
+        );
+        const on = Uint8Array.from([1]);
+        const set = (podium?: Uint8Array) =>
+            m.update(1, new Float32Array(2), on, undefined, undefined, podium);
+        set();
+        set(on);
+        expect(m.heldPlayAt(0, 1)!.row).toBe(700);
+        set(on);
+        set();
+        expect(played).toEqual([701, 700, 701]);
     });
 });

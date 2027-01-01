@@ -29,6 +29,7 @@ import {
     playedLength,
     sampleMove,
 } from "@/view3d/core/guard/sample";
+import { loweredEvents } from "@/view3d/core/guard/lowered";
 import { familyHornEvents } from "@/view3d/core/marchers/equipmentSpans";
 import {
     planHornChannel,
@@ -829,4 +830,86 @@ describe("silkInPlaneAt", () => {
         // another piece's spin says nothing
         expect(silkInPlaneAt(events, 1, 4, 1)).toBe(0);
     });
+});
+
+describe("a long spin the body goes down under", () => {
+    const LENGTH = 80;
+    const spin = (move: string): HornEvent => ({
+        from: 4 - guardMoveById(move)!.lead,
+        to: 4 + LENGTH + 1,
+        state: "up",
+        fromState: "up",
+        work: { move, release: 4, length: LENGTH, nudge: 0 },
+    });
+    const moves = [
+        { from: 30, to: 32, out: "stand", into: "kneel0l" },
+        { from: 50.5, to: 53, out: "kneel0l", into: "stand" },
+    ];
+    const names = (events: readonly HornEvent[]) =>
+        events.map(
+            (e) => hornRowsOf([e], "flag").find((n) => n.startsWith("work:"))!,
+        );
+
+    it.each(["flag.dropSpin", "flag.cone"])(
+        "%s: plays short rows that show the whole spin",
+        async (id) => {
+            const { mesh } = await fixture();
+            const whole = spin(id);
+            const { lead, total } = moveSpan(guardMoveById(id)!, LENGTH);
+            const start = 4 - lead;
+            const at = (m: (typeof moves)[number]) =>
+                `${m.out}~${m.into}@${(m.from - start) / total}+${(m.to - m.from) / total}`;
+            const long = hornRowSpec(
+                `work:flag:${id}:up>up:L${LENGTH}:h0/${moves.map(at).join(",")}`,
+                mesh.skeleton,
+            )!;
+            const events = loweredEvents([whole], "flag", moves);
+            expect(events.length).toBe(5);
+            expect(events[0].from).toBe(whole.from);
+            expect(events.at(-1)!.to).toBe(whole.to);
+            const specs = names(events).map(
+                (n) => hornRowSpec(n, mesh.skeleton)!,
+            );
+            const rows = Object.fromEntries(
+                specs.map((r) => [
+                    r.name,
+                    {
+                        row: 0,
+                        frames: r.frames!,
+                        counts: r.frames! / SAMPLES_PER_COUNT,
+                    },
+                ]),
+            );
+            for (const r of specs)
+                expect(r.frames! / SAMPLES_PER_COUNT).toBeLessThan(40);
+            const wrist = new THREE.Vector3();
+            const other = new THREE.Vector3();
+            for (const [i, e] of events.entries()) {
+                if (i > 0) expect(e.from).toBe(events[i - 1].to);
+                for (let c = Math.ceil(e.from * 10) / 10; c < e.to; c += 0.7) {
+                    // a whole sample of both rows
+                    const count =
+                        Math.round(c * SAMPLES_PER_COUNT) / SAMPLES_PER_COUNT;
+                    if (count < e.from || count >= e.to) continue;
+                    const play = hornPlay(e, "flag", rows, count)!;
+                    const t = count + play.phase;
+                    const mine = specs[i].at!(
+                        (t * SAMPLES_PER_COUNT) / specs[i].frames!,
+                    );
+                    const own = long.at!(
+                        ((count - start) * SAMPLES_PER_COUNT) / long.frames!,
+                    );
+                    wrist.setFromMatrixPosition(mine.grip);
+                    other.setFromMatrixPosition(own.grip);
+                    expect(wrist.distanceTo(other)).toBeLessThan(2e-3);
+                    mine.local.forEach((q, bone) =>
+                        expect(q.angleTo(own.local.get(bone)!)).toBeLessThan(
+                            0.02,
+                        ),
+                    );
+                }
+            }
+        },
+        60_000,
+    );
 });

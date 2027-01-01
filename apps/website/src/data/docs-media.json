@@ -72,6 +72,12 @@
         "height": 800,
         "seconds": 9.6
     },
+    "3d-lower-body": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 434
+    },
     "3d-marchers": {
         "chapter": "3d-view",
         "kind": "still",
@@ -1158,6 +1164,25 @@
         "width": 1280,
         "height": 282,
         "seconds": 5.5
+    },
+    "timeline-lower-body-cue-menu": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 548,
+        "height": 1592
+    },
+    "timeline-lower-body-lane": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1600,
+        "height": 278
+    },
+    "timeline-lower-body-set": {
+        "chapter": "timeline",
+        "kind": "clip",
+        "width": 1280,
+        "height": 886,
+        "seconds": 7.4
     },
     "timeline-make-move": {
         "chapter": "timeline",

@@ -16,6 +16,8 @@
  * Pure: no three.js, React or database.
  */
 
+import { twoBone } from "./twoBone";
+
 /** om-pose's joints (`skeleton.JOINTS`), in its order. */
 export const JOINTS = [
     "pelvis",
@@ -243,31 +245,17 @@ function bends(f: Pose): Record<Side, V> {
     return out;
 }
 
-/** Knee for a hip, knee, ankle chain reaching `target`, and the ankle it can reach. */
-function twoBone(hip: V, target: V, hint: V, l1: number, l2: number): [V, V] {
-    const axis = sub(target, hip);
-    let D = norm(axis);
-    const u = mul(axis, 1 / (D + 1e-9));
-    D = clamp(D, Math.abs(l1 - l2) + 1e-4, l1 + l2 - 1e-6);
-    const a = (l1 * l1 + D * D - l2 * l2) / (2 * D);
-    const r = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
-    let pole = sub(hint, hip);
-    pole = sub(pole, mul(u, dot(pole, u)));
-    pole = mul(pole, 1 / (norm(pole) + 1e-9));
-    return [add(add(hip, mul(u, a)), mul(pole, r)), add(hip, mul(u, D))];
-}
-
 /** Knees by IK toward `bend` (om-pose `_solve_legs`); an ankle out of reach comes back onto it. */
 function solveLegs(rest: Rest, f: Pose, bend: Record<Side, V>): Pose {
     for (const s of ["l", "r"] as Side[]) {
         const hip = get(f, jt(s, "hip"));
         const ank = get(f, jt(s, "ankle"));
         const hint = add(mul(add(hip, ank), 0.5), mul(unit(bend[s]), 0.3));
-        const [knee, reach] = twoBone(hip, ank, hint, rest.thigh, rest.shin);
-        const d = sub(reach, ank);
+        const leg = twoBone(hip, ank, hint, rest.thigh, rest.shin);
+        const d = sub(leg.ankle, ank);
         for (const j of ["ankle", "heel", "toe"])
             set(f, jt(s, j), add(get(f, jt(s, j)), d));
-        set(f, jt(s, "knee"), knee);
+        set(f, jt(s, "knee"), leg.knee);
     }
     return f;
 }
