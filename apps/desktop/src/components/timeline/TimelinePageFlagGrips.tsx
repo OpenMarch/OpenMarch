@@ -508,6 +508,10 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
             Math.abs(event.clientX - current.startClientX) < current.slop
         )
             return;
+        // Esc cancels through the grip's own keys, so a drag takes focus. A press sent on from the
+        // playhead's line didn't give it any (`attachSelectedEdgePress`)
+        if (!current.moved && event.pointerType !== "touch")
+            event.currentTarget.focus({ preventScroll: true });
         current.moved = true;
         current.lastClientX = event.clientX;
         const next = landing(event.clientX, event.altKey);

@@ -298,6 +298,17 @@ for (const editorMode of ["basic", "expert"] as const)
             await page.waitForTimeout(300);
             expect(await countsOf(page, index)).toBe(before[0]);
 
+            // Esc during a drag puts the flag back, and letting go writes nothing
+            const readout = page.getByTestId("timeline-page-flag-readout");
+            await pressAndDrag(page, line, y, -2 * perCount);
+            await expect(readout).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(readout).toBeHidden();
+            await page.mouse.up();
+            await page.waitForTimeout(500);
+            expect(await countsOf(page, index)).toBe(before[0]);
+            expect(await playheadAt(page)).toBe(playhead);
+
             // Two counts earlier (Alt: on any count), so it fits whatever the next page's length
             await page.keyboard.down("Alt");
             await pressAndDrag(page, line, y, -2 * perCount);
