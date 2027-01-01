@@ -12,10 +12,15 @@ import {
     timelineErrorMessage,
     toastTimelineError,
 } from "@/timeline/timelineErrorMessages";
+import { db } from "@/global/database/db";
+import { lockedItemMarcherIdsInTransaction } from "@/db-functions/lockedItems";
+import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import type { TimelineMoveResult } from "@/db-functions/timelineMoves";
+import type { DbTransaction } from "@/db-functions/types";
 import type { HeldConflict } from "@/db-functions/timelineHeldMarks";
 import { joinList } from "@/timeline/translateTimelineText";
 import { holdTerms } from "@/timeline/holdTerms";
+import { marcherNamesText } from "@/timeline/timelineKeepLater";
 
 /**
  * "Set all or selected marchers to the previous or next page", the four batch-edit actions in
@@ -42,6 +47,10 @@ import { holdTerms } from "@/timeline/holdTerms";
  *   - It shows **no message** when it cleared everyone: the field and timeline show it, and Undo
  *     is the safety net (owner, #573). Only a partial result says something, quietly
  *     (`notify.note`): who was skipped and why, and whose later hold went too.
+ *
+ * Both leave locked marchers where they are (#1288): a mixed selection moves the rest, counts only
+ * them and names who was left, and a selection (or, for all, a show) that's all locked says why
+ * nothing moved.
  *
  * Next page's success message shows only once the edit is written; a refused edit writes nothing
  * and the write's own error handler shows why.
@@ -73,7 +82,7 @@ export interface SetMarchersToNeighborPageArgs {
     notify: {
         success: (message: string) => unknown;
         error: (message: string) => unknown;
-        /** Clear this page's quiet message for a partial result */
+        /** The quiet message for a partial result: who was left where they are, and why */
         note?: (message: string) => unknown;
     };
     t: (key: string, params?: Record<string, string | number>) => string;
@@ -93,6 +102,61 @@ const MESSAGES = {
         param: "nextPage",
     },
 } as const;
+
+/**
+ * Who of `asked` the action moves and the names of the locked ones it leaves, or `refusal`, the
+ * message's key, when they're all locked. "All" arrives with the locked already left out, so an
+ * empty one is looked up in the show.
+ */
+async function leaveLocked(
+    scope: NeighborPageScope,
+    asked: readonly number[],
+): Promise<{
+    marcherIds: number[];
+    left: string | null;
+    refusal?: string;
+}> {
+    const rows = await getMarcherRowsIncludingItems({
+        db: db as unknown as DbTransaction,
+    });
+    const locked = await lockedItemMarcherIdsInTransaction(
+        db as unknown as DbTransaction,
+        rows.map((row) => row.id),
+    );
+    const marcherIds = asked.filter((id) => !locked.has(id));
+    if (scope === "all") {
+        const performers = rows.filter((row) => row.type !== "item");
+        const allLocked =
+            marcherIds.length === 0 &&
+            performers.length > 0 &&
+            performers.every((row) => locked.has(row.id));
+        return {
+            marcherIds,
+            left: null,
+            ...(allLocked
+                ? { refusal: "actions.batchEdit.allMarchersLocked" }
+                : {}),
+        };
+    }
+    const names = new Map(
+        rows.map((row) => [
+            row.id,
+            (row.type === "item" && row.name) ||
+                `${row.drill_prefix}${row.drill_order}`,
+        ]),
+    );
+    const leftIds = asked.filter((id) => locked.has(id));
+    return {
+        marcherIds,
+        left:
+            leftIds.length > 0
+                ? marcherNamesText(leftIds, (id) => names.get(id))
+                : null,
+        ...(marcherIds.length === 0
+            ? { refusal: "actions.batchEdit.lockedOnly" }
+            : {}),
+    };
+}
 
 /**
  * Runs one of the four actions (see the module comment).
@@ -132,12 +196,16 @@ export async function setMarchersToNeighborPage({
             );
         return count;
     };
-    // Clear this page's partial result: who it left alone and why, and whose later hold went
+    // A partial result: who was left alone and why, and whose later hold went
     const notePartial = (
         skipped: TimelineMoveResult["skipped"],
         laterHolds: HeldConflict | undefined,
+        lockedLeft: { count: number; names: string } | null,
     ) => {
         const parts = [
+            ...(lockedLeft
+                ? [t("actions.batchEdit.lockedLeft", lockedLeft)]
+                : []),
             ...(skipped ? [timelineErrorMessage(skipped)] : []),
             ...(laterHolds && laterHolds.names.length > 0
                 ? [
@@ -154,14 +222,31 @@ export async function setMarchersToNeighborPage({
 
     // The actions are greyed out then, and say why (`useBatchEditActionHandlers`)
     if (!neighbor) return null;
-    const marcherIds = scope === "all" ? performerIds : selectedMarcherIds;
-    if (marcherIds?.length === 0) return null;
-    // A write still in flight (a nudge pressed just before) must reach the resolver first, or the
-    // plan starts from stale positions
-    await timelinePositionsSettled();
+    const asked = scope === "all" ? performerIds : selectedMarcherIds;
+    // Nothing selected. An empty "all" may be everyone locked, which is looked up below
+    if (scope === "selected" && asked?.length === 0) return null;
+    let lockedLeft: { count: number; names: string } | null = null;
     let copy: PagePositionCopy;
     let target: TimelineNeighborPageRequest["target"];
     try {
+        let marcherIds = asked;
+        if (asked) {
+            const unlocked = await leaveLocked(scope, asked);
+            if (unlocked.refusal) {
+                notify.error(t(unlocked.refusal));
+                return null;
+            }
+            marcherIds = unlocked.marcherIds;
+            if (marcherIds.length === 0) return null;
+            if (unlocked.left)
+                lockedLeft = {
+                    count: asked.length - marcherIds.length,
+                    names: unlocked.left,
+                };
+        }
+        // A write still in flight (a nudge pressed just before) must reach the resolver first, or
+        // the plan starts from stale positions
+        await timelinePositionsSettled();
         copy = copyPagePositions({
             page: selectedPage,
             source: neighbor,
@@ -178,23 +263,26 @@ export async function setMarchersToNeighborPage({
     // Basic's point target on the page's flag clears them too (its mid-page points with them)
     const clearPage = direction === "previous" && target.kind !== "home";
     const moves = clearPage ? copy.targets : copy.moves;
-    let skipped = 0;
+    let written: TimelineMoveResult | undefined;
     if (moves.length > 0) {
         try {
-            const written = await writeTimeline({
+            written = await writeTimeline({
                 target,
                 moves,
                 clearPage,
                 ...(clearPage ? { keepLaterPages: !followBack } : {}),
             });
-            skipped = written.skipped?.marcherIds.length ?? 0;
-            if (clearPage)
-                notePartial(written.skipped, written.clearedLaterHolds);
         } catch {
             // Refused or failed: nothing was written, and the write's error handler said why
             return null;
         }
     }
+    const skipped = written?.skipped?.marcherIds.length ?? 0;
+    notePartial(
+        clearPage ? written?.skipped : undefined,
+        clearPage ? written?.clearedLaterHolds : undefined,
+        lockedLeft,
+    );
     // Shape and follow-the-leader members Clear this page left alone aren't counted
     if (count - skipped === 0) return null;
     return succeed(count - skipped);

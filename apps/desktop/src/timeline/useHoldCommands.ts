@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import type { TimelinePageCommandMenu } from "@/components/timeline/TimelineRangeMenu";
 import {
     holdFromPreviousLight,
@@ -109,4 +110,37 @@ export function canRunOn(
     pageId: string | number | undefined,
 ): boolean {
     return pageId !== undefined && command.reasonFor(pageId) === null;
+}
+
+/**
+ * Clear this page's entry for `selected` on each page, without the locked ones, which it leaves
+ * where they are (#1288), and `unlockedIds`, the ones it clears. No entry when they're all locked,
+ * so it stays on to say why nothing moved.
+ */
+export function useClearPageEntry(
+    pages: Pages,
+    selected: readonly { readonly id: number }[],
+) {
+    const idsKey = useUnlockedOnly(selected)
+        .map((m) => m.id)
+        .join(",");
+    const unlockedIds = useMemo(
+        () => (idsKey === "" ? [] : idsKey.split(",").map(Number)),
+        [idsKey],
+    );
+    // Only this entry's inputs: `useHoldCommands` would build the other commands' menus again
+    const keepStates = usePageKeepStates(pages, unlockedIds);
+    const marks = useHeldMarksStore((s) => s.marks);
+    const entryOn = useCallback(
+        (pageId: string | number | undefined) => {
+            const state = keepStates.find(
+                (s) => String(s.pageId) === String(pageId),
+            );
+            return state && unlockedIds.length > 0
+                ? holdEntryStates(state, marks).clearThisPage
+                : undefined;
+        },
+        [keepStates, unlockedIds, marks],
+    );
+    return { unlockedIds, entryOn };
 }

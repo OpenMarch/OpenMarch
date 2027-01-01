@@ -22,6 +22,7 @@
             "lockedOnly": "Everything selected is locked: locked marchers and props aren't lined up or spaced"
         },
         "batchEdit": {
+            "allMarchersLocked": "Every marcher is locked, so none were moved",
             "clearPage": "Clear Page {page}",
             "clearPageAndLater": "{count, plural, =1 {Clear Page {page}, Page {first} moves back too} other {Clear Page {page}, Pages {first}–{last} move back too}}",
             "clearThisPageAll": "{clearThisPage} (all marchers)",
@@ -39,6 +40,8 @@
             "holdStyleKeywords": "hold style stand still halt mark time marktime high feet 3d",
             "holdStyleMarkTime": "Hold style: Mark time",
             "holdStyleStand": "Hold style: Stand",
+            "lockedOnly": "Everything selected is locked: locked marchers and props aren't moved",
+            "lockedLeft": "{count, plural, one {{names} is locked and wasn't moved.} other {{names} are locked and weren't moved.}}",
             "noPageAfter": "There's no page after this one",
             "noPageBefore": "There's no page before this one",
             "moveAllToNextSpots": "Move to next page's spots (all marchers)",

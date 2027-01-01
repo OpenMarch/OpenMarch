@@ -4,6 +4,7 @@ import {
     fieldPropertiesQueryOptions,
     useUpdateSelectedMarchersOnSelectedPage,
     type MarcherCoordinate,
+    type MarcherTransformFunction,
 } from "@/hooks/queries";
 import { ReadableCoords } from "@/global/classes/ReadableCoords";
 import { InspectorCollapsible } from "@/components/inspector/InspectorCollapsible";
@@ -12,7 +13,7 @@ import MarcherPositionsMenu from "@/components/toolbar/MarcherPositionsMenu";
 import { Button, getButtonClassName, Input } from "@openmarch/ui";
 import StepSizeWarningBadge from "./StepSizeWarningBadge";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { useUnlockedOnly } from "@/items/lockedItems";
+import { useLockedIds, useUnlockedOnly } from "@/items/lockedItems";
 import { isPerformer } from "@/global/classes/Marcher";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -142,8 +143,21 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
     const { t } = useTranslate();
     const [horizontalStepInterval, setHorizontalStepInterval] = useState("");
     const [verticalStepInterval, setVerticalStepInterval] = useState("");
-    const { mutate: updateSelectedMarchers } =
-        useUpdateSelectedMarchersOnSelectedPage();
+    const { mutate } = useUpdateSelectedMarchersOnSelectedPage();
+    const locked = useLockedIds();
+    /** The update over the selected marchers who aren't locked: they get no place in the line */
+    const updateSelectedMarchers = useCallback(
+        (transform: MarcherTransformFunction) =>
+            mutate(({ currentCoordinates, ...rest }) =>
+                transform({
+                    ...rest,
+                    currentCoordinates: currentCoordinates.filter(
+                        (c) => !locked.has(c.marcher_id),
+                    ),
+                }),
+            ),
+        [mutate, locked],
+    );
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const distributionDisabled = !fieldProperties;
 

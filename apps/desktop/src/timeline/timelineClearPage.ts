@@ -362,16 +362,20 @@ export function clearPageMenu({
     selectedIds,
     performerIds,
     entryOn,
+    lockedIds = new Set(),
     run = clearPageOn,
 }: {
     pages: readonly Page[];
     selectedIds: readonly number[];
     performerIds: readonly number[];
     /**
-     * Clear this page's entry for the selection on a page (`useHoldCommands`'s `entriesOn`): when
-     * it's checked, the entry shows ticked and off. Read only for the selected marchers
+     * Clear this page's entry for the selection on a page (`useClearPageEntry`'s `entryOn`, which
+     * leaves out the locked): when it's checked, the entry shows ticked and off. Read only for the
+     * selected marchers
      */
     entryOn?: (pageId: string | number) => HoldEntryState | null | undefined;
+    /** Who's locked: Clear Page leaves them, so they name no page moving back */
+    lockedIds?: ReadonlySet<number>;
     run?: (args: ClearPageArgs) => Promise<unknown>;
 }): TimelineClearPageMenu {
     const scope = selectedIds.length > 0 ? "selected" : "all";
@@ -389,7 +393,7 @@ export function clearPageMenu({
                     name: page.name,
                     box: { start: first.index, end: pageEndBeat(page) },
                 },
-                marcherIds,
+                marcherIds.filter((id) => !lockedIds.has(id)),
             )!;
             const say = (label: string) =>
                 scope === "all" ? clearPageScopedLabel(label, "all") : label;
