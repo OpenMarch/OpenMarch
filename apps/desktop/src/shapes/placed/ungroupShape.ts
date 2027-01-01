@@ -84,7 +84,7 @@ export function ungroupShape(
                         "Ungroup this shape outside isolation: it comes from an earlier page",
                     ),
                 );
-            else await ungroupInPlace(stored, queryClient);
+            else await ungroupInPlace(stored, queryClient, database);
         } catch (e) {
             console.error("Couldn't ungroup the shape", e);
         }
@@ -122,9 +122,10 @@ async function markUngrouped(
 async function ungroupInPlace(
     box: PlacedBox,
     queryClient: QueryClient,
+    database: DbConnection,
 ): Promise<void> {
     try {
-        await transactionWithHistory(db, "ungroupShape", (tx) =>
+        await transactionWithHistory(database, "ungroupShape", (tx) =>
             saveShapeRecipeInTransaction({
                 tx,
                 timelineId: box.recipe.timelineId,

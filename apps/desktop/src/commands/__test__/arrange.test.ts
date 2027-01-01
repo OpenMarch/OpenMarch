@@ -7,6 +7,7 @@ import {
     performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
+import { resetHistorySteps } from "@/db-functions/historySteps";
 import { queryClient } from "@/global/queryClient";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
@@ -46,6 +47,7 @@ afterEach(() => {
     useTimelineSelectionStore.getState().reset();
     useEditorModeStore.setState({ mode: "expert" });
     setSelectedMarchers([]);
+    resetHistorySteps();
 });
 
 const positionAt = (marcherId: number, beat: number) =>

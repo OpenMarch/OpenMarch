@@ -3,6 +3,7 @@ import { db as appDb } from "@/global/database/db";
 import tolgee from "@/global/singletons/Tolgee";
 import {
     afterHistoryCommit,
+    clearStepDefaults,
     selectedNow,
     setStepDefaults,
     withTimelineWriteLock,
@@ -582,6 +583,7 @@ export async function runCommand<P extends Record<string, unknown>>(
     } finally {
         // Later writes through it (a toast's follow-up) are the person's own
         watched.close();
+        clearStepDefaults(watched.db);
     }
 }
 

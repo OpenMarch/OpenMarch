@@ -10,6 +10,7 @@ import {
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
 import { performHistoryAction } from "@/db-functions/history";
+import { resetHistorySteps } from "@/db-functions/historySteps";
 import { setLocked } from "@/db-functions/lockedItems";
 import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
@@ -197,6 +198,7 @@ afterEach(() => {
     setShapeField(null);
     selection.now = [];
     setSelectedMarchers([]);
+    resetHistorySteps();
     useIsolationPlanStore.setState({ current: null });
     useBoxSelectionStore.setState({ selected: null, inside: null });
     useSavingBoxStore.setState({ box: null, beats: [] });

@@ -5,6 +5,7 @@ import {
     expectCanvasMatchesShow,
     goTo,
     readField,
+    selectedDrillNumbers,
     waitForField,
     waitForIdle,
     drawnMarchers,
@@ -210,8 +211,9 @@ test("a hollow diamond takes back only the selected marchers Set there", async (
         .poll(() => diamonds(page))
         .toEqual(["timeline-keyframe-8-filled", "timeline-keyframe-24-filled"]);
 
-    // Undo selects the marchers it changed (P7.13): T2 alone, Set there again
-    await undoRestores(show, "timeline-keyframe-16-filled");
+    // Undo keeps both selected, T3 that it didn't change too (P7.13), so the diamond is hollow again
+    await undoRestores(show, "timeline-keyframe-16-hollow");
+    expect(await selectedDrillNumbers(page)).toEqual(["T2", "T3"]);
 });
 
 test("only Unset here where no page follows, and the keyboard opens the menu", async ({

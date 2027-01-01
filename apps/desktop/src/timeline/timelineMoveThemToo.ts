@@ -409,9 +409,9 @@ export async function moveMarchersAndOfferFollowUp({
     if (result.droppedFromShapes)
         showDroppedAtFlagToast(result.droppedFromShapes);
     if (membership && membership.leaves.length > 0)
-        showLeftBoxToast(database, membership.leaves, (refill, save) =>
+        showLeftBoxToast(database, membership.leaves, (refill, save, asked) =>
             moveMarchersAndOfferFollowUp({
-                database,
+                database: asked,
                 target,
                 moves: refill,
                 afterWrite: save,

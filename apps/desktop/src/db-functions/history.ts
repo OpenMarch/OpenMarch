@@ -114,6 +114,11 @@ export function setStepDefaults(
     stepDefaults.set(db, defaults);
 }
 
+/** Ends `setStepDefaults` on `db`: what's written through it later is the person's own edit. */
+export function clearStepDefaults(db: DbConnection): void {
+    stepDefaults.delete(db);
+}
+
 /**
  * Renames the step the next `transactionWithHistory` on `db` makes, keeping who makes it: for a
  * command whose name depends on what it reads (a context token's time selection, say). Does
@@ -132,6 +137,8 @@ export const selectedNow = (): readonly number[] =>
 /**
  * `db` for one edit asked for now and written later, after a queue or reads: its step remembers
  * who is selected now, whoever is by the time it's written. Call it before anything is awaited.
+ * Once that step is made it's as `db` again: a toast the edit left (Keep Page N as before) that
+ * writes later through it makes a step of its own.
  */
 export function forEditAskedNow(db: DbConnection): DbConnection {
     // Its own object, as step defaults are kept by connection
@@ -143,7 +150,15 @@ export function forEditAskedNow(db: DbConnection): DbConnection {
                 : value;
         },
     });
-    setStepDefaults(own, { ...stepDefaults.get(db), selection: selectedNow() });
+    const defaults = stepDefaults.get(db);
+    setStepDefaults(own, {
+        ...defaults,
+        selection: defaults?.selection ?? selectedNow(),
+        onStep: (step) => {
+            clearStepDefaults(own);
+            defaults?.onStep?.(step);
+        },
+    });
     return own;
 }
 
