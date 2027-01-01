@@ -29,10 +29,11 @@ export const MAP_ALPHA: Readonly<Record<MapLevel, number>> = {
 const PLAIN_SPAN = 16;
 
 /**
- * The show's pages in counts. A page box is a stretch of timeline beats `(start, end]`; count
- * `c` clicks on beat `beatOf(c)`, so a page's counts are those whose click is in its box. Counts
- * no page holds (before the first flag, after the last) get unnamed spans, so the spans always
- * cover `[0, counts)` in order.
+ * The show's pages in counts, as the timeline's ruler numbers them (`cueCountsWhere`, UI-43). A
+ * page box is a stretch of timeline beats from `start` to `end`; count `c` is written on beat
+ * `beatOf(c)` and covers the ruler's count after it, so a page's counts are those written in
+ * `[start, end)`: the one written on its flag is its count 1. Counts no page holds (before the
+ * first box, after the last) get unnamed spans, so the spans always cover `[0, counts)` in order.
  */
 export function pageSpans(
     boxes: readonly {
@@ -43,13 +44,13 @@ export function pageSpans(
     beatOf: (count: number) => number,
     counts: number,
 ): CountSpan[] {
-    /** The first count whose click is after `beat` */
-    const firstAfter = (beat: number) => {
+    /** The first count written on `beat` or after it */
+    const firstFrom = (beat: number) => {
         let lo = 0;
         let hi = counts;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (beatOf(mid) > beat) hi = mid;
+            if (beatOf(mid) >= beat) hi = mid;
             else lo = mid + 1;
         }
         return lo;
@@ -64,8 +65,8 @@ export function pageSpans(
         }
     };
     for (const box of [...boxes].sort((a, b) => a.start - b.start)) {
-        const from = Math.max(firstAfter(box.start), covered);
-        const to = firstAfter(box.end);
+        const from = Math.max(firstFrom(box.start), covered);
+        const to = firstFrom(box.end);
         if (to <= from) continue;
         fill(from);
         out.push(

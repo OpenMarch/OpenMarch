@@ -135,10 +135,10 @@ export function cueSpan(
 }
 
 /**
- * The picked cue, while a choice should change it: the playhead still rests on its start or its end
- * (where a click on it leaves the playhead), and nobody outside it is selected. Move the playhead
- * or select someone else, and a choice adds a new cue there instead, so an old cue never changes
- * behind the user's back.
+ * The picked cue, while a choice should change it: the playhead rests on its counts, from its
+ * start to its end (a click on it leaves the playhead on the count clicked, anywhere in it:
+ * UI-43), and nobody outside it is selected. Move the playhead off it or select someone else,
+ * and a choice adds a new cue there instead, so an old cue never changes behind the user's back.
  */
 export function editableCue({
     show,
@@ -153,7 +153,7 @@ export function editableCue({
 }): DatabaseCue | null {
     if (!cue || count === null) return null;
     const span = cueSpan(show, cue);
-    if (!span || (count !== span.start && count !== span.end)) return null;
+    if (!span || count < span.start || count > span.end) return null;
     const theirs = new Set(cue.marcherIds);
     return selectedIds.every((id) => theirs.has(id)) ? cue : null;
 }

@@ -4,7 +4,7 @@
  * draws blocks. A block backed by cues carries their ids; one that stands for more opens the
  * exact-moves list.
  */
-import type { Locator, Page } from "@playwright/test";
+import { test, type Locator, type Page } from "@playwright/test";
 
 /** A lane by its kind: "equipment", "visible", "position" or "posture" */
 export type ValueLane = "equipment" | "visible" | "position" | "posture";
@@ -72,6 +72,13 @@ export const row = (page: Page, lane: ValueLane, key: string) =>
 /** The rows' names with their head counts, top to bottom: "Trumpet12" */
 export const rowNames = (page: Page, lane: ValueLane) =>
     page.getByTestId(`${lane}-lane-row-name`).allTextContents();
+
+/**
+ * What a block that stands for more than a click can pick says of itself: `text`, then how to
+ * open its exact moves, a click with a mouse and a tap on a touch screen
+ */
+export const opensList = (text: string) =>
+    `${text}. ${test.info().project.name === "browser-touch" ? "Tap" : "Click"} for the exact moves.`;
 
 /** What every block of a lane (or of one row) says of itself, in the page's order */
 export const blockTexts = (page: Page, lane: ValueLane, rowKey?: string) =>

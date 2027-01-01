@@ -25,6 +25,7 @@ import type { PropToolShape } from "@/field/editor/propTool";
 import type { FieldMarchers } from "./fieldMarchers";
 import type { FieldItems } from "./fieldItems";
 import { fieldToElement, type FieldViewState } from "./fieldView";
+import { isFitWaiting } from "./fieldNavigation";
 import type { CurrentFieldQuality } from "./useFieldQuality";
 import { marchersHiddenNow, shapeAlone } from "@/shapes/field/marchersHidden";
 
@@ -159,6 +160,8 @@ export function createThreeFieldTestApi(field: ThreeFieldState): FieldTestApi {
                 zoom: view.zoom,
                 pan: fieldToElement(view, 0, 0),
                 turn: view.turn,
+                field: { width: view.field.width, height: view.field.height },
+                settling: isFitWaiting(),
             };
         },
         handles: () => handlesOnScreen(field),

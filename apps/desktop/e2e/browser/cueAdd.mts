@@ -20,6 +20,8 @@ export const addMenu = (page: Page) => page.getByTestId("cue-add-menu");
 /** The add menu's heading: who, and which counts */
 export const addWho = (page: Page) => page.getByTestId("cue-add-who");
 export const addRange = (page: Page) => page.getByTestId("cue-add-range");
+/** The heading's timing: `data-how` is "from" (here on) or "for" (its counts, then back) */
+export const addWhere = (page: Page) => page.getByTestId("cue-add-where");
 export const addFilter = (page: Page) => page.getByTestId("cue-add-filter");
 /** A line of the add menu: "toss", "again", or a value's key such as "rifleToss1" */
 export const addLine = (page: Page, key: string) =>

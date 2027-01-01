@@ -164,6 +164,13 @@ export interface FieldTestApi {
         zoom: number;
         pan: { x: number; y: number };
         turn: number;
+        /** The field and the strips beside it as drawn, in field units: what a fit shows whole */
+        field?: { width: number; height: number };
+        /**
+         * A fit to the pane's new height is waiting for a press on the field to be over
+         * (`fieldNavigation.ts`): the view is about to change
+         */
+        settling?: boolean;
     };
     /** The selection box's handles, or null when none are shown. */
     handles(): Record<FieldTestHandle, ScreenPoint> | null;

@@ -35,6 +35,7 @@ import {
     addMenu,
     addOn,
     addRange,
+    addWhere,
     addWho,
     countPoint,
     countWidth,
@@ -133,7 +134,7 @@ test.describe("on the band", () => {
             hold: true,
         });
         await expect(markLabel(page, "position")).toHaveText(
-            "Page 3, counts 8–11 · 4 counts",
+            "Page 3, counts 9–12 · 4 counts",
         );
         const width = await countWidth(page, "position", GUARD_ROW);
         const outline = (await mark(page, "position").boundingBox())!;
@@ -158,16 +159,22 @@ test.describe("on the band", () => {
         const { page } = show;
         await markCounts(page, "position", GUARD_ROW, { from: 40, to: 45 });
         await expect(addWho(page)).toHaveText("Color Guard 16");
-        await expect(addRange(page)).toHaveText(
-            "Page 3, counts 8–13 · 6 counts",
+        await expect(addRange(page)).toHaveText("Page 3, counts 9–14");
+        // The heading says the timing once (UI-43): a drag is for its counts, after which
+        // they go back to what they had
+        await expect(addWhere(page)).toHaveAttribute("data-how", "for");
+        await expect(page.getByTestId("cue-add-how-for")).toHaveText(
+            "For 6 counts, then back",
         );
-        // The guard hold rifles there: the rifle's values, each line saying what a drag across
-        // six counts writes (UI-41): something held for them and then let go, a toss of them
+        await expect(page.getByTestId("cue-add-then")).toContainText(
+            "then back",
+        );
+        // The guard hold rifles there: the rifle's values, by name
         expect(await addLines(page)).toEqual([
-            ["riflePortArms", "Port arms · for 6 counts, then back"],
-            ["riflePresent", "Present · for 6 counts, then back"],
-            ["rifleDropSpin", "Rifle drop spin · 6 counts"],
-            ["rifleToss1", "Toss 6× · 6 counts"],
+            ["riflePortArms", "Port arms"],
+            ["riflePresent", "Present"],
+            ["rifleDropSpin", "Rifle drop spin"],
+            ["rifleToss1", "Toss 6×"],
         ]);
         expect(await addHeadings(page)).toEqual([]);
         // The counts stay outlined on the row while the menu is open, and the playhead is on
@@ -190,10 +197,12 @@ test.describe("on the band", () => {
         // the menu's + marks more
         const at = await countPoint(page, "position", GUARD_ROW, 50);
         await page.mouse.click(at.x, at.y);
-        await expect(addRange(page)).toHaveText("Page 4, count 2 · 1 count");
-        await expect(addLine(page, "riflePresent")).toContainText(
-            "from here on",
+        await expect(addRange(page)).toHaveText("Page 4, count 3");
+        await expect(addWhere(page)).toHaveAttribute("data-how", "from");
+        await expect(page.getByTestId("cue-add-then")).toHaveText(
+            "until changed",
         );
+        await expect(addLine(page, "riflePresent")).toHaveText("Present");
         await expect(addLine(page, "rifleToss1")).toContainText("Toss 2×");
         await expect(addLine(page, "rifleToss1")).toContainText("2 counts");
         await page.getByTestId("cue-add-more").click();
@@ -232,7 +241,7 @@ test.describe("on the band", () => {
             "true",
         );
         await expect(bar(page, toss!.id)).toHaveAccessibleName(
-            "Color Guard 16: Toss 6×. Page 3, counts 8–13",
+            "Color Guard 16: Toss 6×. Page 3, counts 9–14",
         );
         await expect(page.getByTestId("cue-settings-what")).toHaveText("Toss");
         await expect(counts(page)).toHaveValue("6");
@@ -430,7 +439,7 @@ test.describe("on the band", () => {
         );
         await expect(run).toHaveCount(1);
         await expect(run).toHaveAccessibleName(
-            `Color Guard 16: Rifle drop spin, 4 times, every 2 counts. Page 3, counts 4–11. ${
+            `Color Guard 16: Rifle drop spin, 4 times, every 2 counts. Page 3, counts 5–12. ${
                 touchLayout() ? "Tap" : "Click"
             } for the exact moves.`,
         );
@@ -468,7 +477,7 @@ test.describe("on the band", () => {
         await markCounts(page, "position", GUARD_ROW, { from: 24, to: 27 });
         expect(await addHeadings(page)).toEqual(["Flag", "Sabre"]);
         const lines = await addLines(page);
-        expect(lines[0]).toEqual(["toss", "Toss 4× · 4 counts"]);
+        expect(lines[0]).toEqual(["toss", "Toss 4×"]);
         expect(lines.map((line) => line[0])).toEqual([
             "toss",
             "flagSet",
@@ -497,7 +506,10 @@ test.describe("on the band", () => {
 
         // Longer than a flag turns: the flags stop at four rotations, the sabres at six
         await markCounts(page, "position", GUARD_ROW, { from: 24, to: 31 });
-        await expect(addLine(page, "toss")).toContainText("8 counts");
+        await expect(page.getByTestId("cue-add-how-for")).toHaveText(
+            "For 8 counts, then back",
+        );
+        await expect(addLine(page, "toss")).toHaveText("Toss");
         await addLine(page, "toss").click();
         await waitForIdle(page);
         await expect
@@ -515,9 +527,11 @@ test.describe("on the band", () => {
         const BRASS_ROW = ROW.family("Brass");
         await markCounts(page, "position", BRASS_ROW, { from: 30, to: 33 });
         await expect(addWho(page)).toHaveText("Brass 26");
-        await expect(addLine(page, "hornDown")).toContainText(
-            "for 4 counts, then back",
+        await expect(page.getByTestId("cue-add-how-for")).toHaveText(
+            "For 4 counts, then back",
         );
+        await expect(addWhere(page)).toHaveAttribute("data-how", "for");
+        await expect(addLine(page, "hornDown")).toHaveText("Horns down");
         await addLine(page, "hornDown").click();
         await waitForIdle(page);
         // Horns down for counts 30 to 33, on the first of them, with no lead-in (UI-41)
@@ -532,7 +546,7 @@ test.describe("on the band", () => {
         await expect(block).toHaveAttribute("data-layer", "moves");
         expect(await blockSpan(block)).toEqual([30, 34]);
         await expect(block).toHaveAccessibleName(
-            "Brass 26: Horns down, then back. Page 2 count 14 to Page 3 count 1",
+            "Brass 26: Horns down, then back. Page 2 count 15 to Page 3 count 2",
         );
         // "Same again" is a toss's: no + after it
         await expect(page.getByTestId("position-lane-plus")).toHaveCount(0);
@@ -552,7 +566,10 @@ test.describe("on the band", () => {
         // One count: it lasts from there on, with the value's own change
         const at = await countPoint(page, "position", BRASS_ROW, 12);
         await page.mouse.click(at.x, at.y);
-        await expect(addLine(page, "hornDown")).toContainText("from here on");
+        await expect(addWhere(page)).toHaveAttribute("data-how", "from");
+        await expect(page.getByTestId("cue-add-then")).toHaveText(
+            "until changed",
+        );
         await addLine(page, "hornDown").click();
         await waitForIdle(page);
         await expect
@@ -601,7 +618,7 @@ test.describe("on the band", () => {
         await expect(addRange(page)).toHaveAttribute("data-length", "1");
         const under = page.getByTestId("cue-add-held");
         await expect(under).toContainText("Horns down");
-        await expect(under).toContainText("since Page 1, count 8");
+        await expect(under).toContainText("since Page 1, count 9");
         expect((await addLines(page))[0]![0]).toBe("held");
         await expect(held).not.toHaveAttribute("data-picked", "true");
         // Picking that line picks the cue and closes the menu, writing nothing
@@ -644,6 +661,55 @@ test.describe("on the band", () => {
         await expect(held).toHaveAttribute("data-picked", "true");
     });
 
+    test("the + after the picked toss stands clear of the next toss's name", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await pickWhoIn(page, "Color Guard", { size: 16 });
+        // Two tosses back to back: four counts, then eight
+        for (const [from, to] of [
+            [36, 39],
+            [40, 47],
+        ] as const) {
+            await addOn(
+                page,
+                "position",
+                GUARD_ROW,
+                { from, to },
+                "rifleToss1",
+            );
+            await page.keyboard.press("Escape");
+        }
+        const at = (from: number) =>
+            blocks(page, "position", GUARD_ROW).and(
+                page.locator(`[data-from="${from}"]`),
+            );
+        const names = at(40).getByTestId("position-lane-block-label");
+        await expect(names).toHaveText(["Toss 8×"]);
+        // The first one picked: its + stands on the second's first counts (UI-43)
+        await pickBlock(at(36));
+        const add = (await plus(page, "position").boundingBox())!;
+        const next = (await at(40).boundingBox())!;
+        expect(add.x).toBeLessThan(next.x + next.width);
+        expect(add.x + add.width).toBeGreaterThan(next.x);
+        // Its name is whole beside the +, or not drawn where neither side has room: never
+        // under it. The block still says what it is to a pointer and a screen reader
+        for (const name of await names.all()) {
+            const box = (await name.boundingBox())!;
+            expect(
+                box.x >= add.x + add.width || box.x + box.width <= add.x,
+            ).toBe(true);
+            await expect(name).toHaveText("Toss 8×");
+        }
+        await expect(at(40)).toHaveAccessibleName(/Toss 8×/);
+        // Done with the first: the + goes, and the name has its block again
+        await page.keyboard.press("Escape");
+        await expect(plus(page, "position")).toHaveCount(0);
+        await expect(names).toHaveText(["Toss 8×"]);
+        const back = (await names.first().boundingBox())!;
+        expect(back.x - next.x).toBeLessThan(12);
+    });
+
     test("marking counts moves the playhead to the first of them and leaves the edit window on their page", async ({
         show,
     }) => {
@@ -664,24 +730,18 @@ test.describe("on the band", () => {
         await markCounts(page, "position", BRASS_ROW, { from: 44, to: 45 });
         await expect(readout(page)).toContainText("Pg 3 · ct 12/16");
         await expect(window).toContainText("Editing Page 3, counts 1–12");
-        await expect(addRange(page)).toHaveText(
-            "Page 3, counts 12–13 · 2 counts",
-        );
+        await expect(addRange(page)).toHaveText("Page 3, counts 13–14");
         await page.keyboard.press("Escape");
         // Counts marked before the start flag: the playhead goes to the first of them, where
         // the menu says it is, and the flag doesn't swap with it
         await markCounts(page, "position", BRASS_ROW, { from: 4, to: 5 });
         await expect(readout(page)).toContainText("Pg 1 · ct 4/16");
         await expect(window).toContainText("Editing Page 1, counts 1–4");
-        await expect(addRange(page)).toHaveText(
-            "Page 1, counts 4–5 · 2 counts",
-        );
+        await expect(addRange(page)).toHaveText("Page 1, counts 5–6");
         // The heading follows counts typed with a name as they are typed
         await addFilter(page).focus();
         await page.keyboard.type("down 6");
-        await expect(addRange(page)).toHaveText(
-            "Page 1, counts 4–9 · 6 counts",
-        );
+        await expect(addRange(page)).toHaveText("Page 1, counts 5–10");
         await expect(mark(page, "position")).toHaveAttribute("data-to", "10");
         await page.keyboard.press("Escape");
         expect(await cues(show)).toEqual([]);
@@ -752,7 +812,7 @@ test.describe("on the band", () => {
         await add.click();
         await expect(addMenu(page)).toBeVisible();
         await expect(addWho(page)).toHaveText("Color Guard 16");
-        await expect(addRange(page)).toHaveText("Page 3, count 8 · 1 count");
+        await expect(addRange(page)).toHaveText("Page 3, count 9");
         // From the toolbar no row's counts are outlined
         await expect(mark(page, "position")).toHaveCount(0);
         await page.keyboard.press("Escape");

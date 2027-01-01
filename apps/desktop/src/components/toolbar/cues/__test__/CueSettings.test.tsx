@@ -1,3 +1,4 @@
+// cspell:ignore Lastscounts (the line's label and unit around its number field, read together)
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
@@ -75,6 +76,8 @@ const commands = (over: Partial<CueCommands>): CueCommands =>
         facingIds: [],
         // No limit on a change's counts unless a test gives one (UI-36)
         leadRoom: () => null,
+        // Nobody to add or take out unless a test says so
+        edited: () => null,
         ...over,
     }) as unknown as CueCommands;
 
@@ -197,7 +200,7 @@ describe("who a change to the picked cue is for (UI-30)", () => {
     });
 });
 
-describe("deleting a cue and taking the selected out of it are apart (UI-41)", () => {
+describe("one trash, which follows the Only | All switch (UI-43)", () => {
     beforeAll(async () => {
         await tolgee.run();
     });
@@ -226,7 +229,7 @@ describe("deleting a cue and taking the selected out of it are apart (UI-41)", (
         facingIds: [1, 2, 3],
     };
 
-    it("the trash deletes the cue whatever the switch says, and never takes people out", () => {
+    it("the trash is the one button that deletes, whichever way the switch is: its command follows the switch", () => {
         useCueSelectionStore.getState().pick(CUE);
         const ran: string[] = [];
         register(ran);
@@ -240,38 +243,48 @@ describe("deleting a cue and taking the selected out of it are apart (UI-41)", (
         expect(ran).toEqual(["cueDelete", "cueDelete"]);
     });
 
-    it("taking the selected out is its own button, worded by who, away from the trash", () => {
-        useCueSelectionStore.getState().pick(CUE);
-        const ran: string[] = [];
-        register(ran);
-        const { getByTestId } = renderSettings(trumpets);
-        const out = getByTestId("cue-settings-take-out");
-        expect(out.textContent).toBe("Take Trumpet 3 out");
-        // Not in the group at the line's end, where the trash is
-        expect(
-            getByTestId("cue-settings-delete").parentElement!.contains(out),
-        ).toBe(false);
-        fireEvent.click(out);
-        expect(ran).toEqual(["cueRemoveSelected"]);
-    });
-
-    it("has nobody to take out when the selection is the whole cue, or none of it", () => {
+    it("the trash says what it reaches: the selected part on Only, all of the cue on All", () => {
         useCueSelectionStore.getState().pick(CUE);
         register([]);
-        const whole = renderSettings({
-            selectedIds: [1, 2, 3, 4],
-            facingIds: [1, 2, 3, 4],
-        });
-        expect(whole.queryByTestId("cue-settings-take-out")).toBeNull();
-        cleanup();
-        // The playhead moved on: the picked cue isn't the one a choice changes
-        const moved = renderSettings({
-            editing: null,
+        const removable = {
             ...trumpets,
-            part: null,
-        });
-        expect(moved.queryByTestId("cue-settings-take-out")).toBeNull();
-        expect(moved.getByTestId("cue-settings-delete")).toBeTruthy();
+            edited: (() => ({})) as unknown as CueCommands["edited"],
+        };
+        const name = (over: Partial<CueCommands>) => {
+            const { getByTestId } = renderSettings(over);
+            const label = getByTestId("cue-settings-delete").getAttribute(
+                "aria-label",
+            );
+            cleanup();
+            return label;
+        };
+        expect(name({ ...removable, scope: "only" })).toMatch(/^Remove /);
+        expect(name({ ...removable, scope: "all" })).toBe(
+            `Delete for all ${CUE.marcherIds.length}`,
+        );
+        // Nobody of it selected, or all of it: the cue, plainly
+        expect(name({})).toBe("Delete cue");
+        expect(
+            name({
+                selectedIds: [...CUE.marcherIds],
+                facingIds: [...CUE.marcherIds],
+            }),
+        ).toBe("Delete cue");
+    });
+
+    it("has no second button for taking the selected out: that is the trash's, with Only on", () => {
+        useCueSelectionStore.getState().pick(CUE);
+        register([]);
+        for (const scope of ["only", "all"] as const) {
+            const { queryByTestId, queryByText } = renderSettings({
+                ...trumpets,
+                scope,
+            });
+            expect(queryByTestId("cue-settings-take-out")).toBeNull();
+            expect(queryByText(/^Take .* out$/)).toBeNull();
+            expect(queryByTestId("cue-settings-delete")).not.toBeNull();
+            cleanup();
+        }
     });
 });
 
@@ -534,7 +547,6 @@ describe("several cues picked at once (UI-32)", () => {
         // The menu stays: how long they last is set for all of them there (UI-41)
         expect(queryByTestId("cue-settings-more")).not.toBeNull();
         expect(queryByText("Add selected")).toBeNull();
-        expect(queryByTestId("cue-settings-take-out")).toBeNull();
         // What reaches them all stays too: what they are, the trash and Done
         expect(getByTestId("cue-settings-what")).toBeTruthy();
         expect(getByTestId("cue-settings-delete")).toBeTruthy();
@@ -668,6 +680,11 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
         expect(counts.getAttribute("data-sort")).toBe("lasting");
         expect(counts.textContent).toBe("At once");
         expect(field.value).toBe("0");
+        expect(
+            counts
+                .querySelector('[data-testid="cue-settings-takes-label"]')
+                ?.getAttribute("data-tip-label"),
+        ).toBe("There at once, on Count 5");
         // Nothing shorter than a snap
         expect(
             (getByLabelText("One count shorter") as HTMLButtonElement).disabled,
@@ -743,8 +760,16 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
 
     it("shows the counts a change takes, the value's own without one stored", () => {
         const slow = line(pose({ transition: 5 }));
-        expect(slow.pose.textContent).toMatch(/^Over\s*counts$/);
+        // "Takes", never "counts" alone: how long it lasts is the other number (UI-43)
+        expect(slow.pose.textContent).toMatch(/^Takes\s*counts$/);
         expect(slow.field.value).toBe("4");
+        // Its tip says which counts the body moves during: the cue is on count 5 (beat 5 is
+        // the fifth count's start), and four counts of change lead into it
+        expect(
+            slow
+                .getByTestId("cue-settings-takes-label")
+                .getAttribute("data-tip-label"),
+        ).toBe("Starts on Count 1, there on Count 5");
         fireEvent.change(slow.field, { target: { value: "8" } });
         fireEvent.blur(slow.field);
         expect(slow.setTransition).toHaveBeenCalledWith(9);
@@ -763,8 +788,13 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
     it("gives a toss or spin its own counts, at least one, and no lead-in", () => {
         const toss = line(pose({ value: "builtin:flag.toss1", length: 2 }));
         expect(toss.pose.getAttribute("data-sort")).toBe("toss");
-        expect(toss.pose.textContent).toBe("Counts");
+        // "Lasts 2 counts", with no "then back": a toss has nothing else to be
+        expect(toss.pose.textContent).toBe("Lastscounts");
         expect(toss.field.value).toBe("2");
+        // When it lands: on count 6, the last of its two (UI-43)
+        expect(toss.getByTestId("cue-settings-catch").textContent).toBe(
+            "Catch on 6",
+        );
         fireEvent.click(toss.getByLabelText("One count longer"));
         expect(toss.setLength).toHaveBeenCalledWith(3);
         // Not below one count: the field goes back to what it was
@@ -779,6 +809,9 @@ describe("a Position or Posture cue's counts (UI-36)", () => {
         // Horns down for two counts, then back (UI-41)
         const down = line(pose({ length: 2, transition: 1 }));
         expect(down.pose.getAttribute("data-sort")).toBe("toss");
+        // "Lasts 2 counts, then back" (UI-43), and no catch: only a toss lands
+        expect(down.pose.textContent).toBe("Lastscounts, then back");
+        expect(down.queryByTestId("cue-settings-catch")).toBeNull();
         expect(down.field.value).toBe("2");
         expect(down.getAllByTestId("cue-settings-pose")).toHaveLength(1);
         fireEvent.click(down.getByLabelText("One count longer"));

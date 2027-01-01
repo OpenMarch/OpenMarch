@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import {
@@ -92,12 +92,14 @@ import {
     type RepeatTail,
 } from "./cueRepeat";
 import {
+    markedSpot,
     planAdd,
     writtenValue,
     type AddPlan,
     type AddSpot,
     type AddWrite,
 } from "./cueAdd";
+import type { AddTiming } from "./cueAddStore";
 
 export { playheadCueBeat, playheadCueCount };
 
@@ -122,6 +124,8 @@ export interface AddMarked {
     /** The first count marked; null for the playhead's own */
     readonly count: number | null;
     readonly length: number;
+    /** From the first count on, or for the counts: the menu's choice (`cueAddStore`) */
+    readonly how?: AddTiming;
 }
 
 export interface CueCommands {
@@ -449,6 +453,32 @@ export function useCueCommands(): CueCommands {
         if (staleAlike && show)
             useCueSelectionStore.getState().keepAlike(show.cues);
     }, [staleAlike, show]);
+    // The selection moving to people who share nobody with the picked cue lets go of it
+    // (UI-43): the cue tab then shows what the new people can do, not a cue that is none of
+    // theirs. Only a change of selection does it: a cue picked while others are selected stays
+    // picked, so its menu can still add them to it, and so does one picked with nobody selected
+    const selectionKey = (selected ?? []).map((m) => m.id).join(",");
+    const lastSelection = useRef(selectionKey);
+    useEffect(() => {
+        if (lastSelection.current === selectionKey) return;
+        lastSelection.current = selectionKey;
+        if (selectionKey === "" || !show) return;
+        const { cueId, createdAt, alike, pick } =
+            useCueSelectionStore.getState();
+        const lead = pickedCueIn(show.cues, { cueId, createdAt });
+        if (!lead) return;
+        const ids = new Set(selectionKey.split(",").map(Number));
+        const theirs = [
+            lead,
+            ...show.cues.filter((c) =>
+                alike.some(
+                    (ref) => ref.id === c.id && ref.createdAt === c.createdAt,
+                ),
+            ),
+        ];
+        if (!theirs.some((c) => c.marcherIds.some((id) => ids.has(id))))
+            pick(null);
+    }, [selectionKey, show]);
     const marchers = useMemo(
         () => (selected ?? []).filter(isPerformer),
         [selected],
@@ -1123,13 +1153,12 @@ export function useCueCommands(): CueCommands {
         const spotFor = (kind: CueKind, marked: AddMarked): AddSpot | null => {
             const at = marked.count ?? count;
             if (!show || at === null) return null;
-            return {
+            return markedSpot(kind, marked, {
                 ids: marked.ids ?? reachedBy(kind),
                 count: at,
-                length: Math.max(1, Math.round(marked.length)),
                 // The playhead's own beat, which may be past the stored counts
                 ...(marked.count === null && beat && { beatId: beat.id }),
-            };
+            });
         };
         const addPlan = (
             spot: AddSpot,

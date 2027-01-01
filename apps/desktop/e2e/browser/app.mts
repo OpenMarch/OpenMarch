@@ -1,4 +1,4 @@
-import { expect, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import type { Show } from "./fixtures.mjs";
 import { savedPositions } from "./positions.mjs";
 import type { FieldTestLook } from "../../src/field/fieldTestApi";
@@ -128,6 +128,104 @@ export async function pickWho(
         await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(size);
 }
 
+/**
+ * Waits for the touch layout after `emulateTouchScreen`: its toolbar's one row at the top. (Not
+ * the docked Inspector, which only Write has.)
+ */
+export const waitForTouchLayout = (page: Page) =>
+    expect(page.getByTestId("touch-toolbar-row")).toBeVisible();
+
+/** Whether this run lays the app out for touch (the `browser-touch` project) */
+export const touchLayout = () => test.info().project.name === "browser-touch";
+
+/**
+ * The toolbar's tabs as someone reads them. Their text as drawn, not `textContent`: in the touch
+ * layout a long name has a short one beside it that shows only where the row is narrow, and the
+ * tab's accessible name is the long one. The touch layout's Select tab is left out (it is the
+ * who button's place there), so a scenario names the same tabs on both layouts.
+ */
+export async function toolbarTabNames(page: Page): Promise<string[]> {
+    const names = await page.getByRole("tab").allInnerTexts();
+    return touchLayout() ? names.filter((name) => name !== "Select") : names;
+}
+
+/**
+ * Steps the playhead to the selection's previous or next cue change (Animate). With a mouse its
+ * buttons are on the timeline's transport; the touch transport has them in its "…" panel, which
+ * stays open for the next step. Returns the control, to ask whether it is disabled.
+ */
+export async function changeStep(page: Page, to: "previous" | "next") {
+    if (!touchLayout()) return page.getByTestId(`timeline-${to}-change`);
+    const entry = page.getByTestId(`timeline-touch-${to}-change`);
+    if (!(await entry.isVisible()))
+        await page.getByTestId("timeline-touch-more").click();
+    await expect(entry).toBeVisible();
+    return entry;
+}
+
+/** Closes the touch transport's "…" panel, if it is open */
+export async function closeTransportMore(page: Page) {
+    const panel = page.getByTestId("timeline-touch-more-panel");
+    if (await panel.isVisible()) await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+}
+
+/**
+ * Selects nobody. With a mouse, the who button's ✕; the touch layout has no who button, and a
+ * tap on empty field clears the selection there (as a click does with a mouse).
+ */
+export async function clearSelection(page: Page) {
+    const clear = page.getByTestId("who-clear");
+    if (await clear.isVisible()) await clear.click();
+    else await tap(page, await emptyFieldPoint(page));
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(0);
+}
+
+/** A point on the field's canvas with nothing over it, as far from every marcher as it gets */
+export async function emptyFieldPoint(page: Page): Promise<Point> {
+    const marchers = (await steadyMarchers(page)).map((m) => m.screen);
+    const point = await page.evaluate((dots) => {
+        const canvas = document.querySelector('[data-testid="fieldCanvas"]')!;
+        const box = canvas.getBoundingClientRect();
+        let best: { x: number; y: number; clear: number } | null = null;
+        for (let i = 1; i < 12; i++)
+            for (let j = 1; j < 8; j++) {
+                const x = Math.round(box.x + (box.width * i) / 12);
+                const y = Math.round(box.y + (box.height * j) / 8);
+                // Nothing floats over it: no panel, readout or menu takes the tap
+                const top = document.elementFromPoint(x, y);
+                if (!top || !(top === canvas || canvas.contains(top))) continue;
+                const clear = Math.min(
+                    ...dots.map((dot) => Math.hypot(dot.x - x, dot.y - y)),
+                    Infinity,
+                );
+                if (!best || clear > best.clear) best = { x, y, clear };
+            }
+        return best;
+    }, marchers);
+    if (!point || point.clear < 30)
+        throw new Error("No empty spot on the field to tap");
+    return { x: point.x, y: point.y };
+}
+
+/**
+ * Opens the field's menu on a marcher, by the number drawn beside it: a right-click with a
+ * mouse, a long press on a touch screen (docs/conventions/tablet-parity.md).
+ */
+export async function openFieldMenuOn(page: Page, drillNumber: string) {
+    const marcher = (await steadyMarchers(page)).find(
+        (m) => m.drillNumber === drillNumber,
+    );
+    if (!marcher?.onScreen)
+        throw new Error(`${drillNumber} is not visible on the field`);
+    if (touchLayout()) await longPress(page, marcher.screen);
+    else
+        await page.mouse.click(marcher.screen.x, marcher.screen.y, {
+            button: "right",
+        });
+    await expect(page.getByTestId("field-menu")).toBeVisible();
+}
+
 /** Shows Animate with `tab` open, for a scenario about that kind of cue */
 export async function showAnimateOn(page: Page, tab: CueTabName) {
     await showAnimate(page);
@@ -180,14 +278,47 @@ export async function waitForSettledField(page: Page) {
         .toBe(true);
 }
 
-/** Reads the marchers drawn on the field. */
-export const drawnMarchers = (page: Page): Promise<DrawnMarcher[]> =>
-    page.evaluate(() =>
+/**
+ * Reads the marchers drawn on the field, once the view isn't about to change: a field still at
+ * its fit is fitted again a moment after a click that changed the timeline's height (selecting
+ * someone in Animate adds the Selected row), and a press aimed at where a marcher was before
+ * that would miss.
+ */
+export async function drawnMarchers(page: Page): Promise<DrawnMarcher[]> {
+    await page.waitForFunction(() => {
+        try {
+            return window.fieldTest?.viewport().settling !== true;
+        } catch {
+            // No field drawn (no WebGL): nothing to wait for
+            return true;
+        }
+    });
+    return page.evaluate(() =>
         window.fieldTest!.marchers().map(({ label, ...marcher }) => ({
             ...marcher,
             drillNumber: label,
         })),
     );
+}
+
+/**
+ * The marchers drawn, once they hold still on screen: two reads a few frames apart that agree.
+ * For a press aimed at one of them. The field is fitted again when the timeline changes height
+ * (a tab that shows other rows, a selection's own row), a frame or two after the change that
+ * caused it, and a press aimed at where a marcher was before that lands beside it.
+ */
+export async function steadyMarchers(page: Page): Promise<DrawnMarcher[]> {
+    const where = (all: DrawnMarcher[]) =>
+        JSON.stringify(all.map((m) => [m.id, m.screen.x, m.screen.y]));
+    let last = await drawnMarchers(page);
+    for (let i = 0; i < 50; i++) {
+        await page.waitForTimeout(80);
+        const now = await drawnMarchers(page);
+        if (where(now) === where(last)) return now;
+        last = now;
+    }
+    throw new Error("The field never held still");
+}
 
 /** Screen pixels per field unit at the field's current zoom. */
 export const canvasScale = (page: Page): Promise<number> =>
@@ -260,7 +391,7 @@ export async function clickMarcher(
     drillNumber: string,
     { add = false }: { add?: boolean } = {},
 ) {
-    const marcher = (await drawnMarchers(page)).find(
+    const marcher = (await steadyMarchers(page)).find(
         (drawn) => drawn.drillNumber === drillNumber,
     );
     if (!marcher?.onScreen)

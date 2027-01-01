@@ -273,7 +273,9 @@ describe("the Facing lane (#993)", () => {
     it("gives an instant cue a tab that pulls a turn out, keeping the cue on its count", async () => {
         const { container } = renderLane([cue(1, 13, "side2")]);
         const tab = q(container, "facing-lane-turn-tab");
-        expect(tab.getAttribute("aria-label")).toBe("Drag to turn over counts");
+        expect(tab.getAttribute("aria-label")).toBe(
+            "Drag to set the counts the turn takes",
+        );
         await dragBy(tab, -32);
         // Two counts before count 13, stored inclusively as 3
         expect(written.at(-1)?.modifiedCues).toEqual([
@@ -818,7 +820,7 @@ describe("a count readout while dragging (#1384)", () => {
                 q(container, "facing-lane-turn-start"),
                 -16,
             ),
-        ).toBe("Turn starts Page 2 count 3 · 3 counts");
+        ).toBe("Turn starts Page 2 count 3 · takes 3 counts");
         cleanup();
         const view = renderLane([cue(1, 13, "side2", { transition: 3 })]);
         expect(

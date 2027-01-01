@@ -2,6 +2,8 @@ import { isPreviewMode } from "@/stores/PreviewModeStore";
 import { useWorkspaceModeStore } from "@/stores/WorkspaceModeStore";
 import { useInputModeStore } from "@/stores/InputModeStore";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
+import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
+import { layoutResizedByHand } from "@/global/layoutResize";
 import { rulerPx } from "@/field/editMode/lines";
 import { OUTSIDE_LABEL_ROOM } from "@/field/fieldPlan";
 import {
@@ -252,6 +254,7 @@ export function resetView() {
     stopGlide();
     rebaseOnResize = false;
     navigated = false;
+    rememberSize();
     useFieldViewStore.setState({ ...fit, baseZoom: fit.zoom });
 }
 
@@ -484,13 +487,82 @@ useWorkspaceModeStore.subscribe((state, before) => {
     if (state.workMode !== before.workMode) modeChangedAt = performance.now();
 });
 
+/** The pane and the window as the last resize or fit left them */
+let sized = { width: 0, height: 0, windowWidth: 0, windowHeight: 0 };
+function rememberSize() {
+    const { width, height } = view();
+    sized = {
+        width,
+        height,
+        windowWidth: typeof window === "undefined" ? 0 : window.innerWidth,
+        windowHeight: typeof window === "undefined" ? 0 : window.innerHeight,
+    };
+}
+
+/**
+ * Whether this resize is the app's own change to the pane's height: the timeline grew or shrank
+ * with its rows (selecting someone in Animate adds the Selected row) while the window and the
+ * pane's width stayed as they were, and the person isn't resizing the panes themselves.
+ */
+function paneHeightChangedByItself(): boolean {
+    const before = sized;
+    rememberSize();
+    const { width, height } = sized;
+    return (
+        before.height > 0 &&
+        height !== before.height &&
+        width === before.width &&
+        sized.windowWidth === before.windowWidth &&
+        sized.windowHeight === before.windowHeight &&
+        !layoutResizedByHand()
+    );
+}
+
+/** When the field was last pressed */
+let fieldPressedAt = -Infinity;
+/**
+ * How long after a press on the field a fit waits, in ms: past the field's double-click
+ * (`DOUBLE_CLICK_MS`), whose second click is aimed at the field as the first left it
+ */
+const PRESS_SETTLE_MS = 550;
+/** A fit waiting for the press on the field to be over */
+let fitWaiting: ReturnType<typeof setTimeout> | null = null;
+
+/** Whether a fit to the pane's new height is waiting for a press on the field to be over */
+export const isFitWaiting = () => fitWaiting !== null;
+
+/**
+ * Fits a field still at its fit to the pane's new height (docs/timeline/ui.md, UI-43): kept at
+ * its zoom and top-left, it ran under the timeline that grew, and the readout covered its yard
+ * numbers. A click on the field that selects someone changes the timeline's height itself, so
+ * the fit waits until that press is over and a double-click's second click has had its time:
+ * both are aimed at the field as it was.
+ */
+function fitToNewHeight() {
+    if (fitWaiting !== null) return;
+    const attempt = () => {
+        fitWaiting = null;
+        const wait = fieldPressedAt + PRESS_SETTLE_MS - performance.now();
+        if (activeFieldEditor()?.pressing() || wait > 0) {
+            fitWaiting = setTimeout(attempt, Math.max(wait, 50));
+            return;
+        }
+        if (!navigated && gliding === null && pendingGlide === null)
+            resetView();
+    };
+    attempt();
+}
+
 /**
  * The pane was resized (after the show opened). In order: a Preview switch's
- * glide waiting for the new size starts; Preview keeps the field fitted; until
- * the view has `settled`, the field fits again. Otherwise a resize keeps the
- * zoom and the top-left (UI-19), and a glide under way follows the pane.
+ * glide waiting for the new size starts; Preview keeps the field fitted; a
+ * field still at its fit is fitted again after a mode switch or when the
+ * timeline changed height by itself; until the view has `settled`, the field
+ * fits again. Otherwise a resize keeps the zoom and the top-left (UI-19), and
+ * a glide under way follows the pane.
  */
 export function fitAfterResize(settled: boolean) {
+    const byItself = paneHeightChangedByItself();
     if (rebaseOnResize) {
         rebaseOnResize = false;
         const fit = fittedView();
@@ -509,6 +581,8 @@ export function fitAfterResize(settled: boolean) {
         performance.now() - modeChangedAt < MODE_RESIZE_MS
     ) {
         if (gliding === null) resetView();
+    } else if (!navigated && byItself) {
+        fitToNewHeight();
     } else if (!settled) {
         settleView();
     }
@@ -650,6 +724,7 @@ function listenForWheel(
 function listenForPanDrags(surface: HTMLElement) {
     let pan: { pointerId: number; x: number; y: number } | null = null;
     const onPointerDown = (event: PointerEvent) => {
+        fieldPressedAt = performance.now();
         const previewDrag =
             event.pointerType !== "touch" &&
             event.button === 0 &&

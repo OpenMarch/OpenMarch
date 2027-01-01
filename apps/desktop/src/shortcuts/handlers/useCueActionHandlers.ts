@@ -14,6 +14,7 @@ import type { EquipmentIconPlace, EquipmentIcons } from "@/cues/equipmentIcons";
 import { useCueCommands, type CueCommands } from "@/cues/useCueCommands";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { useCueAddStore } from "@/cues/cueAddStore";
+import { deleteReach, deleteWords } from "@/cues/deleteReach";
 import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { useWhoNamer } from "@/cues/useWhoNamer";
 import { useCueCarryNotices } from "@/cues/useCueCarryNotices";
@@ -37,6 +38,8 @@ import {
     type ActionId,
 } from "../definitions";
 import { useActionHandler, useActionHandlerGroup } from "../useActionHandler";
+import { hasActionHandler, runAction } from "../registry";
+import { isTyping, overlayOpen } from "@/components/timeline/timelineHotkeys";
 import { askActionParams } from "../palette/actionSource";
 import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
 import type { FacingChoice, FacingPick } from "@/cues/facing";
@@ -772,19 +775,67 @@ export function useCueActionHandlers() {
                   ? lastingOnly
                   : tolgee.t(END_REASONS[endRefused])),
     });
-    // Delete deletes the picked cue, whoever is selected (UI-41): taking the selected out of it
-    // is `cueRemoveSelected`, its own control in the cue's line and menu
-    useActionHandler("cueDelete", () => commands.deleteCue(), {
-        enabled: editable,
-        disabledReason: cueWhy,
-        // With several picked it says how many it reaches
-        label: several
-            ? () =>
-                  tolgee.t("actions.cues.deleteCues", {
-                      count: commands.picked.length,
-                  })
-            : undefined,
-    });
+    // Delete follows the line's Only | All switch, as every change to the cue does (UI-43;
+    // UI-41's trash deleted the cue whoever was selected, and a subset edit erased all of it).
+    // With Only on it takes the selected out and the cue stays for the rest; with All it deletes
+    // the cue, and says for how many. Its label says which, on the trash, in the cue's menu and
+    // in the command palette, so no way to it from a subset deletes the whole cue unsaid
+    const reach = commands.cue
+        ? deleteReach({
+              picked: commands.picked.length,
+              cueIds: commands.cue.marcherIds,
+              selectedIds: reachedIds,
+              part: commands.part,
+              scope: commands.scope,
+          })
+        : null;
+    // Taking out needs the command that does it to have somebody to take
+    const removes =
+        reach?.kind === "part" && commands.edited("remove") !== null
+            ? reach
+            : null;
+    useActionHandler(
+        "cueDelete",
+        () =>
+            removes ? commands.editPerformers("remove") : commands.deleteCue(),
+        {
+            enabled: editable,
+            disabledReason: cueWhy,
+            label: () =>
+                deleteWords({
+                    reach,
+                    removes: removes !== null,
+                    cueCount: commands.cue?.marcherIds.length ?? 0,
+                    named,
+                    t: (key, params) => tolgee.t(key, params),
+                }),
+        },
+    );
+    // Delete and Backspace are the trash while a cue is picked (UI-43): the same action, so the
+    // same rule for who it reaches. Not while typing, with a menu open, or while a line's
+    // points are being clicked, where the keys take the last point back
+    const pickedCueId = editable ? (commands.cue?.id ?? null) : null;
+    useEffect(() => {
+        if (pickedCueId === null) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Delete" && e.key !== "Backspace") return;
+            if (
+                e.defaultPrevented ||
+                e.repeat ||
+                e.ctrlKey ||
+                e.metaKey ||
+                e.altKey ||
+                isTyping(e.target) ||
+                overlayOpen() ||
+                hasActionHandler("shapeRemoveLastPoint")
+            )
+                return;
+            e.preventDefault();
+            runAction("cueDelete", undefined, "key");
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [pickedCueId]);
 
     // Add a cue (UI-40): the open cue tab's menu, on the playhead's count, for the selection, or
     // with nobody selected for everyone who takes that kind of cue (UI-41), so Add is never a

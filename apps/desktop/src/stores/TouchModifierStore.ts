@@ -6,7 +6,8 @@ import { HELD_ROLES, type HeldRole } from "@/input/modifierRoles";
  * version A, "Touch and Apple Pencil"): the held roles `fine`, `constrain` (Equal) and
  * `fromCenter`, OR'd into every drag's held keys through `onScreenRoles`; `add`, the press
  * choice the Select tab reads as Shift through `isShiftHeld`; and `subtract`, Alt's press choice:
- * a marquee or lasso takes what it covers out of the selection (tablet 1.3). They're named by
+ * a marquee or lasso takes what it covers out of the selection, and a tap takes the tapped
+ * performer out (tablet 1.3). They're named by
  * role, never by key, so remapping a key doesn't move them. Add and Subtract don't stay on
  * together: latching one lets go of the other's latch.
  *

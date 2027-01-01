@@ -292,7 +292,8 @@ export type FieldEditorOptions = {
      * as held keys for every drag, a toggle changed mid-drag re-runs it as a key does, and the
      * press rule never blocks them. `add` is the add press choice at every press, as Shift is: a
      * click, a press-drag and a marquee or lasso add to the selection. `subtract` is Alt's: a
-     * marquee or lasso takes what it covers out of the selection (add wins when both are on).
+     * marquee or lasso takes what it covers out of the selection, and a tap on a marcher takes
+     * that one out (add wins when both are on).
      */
     onScreen?: FieldOnScreen;
 };
@@ -2634,6 +2635,19 @@ export class FieldEditor {
             press.hit === null ? this.lockedItemAt(press.start) : null,
             press.start.field,
         );
+        // The pill's Subtract takes a tapped marcher out of the selection, as its marquee takes
+        // out what it covers (it used to be an area's choice only, so a tap with Subtract on
+        // selected that marcher alone). A group or a box's members go out together, as a tap
+        // selects them together. Add wins when both are on (`shift` holds it)
+        if (press.subtract && !shift && press.hit !== null) {
+            const out = new Set(
+                this.ports.pressSelection?.(press.hit, false, false) ?? [
+                    press.hit,
+                ],
+            );
+            this.write(this.ports.selection.get().filter((id) => !out.has(id)));
+            return;
+        }
         const chosen =
             press.hit === null
                 ? null

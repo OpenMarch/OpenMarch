@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFieldLayerRef } from "@/components/canvas/fieldLayers";
 import { Button } from "@openmarch/ui";
 import { FlagIcon } from "@phosphor-icons/react";
+import * as Popover from "@radix-ui/react-popover";
+import { POPOVER_CLASS } from "@/components/ui/popupClasses";
+import { Tip } from "@/components/ui/Tip";
 import { T, useTranslate } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import Shortcut from "@/components/ui/Shortcut";
@@ -277,6 +280,13 @@ export const passedSets = (names: readonly string[]) =>
     });
 
 /**
+ * The most sets the field line names one by one ("through sets 2, 3 and 4"). Past that it says
+ * how many ("99 sets") and lists them on hover or tap (UI-43): a window across a whole show
+ * named 99 sets, and the list ran past the line's background and across the field.
+ */
+export const SETS_NAMED_MOST = 3;
+
+/**
  * The line over the field (UI-12, replacing UI-11's From start badge): what a drag edits now, so
  * the window is never only a tint on the timeline. Quiet (no border, subtitle text) for an
  * ordinary page: a whole page box. Prominent, and flashed
@@ -470,7 +480,9 @@ export function TimelineFromStartBadge() {
             // (no buttons here); below the touch toolbar's panel when that's open
             data-field-layer="info"
             className={clsx(
-                "rounded-6 text-sub touch:z-30 pointer-events-none absolute top-[calc(var(--field-top-inset,0px)+8px)] left-8 z-10 flex max-w-[calc(50%-24px)] items-center gap-8 px-8 py-4 whitespace-nowrap transition-[opacity,box-shadow] duration-300",
+                // Never wider than its background (UI-43): what doesn't fit is cut short, not
+                // drawn past it
+                "rounded-6 text-sub touch:z-30 pointer-events-none absolute top-[calc(var(--field-top-inset,0px)+8px)] left-8 z-10 flex max-w-[calc(50%-24px)] items-center gap-8 overflow-hidden px-8 py-4 whitespace-nowrap transition-[opacity,box-shadow] duration-300",
                 unusual
                     ? clsx(
                           "bg-bg-1 text-text border shadow-md",
@@ -502,12 +514,12 @@ export function TimelineFromStartBadge() {
                 )}
                 {editing}
             </span>
-            {through.length > 0 && (
+            {through.length > 0 && through.length <= SETS_NAMED_MOST && (
                 <span
                     data-testid="timeline-window-through"
                     aria-hidden="true"
                     className={clsx(
-                        "shrink-0 font-medium",
+                        "min-w-0 shrink truncate font-medium",
                         START_INK.strongText,
                     )}
                 >
@@ -515,6 +527,53 @@ export function TimelineFromStartBadge() {
                         sets: passedSets(through),
                     })}
                 </span>
+            )}
+            {/* Too many to name in the line: how many, and all of them on hover or tap */}
+            {through.length > SETS_NAMED_MOST && (
+                <Popover.Root>
+                    <Tip
+                        label={t("timeline.windowLine.editingThrough", {
+                            editing,
+                            sets: passedSets(through),
+                        })}
+                    >
+                        <Popover.Trigger
+                            data-testid="timeline-window-through"
+                            data-count={through.length}
+                            aria-label={t("timeline.windowLine.throughLabel", {
+                                sets: passedSets(through),
+                            })}
+                            className={clsx(
+                                "focus-visible:ring-accent rounded-4 pointer-events-auto relative shrink-0 font-medium outline-hidden focus-visible:ring-2",
+                                // A finger's reach, without a taller line
+                                "touch:after:absolute touch:after:-inset-x-8 touch:after:-inset-y-14 touch:after:content-['']",
+                                START_INK.strongText,
+                            )}
+                        >
+                            {t("timeline.windowLine.throughCount", {
+                                count: through.length,
+                            })}
+                        </Popover.Trigger>
+                    </Tip>
+                    <Popover.Portal>
+                        <Popover.Content
+                            side="bottom"
+                            align="start"
+                            sideOffset={8}
+                            collisionPadding={8}
+                            data-testid="timeline-window-through-all"
+                            className={clsx(
+                                POPOVER_CLASS,
+                                "text-sub z-50 max-h-[min(40vh,var(--radix-popover-content-available-height))] max-w-[320px] overflow-y-auto",
+                            )}
+                        >
+                            {t("timeline.windowLine.editingThrough", {
+                                editing,
+                                sets: passedSets(through),
+                            })}
+                        </Popover.Content>
+                    </Popover.Portal>
+                </Popover.Root>
             )}
             {heldParams && (
                 <span

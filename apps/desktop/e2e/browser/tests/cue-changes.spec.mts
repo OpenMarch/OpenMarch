@@ -8,6 +8,11 @@ import {
     waitForIdle,
     waitForSettledField,
     pickWho as pickWhoIn,
+    changeStep,
+    clearSelection,
+    closeTransportMore,
+    touchLayout,
+    longPress,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import { ROW, cueBlock, pickBlock, keepInView } from "../cueRows.mjs";
@@ -148,7 +153,7 @@ test("a facing change made for more than the selection is a quiet diamond that s
     );
 });
 
-test("taking the selection out of a cue is its own button, in one undo step, and the cue stays picked", async ({
+test("with Only on, the trash takes the selection out of the cue in one undo step, and the cue stays for the rest", async ({
     show,
 }) => {
     const { page } = show;
@@ -169,15 +174,14 @@ test("taking the selection out of a cue is its own button, in one undo step, and
         "true",
     );
 
-    // The button says who it takes out; the trash is the whole cue's, whatever the switch
-    // says (UI-41)
-    const takeOut = page.getByTestId("cue-settings-take-out");
-    await expect(takeOut).toHaveText("Take Trumpet 12 out");
+    // One control takes them out: the trash, which says who (UI-43). There is no second
+    // button for it
     const trash = page.getByTestId("cue-settings-delete");
-    await expect(trash).toHaveAccessibleName("Delete cue");
+    await expect(trash).toHaveAccessibleName("Remove Trumpet 12");
+    await expect(page.getByTestId("cue-settings-take-out")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("take-out.png") });
 
-    await takeOut.click();
+    await trash.click();
     const rest = BRASS.filter((id) => !BAND.trumpets.includes(id)).join(",");
     await expect
         .poll(async () =>
@@ -189,9 +193,6 @@ test("taking the selection out of a cue is its own button, in one undo step, and
                 c.id === BAND_CUES.brassDown ? rest : c.who,
             ]),
         );
-    // The cue is still picked, now without them: nothing more to take out
-    await expect(page.getByTestId("cue-settings")).toBeVisible();
-    await expect(takeOut).toHaveCount(0);
 
     // One undo puts the trumpets back in the brass's cue
     await waitForIdle(page);
@@ -199,7 +200,7 @@ test("taking the selection out of a cue is its own button, in one undo step, and
     await expect.poll(() => cuesOf(show, "equipment")).toEqual(before);
 });
 
-test("the trash deletes the cue for everyone in it, on Only and on All", async ({
+test("with All on, the trash deletes the cue for everyone in it, and says for how many", async ({
     show,
 }) => {
     const { page } = show;
@@ -215,13 +216,16 @@ test("the trash deletes the cue for everyone in it, on Only and on All", async (
             ROW.section("Trumpet"),
         ),
     );
-    // The switch is on Only: the trash is the whole cue's all the same
+    // The switch starts on Only, where the trash takes the trumpets out; on All it is the
+    // whole cue's (UI-43)
     await expect(page.getByTestId("cue-scope-only")).toHaveAttribute(
         "aria-checked",
         "true",
     );
     const trash = page.getByTestId("cue-settings-delete");
-    await expect(trash).toHaveAccessibleName("Delete cue");
+    await expect(trash).toHaveAccessibleName("Remove Trumpet 12");
+    await page.getByTestId("cue-scope-all").click();
+    await expect(trash).toHaveAccessibleName("Delete for all 26");
     await trash.click();
     await expect
         .poll(async () => (await cuesOf(show, "equipment")).map((c) => c.id))
@@ -287,9 +291,13 @@ test("the readout says what the selected do at the playhead, and an entry picks 
     );
     await page.keyboard.press("Escape");
 
-    // Write keeps the line it had: where they are and their step, with no entries
+    // Write keeps the line it had: where they are and their step, with no entries. On a
+    // tablet Write has its Inspector for that, and no line
     await showWorkspaceMode(page, "write");
-    await expect(page.getByTestId("selection-readout")).toBeVisible();
+    if (touchLayout()) {
+        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await expect(page.getByTestId("selection-readout")).toHaveCount(0);
+    } else await expect(page.getByTestId("selection-readout")).toBeVisible();
     await expect(page.getByTestId("selection-does")).toHaveCount(0);
 });
 
@@ -298,10 +306,12 @@ test("Previous change and Next change step the playhead between the selection's 
 }) => {
     const { page } = show;
     const readout = page.getByTestId("timeline-readout");
-    const next = page.getByTestId("timeline-next-change");
-    const previous = page.getByTestId("timeline-previous-change");
     await pickWho(page, "Snare");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
+    // With a mouse the steps are buttons on the transport; the touch transport has them in its
+    // "…" panel, which stays open from one step to the next
+    const previous = await changeStep(page, "previous");
+    const next = await changeStep(page, "next");
     // The snares' cues start on counts 0, 16, 32 and 48: at the start there is none before
     await expect(previous).toHaveAttribute("aria-disabled", "true");
     await next.click();
@@ -311,13 +321,26 @@ test("Previous change and Next change step the playhead between the selection's 
     await expect(readout).toContainText("m9");
     await page.keyboard.press(".");
     await expect(readout).toContainText("m13");
-    // The last of their changes: nothing further on, and the button says why
+    // The last of their changes: nothing further on, and the button says why: pointed at with
+    // a mouse, pressed on a touch screen
     await expect(next).toHaveAttribute("aria-disabled", "true");
-    await page.mouse.move(0, 0);
-    await next.hover();
-    await expect(
-        page.getByRole("tooltip").filter({ hasText: "Next change" }),
-    ).toContainText("No change after the playhead");
+    if (touchLayout()) {
+        // A finger held on it
+        const box = (await next.boundingBox())!;
+        await longPress(page, {
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+        });
+        await expect(page.getByTestId("long-press-bubble")).toContainText(
+            "No change after the playhead",
+        );
+    } else {
+        await page.mouse.move(0, 0);
+        await next.hover();
+        await expect(
+            page.getByRole("tooltip").filter({ hasText: "Next change" }),
+        ).toContainText("No change after the playhead");
+    }
     await page.screenshot({ path: test.info().outputPath("changes.png") });
     await page.keyboard.press(",");
     await expect(readout).toContainText("m9");
@@ -326,17 +349,27 @@ test("Previous change and Next change step the playhead between the selection's 
 
     // With nobody selected, every cue counts: the brass's on count 20 is next, then the
     // sabres' on count 24
-    await page.getByTestId("who-clear").click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(0);
-    await next.click();
+    await closeTransportMore(page);
+    await clearSelection(page);
+    await (await changeStep(page, "next")).click();
     await expect(readout).toContainText("m6");
-    await next.click();
+    await (await changeStep(page, "next")).click();
     await expect(readout).toContainText("m7");
+    await closeTransportMore(page);
 
     // Write has no such buttons; the action stays in the palette and on its keys
     await showWorkspaceMode(page, "write");
-    await expect(next).toHaveCount(0);
-    await expect(previous).toHaveCount(0);
+    await expect(page.getByTestId("timeline-next-change")).toHaveCount(0);
+    await expect(page.getByTestId("timeline-previous-change")).toHaveCount(0);
+    if (touchLayout()) {
+        await page.getByTestId("timeline-touch-more").click();
+        await expect(
+            page.getByTestId("timeline-touch-more-panel"),
+        ).toBeVisible();
+        await expect(
+            page.getByTestId("timeline-touch-next-change"),
+        ).toHaveCount(0);
+    }
 });
 
 test.describe("on a tablet", () => {

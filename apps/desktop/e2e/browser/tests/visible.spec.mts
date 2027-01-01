@@ -76,7 +76,7 @@ test("hides a marcher from the playhead, faint while selected, gone once not", a
     // The first Visible cue makes its lane appear, in Animate with its tab open
     await showAnimateOn(page, "Visible");
     await expect(blocks(page, "visible", ROW.selected)).toHaveAccessibleName(
-        "Selected 1: Hidden. From Page 1 count 8 on",
+        "Selected 1: Hidden. From Page 2, count 1 on",
     );
     // (The Visible tab draws everyone hidden faint: the rest is with another tab open)
     await openCueTab(page, "Position");
@@ -173,7 +173,7 @@ test.describe("with T2 off the field from measure 3", () => {
         // One row while its tab is closed: it says who is off the field and from where
         await expect(lane.getByTestId("visible-lane-row")).toHaveCount(0);
         await expect(blocks(page, "visible", ROW.band)).toHaveAccessibleName(
-            "Everyone 2: T2: Hidden. From Page 1 count 8 on",
+            "Everyone 2: T2: Hidden. From Page 2, count 1 on",
         );
         // A click on the lane's name opens its tab, and the section has a row of its own
         await lane.getByTestId("visible-lane-name").click();

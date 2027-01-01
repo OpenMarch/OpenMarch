@@ -342,19 +342,30 @@ describe("the rows of an open lane", () => {
                 (found) => `${found.dataset.layer} ${found.dataset.kind}`,
             ),
         ).toEqual(["held all", "moves allBut", "moves ripple"]);
-        expect(block(container, guard, "all").title).toBe(
-            "Color Guard 6: Rifle. Counts 5–48",
-        );
-        expect(block(container, guard, "allBut").title).toBe(
+        const said = (kind: string) =>
+            block(container, guard, kind).getAttribute("aria-label");
+        expect(said("all")).toBe("Color Guard 6: Rifle. Counts 5–48");
+        expect(said("allBut")).toBe(
             "Color Guard 6: Sabre, all but G3, then back. Counts 13–14",
         );
-        expect(block(container, guard, "ripple").title).toBe(
+        expect(said("ripple")).toBe(
             "Color Guard 6: Flag, passed down the line every count. Counts 25–31. Click for the exact moves.",
         );
-        // The accessible name is the same sentence
+        // A block that draws its name says the same sentence when pointed at
+        expect(block(container, guard, "ripple").title).toBe(said("ripple"));
+        // Two counts are too short for "Sabre": the block draws the sabre's icon, the one the
+        // field draws for it, and the app's own tip says the sentence, not the browser's (UI-43)
+        const short = block(container, guard, "allBut");
         expect(
-            block(container, guard, "ripple").getAttribute("aria-label"),
-        ).toBe(block(container, guard, "ripple").title);
+            short.querySelector('[data-testid="equipment-lane-block-label"]'),
+        ).toBeNull();
+        expect(
+            short.querySelector(
+                '[data-testid="equipment-lane-block-mark"] svg',
+            ),
+        ).not.toBeNull();
+        expect(short.title).toBe("");
+        expect(short.dataset.tipLabel).toBe(said("allBut"));
         // The label is whole or not there: the ripple has the room for its name
         expect(
             block(container, guard, "ripple").querySelector(
@@ -477,7 +488,9 @@ describe("what moves the playhead costs the rows", () => {
         update({ show: showOf([...cues, cue(30, "rifle", [7])]) });
         expect(worked(container)).toBe(8);
         expect(
-            blocksOf(container, "section:Trumpet").map((found) => found.title),
+            blocksOf(container, "section:Trumpet").map((found) =>
+                found.getAttribute("aria-label"),
+            ),
         ).toEqual(["Trumpet 4: T1: Rifle. Counts 31–48"]);
         // The guard's blocks are the very same elements: nothing of theirs was drawn again
         expect(blocksOf(container, "section:Color Guard")).toHaveLength(3);
@@ -598,8 +611,39 @@ describe("pressing a block", () => {
         });
     });
 
-    it("and dragging it, when it is one cue, moves the cue by the counts dragged", async () => {
+    it("and dragging it before it is picked marks counts to add on, and never moves its cue (UI-43)", async () => {
         const { container } = renderLane({ show: showOf(guardCues()) });
+        const toss = block(container, "section:Color Guard", "allBut");
+        const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+        await act(async () => {
+            fireEvent.pointerDown(toss, { ...pointer, clientX: 500 });
+        });
+        await act(async () => {
+            for (const x of [516, 532])
+                fireEvent.pointerMove(window, { ...pointer, clientX: x });
+        });
+        expect(
+            container.querySelector('[data-testid="equipment-lane-drag"]'),
+        ).toBeNull();
+        expect(
+            container.querySelector('[data-testid="equipment-lane-mark"]'),
+        ).not.toBeNull();
+        await act(async () => {
+            fireEvent.pointerUp(window, { ...pointer, clientX: 532 });
+        });
+        expect(written).toEqual([]);
+        expect(pickedIds()).toEqual([null]);
+        expect(useCueAddStore.getState().at).toMatchObject({
+            kind: "equipment",
+            rowKey: "section:Color Guard",
+        });
+        expect(useCueAddStore.getState().at?.length).toBeGreaterThan(1);
+    });
+
+    it("and dragging it once it is picked, when it is one cue, moves the cue by the counts dragged", async () => {
+        const { container } = renderLane({ show: showOf(guardCues()) });
+        press(block(container, "section:Color Guard", "allBut"));
+        expect(pickedIds()).toEqual([2]);
         const toss = block(container, "section:Color Guard", "allBut");
         const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
         await act(async () => {
@@ -901,9 +945,10 @@ describe("a row's name (UI-41)", () => {
 
 describe("the whole-show map", () => {
     it("has a line per row drawn, and a cell per page saying how much happens on it", () => {
-        // Pages of 16 counts: a page box holds the timeline beats in (start, end]
+        // Pages of 16 counts: a page box holds the counts written from its start up to its
+        // end, the first of them on beat 1 (UI-43)
         useTimelineSelectionStore.setState({
-            pageBoxes: [0, 16, 32].map((start, i) => ({
+            pageBoxes: [1, 17, 33].map((start, i) => ({
                 start,
                 end: start + 16,
                 name: String(i + 1),

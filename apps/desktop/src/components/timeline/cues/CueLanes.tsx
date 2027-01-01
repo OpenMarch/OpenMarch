@@ -54,7 +54,8 @@ import {
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { cueLibraryValue, type CueFlagKind } from "@openmarch/core";
+import { toast } from "sonner";
+import { cueLibraryValue, visibleAt, type CueFlagKind } from "@openmarch/core";
 import {
     LANE_LABEL_INSET,
     type TimelineBand,
@@ -71,8 +72,10 @@ import {
     type Roster,
     type RowConsolidation,
     type RowInput,
+    type What,
 } from "@/cues/consolidate";
-import { useCueAddStore } from "@/cues/cueAddStore";
+import { useCueAddStore, outlinedCounts } from "@/cues/cueAddStore";
+import { useCountNumbers } from "@/cues/useCountsWhere";
 import {
     draggedCopies,
     markedCounts,
@@ -104,7 +107,6 @@ import { takersOf, useKindHistory } from "@/cues/rows/useKindHistory";
 import { useShowCues, type EditorCues } from "@/cues/useShowCues";
 import { useWhoTags } from "@/cues/useWhoNamer";
 import type { WhoTag } from "@/cues/whoName";
-import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { useSelectBy } from "@/selection/useSelectBy";
 import { isShiftHeld } from "@/stores/TouchModifierStore";
 import { getSectionObjectByName } from "@/global/classes/Sections";
@@ -130,7 +132,9 @@ import { useCueTabOpen } from "@/stores/ToolbarTabStore";
 import { useLaneReveal } from "@/timeline/laneReveal";
 import { useCueLaneDrawn, useCueLanesLeftOut } from "@/timeline/cueLaneDrawn";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { beatWhere, rangeWhere } from "@/timeline/timelineRangeWords";
+import { beatWhere } from "@/timeline/timelineRangeWords";
+import { cueCountsWhere } from "@/cues/countsWhere";
+import { ownIconOfValue } from "@/cues/equipmentIconOf";
 import { createTimelineBeatAxis } from "@/timeline/timelineViewModel";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { openToolbarTab } from "@/components/toolbar/openToolbarTab";
@@ -168,6 +172,9 @@ const INDENT = 10;
 const SCROLL_SLOP = 6;
 /** How far past the end of the picked run its + is drawn, in px */
 const PLUS_GAP = 3;
+/** The +'s width as drawn, and the air kept between it and a name beside it, in px */
+const PLUS = 18;
+const PLUS_AIR = 3;
 /** How far the + reaches for a finger beyond what is drawn of it (18px drawn, 44 to press) */
 const PLUS_TOUCH_REACH = 13;
 
@@ -206,6 +213,8 @@ const KIND = {
 >;
 
 const NO_IDS: readonly number[] = [];
+/** The Equipment lane's short blocks: an item's own icon, as the field draws it */
+const equipmentMark = (what: What) => ownIconOfValue(what.value);
 
 /** The selected marchers' ids (props too), the same list while the selection is the same */
 function useSelectedIds(): readonly number[] {
@@ -269,11 +278,18 @@ export function valueLaneHeight({
     pinned,
     room,
     map = true,
+    drawn = rows,
 }: {
     open: boolean;
     view: RowsView;
     /** How many rows the lane shows */
     rows: number;
+    /**
+     * How many of them the map has a line for: the "Groups" row draws nothing of its own. Left
+     * out, all of them. The lane is exactly as tall as what is in it, so the rows stay where
+     * they are on screen when the map appears above them (UI-43)
+     */
+    drawn?: number;
     /** Whether the Selected row is pinned above them */
     pinned: boolean;
     room: number;
@@ -285,7 +301,7 @@ export function valueLaneHeight({
     return (
         1 +
         HEADER +
-        (map ? mapHeight(rows + (pinned ? 1 : 0), room) : 0) +
+        (map ? mapHeight(drawn + (pinned ? 1 : 0), room) : 0) +
         (pinned ? ROW : 0) +
         Math.min(rows, room) * ROW +
         PAD
@@ -415,6 +431,7 @@ export function laneModel({
                   open: lane.open,
                   view: lane.view,
                   rows: rows.length,
+                  drawn: rows.filter((row) => row.draws).length,
                   pinned: selection.pinned.length > 0,
                   room: lane.room,
                   map: lane.map,
@@ -750,23 +767,24 @@ export const ValueLane = memo(function ValueLane({
             // To the show's end, said as it is: its last count's number tells nobody that
             if (last === counts && last - from > 1) {
                 if (from === 0) return t("cues.rows.wholeShow");
-                // As `rangeWhere` counts a range's first count
-                const start = beatWhere(specs[from]!, pageBoxes);
+                // The count it starts on, as the ruler numbers it
+                const start = cueCountsWhere(
+                    specs[from]!,
+                    specs[from]! + 1,
+                    pageBoxes,
+                );
                 if (start)
                     return t("cues.rows.fromOn", {
                         from: translateTimelineText(start),
                     });
             }
-            const at = rangeWhere(
-                { start: specs[from]! - 1, end: specs[last]! - 1 },
-                pageBoxes,
-            );
-            if (at) return translateTimelineText(at.where);
-            // From the show's first moment, which is before any page's count 1: the end
+            const at = cueCountsWhere(specs[from]!, specs[last]!, pageBoxes);
+            if (at) return translateTimelineText(at);
+            // From before the first page's box, where no page names the first count: the end
             // still has its page
             const end =
                 from === 0 && last > 1
-                    ? beatWhere(specs[last]! - 1, pageBoxes)
+                    ? beatWhere(specs[last]!, pageBoxes)
                     : null;
             if (end)
                 return t("cues.rows.fromStart", {
@@ -898,6 +916,8 @@ export const ValueLane = memo(function ValueLane({
             labelInset: inset,
             heldBy,
             cueAt,
+            // An item's icon says what a block too short for its name is (UI-43)
+            ...(kind === "equipment" && { mark: equipmentMark }),
             ...(flagPictures.size > 0 && {
                 picture: (what) =>
                     what.value !== null && flagPictures.has(what.value)
@@ -1020,6 +1040,21 @@ export const ValueLane = memo(function ValueLane({
         people: readonly number[],
         event: { shiftKey: boolean },
     ) => by.selectIds(people, isShiftHeld(event));
+    /**
+     * The list's "Select them": its people, selected as a row's name selects them. Someone
+     * hidden on the playhead's count is selected all the same (the field draws a selected one
+     * faint), and a notice says how many are, so a selection nobody can see is explained (UI-43)
+     */
+    const selectListed = (people: readonly number[]) => {
+        by.selectIds(people, false);
+        const count = latestCueCommands()?.count;
+        if (!show || count === null || count === undefined) return;
+        const hidden = people.filter(
+            (id) => !visibleAt(show.compiled, id, count),
+        ).length;
+        if (hidden > 0)
+            toast.info(t("cues.rows.list.selectedHidden", { count: hidden }));
+    };
     const listRow = (key: string): ListRow | null => {
         if (key === SELECTED_KEY) {
             const people =
@@ -1158,6 +1193,11 @@ export const ValueLane = memo(function ValueLane({
         rowKey: string,
         people: readonly number[],
         covered?: Pick<BlockRef, "cueIds" | "text" | "from">,
+        /**
+         * What a press let go without a drag does, in place of opening the menu on the count
+         * pressed: a block that isn't picked is picked by it
+         */
+        onClick?: (count: number) => void,
     ) => {
         if (e.button !== 0 || isPlaying || counts < 1 || people.length === 0)
             return;
@@ -1187,7 +1227,15 @@ export const ValueLane = memo(function ValueLane({
             if (ev.pointerId !== pointerId || over) return;
             stop();
             if (!commit) return;
-            openAdd(track, rowKey, people, range, moved ? undefined : covered);
+            if (!moved && onClick) onClick(first);
+            else
+                openAdd(
+                    track,
+                    rowKey,
+                    people,
+                    range,
+                    moved ? undefined : covered,
+                );
         };
         const onUp = (ev: PointerEvent) => done(ev, true);
         const onCancel = (ev: PointerEvent) => done(ev, false);
@@ -1204,6 +1252,7 @@ export const ValueLane = memo(function ValueLane({
         window.addEventListener("keydown", onKey, true);
     };
 
+    const numbers = useCountNumbers(show);
     // The + after the picked tosses and spins (UI-40): where their run ends, and on which rows
     const tail = useMemo(() => {
         if (!isLibraryKind(kind) || !show || picked.size === 0) return null;
@@ -1239,6 +1288,18 @@ export const ValueLane = memo(function ValueLane({
               ) +
               PLUS_TOUCH_REACH
             : PLUS_GAP;
+    // Where the + stands on its rows, with a little air: a name there starts after it
+    const plusLeft =
+        tail && plus && !isPlaying && !adding
+            ? views[tail.end]! * ppb + plusGap
+            : null;
+    const plusSpan = useMemo(
+        () =>
+            plusLeft === null
+                ? undefined
+                : { from: plusLeft - PLUS_AIR, to: plusLeft + PLUS + PLUS_AIR },
+        [plusLeft],
+    );
     // A + being dragged: how many more it would write, on which row
     const [more, setMore] = useState<{
         rowKey: string;
@@ -1326,6 +1387,8 @@ export const ValueLane = memo(function ValueLane({
         drag,
         lane,
         startMark,
+        seekTo,
+        countUnder,
         consolidatedRow: (key: string) => consolidated.get(key),
     });
     latest.current = {
@@ -1335,6 +1398,8 @@ export const ValueLane = memo(function ValueLane({
         drag,
         lane,
         startMark,
+        seekTo,
+        countUnder,
         consolidatedRow: (key: string) => consolidated.get(key),
     };
     const acts = useMemo((): LaneActs => {
@@ -1379,19 +1444,60 @@ export const ValueLane = memo(function ValueLane({
                     now.startMark(e, track, block.rowKey, people, block);
                     return;
                 }
+                // A click anywhere on a block puts the playhead on the count clicked, and
+                // nowhere else (UI-43): not on the count a cue ends, which for something held
+                // from here on is the end of the show
+                // A closed lane's one row has no counts to mark, but its counts are drawn
+                // the same way
+                const drawn =
+                    track ?? e.currentTarget.closest("[data-closed-track]");
+                const seekClicked = drawn
+                    ? (count: number) => now.seekTo(count)
+                    : undefined;
+                const { clientX } = e;
+                // A block that isn't picked is never dragged (UI-43): a drag that starts on
+                // it marks counts, as anywhere on its row, and a click picks it. Moving and
+                // resizing start from a picked block
+                if (e.button === 0 && !block.picked && !now.lane.locked) {
+                    // A closed lane's one row marks nothing: the press picks, and the
+                    // playhead goes to the count pressed
+                    if (!track || !people) {
+                        now.pickCues(block.cueIds);
+                        if (drawn && !e.ctrlKey && !e.metaKey)
+                            seekClicked?.(now.countUnder(drawn, clientX));
+                    } else
+                        now.startMark(
+                            e,
+                            track,
+                            block.rowKey,
+                            people,
+                            undefined,
+                            (count) => {
+                                now.pickCues(block.cueIds);
+                                if (!e.ctrlKey && !e.metaKey)
+                                    seekClicked?.(count);
+                            },
+                        );
+                    return;
+                }
                 now.pickCues(block.cueIds);
                 if (e.button !== 0) return;
+                const clickSeeks =
+                    drawn && seekClicked
+                        ? () => seekClicked(now.countUnder(drawn, clientX))
+                        : undefined;
                 if (block.cueIds.length === 1) {
                     now.drag.start(
                         e,
                         block.cueIds[0]!,
                         block.to,
                         mode === "name" ? "move" : mode,
+                        clickSeeks,
                     );
                     return;
                 }
-                // Several cues alike: a click selects the block's counts, as one cue's does
-                const { ctrlKey, metaKey, pointerId, clientX } = e;
+                // Several cues alike: a click goes to the count clicked, as on one cue
+                const { ctrlKey, metaKey, pointerId } = e;
                 const onUp = (ev: PointerEvent) => {
                     if (ev.pointerId !== pointerId) return;
                     window.removeEventListener("pointerup", onUp);
@@ -1401,11 +1507,7 @@ export const ValueLane = memo(function ValueLane({
                         Math.abs(ev.clientX - clientX) > 3
                     )
                         return;
-                    const { views } = now.lane;
-                    timeline.current.onSelectRange?.({
-                        startBeatIndex: views[block.from]!,
-                        endBeatIndex: views[block.to]!,
-                    });
+                    clickSeeks?.();
                 };
                 window.addEventListener("pointerup", onUp);
             },
@@ -1430,7 +1532,7 @@ export const ValueLane = memo(function ValueLane({
             },
             list,
         };
-    }, [kind, openList, timeline]);
+    }, [kind, openList]);
 
     // The rows area scrolls inside itself: the wheel, a drag on the names, the bar at its right
     const visibleRows = Math.min(rows.length, room);
@@ -1519,6 +1621,7 @@ export const ValueLane = memo(function ValueLane({
                     from={span.from}
                     to={span.to}
                     picked={picked}
+                    keepClear={plus?.rows.has(key) ? plusSpan : undefined}
                 />
             )
         );
@@ -1617,7 +1720,11 @@ export const ValueLane = memo(function ValueLane({
                     )}
                     {hide}
                 </div>
-                <div className="absolute inset-y-0" style={trackStyle}>
+                <div
+                    className="absolute inset-y-0"
+                    style={trackStyle}
+                    data-closed-track=""
+                >
                     {model.empty ? (
                         <span
                             data-testid={`${testId}-empty`}
@@ -1667,9 +1774,10 @@ export const ValueLane = memo(function ValueLane({
                 ? {
                       rowKey: adding.rowKey,
                       from: adding.count,
-                      // Counts typed in the menu are the ones it would write
+                      // The counts it would write: the ones typed in the menu, or the
+                      // first alone for something that lasts from there on (UI-43)
                       to: Math.min(
-                          adding.count + (adding.typed ?? adding.length),
+                          adding.count + outlinedCounts(adding),
                           counts,
                       ),
                   }
@@ -1939,8 +2047,14 @@ export const ValueLane = memo(function ValueLane({
                                         data-testid={`${testId}-plus`}
                                         data-timeline-interactive=""
                                         data-end={tail.end}
-                                        aria-label={t("cues.add.plus")}
-                                        title={t("cues.add.plusHint")}
+                                        // Where the next one starts (UI-43), in the
+                                        // ruler's numbers, as the menu it opens says it
+                                        aria-label={t("cues.add.plus", {
+                                            count: numbers.starts(tail.end),
+                                        })}
+                                        title={t("cues.add.plusHint", {
+                                            count: numbers.starts(tail.end),
+                                        })}
                                         className="bg-accent text-text-invert touch:before:absolute touch:before:-inset-13 touch:before:content-[''] absolute top-1/2 z-[9] flex size-18 -translate-y-1/2 cursor-pointer touch-none items-center justify-center rounded-full shadow-sm"
                                         style={{
                                             left:
@@ -2100,9 +2214,7 @@ export const ValueLane = memo(function ValueLane({
                                 seekTo(line.from);
                             }}
                             onPickAll={pickCues}
-                            onSelect={(people) =>
-                                activeFieldEditor()?.select([...people])
-                            }
+                            onSelect={selectListed}
                         />,
                     )
                 ) : (
@@ -2351,15 +2463,18 @@ const NAME_CLASS =
 const CELL_CLASS =
     "bg-bg-1 border-stroke text-micro text-text sticky left-0 z-[5] flex h-full shrink-0 items-center gap-2 overflow-hidden border-r pr-4 whitespace-nowrap";
 
-/** Where a dragged cue would start: "Page 2 count 8", or its count where no page names it */
+/**
+ * Where a dragged cue would start, the count the ruler numbers there ("Page 2, count 8"), or its
+ * count where no page names it
+ */
 function translateOrCount(
     spec: number,
     pageBoxes: readonly { start: number; end: number; name?: string }[],
     t: (key: string, params?: Record<string, string | number>) => string,
 ): string {
-    const at = rangeWhere({ start: spec - 1, end: spec }, pageBoxes);
+    const at = cueCountsWhere(spec, spec + 1, pageBoxes);
     return at
-        ? translateTimelineText(at.where)
+        ? translateTimelineText(at)
         : t("cues.lane.readoutCount", { count: spec });
 }
 

@@ -282,7 +282,8 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
  * The mouse layout's menu. What the toolbar has a tab for isn't listed again here: Equipment…,
  * Facing… and Align and space… open the tab, where every choice is in sight at once, with the
  * keyboard in its typed box. Selecting by section, tag or equipment is the who button's. The touch
- * layout has no such tabs, and keeps `GROUPS`.
+ * layout keeps `GROUPS`: it has the tabs too, but they open in a panel over the field and it has no
+ * who button, so a long press sets the value from its submenu, where the finger is.
  */
 const MOUSE_GROUPS: readonly (readonly MenuEntry[])[] = [
     ["editSelectedItem", "resizeSelectedItem", "lockSelectedItem"],

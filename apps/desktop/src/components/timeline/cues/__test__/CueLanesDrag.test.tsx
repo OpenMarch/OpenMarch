@@ -38,8 +38,8 @@ import {
 } from "../CueLanes";
 
 /**
- * Pressing and dragging a block backed by one cue (docs/timeline/ui.md, UI-30, UI-36, UI-39): it
- * is picked, moved, and its start, end and lead-in dragged, as a cue's bar always was. 16 px a
+ * Pressing and dragging a block backed by one cue (docs/timeline/ui.md, UI-30, UI-36, UI-39,
+ * UI-43): a press picks it, and once picked it is moved and its start, end and lead-in dragged. 16 px a
  * count, four counts a measure, page flags every 8; beat ids are 100 + count.
  */
 
@@ -248,6 +248,21 @@ async function dragBy(handle: Element, dx: number) {
     });
 }
 
+/**
+ * Picks cue `id`'s block, as a click on it does. Only a picked block has edges and is dragged
+ * (UI-43): a press on one that isn't picked never moves its cue.
+ */
+async function pick(container: HTMLElement, lane: string, id: number) {
+    const pointer = { pointerId: 1, pointerType: "mouse", button: 0 };
+    await act(async () => {
+        fireEvent.pointerDown(blockOf(container, lane, id)!, {
+            ...pointer,
+            clientX: 500,
+        });
+        fireEvent.pointerUp(window, { ...pointer, clientX: 500 });
+    });
+}
+
 /** The block backed by cue `id` in `lane` */
 const blockOf = (container: HTMLElement, lane: string, id: number) =>
     container.querySelector<HTMLElement>(
@@ -312,6 +327,7 @@ describe("dragging a block's edge in the Equipment lane (#992 follow-up)", () =>
                 carry(1, 4, "rifle"),
                 carry(2, 12, "sabre"),
             ]);
+            await pick(container, "equipment", 1);
             await dragBy(edge(container, 1, "end"), dx);
             const end = 12 + counts;
             // Past the next lasting cue it stays lasting; before it, a momentary cue to the new end
@@ -331,6 +347,7 @@ describe("dragging a block's edge in the Equipment lane (#992 follow-up)", () =>
             carry(1, 4, "rifle"),
             carry(2, 12, "sabre"),
         ]);
+        await pick(container, "equipment", 2);
         await dragBy(edge(container, 2, "start"), 32);
         expect(lastChange(2)).toMatchObject({ id: 2, beatId: 100 + 14 });
     });
@@ -340,17 +357,32 @@ describe("dragging a block's edge in the Equipment lane (#992 follow-up)", () =>
             carry(1, 4, "rifle"),
             carry(2, 12, "sabre"),
         ]);
+        await pick(container, "equipment", 2);
         await dragBy(edge(container, 2, "start"), 16);
         expect(lastChange(2)).toMatchObject({ id: 2, beatId: 100 + 13 });
     });
 
-    it("a body drag of 32 px moves the cue 2 counts", async () => {
+    it("a body drag of 32 px moves a picked cue 2 counts", async () => {
         const { container } = renderLane("equipment", [
             carry(1, 4, "rifle"),
             carry(2, 20, "sabre"),
         ]);
+        await pick(container, "equipment", 1);
         await dragBy(blockOf(container, "equipment", 1)!, 32);
         expect(lastChange(1)).toMatchObject({ id: 1, beatId: 100 + 6 });
+    });
+
+    it("a drag on a block that isn't picked picks it and never moves its cue (UI-43)", async () => {
+        const { container } = renderLane("equipment", [
+            carry(1, 4, "rifle"),
+            carry(2, 20, "sabre"),
+        ]);
+        // No edge to catch by accident either
+        expect(q(container, "equipment", "cue-start")).toBeNull();
+        expect(q(container, "equipment", "cue-end")).toBeNull();
+        await dragBy(blockOf(container, "equipment", 1)!, 32);
+        expect(written).toEqual([]);
+        expect(useCueSelectionStore.getState().cueId).toBe(1);
     });
 
     it("takes no drag while the show plays: a press only picks", async () => {
@@ -443,13 +475,14 @@ describe("clicking in the Equipment lane (#1288 follow-up)", () => {
             [carry(1, 4, "rifle"), carry(2, 12, "sabre")],
             { onSeek, onSelectRange },
         );
+        await pick(container, "equipment", 1);
         await dragBy(edge(container, 1, "end"), -32);
         expect(written.length).toBe(1);
         expect(onSeek).not.toHaveBeenCalled();
         expect(onSelectRange).not.toHaveBeenCalled();
     });
 
-    it("a click on a block picks its cue and selects its counts, as a click on a move's clip does", async () => {
+    it("a click on a block picks its cue, and selects no counts: the playhead never goes to the cue's end (UI-43)", async () => {
         const onSeek = vi.fn();
         const onSelectRange = vi.fn();
         const { container } = renderLane(
@@ -459,12 +492,9 @@ describe("clicking in the Equipment lane (#1288 follow-up)", () => {
         );
         await clickAt(blockOf(container, "equipment", 1)!, spec(6) * PPB);
         expect(useCueSelectionStore.getState().cueId).toBe(1);
-        // The Rifle runs from count 4 to the Sabre on count 12, in the timeline's beats (view
-        // beats, where its block is drawn)
-        expect(onSelectRange).toHaveBeenCalledWith({
-            startBeatIndex: 4,
-            endBeatIndex: 12,
-        });
+        // Picked, a second click on it leaves the counts alone too
+        await clickAt(blockOf(container, "equipment", 1)!, spec(6) * PPB);
+        expect(onSelectRange).not.toHaveBeenCalled();
         expect(onSeek).not.toHaveBeenCalled();
         expect(written).toEqual([]);
     });
@@ -603,6 +633,9 @@ describe("a lasting cue's lead-in in the Position lane (UI-36)", () => {
             { selectedIds: TRUMPETS },
         );
         expect(q(container, "position", "cue-lead")).toBeNull();
+        // The handle is a picked block's (UI-43)
+        expect(leadStarts(container, "position")).toEqual([]);
+        await pick(container, "position", 1);
         const [handle] = leadStarts(container, "position");
         expect(handle!.getAttribute("aria-label")).toBe(
             "Drag to set where the change starts",
@@ -626,6 +659,7 @@ describe("a lasting cue's lead-in in the Position lane (UI-36)", () => {
                 [cue(1, 12, "horn.down", TRUMPETS, { transition: 5 })],
                 { selectedIds: TRUMPETS },
             );
+            await pick(container, "position", 1);
             await dragBy(leadStarts(container, "position")[0]!, dx);
             expect(lastChange(1)).toEqual({ id: 1, transition });
         },
@@ -640,6 +674,7 @@ describe("a lasting cue's lead-in in the Position lane (UI-36)", () => {
             ],
             { selectedIds: TRUMPETS },
         );
+        await pick(container, "position", 1);
         const handle = leadStarts(container, "position").find(
             (el) =>
                 parseFloat(el.style.left) >
@@ -656,6 +691,7 @@ describe("a lasting cue's lead-in in the Position lane (UI-36)", () => {
             [cue(1, 12, "horn.down", TRUMPETS, { transition: 5 })],
             { selectedIds: TRUMPETS },
         );
+        await pick(container, "position", 1);
         await dragBy(blockOf(container, "position", 1)!, 32);
         expect(lastChange(1)).toEqual({ id: 1, beatId: 100 + 14 });
     });
@@ -700,6 +736,10 @@ describe("a toss or spin in the Position lane (UI-36)", () => {
         expect(parseFloat(block.style.width)).toBeGreaterThan(2 * PPB - 3);
         expect(parseFloat(block.style.width)).toBeLessThanOrEqual(2 * PPB);
         expect(leadStarts(container, "position")).toEqual([]);
+        // Its end is there to drag once it is picked (UI-43)
+        expect(q(container, "position", "cue-end")).toBeNull();
+        await pick(container, "position", 1);
+        expect(leadStarts(container, "position")).toEqual([]);
         await dragBy(q(container, "position", "cue-end")!, 32);
         expect(lastChange(1)).toEqual({ id: 1, length: 4 });
     });
@@ -708,6 +748,7 @@ describe("a toss or spin in the Position lane (UI-36)", () => {
         const { container } = renderLane("position", [toss()], {
             selectedIds: GUARD,
         });
+        await pick(container, "position", 1);
         await dragBy(q(container, "position", "cue-end")!, 2000);
         const change = lastChange(1)!;
         expect(change.length).not.toBeNull();

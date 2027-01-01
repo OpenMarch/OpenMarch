@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
     enterFieldEditView,
+    fitAfterResize,
     glideTo,
     isGliding,
     leaveFieldEditView,
+    resetView,
     setView,
 } from "../fieldNavigation";
+import { setLayoutResizing } from "@/global/layoutResize";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { useFieldViewStore } from "../fieldView";
 
@@ -101,5 +104,66 @@ describe("the Edit field mode's view", () => {
         const back = useFieldViewStore.getState();
         expect(back.baseZoom).toBe(2);
         expect(back.zoom / back.baseZoom).toBeCloseTo(1);
+    });
+});
+
+describe("a pane whose height the app changed by itself (UI-43)", () => {
+    const view = () => {
+        const { zoom, panX, panY } = useFieldViewStore.getState();
+        return { zoom, panX, panY };
+    };
+    /** The timeline grew by `by` px: the field's pane is that much shorter */
+    const shrink = (by: number) => {
+        const { height } = useFieldViewStore.getState();
+        useFieldViewStore.setState({ height: height - by });
+        fitAfterResize(true);
+    };
+
+    // A field the pane's height limits, as the wide field is in a window
+    beforeEach(() => {
+        useFieldViewStore.setState({ field: { width: 400, height: 300 } });
+    });
+
+    it("fits a field still at its fit to the new height", () => {
+        resetView();
+        const before = view();
+        shrink(60);
+        const after = view();
+        // The whole field again, smaller: not the same zoom with its bottom under the timeline
+        expect(after.zoom).toBeLessThan(before.zoom);
+        const { height, field } = useFieldViewStore.getState();
+        expect(field.height * after.zoom).toBeLessThanOrEqual(height);
+        // And back when the row goes
+        shrink(-60);
+        expect(view()).toEqual(before);
+    });
+
+    it("leaves a view the person moved or zoomed alone", () => {
+        resetView();
+        setView({ ...START, zoom: 3, panX: 40, panY: 10 });
+        const before = view();
+        shrink(60);
+        expect(view()).toEqual(before);
+    });
+
+    it("keeps the zoom and the place while the person resizes the panes themselves (UI-19)", () => {
+        resetView();
+        const before = view();
+        setLayoutResizing(true);
+        shrink(60);
+        expect(view()).toEqual(before);
+        setLayoutResizing(false);
+        // The size it is let go at is still theirs
+        shrink(10);
+        expect(view()).toEqual(before);
+    });
+
+    it("keeps them when the pane's width changed too, as a window's resize does", () => {
+        resetView();
+        const before = view();
+        const { width, height } = useFieldViewStore.getState();
+        useFieldViewStore.setState({ width: width - 100, height: height - 60 });
+        fitAfterResize(true);
+        expect(view()).toEqual(before);
     });
 });

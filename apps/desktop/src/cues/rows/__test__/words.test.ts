@@ -25,7 +25,7 @@ import {
     partWords,
     whoText,
 } from "../words";
-import { loadEnglish, words } from "./english";
+import { loadEnglish, t, words } from "./english";
 
 /**
  * UI-39: one wording function turns a row's descriptions into what its blocks, tooltips and list
@@ -177,7 +177,8 @@ describe("what a row's moves say", () => {
             ),
         ).toEqual({
             kind: "groups",
-            labels: ["FL1–6 · Toss", "FL1–6"],
+            // The move's name before a bare run of drill numbers (UI-43)
+            labels: ["FL1–6 · Toss", "Toss · 6", "Toss", "FL1–6"],
             text: "FL1–6: Toss",
         });
         expect(
@@ -297,7 +298,7 @@ describe("what a row's moves say", () => {
             ),
         ).toEqual({
             kind: "repeat",
-            labels: ["Spin ×4", "×4"],
+            labels: ["Spin · 4 times", "4 times", "×4"],
             text: "Spin, 4 times, every 2 counts",
         });
         expect(
@@ -310,9 +311,66 @@ describe("what a row's moves say", () => {
             ),
         ).toEqual({
             kind: "repeat",
-            labels: ["FL1–6 · Spin ×4", "FL1–6 ×4", "×4"],
+            labels: [
+                "FL1–6 · Spin · 4 times",
+                "Spin · 4 times",
+                "4 times",
+                "×4",
+            ],
             text: "FL1–6: Spin, 4 times, every 4 counts",
         });
+    });
+
+    it("a repeat of a value with words of its own says them, never a count on a count (UI-43)", () => {
+        // As the app's own words say a toss: by how many, and what each is
+        const tossed = {
+            ...words,
+            several: (what: { readonly key: string }, times: number) =>
+                what.key === "toss"
+                    ? [
+                          t("cues.rows.label.tosses", { times, count: 4 }),
+                          t("cues.rows.label.tossesShort", { times }),
+                      ]
+                    : null,
+        };
+        const row = (of: (id: number) => boolean) =>
+            flags(
+                doing(12, (id) =>
+                    of(id)
+                        ? ids(0, 1).map((n) => [8 + n * 8, 4, "toss"] as const)
+                        : [],
+                ),
+            );
+        const twice = (of: (id: number) => boolean) => row(of).moves;
+        const all = twice(() => true);
+        expect(all).toHaveLength(1);
+        expect(say(all[0]!, tossed)).toEqual({
+            labels: [
+                "2 tosses · 4 rotations each",
+                "2 tosses",
+                "2 times",
+                "×2",
+            ],
+            text: "2 tosses · 4 rotations each, every 8 counts",
+        });
+        const some = twice((id) => id <= 6);
+        expect(say(some[0]!, tossed, "Flag")).toEqual({
+            labels: [
+                "FL1–6 · 2 tosses · 4 rotations each",
+                "2 tosses · 4 rotations each",
+                "FL1–6 · 2 tosses",
+                "2 tosses",
+                "2 times",
+                "×2",
+            ],
+            text: "FL1–6: 2 tosses · 4 rotations each, every 8 counts",
+        });
+        // The list says it the same way; a spin has no words of its own
+        expect(
+            exactMoves(row(() => true))
+                .filter((line) => !isStartingHome(line))
+                .map((line) => lineWords(line, tossed, "Flag").move),
+        ).toEqual(["2 tosses · 4 rotations each"]);
     });
 
     it("many: how many different parts, shortest last", () => {
@@ -375,10 +433,18 @@ describe("what a row's moves say", () => {
                 d.parts.map((part) => partWords(part, words, "Color Guard")),
             ).toEqual([
                 {
-                    labels: ["Flags · Phrase ripple", "Flags"],
+                    labels: [
+                        "Flags · Phrase ripple",
+                        "Phrase ripple · 8",
+                        "Phrase ripple",
+                        "Flags",
+                    ],
                     text: "Flags: Phrase passed down the line every 2 counts: Spin and Toss",
                 },
-                { labels: ["Rifles · Toss", "Rifles"], text: "Rifles: Toss" },
+                {
+                    labels: ["Rifles · Toss", "Toss · 4", "Toss", "Rifles"],
+                    text: "Rifles: Toss",
+                },
             ]);
         });
 
@@ -495,7 +561,7 @@ describe("what a row holds says", () => {
             ),
         ).toEqual({
             kind: "allBut",
-            labels: ["FL3, FL9 · Rifle", "FL3, FL9"],
+            labels: ["FL3, FL9 · Rifle", "Rifle · 2", "FL3, FL9"],
             text: "FL3, FL9: Rifle",
         });
     });
@@ -576,7 +642,7 @@ describe("a line of the list", () => {
                     ids(0, 3).map((n) => [8 + n * 2, 2, "spin"] as const),
                 ),
             ),
-        ).toEqual([{ move: "Spin ×4", who: "All 12" }]);
+        ).toEqual([{ move: "Spin · 4 times", who: "All 12" }]);
         expect(
             lines(doing(10, (id) => [[8 + (id % 5), 4, `move${id % 5}`]])),
         ).toEqual([{ move: "5 different parts", who: "All 10" }]);

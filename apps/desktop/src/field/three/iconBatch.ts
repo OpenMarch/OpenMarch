@@ -17,11 +17,7 @@ import {
     Mesh,
     ShaderMaterial,
 } from "three";
-import {
-    MarchingTubaIcon,
-    SabreIcon,
-    SECTION_ICONS,
-} from "@/components/marcher/sectionIcons/SectionIcon";
+import { EQUIPMENT_ICONS as ICONS } from "@/cues/equipmentIconOf";
 import { isPictureIcon, type EquipmentIconKey } from "@/cues/equipmentIcons";
 
 /** Each icon's cell in the atlas, in pixels: drawn small on the field, so mipmapped down. */
@@ -34,15 +30,6 @@ export interface IconAtlas {
     /** Each icon's `[u0, v0, u1, v1]` in the texture. */
     readonly uv: ReadonlyMap<EquipmentIconKey, readonly number[]>;
 }
-
-const ICONS: ReadonlyMap<EquipmentIconKey, typeof MarchingTubaIcon> = new Map([
-    ...(Object.entries(SECTION_ICONS) as [
-        EquipmentIconKey,
-        typeof MarchingTubaIcon,
-    ][]),
-    ["MarchingTuba", MarchingTubaIcon],
-    ["Sabre", SabreIcon],
-]);
 
 let loading: Promise<IconAtlas> | null = null;
 /** The atlas once drawn, for every layer that draws or makes room for icons */

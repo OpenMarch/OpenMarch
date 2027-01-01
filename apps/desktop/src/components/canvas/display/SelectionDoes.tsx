@@ -15,18 +15,11 @@
 import { useMemo } from "react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
-import { itemKeyOf } from "@/cues/equipmentItems";
-import { equipmentValueName } from "@/cues/equipmentValueName";
-import { directionOf, formatDegrees } from "@/cues/facing";
 import { doesNow, hasNow } from "@/cues/doesNow";
-import { isLibraryKind } from "@/cues/libraryCues";
-import { libraryValueName } from "@/cues/libraryValueName";
 import type { DoesEntry } from "@/cues/selectionDoes";
 import type { CueCommands } from "@/cues/useCueCommands";
-import { NO_POSE, OWN, type HasGroup } from "@/cues/whoHasWhat";
-import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
+import { useHasNamer } from "@/cues/useHasNamer";
 import ActionButton from "@/shortcuts/ActionButton";
-import { useSay } from "@/components/toolbar/cues/useCueWords";
 import { formatList } from "@/utilities/formatList";
 
 /** Each kind's lane name, which is its tab's too */
@@ -48,48 +41,14 @@ export function DoesEntries({
     commands: Pick<CueCommands, "show" | "count" | "selectedIds" | "facingIds">;
 }) {
     const { t } = useTranslate();
-    const say = useSay();
-    const sides = useFieldProperties()?.sideDescriptions;
+    const {
+        holding,
+        facing,
+        pose,
+        group: groupWords,
+    } = useHasNamer(commands.show);
     const entries = useMemo(() => doesNow(commands), [commands]);
     if (entries.length === 0) return null;
-    const holding = (value: string | null): string => {
-        // "Nothing" alone doesn't say of what
-        if (value === null || itemKeyOf(value) === "none")
-            return t("fieldDisplay.readout.noEquipment");
-        return equipmentValueName(value, commands.show?.flags ?? [], (key) =>
-            t(key as never),
-        );
-    };
-    const facing = (degrees: number): string => {
-        const direction = directionOf(degrees);
-        if (direction === "front") return t("cues.facing.front");
-        if (direction === "back") return t("cues.facing.back");
-        if (direction === "side1")
-            return sides?.verboseLeft ?? t("cues.facing.side1");
-        if (direction === "side2")
-            return sides?.verboseRight ?? t("cues.facing.side2");
-        // Between the four directions: the angle, without its whole spins
-        return formatDegrees(((degrees % 360) + 360) % 360);
-    };
-    /** A Position or Posture value's name: its own text, or the library's name for it */
-    const pose = (value: string): string =>
-        value === NO_POSE
-            ? t("fieldDisplay.readout.noPosition")
-            : libraryValueName(value, say);
-    /** What one group of a split has, in the entry's own words */
-    const groupWords = (kind: DoesEntry["kind"], group: HasGroup): string => {
-        if (kind === "visible")
-            return t(
-                group.key === "off"
-                    ? "cues.value.visibleOff"
-                    : "cues.value.visibleOn",
-            );
-        if (kind === "facing") return facing(group.degrees ?? 0);
-        if (isLibraryKind(kind)) return pose(group.key);
-        return group.key === OWN
-            ? t("fieldDisplay.readout.ownInstrument")
-            : holding(group.key);
-    };
     /**
      * Not all the same: the two values with how many have each, or how many values there are,
      * with each of them in `list` for the tooltip (the largest `LISTED`, then how many more)

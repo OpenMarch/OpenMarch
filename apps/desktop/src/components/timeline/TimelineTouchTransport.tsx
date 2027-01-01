@@ -85,6 +85,7 @@ export function TimelineTouchTransport({
     playOnly,
     clock,
     readout,
+    pageDetails,
     canFit,
     fitted,
 }: {
@@ -100,11 +101,17 @@ export function TimelineTouchTransport({
     clock?: ReactNode;
     /** The readout, which is also the go-to box */
     readout: ReactNode;
+    /**
+     * The page's details button, as the desktop row has it. Shown in Animate only, which has no
+     * Inspector to hold the page's counts and notes (docs/timeline/ui.md, UI-43)
+     */
+    pageDetails?: ReactNode;
     /** The timeline owns its zoom, so ± and Fit work */
     canFit: boolean;
     fitted: boolean;
 }) {
     const { t } = useTranslate();
+    const animate = useIsAnimateMode();
     return (
         <div
             role="group"
@@ -112,8 +119,12 @@ export function TimelineTouchTransport({
             data-testid="timeline-transport"
             data-touch-transport=""
             // Room at the end for the Inspector's edge tab (`InspectorDock`), whose finger-sized hit
-            // area reaches over the timeline's right edge and would otherwise cover the "…"
-            className="border-stroke flex h-52 min-w-0 shrink-0 items-center gap-4 border-b pr-40 pl-4"
+            // area reaches over the timeline's right edge and would otherwise cover the "…".
+            // Animate has no Inspector, so no tab
+            className={clsx(
+                "border-stroke flex h-52 min-w-0 shrink-0 items-center gap-4 border-b pl-4",
+                animate ? "pr-4" : "pr-40",
+            )}
         >
             <div className="flex shrink-0 items-center gap-2">
                 <ActionButton
@@ -142,6 +153,7 @@ export function TimelineTouchTransport({
             <div className="text-text-subtitle flex min-w-0 flex-1 items-center gap-8">
                 {clock}
                 {readout}
+                {animate && pageDetails}
             </div>
             {canFit && <TimelineTouchZoom inline />}
             <TouchTransportMore canFit={canFit} fitted={fitted} />

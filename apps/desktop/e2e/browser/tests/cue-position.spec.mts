@@ -7,6 +7,7 @@ import {
     waitForIdle,
     waitForSettledField,
     pickWho as pickWhoIn,
+    toolbarTabNames,
 } from "../app.mjs";
 import { BAND, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import { ROW, blocks, cueBlock, row } from "../cueRows.mjs";
@@ -107,7 +108,7 @@ test("Animate opens on Position, the first cue tab, and lists what fits who is s
     show,
 }) => {
     const { page } = show;
-    await expect(page.getByRole("tab")).toHaveText([
+    expect(await toolbarTabNames(page)).toEqual([
         "Position",
         "Posture",
         "Facing",
@@ -230,13 +231,13 @@ test("a mixed selection has a chip per thing held, and a choice is written only 
     await expect(
         cueBlock(page, "position", toss!.id, ROW.section("Color Guard")),
     ).toHaveAccessibleName(
-        "Color Guard 16: G5–16: Toss 2×. Page 2, counts 8–9",
+        "Color Guard 16: G5–16: Toss 2×. Page 2, counts 9–10",
     );
     await expect(
         cueBlock(page, "position", down!.id, ROW.family("Brass")),
     ).toHaveAccessibleName(
         // (as far as count 40, where the soloists put their horns away)
-        "Brass 26: Horns down. Page 2 count 12 to Page 3 count 7",
+        "Brass 26: Horns down. Page 2 count 13 to Page 3 count 8",
     );
     await page.screenshot({ path: test.info().outputPath("mixed.png") });
 
@@ -281,7 +282,14 @@ test("a lasting position changes over the counts set, and its lane bar shows the
     await line.getByRole("button", { name: "One count longer" }).click();
     await line.getByRole("button", { name: "One count longer" }).click();
     await expect(poseCounts(page)).toHaveValue("2");
-    await expect(line).toContainText("Over");
+    // "Takes" is how long the body needs to get there, and its tip says which counts those
+    // are: the two before the cue's own, which is Page 3's count 5 (UI-43)
+    const takes = page.getByTestId("cue-settings-takes-label");
+    await expect(takes).toHaveText("Takes");
+    await expect(takes).toHaveAttribute(
+        "data-tip-label",
+        "Starts on Page 3, count 3, there on Page 3, count 5",
+    );
     await expect
         .poll(() => cues(show))
         .toEqual([[37, "horn.down", null, 3, ids(BRASS)]]);
@@ -334,7 +342,11 @@ test("a toss takes its own counts, by the number or stepped, and never a lead-in
         .toEqual([[37, "rifle.toss1", 2, null, ids(BAND.guard)]]);
     const line = page.getByTestId("cue-settings-pose");
     await expect(line).toHaveAttribute("data-sort", "toss");
-    await expect(line).toContainText("Counts");
+    // "Lasts" is how long it is there; a toss also says the count it is caught on (UI-43)
+    await expect(line).toContainText("Lasts");
+    await expect(page.getByTestId("cue-settings-catch")).toHaveText(
+        "Catch on 6",
+    );
     await expect(poseCounts(page)).toHaveValue("2");
     await line.getByRole("button", { name: "One count longer" }).click();
     await expect

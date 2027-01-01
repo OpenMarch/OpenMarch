@@ -1,11 +1,16 @@
-// cspell:ignore armsover Presentover Frontover Backover armsfor Presentfor Presentfrom armssince (a line's name and its quiet text, read together)
+// cspell:ignore Fronttakes Backtakes Kneeltakes Presentlasts armssince (a line's name and its quiet text, read together)
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { planAdd, type AddSpot, type AddWrite } from "@/cues/cueAdd";
+import {
+    markedSpot,
+    planAdd,
+    type AddSpot,
+    type AddWrite,
+} from "@/cues/cueAdd";
 import { useCueAddStore, type AddAt } from "@/cues/cueAddStore";
 import type { CueKind } from "@/cues/cueChoice";
 import { compileShowCues } from "@/cues/showCues";
@@ -78,11 +83,11 @@ const commandsWith = (over: Partial<CueCommands> = {}) => {
     const commands = {
         show: SHOW,
         // The selection is the trumpets, and the playhead is on count 4
-        spotFor: (_kind: CueKind, at: AddAt): AddSpot => ({
-            ids: at.ids ?? [1, 2],
-            count: at.count ?? 4,
-            length: at.length,
-        }),
+        spotFor: (kind: CueKind, at: AddAt): AddSpot =>
+            markedSpot(kind, at, {
+                ids: at.ids ?? [1, 2],
+                count: at.count ?? 4,
+            }),
         addPlan: (spot: AddSpot, writes: readonly AddWrite[], times = 1) =>
             planAdd({
                 show: SHOW as never,
@@ -182,18 +187,28 @@ describe("the add menu (UI-40)", () => {
         expect(q("cue-add-menu")).toBeNull();
     });
 
-    it("says who and which counts, and names the toss by the counts marked", () => {
+    it("says once, in full, who, which counts and what they go back to; its lines are names (UI-43)", () => {
         open(at({}));
         expect(q("cue-add-who")?.textContent).toBe("Rifles 2");
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–18 · 10 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–18");
         expect(q("cue-add-range")?.getAttribute("data-count")).toBe("8");
-        // Each line says exactly what it writes (UI-41). Ten counts is a 10× for a rifle; a
-        // spin has the counts and no rotations; a value that can last is held for them
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Rifles 2 · Counts 9–18 · then back to Port arms",
+        );
+        // A drag marked them, so it is for those counts: the two-way choice says so, with
+        // the number to change
+        expect(q("cue-add-where")?.getAttribute("data-how")).toBe("for");
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 10 counts, then back",
+        );
+        expect(q("cue-add-how-for")?.getAttribute("aria-checked")).toBe("true");
+        expect(q<HTMLInputElement>("cue-add-counts")?.value).toBe("10");
+        // The heading says how long, so a line is its name. Ten counts is a 10× for a rifle
         expect(lines()).toEqual([
-            ["cue-add-riflePortArms", "Port armsfor 10 counts, then back"],
-            ["cue-add-riflePresent", "Presentfor 10 counts, then back"],
-            ["cue-add-rifleDropSpin", "Rifle drop spin10 counts"],
-            ["cue-add-rifleToss1", "Toss 10×10 counts"],
+            ["cue-add-riflePortArms", "Port arms"],
+            ["cue-add-riflePresent", "Present"],
+            ["cue-add-rifleDropSpin", "Rifle drop spin"],
+            ["cue-add-rifleToss1", "Toss 10×"],
         ]);
         expect(headings()).toEqual([]);
         // The filter box has the keyboard
@@ -205,7 +220,7 @@ describe("the add menu (UI-40)", () => {
         fireEvent.click(q("cue-add-rifleToss1")!);
         expect(add).toHaveBeenCalledTimes(1);
         expect(add).toHaveBeenCalledWith(
-            { ids: [5, 6], count: 8, length: 10 },
+            { ids: [5, 6], count: 8, length: 10, held: true },
             [
                 {
                     choice: { kind: "position", value: "builtin:rifle.toss1" },
@@ -220,30 +235,146 @@ describe("the add menu (UI-40)", () => {
 
     it("marks more or fewer counts from its stepper, and the lines follow", () => {
         open(at({ length: 2 }));
-        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 2×2 counts");
+        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 2×");
         fireEvent.click(q("cue-add-more")!);
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–11 · 3 counts");
-        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 3×3 counts");
-        fireEvent.click(q("cue-add-fewer")!);
-        fireEvent.click(q("cue-add-fewer")!);
-        expect(q("cue-add-range")?.textContent).toBe("Count 9 · 1 count");
-        expect(q<HTMLButtonElement>("cue-add-fewer")?.disabled).toBe(true);
-        // One count is where it starts: a toss takes its own two counts, and a value that
-        // can last is written from there on
-        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 2×2 counts");
-        expect(q("cue-add-riflePresent")?.textContent).toBe(
-            "Presentfrom here on",
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–11");
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 3 counts, then back",
         );
+        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 3×");
+        fireEvent.click(q("cue-add-fewer")!);
+        fireEvent.click(q("cue-add-fewer")!);
+        // For one count, and then back: still for its counts, not from here on
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Rifles 2 · Count 9 · then back to Port arms",
+        );
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 1 count, then back",
+        );
+        expect(q<HTMLButtonElement>("cue-add-fewer")?.disabled).toBe(true);
+        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss");
+    });
+
+    it("a click is from here on, a drag for its counts, and either is changed in the heading (UI-43)", () => {
+        const { add } = open(at({ length: 1 }));
+        expect(q("cue-add-where")?.getAttribute("data-how")).toBe("from");
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Rifles 2 · Count 9 · until changed",
+        );
+        expect(q<HTMLInputElement>("cue-add-counts")?.value).toBe("");
+        // From here on can't be true of a toss or a spin: those lines say their own counts
+        expect(lines()).toEqual([
+            ["cue-add-riflePortArms", "Port arms"],
+            ["cue-add-riflePresent", "Present"],
+            ["cue-add-rifleDropSpin", "Rifle drop spin2 counts"],
+            ["cue-add-rifleToss1", "Toss 2×2 counts"],
+        ]);
+        // One tap for eight counts
+        fireEvent.click(q("cue-add-preset-8")!);
+        expect(q("cue-add-where")?.getAttribute("data-how")).toBe("for");
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Rifles 2 · Counts 9–16 · then back to Port arms",
+        );
+        expect(q("cue-add-preset-8")?.getAttribute("aria-pressed")).toBe(
+            "true",
+        );
+        expect(q("cue-add-rifleToss1")?.textContent).toBe("Toss 8×");
+        // A number typed is the counts
+        fireEvent.change(q("cue-add-counts")!, { target: { value: "5" } });
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 5 counts, then back",
+        );
+        expect(q("cue-add-range")?.getAttribute("data-length")).toBe("5");
+        // Back to from here on, and the counts are kept for the way back
+        fireEvent.click(q("cue-add-how-from")!);
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Rifles 2 · Count 9 · until changed",
+        );
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 5 counts, then back",
+        );
+        fireEvent.click(q("cue-add-riflePresent")!);
+        expect(add).toHaveBeenCalledWith(
+            { ids: [5, 6], count: 8, length: 1, held: false },
+            [
+                {
+                    choice: {
+                        kind: "position",
+                        value: "builtin:rifle.present",
+                    },
+                    ids: [5, 6],
+                },
+            ],
+            1,
+        );
+    });
+
+    it("chosen after a click, For starts on eight counts, or what the show has left", () => {
+        open(at({ length: 1 }));
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 8 counts, then back",
+        );
+        fireEvent.click(q("cue-add-how-for")!);
+        expect(useCueAddStore.getState().at).toMatchObject({
+            how: "for",
+            length: 8,
+        });
+        cleanup();
+        act(() => {
+            useCueAddStore.getState().close();
+        });
+        // Three counts before the show's end
+        open(at({ count: 29, length: 1 }));
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 3 counts, then back",
+        );
+        expect(q<HTMLButtonElement>("cue-add-preset-4")?.disabled).toBe(true);
+        expect(q<HTMLButtonElement>("cue-add-preset-2")?.disabled).toBe(false);
+        fireEvent.click(q("cue-add-how-for")!);
+        expect(useCueAddStore.getState().at?.length).toBe(3);
+    });
+
+    it("says how many of the row's people a line fits, when that isn't all of them (UI-43)", () => {
+        open(at({ ids: [1, 2, 5, 6], rowKey: "mixed", length: 1 }));
+        expect(q("cue-add-hornDown")?.textContent).toBe("Horns down2 of 4");
+        expect(q("cue-add-riflePresent")?.textContent).toBe("Present2 of 4");
+        expect(q("cue-add-rifleToss1")?.textContent).toBe(
+            "Toss 2×2 of 4 · 2 counts",
+        );
+        cleanup();
+        act(() => {
+            useCueAddStore.getState().close();
+        });
+        // For everyone it fits, it says nothing
+        open(at({ length: 1 }));
+        expect(q("cue-add-riflePresent")?.textContent).toBe("Present");
+    });
+
+    it("says what the body takes to get there only where the value has it (UI-43)", () => {
+        open(at({ kind: "posture", ids: [1, 2], length: 1 }));
+        expect(lines()).toEqual([
+            ["cue-add-postureNeutral", "Neutral"],
+            ["cue-add-postureKneel", "Kneeltakes 2 counts"],
+        ]);
+        // Held for counts it has no change leading into it
+        fireEvent.click(q("cue-add-preset-4")!);
+        expect(lines()).toEqual([
+            ["cue-add-postureNeutral", "Neutral"],
+            ["cue-add-postureKneel", "Kneel"],
+        ]);
     });
 
     it("follows the counts typed in its box: the heading, the stepper and the row's outline (UI-41)", () => {
         open(at({ length: 6 }));
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–14 · 6 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–14");
         type("spin 8");
         expect(lines()).toEqual([
             ["cue-add-rifleDropSpin", "Rifle drop spin8 counts"],
         ]);
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–16 · 8 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–16");
+        expect(q("cue-add-how-for")?.textContent).toBe(
+            "For 8 counts, then back",
+        );
         expect(q("cue-add-range")?.getAttribute("data-length")).toBe("8");
         expect(useCueAddStore.getState().at).toMatchObject({
             length: 6,
@@ -253,18 +384,18 @@ describe("the add menu (UI-40)", () => {
         expect(q<HTMLButtonElement>("cue-add-more")?.disabled).toBe(true);
         // A repeat is as long as all of it
         type("spin 2 x4");
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–16 · 8 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–16");
         // A name alone gives the marked counts back
         type("spin");
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–14 · 6 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–14");
         expect(useCueAddStore.getState().at?.typed ?? null).toBeNull();
         expect(q<HTMLButtonElement>("cue-add-more")?.disabled).toBe(false);
         // "present 2" is Present for two counts, then back
         type("present 2");
         expect(lines()).toEqual([
-            ["cue-add-riflePresent", "Presentfor 2 counts, then back"],
+            ["cue-add-riflePresent", "Presentlasts 2 counts, then back"],
         ]);
-        expect(q("cue-add-range")?.textContent).toBe("Counts 9–10 · 2 counts");
+        expect(q("cue-add-range")?.textContent).toBe("Counts 9–10");
     });
 
     it("offers what the row's people hold first, when one count was clicked on it (UI-41)", () => {
@@ -304,7 +435,7 @@ describe("the add menu (UI-40)", () => {
         const all = lines();
         // The one toss is first; each group turns as often as its thing takes, so it has no
         // one number to its name
-        expect(all[0]).toEqual(["cue-add-toss", "Toss6 counts"]);
+        expect(all[0]).toEqual(["cue-add-toss", "Toss5 of 6"]);
         expect(all.map((line) => line[0])).not.toContain("cue-add-rifleToss1");
         expect(all.map((line) => line[0])).not.toContain("cue-add-flagToss1");
         expect(headings()).toEqual(["Flag", "Rifle", "Sabre"]);
@@ -337,7 +468,7 @@ describe("the add menu (UI-40)", () => {
         ]);
         fireEvent.keyDown(q("cue-add-filter")!, { key: "Enter" });
         expect(add).toHaveBeenCalledWith(
-            { ids: [5, 6], count: 8, length: 1 },
+            { ids: [5, 6], count: 8, length: 1, held: false },
             [
                 {
                     choice: {
@@ -410,7 +541,10 @@ describe("the add menu (UI-40)", () => {
             }),
         );
         expect(q("cue-add-who")?.textContent).toBe("Trumpet 2");
-        expect(q("cue-add-range")?.textContent).toBe("Count 5 · 1 count");
+        expect(q("cue-add-range")?.textContent).toBe("Count 5");
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Trumpet 2 · Count 5 · until changed",
+        );
         expect(lines().map((line) => line[0])).toEqual([
             "cue-add-hornUp",
             "cue-add-hornDown",
@@ -433,9 +567,7 @@ describe("the add menu (UI-40)", () => {
         expect(lines()[0]![0]).toBe("cue-add-again");
         expect(q("cue-add-again")?.textContent).toContain("Same again");
         expect(q("cue-add-again")?.textContent).toContain("Toss 10×");
-        expect(q("cue-add-range")?.textContent).toBe(
-            "Counts 19–28 · 10 counts",
-        );
+        expect(q("cue-add-range")?.textContent).toBe("Counts 19–28");
         // It is the line in hand: Enter writes the picked toss once more
         fireEvent.keyDown(q("cue-add-filter")!, { key: "Enter" });
         expect(repeat).toHaveBeenCalledWith(2);
@@ -468,14 +600,19 @@ describe("the add menu (UI-40)", () => {
     it("lists the other kinds: directions for Facing, things to hold for Equipment", () => {
         open(at({ kind: "facing", ids: [1, 2], length: 4 }));
         expect(lines().slice(0, 2)).toEqual([
-            ["cue-add-front", "Frontover 4 counts"],
-            ["cue-add-back", "Backover 4 counts"],
+            ["cue-add-front", "Fronttakes 4 counts"],
+            ["cue-add-back", "Backtakes 4 counts"],
         ]);
+        // A facing has no "then back": its counts are the turn's, marked by the stepper
+        expect(q("cue-add-how")).toBeNull();
+        expect(q("cue-add-head")?.textContent).toBe(
+            "Trumpet 2 · Counts 9–12 · 4 counts",
+        );
         // An angle is typed, not listed
         type("45");
-        expect(lines().at(-1)).toEqual(["cue-add-angle", "45°over 4 counts"]);
+        expect(lines().at(-1)).toEqual(["cue-add-angle", "45°takes 4 counts"]);
         // Counts typed after it are the counts the turn takes
         type("90 8");
-        expect(lines()).toEqual([["cue-add-angle", "90°over 8 counts"]]);
+        expect(lines()).toEqual([["cue-add-angle", "90°takes 8 counts"]]);
     });
 });

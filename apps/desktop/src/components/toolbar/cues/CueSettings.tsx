@@ -44,7 +44,7 @@ import {
 } from "@/cues/libraryCues";
 import { tossName } from "@/cues/libraryValueName";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
-import { useCountsWhere } from "@/cues/useCountsWhere";
+import { useCountNumbers, useCountsWhere } from "@/cues/useCountsWhere";
 import type { CueCommands } from "@/cues/useCueCommands";
 import { useWhoNamer } from "@/cues/useWhoNamer";
 import ActionButton from "@/shortcuts/ActionButton";
@@ -57,6 +57,7 @@ import ToolbarSection from "../ToolbarSection";
 import { LegendDot } from "./ChipParts";
 import { CHIP_CLASS } from "./ChipRow";
 import CueValueSettings from "./CueValueSettings";
+import { deleteReach, deleteWords } from "@/cues/deleteReach";
 import { toneOf } from "./cueOptionTone";
 import { cueCandidates, useSay, type CueWords } from "./useCueWords";
 
@@ -67,19 +68,21 @@ import { cueCandidates, useSay, type CueWords } from "./useCueWords";
  *
  * - **what it is**, a button that changes it to another value its performers can do there;
  * - **who and where** in words: "Color Guard 16 · Page 3, counts 9–14";
- * - **Counts** "− N +" for a cue that lasts some counts (a toss, a spin, anything held for
- *   counts and then let go);
- * - **Rotations** "− N +" for a toss, up to what its thing takes. They are chosen when the toss
- *   is added and change only here: its counts are its time;
- * - **Over** "− N + counts" for the change into something held from here on (0 reads "At
- *   once"), and a Facing turn's counts;
+ * - **Lasts** "− N + counts" for a cue that is there for some counts (a toss, a spin), with
+ *   ", then back" for anything that could also last and is let go after them (UI-43);
+ * - **Rotations** "− N +" for a toss, up to what its thing takes, and the count it is caught on
+ *   ("Catch on 10"). They are chosen when the toss is added and change only here: its counts
+ *   are its time;
+ * - **Takes** "− N + counts" for how long the body needs to get there: the change into
+ *   something held from here on, and a Facing turn (0 reads "At once"). Its tip says which
+ *   counts those are, in the ruler's numbers ("Starts on Page 1, count 10, there on Page 1,
+ *   count 12"). "Lasts" and "Takes" are never both called "counts" (UI-43);
  * - how the value is set, where it has a setting (Horns up's angle), while there is room: it is
  *   in the line's menu too;
  * - **Only | All** while some of its performers are selected ("Only G1", "All 16"): who a
  *   change is for (UI-30). It starts on Only each time a cue is picked;
- * - taking the selected out ("Take G1 out"), which is never the trash;
- * - the cue's menu, **Delete**, which deletes the cue whoever is selected, and **Done**, as
- *   Escape is.
+ * - the cue's menu, **Delete**, which follows the switch ("Remove G1" with Only on, "Delete for
+ *   all 16" with All: UI-43), and **Done**, as Escape is.
  *
  * It is outlined in the accent color while the selection is of the cue and the playhead is on
  * it. Its More button opens the cue's menu, the one its bar shows in the lane (UI-32). With
@@ -101,6 +104,7 @@ export default function CueSettings({
     const pick = useCueSelectionStore((s) => s.pick);
     const namer = useWhoNamer();
     const countsWhere = useCountsWhere(commands.show);
+    const numbers = useCountNumbers(commands.show);
     const cue = commands.cue;
     if (!cue || pickedId !== cue.id || cue.type !== kind) return null;
     // Every cue a change reaches: the picked one, and the others picked with it (UI-32)
@@ -124,12 +128,28 @@ export default function CueSettings({
         ? t("toolbar.cues.pickedCount", { count: picked.length })
         : start === undefined
           ? t("timeline.readout.home")
-          : countsWhere(start, start + (cue.length ?? 1));
+          : countsWhere(start, start + (cue.length ?? 1), kind === "facing");
     // Picked together they are alike in what they are, but one may last and another not:
     // a number is shown only where it means the same for all of them
     const momentary = picked.every((one) => one.length !== null);
     const lasting = picked.every((one) => one.length === null);
     const value = cueLibraryValue(cue.value);
+    // Anything but a toss or a spin could also last: after its counts they go back
+    const letGo = picked.every(
+        (one) => !isMomentaryValue(cueLibraryValue(one.value)),
+    );
+    // Which counts the body moves during, for the Takes tip: from the count its change starts
+    // on to the count it is there on. A turn lands on its count; a value is there from it
+    const takes = (counts: number | null): string | undefined => {
+        if (several || start === undefined || counts === null) return undefined;
+        const there = countsWhere(start, start + 1, kind === "facing");
+        if (counts === 0) return t("toolbar.cues.atOnceTip", { there });
+        const from = Math.max(0, start - counts);
+        return t("toolbar.cues.takesTip", {
+            start: countsWhere(from, from + 1),
+            there,
+        });
+    };
     return (
         <ToolbarSection
             aria-label={t("toolbar.cues.settingsLabel")}
@@ -166,15 +186,31 @@ export default function CueSettings({
                     {where}
                 </span>
             </span>
-            {momentary && <Counts cues={picked} commands={commands} />}
+            {momentary && (
+                <Counts cues={picked} commands={commands} letGo={letGo} />
+            )}
             {kind === "position" && momentary && (
                 <Rotations cues={picked} commands={commands} />
             )}
+            {/* When a toss lands (UI-43): the count it is caught on, the last of its own */}
+            {!several &&
+                isTossValue(value) &&
+                cue.length !== null &&
+                start !== undefined && (
+                    <span
+                        data-testid="cue-settings-catch"
+                        className="text-body text-text-subtitle whitespace-nowrap"
+                    >
+                        {t("toolbar.cues.catchOn", {
+                            count: numbers.lands(start + cue.length),
+                        })}
+                    </span>
+                )}
             {isLibraryKind(kind) && lasting && !isMomentaryValue(value) && (
-                <Lead cues={picked} commands={commands} />
+                <Lead cues={picked} commands={commands} tip={takes} />
             )}
             {kind === "facing" && (
-                <TurnCounts cues={picked} commands={commands} />
+                <TurnCounts cues={picked} commands={commands} tip={takes} />
             )}
             {/* How the value is set (Horns up's angle), while the row has room: the line's
                 menu has it too */}
@@ -187,17 +223,9 @@ export default function CueSettings({
                     named={named}
                 />
             )}
-            {/* Taking the selected out of the cue is its own control, worded by who, and
-                never the trash (UI-41). They change one cue: not for several */}
-            {part && !several && (
-                <ActionButton
-                    action="cueRemoveSelected"
-                    data-testid="cue-settings-take-out"
-                    className="text-body whitespace-nowrap @max-[1100px]:hidden"
-                >
-                    {t("toolbar.cues.takeOut", { who: named(part) })}
-                </ActionButton>
-            )}
+            {/* Taking the selected out of the cue is the trash's, with Only on (UI-43): one
+                switch says who every change is for, Delete included. The cue's menu keeps
+                "Take G1 out of this toss", whichever way the switch is */}
             {!several && (
                 <WhenEnabled action="cueAddSelected">
                     <ActionButton
@@ -217,14 +245,25 @@ export default function CueSettings({
                 <MoreCommands kind={kind} cue={cue} />
                 <ActionButton
                     action="cueDelete"
-                    // With several picked it says how many it deletes
-                    tooltip={
-                        several
-                            ? t("actions.cues.deleteCues", {
-                                  count: picked.length,
-                              })
-                            : undefined
-                    }
+                    // What it reaches, said here: several cues, the selected part of this
+                    // one ("Remove G1"), or all of it ("Delete for all 16"). The button reads
+                    // the action's own words a render late, so the line says them itself
+                    tooltip={deleteWords({
+                        reach: deleteReach({
+                            picked: picked.length,
+                            cueIds: cue.marcherIds,
+                            selectedIds:
+                                kind === "facing" || kind === "visible"
+                                    ? commands.facingIds
+                                    : commands.selectedIds,
+                            part: commands.part,
+                            scope: commands.scope,
+                        }),
+                        removes: commands.edited("remove") !== null,
+                        cueCount: cue.marcherIds.length,
+                        named: (ids) => named(ids),
+                        t: (key, params) => t(key, params as never),
+                    })}
                     data-testid="cue-settings-delete"
                     className="touch:min-h-44 touch:min-w-44 touch:justify-center"
                 >
@@ -414,10 +453,13 @@ function useStepFrom(counts: number | null, key: string) {
 function TurnCounts({
     cues,
     commands,
+    tip,
 }: {
     /** The picked cues: the first is the one picked first */
     cues: readonly DatabaseCue[];
     commands: CueCommands;
+    /** Which counts the turn is made during, for its tip */
+    tip: (counts: number | null) => string | undefined;
 }) {
     const { t } = useTranslate();
     const same = shared(cues, (cue) => turnCounts(cue.transition));
@@ -441,10 +483,11 @@ function TurnCounts({
         set(from + by);
     };
     return (
-        <span className="text-body flex items-center gap-4 whitespace-nowrap">
-            {counts === 0
-                ? t("toolbar.cues.atOnce")
-                : t("toolbar.cues.turnOver")}
+        <span
+            data-testid="cue-settings-takes"
+            className="text-body flex items-center gap-4 whitespace-nowrap"
+        >
+            <TakesLabel counts={counts} tip={tip(counts)} />
             <button
                 type="button"
                 aria-label={t("toolbar.cues.turnFewer")}
@@ -489,21 +532,48 @@ function TurnCounts({
     );
 }
 
+/**
+ * "Takes", or "At once" for no counts: the word before the counts the body needs to get there
+ * (UI-43). Its tip says which counts those are, with a hover or a long press.
+ */
+function TakesLabel({
+    counts,
+    tip,
+}: {
+    counts: number | null;
+    tip: string | undefined;
+}) {
+    const { t } = useTranslate();
+    return (
+        <Tip label={tip}>
+            <span data-testid="cue-settings-takes-label">
+                {counts === 0
+                    ? t("toolbar.cues.atOnce")
+                    : t("toolbar.cues.takes")}
+            </span>
+        </Tip>
+    );
+}
+
 const NUMBER_CLASS =
     "rounded-6 border-stroke bg-fg-2 text-body focus:border-accent touch:h-44 touch:w-44 h-26 w-32 border text-center outline-hidden";
 
 /**
  * How many counts a cue lasts (UI-41): a toss's or a spin's own, or how long something is held
- * before its people go back to what they had. At least 1. With several cues picked whose counts
- * differ, the field is empty until a number is typed, which they all then take.
+ * before its people go back to what they had ("Lasts 8 counts, then back", UI-43). At least 1.
+ * With several cues picked whose counts differ, the field is empty until a number is typed,
+ * which they all then take.
  */
 function Counts({
     cues,
     commands,
+    letGo,
 }: {
     /** The picked cues: the first is the one picked first */
     cues: readonly DatabaseCue[];
     commands: CueCommands;
+    /** It could also last: after its counts its people go back to what they had */
+    letGo: boolean;
 }) {
     const { t } = useTranslate();
     const same = shared(cues, (cue) =>
@@ -575,22 +645,33 @@ function Counts({
             >
                 <PlusIcon size={12} />
             </button>
+            <span data-testid="cue-settings-lasts-unit">
+                {t(
+                    letGo
+                        ? "toolbar.cues.lastsThenBack"
+                        : "toolbar.cues.turnCounts",
+                    { count: counts ?? 0 },
+                )}
+            </span>
         </span>
     );
 }
 
 /**
- * The counts the change into a lasting Position or Posture takes (UI-36): "Over 4 counts",
+ * The counts the change into a lasting Position or Posture takes (UI-36, UI-43): "Takes 4 counts",
  * ending on its count as a Facing turn does; 0 reads "At once". With several cues picked whose
  * counts differ, the field is empty until a number is typed, which they all then take.
  */
 function Lead({
     cues,
     commands,
+    tip,
 }: {
     /** The picked cues: the first is the one picked first */
     cues: readonly DatabaseCue[];
     commands: CueCommands;
+    /** Which counts the body moves during, for its tip */
+    tip: (counts: number | null) => string | undefined;
 }) {
     const { t } = useTranslate();
     const same = shared(cues, (cue) =>
@@ -630,9 +711,7 @@ function Lead({
             data-sort="lasting"
             className="text-body flex items-center gap-4 whitespace-nowrap"
         >
-            {counts === 0
-                ? t("toolbar.cues.atOnce")
-                : t("toolbar.cues.changeOver")}
+            <TakesLabel counts={counts} tip={tip(counts)} />
             <button
                 type="button"
                 data-testid="cue-settings-counts-fewer"

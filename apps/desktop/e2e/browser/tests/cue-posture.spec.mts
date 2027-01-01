@@ -111,7 +111,7 @@ test("Kneel is set for the selection, over its own two counts, and shows in the 
     await expect(page.getByTestId("cue-settings-what")).toHaveText("Kneel");
     const line = page.getByTestId("cue-settings-pose");
     await expect(line).toHaveAttribute("data-sort", "lasting");
-    await expect(line).toContainText("Over");
+    await expect(line).toContainText("Takes");
     await expect(poseCounts(page)).toHaveValue("2");
     await expect(bar(page, kneel!.id)).toHaveAttribute("data-picked", "true");
     await expect(
@@ -179,7 +179,7 @@ test("typed in the add menu: kneel with counts, then stand, each on the playhead
     await toMeasure(page, 10, 4);
     // Counts typed with a name are how long it is held (UI-41): down for four, then up
     expect(await add("kneel 4")).toEqual([
-        ["postureKneel", "Kneel · for 4 counts, then back"],
+        ["postureKneel", "Kneel · lasts 4 counts, then back"],
     ]);
     // "stand" is Neutral's other name
     await toMeasure(page, 11, 8);
@@ -190,7 +190,7 @@ test("typed in the add menu: kneel with counts, then stand, each on the playhead
     await add("kneel");
     await toMeasure(page, 13, 16);
     expect(await add("neutral 2")).toEqual([
-        ["postureNeutral", "Neutral · for 2 counts, then back"],
+        ["postureNeutral", "Neutral · lasts 2 counts, then back"],
     ]);
     const guard = ids(BAND.guard);
     await expect

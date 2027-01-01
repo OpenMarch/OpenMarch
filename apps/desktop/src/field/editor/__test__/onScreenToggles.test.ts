@@ -451,6 +451,24 @@ describe("Subtract on the pill, as Alt at the press (tablet 1.3)", () => {
         expect(state.selected).toEqual([1]);
     });
 
+    // The reviewer's tap test (journeys-astra report 2, bug 4): with Subtract on, a tap on a
+    // selected performer selected that one alone, where a marquee over it takes it out
+    it("a tap on a selected marcher takes it out of the selection, and the rest stay", () => {
+        store().toggleLatched("subtract");
+        const { editor, state } = setup({ selected: [1, 2, 3] });
+        click(editor, 200, 100);
+        expect(state.selected).toEqual([1, 3]);
+        click(editor, 100, 100);
+        expect(state.selected).toEqual([3]);
+    });
+
+    it("a tap on a marcher that isn't selected changes nothing", () => {
+        store().toggleLatched("subtract");
+        const { editor, state } = setup({ selected: [1, 2] });
+        click(editor, 300, 100);
+        expect(state.selected).toEqual([1, 2]);
+    });
+
     it("a click on empty field keeps the selection, as Alt does", () => {
         store().toggleLatched("subtract");
         const { editor, state } = setup({ selected: [1, 2] });

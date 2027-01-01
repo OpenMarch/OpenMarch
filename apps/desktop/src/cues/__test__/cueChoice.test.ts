@@ -61,12 +61,15 @@ describe("editableCue", () => {
     const edit = (count: number, selectedIds: number[]) =>
         editableCue({ show, cue: cues[0]!, selectedIds, count })?.id ?? null;
 
-    it("is the picked cue on its start, and on its end where a click leaves the playhead", () => {
+    it("is the picked cue anywhere on its counts, from its start to its end (UI-43)", () => {
         expect(edit(at(5), [])).toBe(1);
+        // A click on it leaves the playhead on the count clicked
+        expect(edit(at(8), [1, 2, 3])).toBe(1);
         expect(edit(at(13), [1, 2, 3])).toBe(1);
     });
-    it("is no cue once the playhead moves on or someone else is selected", () => {
-        expect(edit(at(8), [1, 2, 3])).toBeNull();
+    it("is no cue once the playhead moves off it or someone else is selected", () => {
+        expect(edit(at(4), [1, 2, 3])).toBeNull();
+        expect(edit(at(14), [1, 2, 3])).toBeNull();
         expect(edit(at(5), [1, 4])).toBeNull();
     });
 });

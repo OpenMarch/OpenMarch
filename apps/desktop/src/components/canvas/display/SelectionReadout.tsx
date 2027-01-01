@@ -35,7 +35,6 @@ import { useTimelineStepSizes } from "@/timeline/useTimelineStepSizes";
 import { useCueCommands } from "@/cues/useCueCommands";
 import { useIsAnimateMode } from "@/stores/WorkspaceModeStore";
 import { DoesEntries } from "./SelectionDoes";
-import { doesNow } from "@/cues/doesNow";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 
 const NOBODY: never[] = [];
@@ -46,9 +45,10 @@ export default function SelectionReadout() {
     const touch = useIsTouchMode();
     const animate = useIsAnimateMode();
     if (selected.length === 0 || playing) return null;
-    // The touch layout keeps its Inspector for where they are and their details; in Animate it
-    // has the line for what they do
-    if (touch) return animate ? <TouchDoes count={selected.length} /> : null;
+    // The touch layout's Write keeps its Inspector for where they are and their details. Animate
+    // has no Inspector on any layout (docs/timeline/ui.md, UI-43): the line is there as with a
+    // mouse, its name opening their details
+    if (touch) return animate ? <Readout touch /> : null;
     return <Readout />;
 }
 
@@ -58,8 +58,8 @@ const BOX_BASE =
 /** With a mouse: at the bottom center, never wider than the room between the clipboard and the zoom */
 const BOX_CLASS = `${BOX_BASE} left-[calc(50%+28px)] h-32 max-w-[calc(100%-420px)] -translate-x-1/2`;
 /**
- * In the touch layout: beside the zoom control (which is wider there, and the only neighbor), with
- * all the room to its left, so its entries are cut short as late as they can be
+ * In the touch layout, in Animate: beside the zoom control (which is wider there, and the only
+ * neighbor), with all the room to its left, so its entries are cut short as late as they can be
  */
 const TOUCH_BOX_CLASS = `${BOX_BASE} right-[188px] h-44 max-w-[calc(100%-196px)] gap-8 pr-6 pl-12`;
 
@@ -68,33 +68,7 @@ function AnimateEntries() {
     return <DoesEntries commands={useCueCommands()} />;
 }
 
-/**
- * The touch layout's line in Animate: how many are selected and what they do, with no details to
- * open (the Inspector has them). Not drawn while everything is at its default, so the field keeps
- * the room.
- */
-function TouchDoes({ count }: { count: number }) {
-    const { t } = useTranslate();
-    const layerRef = useFieldLayerRef<HTMLDivElement>();
-    const commands = useCueCommands();
-    const entries = useMemo(() => doesNow(commands), [commands]);
-    if (entries.length === 0) return null;
-    return (
-        <div
-            ref={layerRef}
-            data-field-layer="control"
-            data-testid="selection-readout-bar"
-            className={TOUCH_BOX_CLASS}
-        >
-            <span className="shrink-0 font-medium">
-                {t("toolbar.who.selectedCount", { count })}
-            </span>
-            <DoesEntries commands={commands} />
-        </div>
-    );
-}
-
-function Readout() {
+function Readout({ touch = false }: { touch?: boolean }) {
     const { t } = useTranslate();
     const layerRef = useFieldLayerRef<HTMLElement>();
     const animate = useIsAnimateMode();
@@ -146,7 +120,11 @@ function Readout() {
                         ref={layerRef}
                         data-field-layer="control"
                         data-testid="selection-readout-bar"
-                        className={clsx(BOX_CLASS, "gap-4 pr-6")}
+                        className={
+                            touch
+                                ? TOUCH_BOX_CLASS
+                                : clsx(BOX_CLASS, "gap-4 pr-6")
+                        }
                     >
                         <Popover.Trigger
                             data-testid="selection-readout"
@@ -154,7 +132,11 @@ function Readout() {
                             aria-label={t("fieldDisplay.readout.label", {
                                 name,
                             })}
-                            className="rounded-l-8 hover:text-accent focus-visible:text-accent data-[state=open]:text-accent flex h-full min-w-0 shrink-[2] items-center gap-8 pr-4 pl-10 outline-hidden"
+                            className={clsx(
+                                "rounded-l-8 hover:text-accent focus-visible:text-accent data-[state=open]:text-accent flex h-full min-w-0 shrink-[2] items-center gap-8 pr-4 outline-hidden",
+                                // (the touch box has its own left padding)
+                                touch ? "min-w-44" : "pl-10",
+                            )}
                         >
                             <span className="shrink-0 font-medium">{name}</span>
                             {where}

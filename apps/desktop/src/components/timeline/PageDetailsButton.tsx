@@ -48,14 +48,14 @@ function PageDetails() {
                 <Popover.Trigger
                     data-testid="page-details"
                     aria-label={label}
-                    className="rounded-4 text-text hover:bg-fg-2 focus-visible:ring-accent data-[state=open]:text-accent relative flex size-24 shrink-0 items-center justify-center outline-hidden focus-visible:ring-2"
+                    className="rounded-4 text-text hover:bg-fg-2 focus-visible:ring-accent data-[state=open]:text-accent touch:size-44 relative flex size-24 shrink-0 items-center justify-center outline-hidden focus-visible:ring-2"
                 >
-                    <NotepadIcon size={16} />
+                    <NotepadIcon className="touch:size-20 size-16" />
                     {notes && (
                         <span
                             aria-hidden
                             data-testid="page-has-notes"
-                            className="bg-accent absolute top-2 right-2 size-6 rounded-full"
+                            className="bg-accent touch:top-8 touch:right-8 absolute top-2 right-2 size-6 rounded-full"
                         />
                     )}
                 </Popover.Trigger>

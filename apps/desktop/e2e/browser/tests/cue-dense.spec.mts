@@ -23,6 +23,7 @@ import {
     showRows,
     pickBlock,
     keepInView,
+    opensList,
 } from "../cueRows.mjs";
 
 // The cue lanes with more cues than fit (docs/timeline/ui.md, UI-39; the Facing lane, UI-33). A
@@ -121,9 +122,7 @@ test("with nobody selected each row is one block that says how many parts it has
     await expect(blocks(page, "equipment")).toHaveCount(6);
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Trumpet")))
-        .toEqual([
-            "Trumpet 12: 4 different parts. The whole show. Click for the exact moves.",
-        ]);
+        .toEqual([opensList("Trumpet 12: 4 different parts. The whole show")]);
     const many = blocks(page, "equipment", ROW.section("Trumpet"));
     await expect(many).toHaveAttribute("data-kind", "many");
     await expect(many).toHaveText("4 different parts");
@@ -255,7 +254,7 @@ test("a click on a row's block lists its people's cues, a few at a time; the fin
     );
     await expect(
         page.getByTestId("equipment-lane-list-page").first(),
-    ).toHaveText("Start of the show");
+    ).toHaveText("Page 1");
     // 768 cues, and only the lines in view are in the page
     expect(await listLines(page, "equipment").count()).toBeLessThan(60);
     expect(await elementsIn(page, "equipment")).toBeLessThan(900);

@@ -38,6 +38,12 @@ export interface RowWords {
      * is over when it ends. Left out: no move says so.
      */
     readonly back?: (what: What) => boolean;
+    /**
+     * A value done several times over, in its own words, the fullest first ("2 tosses · 4
+     * rotations each", "2 tosses": UI-43). Null or left out for a value with no words of its
+     * own, which is said as "Spin · 4 times".
+     */
+    readonly several?: (what: What, times: number) => readonly string[] | null;
 }
 
 /**
@@ -130,6 +136,45 @@ const sideBySide = (items: readonly string[], words: RowWords) =>
         words.t("cues.rows.both", { first: all, second: item }),
     );
 
+/**
+ * What a block of some of a row's people may say, the fullest first: who and what; then what
+ * alone with how many they are ("Spin · 8"), which says more than a bare run of drill numbers
+ * where only one of the two fits (UI-43); then what; and who only where nothing else fits.
+ */
+const namedFirst = (
+    who: string,
+    what: string,
+    people: number,
+    words: RowWords,
+): string[] =>
+    unique([
+        words.t("cues.rows.label.whoWhat", { who, what }),
+        words.t("cues.rows.label.whatCount", { what, count: people }),
+        what,
+        who,
+    ]);
+
+/**
+ * The one value a move description is of, and whose it is when it is some of the row's: what a
+ * repeat of it can be said of in words ("2 tosses"). Null for anything with more to it.
+ */
+function soleMove(
+    d: MoveDescription,
+    words: RowWords,
+    section?: string,
+): { readonly what: What; readonly who: string | null } | null {
+    if (d.kind === "all") return { what: d.move.what, who: null };
+    if (d.kind !== "groups" || d.groups.length !== 1) return null;
+    const group = d.groups[0]!;
+    const keys = new Set(group.moves.map((move) => move.what.key));
+    return keys.size === 1
+        ? {
+              what: group.moves[0]!.what,
+              who: whoText(group.who, words, section),
+          }
+        : null;
+}
+
 /** One group of a row: who, and what they hold or do */
 export function groupWords(
     group: HeldGroup | MoveGroup,
@@ -145,7 +190,7 @@ export function groupWords(
             : heldName(group.joined ?? group.what, words);
     const text = words.t("cues.rows.whoWhat", { who, what });
     return {
-        labels: [words.t("cues.rows.label.whoWhat", { who, what }), who],
+        labels: namedFirst(who, what, group.people.length, words),
         // What a group holds only for its counts says that they go back (UI-41)
         text:
             "moves" in group &&
@@ -228,8 +273,18 @@ export function describe(
             }
             case "allBut": {
                 // Most of them on the home value: what matters is the few who aren't
-                if (d.group.what.isDefault && !d.except.what.isDefault)
-                    return groupWords(d.except, words, section);
+                if (d.group.what.isDefault && !d.except.what.isDefault) {
+                    const few = groupWords(d.except, words, section);
+                    // The block is the whole row's: the value alone would read as everyone's
+                    const alone = heldName(
+                        d.except.joined ?? d.except.what,
+                        words,
+                    );
+                    return {
+                        ...few,
+                        labels: few.labels.filter((label) => label !== alone),
+                    };
+                }
                 const what = heldName(d.group.joined ?? d.group.what, words);
                 const who = whoText(d.group.who, words, section);
                 const other = words.value(d.except.what);
@@ -367,12 +422,56 @@ export function describe(
         case "repeat": {
             const each = describe(d.each[0]!, words, section);
             const times = d.times;
+            const shortest = [
+                t("cues.rows.label.timesOnly", { times }),
+                t("cues.rows.label.times", { times }),
+            ];
+            // One value, again and again: said in words, never as "Toss 4× ×2" (UI-43)
+            const sole = soleMove(d.each[0]!, words, section);
+            if (sole) {
+                const own = words.several?.(sole.what, times) ?? null;
+                const names = own ?? [
+                    t("cues.rows.label.repeat", {
+                        what: words.value(sole.what),
+                        times,
+                    }),
+                ];
+                const { who } = sole;
+                const all = t(
+                    own ? "cues.rows.repeatOwn" : "cues.rows.repeat",
+                    {
+                        what: own ? names[0]! : words.value(sole.what),
+                        times,
+                        count: d.period,
+                    },
+                );
+                return {
+                    labels: unique([
+                        ...names.flatMap((what) =>
+                            who === null
+                                ? [what]
+                                : [
+                                      t("cues.rows.label.whoWhat", {
+                                          who,
+                                          what,
+                                      }),
+                                      what,
+                                  ],
+                        ),
+                        ...shortest,
+                    ]),
+                    text:
+                        who === null
+                            ? all
+                            : t("cues.rows.whoWhat", { who, what: all }),
+                };
+            }
             return {
                 labels: unique([
                     ...each.labels.map((what) =>
                         t("cues.rows.label.repeat", { what, times }),
                     ),
-                    t("cues.rows.label.times", { times }),
+                    ...shortest,
                 ]),
                 text: t("cues.rows.repeat", {
                     what: each.text,
@@ -430,7 +529,11 @@ function manyWords(count: number, words: RowWords): Described {
 
 /** One of a row's natural parts, as its band says it: who, and what they do first */
 export function partWords(
-    part: { readonly who: Who; readonly moves: readonly MoveDescription[] },
+    part: {
+        readonly who: Who;
+        readonly people: readonly number[];
+        readonly moves: readonly MoveDescription[];
+    },
     words: RowWords,
     section?: string,
 ): Described {
@@ -440,9 +543,7 @@ export function partWords(
         : null;
     const what = first?.labels[0] ?? first?.text ?? "";
     return {
-        labels: what
-            ? [words.t("cues.rows.label.whoWhat", { who, what }), who]
-            : [who],
+        labels: what ? namedFirst(who, what, part.people.length, words) : [who],
         text: words.t("cues.rows.whoWhat", {
             who,
             what: sideBySide(
@@ -498,7 +599,11 @@ export function lineWords(
             break;
     }
     if (line.times !== undefined && line.times > 1)
-        move = t("cues.rows.label.repeat", { what: move, times: line.times });
+        move =
+            (line.kind === "move" && line.what
+                ? words.several?.(line.what, line.times)?.[0]
+                : null) ??
+            t("cues.rows.label.repeat", { what: move, times: line.times });
     let who: string;
     if (line.with)
         who =

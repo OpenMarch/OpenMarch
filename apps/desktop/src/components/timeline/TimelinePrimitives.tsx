@@ -408,6 +408,7 @@ export const TimelineTransport = memo(function TimelineTransport({
                     playOnly={playOnly}
                     clock={clock}
                     readout={readout}
+                    pageDetails={pageDetails}
                     canFit={onFit != null}
                     fitted={fitted}
                 />

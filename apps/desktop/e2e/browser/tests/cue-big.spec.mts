@@ -17,6 +17,7 @@ import {
     rowNames,
     showRows,
     openRowList,
+    opensList,
 } from "../cueRows.mjs";
 
 // The cue lanes of a big show (docs/timeline/ui.md, UI-39): 250 performers in 13 sections over
@@ -107,16 +108,20 @@ test("a row says a ripple as a ripple, all but a few as that, and parts by how m
     await expect
         .poll(() => blockTexts(page, "position", ROW.family("Brass")))
         .toContain(
-            "Brass 112: Horns down, all but O4, U15 (Horns up). Page 1, counts 4–11",
+            "Brass 112: Horns down, all but O4, U15 (Horns up). Page 1, counts 5–12",
         );
     // The battery's sticks go down the line, a person every two counts: one block, which says so
     const said = await blockTexts(page, "position", ROW.family("Battery"));
     expect(said).toContain(
-        "Battery 26: Sticks down, passed down the line every 2 counts. Page 12, counts 4–9. Click for the exact moves.",
+        opensList(
+            "Battery 26: Sticks down, passed down the line every 2 counts. Page 12, counts 5–10",
+        ),
     );
     // A ripple in one section of the family says whose it is first
     expect(said).toContain(
-        "Battery 26: Snare: Sticks in, passed down the line every count. Page 9 count 8 to Page 10 count 1. Click for the exact moves.",
+        opensList(
+            "Battery 26: Snare: Sticks in, passed down the line every count. Page 9 count 9 to Page 10 count 2",
+        ),
     );
     const ripple = blocks(page, "position", ROW.family("Battery")).and(
         page.locator('[data-kind="ripple"][data-from="180"]'),
@@ -126,7 +131,9 @@ test("a row says a ripple as a ripple, all but a few as that, and parts by how m
     await expect
         .poll(() => blockTexts(page, "position", ROW.section("Color Guard")))
         .toContain(
-            "Color Guard 38: 38 different parts. Page 11, counts 4–11. Click for the exact moves.",
+            opensList(
+                "Color Guard 38: 38 different parts. Page 11, counts 5–12",
+            ),
         );
     // Every block is one of the kinds a row can say, and each has words
     const kinds = await blocks(page, "position").evaluateAll((all) => [
@@ -213,7 +220,7 @@ test("the list has the exact moves: of a row, of a ripple by its block, and of o
     );
     await ripple.click();
     await expect(page.getByTestId("position-lane-list-block")).toHaveText(
-        "Sticks down, passed down the line every 2 counts · Page 12, counts 4–9",
+        "Sticks down, passed down the line every 2 counts · Page 12, counts 5–10",
     );
     const inBlock = page.locator(
         '[data-testid="position-lane-list-line"][data-in-block]',
@@ -254,13 +261,29 @@ test("the list has the exact moves: of a row, of a ripple by its block, and of o
     await expect(page.getByTestId("position-lane-list-block")).toHaveCount(0);
     await expect(pickAll).toHaveCount(0);
     // It stays on the moment the list was showing: the pages around the ripple, far from
-    // the show's start
-    await expect(
-        page
-            .getByTestId("position-lane-list-page")
-            .filter({ hasText: /^Page 1[2-4]$/ })
-            .first(),
-    ).toBeInViewport();
+    // the show's start. One of their headings is in view (the one before it may be drawn
+    // above the view, ready for a scroll)
+    await expect
+        .poll(async () => {
+            const view = (await page
+                .getByTestId("position-lane-list-lines")
+                .boundingBox())!;
+            const headings = await page
+                .getByTestId("position-lane-list-page")
+                .filter({ hasText: /^Page 1[2-4]$/ })
+                .all();
+            for (const heading of headings) {
+                const box = await heading.boundingBox();
+                if (
+                    box &&
+                    box.y >= view.y - 1 &&
+                    box.y + box.height <= view.y + view.height + 1
+                )
+                    return true;
+            }
+            return false;
+        })
+        .toBe(true);
     await expect(
         page
             .getByTestId("position-lane-list-page")

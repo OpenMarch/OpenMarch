@@ -49,6 +49,7 @@ import Sidebar from "@/components/sidebar/Sidebar";
 import Toaster from "./components/ui/Toaster";
 import SvgPreviewHandler from "./utilities/SvgPreviewHandler";
 import { useIsPreviewMode } from "./stores/PreviewModeStore";
+import { useIsAnimateMode } from "./stores/WorkspaceModeStore";
 import { PreviewModeHost } from "./components/preview/PreviewMode";
 import { useEditorModeStore } from "./stores/EditorModeStore";
 import { useIsFieldEditMode } from "./field/editMode/fieldEditModeStore";
@@ -138,6 +139,7 @@ function App() {
     const fetchUiSettings = useUiSettingsStore((s) => s.fetchUiSettings);
     // Preview watches the show: no toolbar, sidebar or inspector
     const preview = useIsPreviewMode();
+    const animate = useIsAnimateMode();
     const isTouchMode = useIsTouchMode();
     const windowSize = useWindowSize();
     const [inspectorChoices, setInspectorChoices] = useState<InspectorChoices>({
@@ -498,10 +500,12 @@ function App() {
                                                             </div>
                                                         </TimelineSplitter>
                                                     </div>
-                                                    {/* Only the touch layout still has an Inspector: with a mouse, what it
-                                                        held is where it's used (the toolbar, the field's readout, the
+                                                    {/* Only the touch layout's Write still has an Inspector: with a
+                                                        mouse, and in Animate on any layout (UI-43), what it held is
+                                                        where it's used (the toolbar, the field's readout, the
                                                         timeline's page details) */}
                                                     {!preview &&
+                                                        !animate &&
                                                         !!isTouchMode && (
                                                             <InspectorDock
                                                                 layout={

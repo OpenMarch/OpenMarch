@@ -4,7 +4,10 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { useIsPreviewMode } from "@/stores/PreviewModeStore";
-import { setLayoutResizing } from "@/global/layoutResize";
+import {
+    markLayoutResizedByHand,
+    setLayoutResizing,
+} from "@/global/layoutResize";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { TimelinePaneStretchContext } from "./timelinePaneStretch";
 import { TouchHitArea } from "./TouchHitArea";
@@ -143,6 +146,7 @@ export function TimelineSplitter({ children }: { children: ReactNode }) {
             : TIMELINE_SPLIT_KEY_STEP;
         if (event.key === "Home") {
             event.preventDefault();
+            markLayoutResizedByHand();
             setTimelineHeight(null);
             return;
         }
@@ -154,6 +158,7 @@ export function TimelineSplitter({ children }: { children: ReactNode }) {
                   : null;
         if (next === null) return;
         event.preventDefault();
+        markLayoutResizedByHand();
         setTimelineHeight(clampTimelineHeight(next, available));
     };
 
@@ -188,7 +193,10 @@ export function TimelineSplitter({ children }: { children: ReactNode }) {
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                     onPointerCancel={onPointerUp}
-                    onDoubleClick={() => setTimelineHeight(null)}
+                    onDoubleClick={() => {
+                        markLayoutResizedByHand();
+                        setTimelineHeight(null);
+                    }}
                     onKeyDown={onKeyDown}
                 >
                     <div className="bg-stroke group-hover:bg-accent group-focus-visible:bg-accent h-2 w-48 rounded-full transition-colors" />

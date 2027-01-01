@@ -46,6 +46,7 @@ import ActionButton from "@/shortcuts/ActionButton";
 import { runAction } from "@/shortcuts/registry";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
+import { cueCountsWhere } from "@/cues/countsWhere";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { LegendDot } from "./ChipParts";
 import ChipRow, { CHIP_CLASS, type ChipRowItem } from "./ChipRow";
@@ -110,7 +111,14 @@ function useWhoWhere(
     const { name, count, counted } = namer(ids);
     const who = counted ? name : t("cues.who.named", { name, count });
     const beat = beats?.findIndex((b) => b.id === commands.beatId) ?? -1;
-    const where = beat < 0 ? null : beatWhere(beat, pageBoxes);
+    // Where a chip would write: a turn lands on the playhead's count, and any other cue starts
+    // on the count after it, as its own line then says (`cueCountsWhere`, UI-43)
+    const where =
+        beat < 0
+            ? null
+            : kind === "facing"
+              ? beatWhere(beat, pageBoxes)
+              : cueCountsWhere(beat, beat + 1, pageBoxes);
     return where
         ? t("toolbar.cues.whoWhere", {
               who,

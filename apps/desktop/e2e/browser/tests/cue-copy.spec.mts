@@ -576,10 +576,18 @@ test.describe("on a tablet", () => {
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("cue-menu")).toHaveCount(0);
 
-        // Change on moves the playhead to the next change after the flags' own counts, and the
-        // menu copies the picked cue there
+        // Change on, until the playhead is past the flags' own counts (the tap that picked
+        // the bar left it on the count tapped, inside them: UI-43), and the menu copies the
+        // picked cue there
         await page.getByTestId("timeline-touch-more").click();
-        await page.getByTestId("timeline-touch-next-change").click();
+        const readout = page.getByTestId("timeline-readout");
+        for (
+            let step = 0;
+            step < 10 && !/Pg [34]/.test((await readout.textContent()) ?? "");
+            step++
+        )
+            await page.getByTestId("timeline-touch-next-change").click();
+        await expect(readout).toContainText(/Pg [34]/);
         await page.keyboard.press("Escape");
         await more(page).click();
         await page.getByTestId("cue-menu-cueCopyToPlayhead").click();

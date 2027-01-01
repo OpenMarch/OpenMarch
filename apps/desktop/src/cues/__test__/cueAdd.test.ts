@@ -5,6 +5,7 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import {
     addEntries,
     addLanding,
+    markedSpot,
     planAdd,
     TOSS_KEY,
     typedEntries,
@@ -395,6 +396,64 @@ describe("where a pick lands on the marked counts (UI-40, UI-41)", () => {
         });
         expect(land(spot(8, 1), pose("rifle.dropSpin"))).toMatchObject({
             counts: 2,
+        });
+    });
+
+    it("follows the menu's two-way choice over how many counts were marked (UI-43)", () => {
+        // "For 1 count, then back": held for the one count, not from there on
+        expect(
+            land({ ...spot(8, 1), held: true }, pose("rifle.present")),
+        ).toMatchObject({
+            counts: 1,
+            how: "back",
+            choice: { length: 1 },
+        });
+        expect(
+            land({ ...spot(8, 1), held: true }, pose("rifle.toss1")),
+        ).toMatchObject({ counts: 1, how: "for", choice: { length: 1 } });
+        // "From here on" after a drag: from the first count, whatever was marked
+        expect(
+            land({ ...spot(8, 6), held: false }, pose("rifle.present")),
+        ).toMatchObject({ count: 8, counts: null, how: "from" });
+        // A toss has no from here on: its own counts
+        expect(
+            land({ ...spot(8, 6), held: false }, pose("rifle.toss1")),
+        ).toMatchObject({ counts: 2, how: "for" });
+        // A facing has no such choice: its counts are its turn's
+        expect(
+            land(
+                { ...spot(8, 4), held: false },
+                { kind: "facing", choice: { kind: "back" } },
+                [1, 2],
+            ),
+        ).toMatchObject({ count: 12, counts: 4, how: "over" });
+    });
+
+    it("reads the choice from the marked counts: a click is from here on, a drag for its counts", () => {
+        const at = { ids: RIFLES, count: 8 };
+        expect(markedSpot("position", { length: 1 }, at)).toEqual({
+            ...at,
+            length: 1,
+            held: false,
+        });
+        expect(markedSpot("position", { length: 6 }, at)).toEqual({
+            ...at,
+            length: 6,
+            held: true,
+        });
+        expect(markedSpot("position", { length: 6, how: "from" }, at)).toEqual({
+            ...at,
+            length: 1,
+            held: false,
+        });
+        expect(markedSpot("position", { length: 1, how: "for" }, at)).toEqual({
+            ...at,
+            length: 1,
+            held: true,
+        });
+        expect(markedSpot("facing", { length: 4, how: "from" }, at)).toEqual({
+            ...at,
+            length: 4,
         });
     });
 

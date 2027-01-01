@@ -1,10 +1,13 @@
 import { test, expect, type Show } from "../fixtures.mjs";
 import type { Page } from "@playwright/test";
 import {
-    drawnMarchers,
+    clearSelection,
+    openFieldMenuOn,
     selectedDrillNumbers,
     showAnimate,
     showWorkspaceMode,
+    toolbarTabNames,
+    touchLayout,
     waitForField,
     waitForIdle,
     waitForSettledField,
@@ -71,22 +74,20 @@ const shot = (page: Page, name: string) =>
 /** Picks a group in the who panel (in the touch layout, in its Select tab) */
 const pickWho = (page: Page, name: string, add = false) =>
     pickWhoIn(page, name, { add });
-/** Right-clicks a marcher, by the number drawn beside it */
-async function openFieldMenu(page: Page, drillNumber: string) {
-    const marcher = (await drawnMarchers(page)).find(
-        (m) => m.drillNumber === drillNumber,
-    )!;
-    await page.mouse.click(marcher.screen.x, marcher.screen.y, {
-        button: "right",
-    });
-    await expect(page.getByTestId("field-menu")).toBeVisible();
-}
+/** Opens the field's menu on a marcher: a right-click, or a long press on a touch screen */
+const openFieldMenu = openFieldMenuOn;
+/**
+ * Who is selected, as the toolbar says it: on the who button with a mouse; the touch layout has
+ * no who button, and the open cue tab's line names them
+ */
+const whoSaid = (page: Page) =>
+    page.getByTestId(touchLayout() ? "cue-who" : "who-button");
 /** Opens a cue tab: they are Animate's, so the mode shows first */
 async function openTab(page: Page, name: string) {
     await showAnimate(page);
     await page.getByRole("tab", { name, exact: true }).click();
 }
-const tabNames = (page: Page) => page.getByRole("tab").allTextContents();
+const tabNames = toolbarTabNames;
 
 test.beforeEach(async ({ show }) => {
     await waitForSettledField(show.page);
@@ -102,7 +103,7 @@ test("who, then what: a section picked in the who panel takes rifles at the play
     await expect(page.getByTestId("cue-start-hint")).toBeVisible();
     await pickWho(page, "Color Guard");
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
-    await expect(page.getByTestId("who-button")).toContainText("Color Guard");
+    await expect(whoSaid(page)).toContainText("Color Guard");
 
     await chip(page, "rifle").click();
     await expect.poll(() => cues(show)).toHaveLength(1);
@@ -145,9 +146,15 @@ test("a turn typed in the add menu previews on the field, and Enter saves it", a
     await page.getByTestId("cue-add-button").click();
     await expect(addMenu(page)).toBeVisible();
     const box = addFilter(page);
+    // With a keyboard the box is ready to type in. On a touch screen it waits for a tap: focus
+    // would raise the on-screen keyboard over the menu's lines
+    if (touchLayout()) {
+        await expect(box).not.toBeFocused();
+        await box.click();
+    }
     await expect(box).toBeFocused();
     await box.fill("back 4");
-    expect(await addLines(page)).toEqual([["back", "Back · over 4 counts"]]);
+    expect(await addLines(page)).toEqual([["back", "Back · takes 4 counts"]]);
     await shot(page, "typing");
     // Only previewed so far
     expect(await cues(show)).toEqual([]);
@@ -178,7 +185,7 @@ test("pointing at a choice saves nothing", async ({ show }) => {
     expect(await cues(show)).toEqual([]);
 });
 
-test("after the playhead moves on and the cue is let go of, a choice adds another cue", async ({
+test("a picked cue is the one being changed while the playhead is on its counts; let go of, a choice adds another cue", async ({
     show,
 }) => {
     const { page } = show;
@@ -190,11 +197,13 @@ test("after the playhead moves on and the cue is let go of, a choice adds anothe
     await page.keyboard.press("g");
     await page.getByTestId("timeline-go-to").fill("m5");
     await page.getByTestId("timeline-go-to").press("Enter");
-    await expect(page.getByTestId("cue-settings")).not.toHaveAttribute(
+    // The flags last from their count on, so the playhead is still on the cue's counts: it
+    // is the cue being changed, wherever in it the playhead is (UI-43)
+    await expect(page.getByTestId("cue-settings")).toHaveAttribute(
         "data-editing",
         "true",
     );
-    // The line is still the picked cue's: Escape lets go of it, and the choices are back
+    // The line is the picked cue's: Escape lets go of it, and the choices are back
     await expect(page.getByTestId("cue-chips")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("cue-settings")).toHaveCount(0);
@@ -215,17 +224,30 @@ test("the who panel adds with Shift, finds by search, and clears", async ({
     await pickWho(page, "Color Guard", true);
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(10);
     await shot(page, "who");
-    await page.getByTestId("who-search").fill("trump");
-    await page.getByTestId("who-search").press("Enter");
+    if (touchLayout()) {
+        // The touch layout's who panel is the Select tab: every group is listed to tap, so it
+        // has no search, and a tap on a group replaces the selection
+        await pickWho(page, "Trumpet");
+    } else {
+        await page.getByTestId("who-search").fill("trump");
+        await page.getByTestId("who-search").press("Enter");
+    }
     await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
-    await page.getByTestId("who-clear").click();
-    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(0);
+    // The who button's ✕; on a touch screen, a tap on empty field
+    await clearSelection(page);
 });
 
 test("what the inspector held is on the field's line, the Alignment tab and the page button", async ({
     show,
 }) => {
     const { page } = show;
+    const touch = touchLayout();
+    if (touch) {
+        // Write on a tablet keeps its Inspector, docked at the side. Animate has none on any
+        // layout (UI-43): what it held is where the mouse layout has it
+        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await showAnimate(page);
+    }
     await expect(page.locator("#inspector-dock")).toHaveCount(0);
     await expect(page.getByTestId("selection-readout")).toHaveCount(0);
     await pickWho(page, "Trumpet");
@@ -233,8 +255,13 @@ test("what the inspector held is on the field's line, the Alignment tab and the 
         "data-drill-numbers",
         "T1,T2,T3,T4",
     );
-    await expect(page.getByTestId("arrange-bar")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Rotation" })).toBeVisible();
+    if (!touch) {
+        // Arranging is Write's, on its Alignment tab
+        await expect(page.getByTestId("arrange-bar")).toBeVisible();
+        await expect(
+            page.getByRole("textbox", { name: "Rotation" }),
+        ).toBeVisible();
+    }
     await shot(page, "alignment");
     await page.getByTestId("selection-readout").click();
     await expect(page.getByTestId("selection-details")).toContainText(
@@ -283,7 +310,12 @@ test("Write has the placing tabs and Animate the cue tabs, each keeping its open
         "Visible",
     ]);
     await selected("Position");
-    await expect(page.getByTestId("who-button")).toBeVisible();
+    // Who, before what: the who button, or the touch layout's Select tab
+    await expect(
+        touchLayout()
+            ? page.getByRole("tab", { name: "Select", exact: true })
+            : page.getByTestId("who-button"),
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Facing", exact: true }).click();
     await shot(page, "animate");
 
@@ -326,15 +358,21 @@ test("the right-click menu opens a tab with its add menu ready to type, and Ente
     ]);
     await openFieldMenu(page, "G3");
     await shot(page, "menu");
-    await page.getByTestId("field-menu-tab-equipment").click();
-    await expect(page.getByTestId("workspace-view-animate")).toHaveAttribute(
-        "aria-checked",
-        "true",
-    );
-    await expect(addMenu(page)).toBeVisible();
-    await expect(addFilter(page)).toBeFocused();
-    await page.keyboard.type("rifle");
-    await page.keyboard.press("Enter");
+    if (touchLayout()) {
+        // A long press's menu has the items themselves, by family, to tap: nothing to type
+        await page.getByTestId("field-menu-equipment").click();
+        await page.getByTestId("field-menu-equipment-guard").click();
+        await page.getByTestId("field-menu-equipmentRifle").click();
+    } else {
+        await page.getByTestId("field-menu-tab-equipment").click();
+        await expect(
+            page.getByTestId("workspace-view-animate"),
+        ).toHaveAttribute("aria-checked", "true");
+        await expect(addMenu(page)).toBeVisible();
+        await expect(addFilter(page)).toBeFocused();
+        await page.keyboard.type("rifle");
+        await page.keyboard.press("Enter");
+    }
     await expect
         .poll(async () => (await cues(show)).map((c) => [c.value, c.who]))
         .toEqual([["builtin:equipment.rifle", "1,2,3,4,5,6"]]);
@@ -360,7 +398,11 @@ for (const [width, height] of [
         await waitForIdle(page);
         expect(await fieldTop()).toBe(before);
         await shot(page, `narrow-${width}`);
-        for (const id of ["cue-settings-delete", "who-button", "open-view3d"]) {
+        // The touch layout has no who button: its Select tab is in the tab row
+        const inRow = touchLayout()
+            ? ["cue-settings-delete", "toolbar-equipment-tab"]
+            : ["cue-settings-delete", "who-button", "open-view3d"];
+        for (const id of inRow) {
             const box = await page.getByTestId(id).boundingBox();
             if (id === "open-view3d" && !box) continue;
             expect(box!.x).toBeGreaterThanOrEqual(0);

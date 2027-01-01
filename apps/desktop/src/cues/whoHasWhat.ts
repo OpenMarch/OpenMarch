@@ -1,8 +1,7 @@
 /**
  * Who has what on a count (docs/timeline/ui.md, UI-35): the people a cue tab is about, split by
- * what they each have of its kind on the playhead's count. The cue tab's chips count them and
- * select them, the field's selection readout words the split, and the field draws the Equipment
- * answer as a pip beside each dot.
+ * what they each have of its kind on the playhead's count. The field's selection readout words
+ * the split (`doesNow.ts`), and the field draws the Equipment answer as a pip beside each dot.
  *
  * Who it is about is the lanes' _subject_ (`kindRows.ts`): the selected who take that kind of
  * cue, or with none of them selected, everyone who does.
@@ -29,9 +28,8 @@ import {
     type CompiledCues,
     type CueSegment,
 } from "@openmarch/core";
-import type { CueChoice, CueKind } from "./cueChoice";
-import { equipmentValueOfChoice } from "./equipment";
-import { DIRECTION_DEGREES, directionOf } from "./facing";
+import type { CueKind } from "./cueChoice";
+import { directionOf } from "./facing";
 import { equipmentToneOf, type LaneTone } from "./kindRows";
 import {
     isLibraryKind,
@@ -151,30 +149,6 @@ const turned = (degrees: number) =>
 const facingKey = (degrees: number) =>
     directionOf(degrees) ?? `angle:${turned(degrees)}`;
 
-/**
- * The group a choice in a cue tab stands for, or null for one that stands for none: a 45° turn
- * turns each performer from where they are, so nobody "has" it.
- */
-export function choiceKey(choice: CueChoice): string | null {
-    switch (choice.kind) {
-        case "equipment":
-            return choice.choice === "usual"
-                ? OWN
-                : equipmentValueOfChoice(choice.choice);
-        case "facing":
-            if (choice.choice.kind === "angle")
-                return facingKey(choice.choice.degrees);
-            return choice.choice.kind in DIRECTION_DEGREES
-                ? choice.choice.kind
-                : null;
-        case "visible":
-            return choice.on ? "on" : "off";
-        case "position":
-        case "posture":
-            return choice.value;
-    }
-}
-
 export function whoHasWhat({
     kind,
     compiled,
@@ -236,27 +210,6 @@ export function whoHasWhat({
             .map(([key, group]): HasGroup => ({ key, ...group }))
             .sort((a, b) => b.ids.length - a.ids.length),
     };
-}
-
-/** Whether they don't all have the same: only then do the chips count and the readout split */
-export const isSplit = (has: HasWhat | null): has is HasWhat =>
-    has !== null && has.groups.length > 1;
-
-/**
- * Who a chip counts: everyone in the subject with one of `keys` (a chip that stands for a menu
- * has its entries' keys), in ascending order. Nobody while the subject isn't split: a chip only
- * counts when there is something to tell apart.
- */
-export function idsWith(
-    has: HasWhat | null,
-    keys: readonly (string | null)[],
-): readonly number[] {
-    if (!isSplit(has)) return [];
-    const wanted = new Set(keys);
-    const ids = has.groups
-        .filter((group) => wanted.has(group.key))
-        .flatMap((group) => group.ids);
-    return ids.sort((a, b) => a - b);
 }
 
 /**

@@ -12,7 +12,7 @@ import { useSay } from "@/components/toolbar/cues/useCueWords";
 import type { What } from "@/cues/consolidate";
 import { equipmentValueName } from "@/cues/equipmentValueName";
 import { equipmentToneOf, type LaneTone } from "@/cues/kindRows";
-import { poseToneOf } from "@/cues/libraryCues";
+import { isTossValue, poseToneOf, tossRotations } from "@/cues/libraryCues";
 import { libraryCueName } from "@/cues/libraryValueName";
 import type { RowWords, Translate } from "@/cues/rows/words";
 import type { EditorCues } from "@/cues/useShowCues";
@@ -114,6 +114,22 @@ export function useKindWords(show: EditorCues | null): KindWords {
                             what.value === null ||
                             cueLibraryValue(what.value)?.natural !==
                                 "momentary",
+                        // Tosses are counted as tosses, with what each is (UI-43)
+                        several: (what, times) => {
+                            const toss =
+                                what.value === null
+                                    ? undefined
+                                    : cueLibraryValue(what.value);
+                            if (!isTossValue(toss)) return null;
+                            return [
+                                t("cues.rows.label.tosses", {
+                                    times,
+                                    count:
+                                        tossRotations(toss, what.settings) ?? 1,
+                                }),
+                                t("cues.rows.label.tossesShort", { times }),
+                            ];
+                        },
                     };
                     made.set(kind, words);
                 }

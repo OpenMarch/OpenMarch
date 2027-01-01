@@ -9,6 +9,9 @@ import {
     waitForIdle,
     waitForSettledField,
     pickWho as pickWhoIn,
+    waitForTouchLayout,
+    clearSelection,
+    touchLayout,
 } from "../app.mjs";
 import { BAND, BAND_CUES, BRASS, bandSeedSql } from "../bandSeed.mjs";
 import {
@@ -225,30 +228,30 @@ test("a row says what its people hold and do: everyone, all but a few, and a gro
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Trumpet")))
         .toEqual([
-            "Trumpet 12: T1: No equipment. Page 3, counts 8–15",
-            "Trumpet 12: No equipment. From Page 3 count 16 on",
-            "Trumpet 12: No equipment, then back. Start to Page 1 count 3",
-            "Trumpet 12: No equipment, then back. Page 2, counts 4–11",
+            "Trumpet 12: T1: No equipment. Page 3, counts 9–16",
+            "Trumpet 12: No equipment. From Page 4, count 1 on",
+            "Trumpet 12: No equipment, then back. Page 1, counts 1–4",
+            "Trumpet 12: No equipment, then back. Page 2, counts 5–12",
         ]);
     // The family's row says the same of more people: the soloists by their group's name
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
         .toEqual([
-            "Brass 26: Soloists: No equipment. Page 3, counts 8–15",
-            "Brass 26: M1, T1–12: No equipment. From Page 3 count 16 on",
-            "Brass 26: No equipment, then back. Start to Page 1 count 3",
-            "Brass 26: No equipment, then back. Page 2, counts 4–11",
+            "Brass 26: Soloists: No equipment. Page 3, counts 9–16",
+            "Brass 26: M1, T1–12: No equipment. From Page 4, count 1 on",
+            "Brass 26: No equipment, then back. Page 1, counts 1–4",
+            "Brass 26: No equipment, then back. Page 2, counts 5–12",
         ]);
     // The guard: flags again is going back to what they hold anyway, said quietly (no name on
     // the block); the sabres are two groups, each by its drill numbers
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Color Guard")))
         .toEqual([
-            "Color Guard 16: Flag. Page 1 count 8 to Page 2 count 15",
-            "Color Guard 16: Rifle. From Page 2 count 16 on",
-            "Color Guard 16: No equipment, then back. Start to Page 1 count 3",
-            "Color Guard 16: G1–4: Sabre, then back. Page 2, counts 8–15",
-            "Color Guard 16: G5–6, G9: Sabre, then back. Page 2 count 12 to Page 3 count 3",
+            "Color Guard 16: Flag. Page 1 count 9 to Page 2 count 16",
+            "Color Guard 16: Rifle. From Page 3, count 1 on",
+            "Color Guard 16: No equipment, then back. Page 1, counts 1–4",
+            "Color Guard 16: G1–4: Sabre, then back. Page 2, counts 9–16",
+            "Color Guard 16: G5–6, G9: Sabre, then back. Page 2 count 13 to Page 3 count 4",
         ]);
     const home = cueBlock(
         page,
@@ -271,22 +274,22 @@ test("a row says what its people hold and do: everyone, all but a few, and a gro
     // The snares only ever put theirs down with everyone
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.section("Snare")))
-        .toEqual(["Snare 6: No equipment, then back. Start to Page 1 count 3"]);
+        .toEqual(["Snare 6: No equipment, then back. Page 1, counts 1–4"]);
 
     // Visible, kept in view as one row about everyone: who is off the field, and from where
     await keepInView(page, "visible");
     await expect
         .poll(() => blockTexts(page, "visible", ROW.band))
         .toEqual([
-            "Everyone 48: Color Guard: Hidden. Start to Page 1 count 7",
-            "Everyone 48: Visible. Page 1 count 8 to Page 3 count 15",
-            "Everyone 48: Snare: Hidden. Page 3 count 16 to Page 4 count 7",
-            "Everyone 48: M1, S1–6, T1: Hidden. From Page 4 count 8 on",
+            "Everyone 48: Color Guard: Hidden. Page 1, counts 1–8",
+            "Everyone 48: Visible. Page 1 count 9 to Page 3 count 16",
+            "Everyone 48: Snare: Hidden. Page 4, counts 1–8",
+            "Everyone 48: M1, S1–6, T1: Hidden. From Page 4, count 9 on",
         ]);
     // Every block says it in a tooltip too
     await expect(brassOnTrumpets(page)).toHaveAttribute(
         "title",
-        "Trumpet 12: No equipment, then back. Page 2, counts 4–11",
+        "Trumpet 12: No equipment, then back. Page 2, counts 5–12",
     );
 });
 
@@ -306,10 +309,10 @@ test("a selection that is no row of its own gets a Selected row, pinned first", 
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.selected))
         .toEqual([
-            "Selected 2: T1: No equipment. Page 3, counts 8–15",
-            "Selected 2: No equipment. From Page 3 count 16 on",
-            "Selected 2: No equipment, then back. Start to Page 1 count 3",
-            "Selected 2: No equipment, then back. Page 2, counts 4–11",
+            "Selected 2: T1: No equipment. Page 3, counts 9–16",
+            "Selected 2: No equipment. From Page 4, count 1 on",
+            "Selected 2: No equipment, then back. Page 1, counts 1–4",
+            "Selected 2: No equipment, then back. Page 2, counts 5–12",
         ]);
     // The rows holding them say so, and none is marked as the selection
     await expect(
@@ -395,7 +398,7 @@ test("on a tablet, a tap on a lane's name opens its tab in place of Select", asy
     const { page } = show;
     const stop = await emulateTouchScreen(page);
     try {
-        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await waitForTouchLayout(page);
         await waitForSettledField(page);
         await tab(page, "Select").click();
         await expect(rows(page, "equipment")).toHaveCount(0);
@@ -476,14 +479,14 @@ test("Only makes the selection a cue of its own on the wider cue's count, in one
     const own = cueBlock(page, "equipment", made.id, ROW.section("Trumpet"));
     await expect(own).toHaveAttribute("data-picked", "true");
     await expect(own).toHaveAccessibleName(
-        "Trumpet 12: Rifle, then back. Page 2, counts 4–11",
+        "Trumpet 12: Rifle, then back. Page 2, counts 5–12",
     );
     await expect
         .poll(() => blockTexts(page, "equipment", ROW.family("Brass")))
         .toEqual(
             expect.arrayContaining([
-                "Brass 26: Trumpet: Rifle, then back. Page 2, counts 4–11",
-                "Brass 26: Mellophone and Tuba: No equipment, then back. Page 2, counts 4–11",
+                "Brass 26: Trumpet: Rifle, then back. Page 2, counts 5–12",
+                "Brass 26: Mellophone and Tuba: No equipment, then back. Page 2, counts 5–12",
             ]),
         );
 
@@ -584,4 +587,119 @@ test("Only turns the selected alone, as an edit to a partly selected Facing cue 
             ],
             ["builtin:facing.side2", BAND.trumpets.join(",")],
         ]);
+});
+
+/** Where the field is drawn in the window, its pane, and the readout over it */
+const fieldBoxes = (page: Page) =>
+    page.evaluate(() => {
+        const pane = document
+            .querySelector('[data-testid="fieldCanvas"]')!
+            .getBoundingClientRect();
+        const view = window.fieldTest!.viewport();
+        const readout = document
+            .querySelector('[data-testid="selection-readout"]')
+            ?.getBoundingClientRect();
+        const top = pane.y + view.pan.y;
+        return {
+            pane: { top: pane.y, bottom: pane.bottom },
+            field: { top, bottom: top + view.field!.height * view.zoom },
+            zoom: view.zoom,
+            settling: view.settling === true,
+            readoutTop: readout?.y ?? null,
+        };
+    });
+
+for (const [width, height] of [
+    [1440, 900],
+    [1100, 700],
+] as const)
+    test(`at ${width}×${height}, selecting performers refits the field into its shorter pane, and leaves a view moved by hand alone`, async ({
+        show,
+    }) => {
+        const { page } = show;
+        // The touch project's window is its own size
+        test.skip(touchLayout(), "the mouse layout's window sizes");
+        await page.setViewportSize({ width, height });
+        await waitForSettledField(page);
+        // A window resized under a view keeps that view's zoom: fitted again here, as the
+        // window opens at its size
+        await page
+            .getByRole("button", { name: /reset zoom and center$/ })
+            .click();
+        await waitForIdle(page);
+        const fitted = async () => {
+            await expect
+                .poll(async () => (await fieldBoxes(page)).settling)
+                .toBe(false);
+            await waitForSettledField(page);
+            return fieldBoxes(page);
+        };
+        const before = await fitted();
+        expect(before.field.bottom).toBeLessThanOrEqual(before.pane.bottom);
+
+        // The Selected row makes the timeline taller and the field's pane shorter (UI-43)
+        await pickWho(page, "Soloists");
+        await expect
+            .poll(async () => (await fieldBoxes(page)).pane.bottom)
+            .toBeLessThan(before.pane.bottom);
+        await expect
+            .poll(async () => (await fieldBoxes(page)).zoom)
+            .toBeLessThan(before.zoom);
+        const after = await fitted();
+        // The whole field is in its pane again
+        expect(after.field.top).toBeGreaterThanOrEqual(after.pane.top);
+        expect(after.field.bottom).toBeLessThanOrEqual(after.pane.bottom);
+        // The readout is below the front yard numbers, whose outside edge is 11.2 of the
+        // field's 85.33 steps from the front: 0.87 of the way down it
+        const depth = after.field.bottom - after.field.top;
+        expect(after.readoutTop).not.toBeNull();
+        expect(after.readoutTop!).toBeGreaterThan(
+            after.field.top + 0.87 * depth,
+        );
+
+        // Nobody selected: the pane is as tall as it was, and the field fits it as it did
+        await clearSelection(page);
+        await expect
+            .poll(async () => (await fieldBoxes(page)).zoom)
+            .toBeCloseTo(before.zoom, 4);
+
+        // A view moved by hand (a notch of the wheel and back) keeps its zoom
+        const pane = (await page.getByTestId("fieldCanvas").boundingBox())!;
+        await page.mouse.move(
+            pane.x + pane.width / 2,
+            pane.y + pane.height / 2,
+        );
+        await page.mouse.wheel(0, 2);
+        await page.mouse.wheel(0, -2);
+        await waitForIdle(page);
+        const moved = await fieldBoxes(page);
+        await pickWho(page, "Soloists");
+        await expect
+            .poll(async () => (await fieldBoxes(page)).pane.bottom)
+            .toBeLessThan(before.pane.bottom);
+        // Past the wait a refit would take
+        await page.waitForTimeout(800);
+        expect((await fieldBoxes(page)).zoom).toBeCloseTo(moved.zoom, 6);
+    });
+
+test("the list's Select them selects performers hidden on this count too, and says how many are", async ({
+    show,
+}) => {
+    const { page } = show;
+    // The show's first count: the guard is hidden for its first eight
+    await page.getByTestId("equipment-lane-view-list").click();
+    await page.getByTestId("equipment-lane-list-find").fill("color guard");
+    await expect(page.getByTestId("equipment-lane-list-title")).toHaveText(
+        "Exact moves · Color Guard 16",
+    );
+    await page.getByTestId("equipment-lane-list-select").click();
+    await expect
+        .poll(() => selectedDrillNumbers(page))
+        .toEqual(BAND.guard.map((_, i) => `G${i + 1}`).sort());
+    await expect(
+        page.locator("[data-sonner-toast]", {
+            hasText:
+                "16 selected performers are hidden on this count. The field draws them faint while selected.",
+        }),
+    ).toBeVisible();
 });

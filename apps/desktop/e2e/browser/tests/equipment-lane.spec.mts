@@ -8,6 +8,7 @@ import {
     waitForField,
     waitForSettledField,
     waitForIdle,
+    waitForTouchLayout,
 } from "../app.mjs";
 import { cueBlock, pickBlock } from "../cueRows.mjs";
 import { seedShowSql } from "../seed.mjs";
@@ -85,7 +86,9 @@ test("dragging a cue's end edge sets where it ends, and one undo puts it back", 
     // Two counts wide: one count is half the bar
     const box = (await bar.boundingBox())!;
     const perCount = box.width / 2;
-    await bar.hover();
+    // Edges are a picked bar's: nothing on a bar that is not picked drags it (UI-43)
+    await expect(bar.getByTestId("equipment-lane-cue-end")).toHaveCount(0);
+    await bar.click();
     const end = bar.getByTestId("equipment-lane-cue-end");
     await expect(end).toBeAttached();
     const grip = (await end.boundingBox())!;
@@ -135,8 +138,8 @@ const tapOn = async (page: Page, locator: Locator) => {
 };
 
 // #1288 follow-up: a click on empty lane space moves the playhead, as on the audio lane; a click
-// on a bar picks the cue and selects its counts, as a click on a move's clip does
-test("a click on empty lane space moves the playhead there; a click on the bar selects its counts", async ({
+// on a bar picks the cue and puts the playhead on the count clicked, not at the cue's end (UI-43)
+test("a click on empty lane space moves the playhead there; a click on the bar picks it with the playhead on the count clicked", async ({
     show,
 }) => {
     const { page } = show;
@@ -144,29 +147,32 @@ test("a click on empty lane space moves the playhead there; a click on the bar s
     await page.mouse.click(empty.x, empty.y);
     await expectPlayheadNear(page, empty.x, perCount / 2 + 1);
 
-    await bar.click();
+    // Inside its second count: the playhead goes to that count's start, the bar's middle
+    await bar.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
     await expect(bar).toHaveClass(/ring-accent/);
-    // The window is the cue's counts: the playhead at its end
-    await expectPlayheadNear(page, box.x + box.width, 3);
+    await expectPlayheadNear(page, box.x + box.width / 2, 3);
     expect(await savedLength(show)).toBe(2);
 });
 
-test("a finger's tap on empty lane space moves the playhead there; a tap on the bar selects its counts", async ({
+test("a finger's tap on empty lane space moves the playhead there; a tap on the bar picks it with the playhead on the count tapped", async ({
     show,
 }) => {
     const { page } = show;
     const stop = await emulateTouchScreen(page);
     try {
-        // Measured in the touch layout, whose inspector narrows the timeline
-        await expect(page.locator("#inspector-dock")).toBeVisible();
+        // Measured in the touch layout, once it is up
+        await waitForTouchLayout(page);
         await waitForSettledField(page);
         const { bar, box, perCount, empty } = await laneSpots(page);
         await tap(page, empty);
         await expectPlayheadNear(page, empty.x, perCount / 2 + 1);
 
-        await tapOn(page, bar);
+        await tap(page, {
+            x: box.x + box.width * 0.75,
+            y: box.y + box.height / 2,
+        });
         await expect(bar).toHaveClass(/ring-accent/);
-        await expectPlayheadNear(page, box.x + box.width, 3);
+        await expectPlayheadNear(page, box.x + box.width / 2, 3);
         expect(await savedLength(show)).toBe(2);
     } finally {
         await stop();
@@ -257,7 +263,7 @@ test("on a tablet, a tap on the Cues row shows Animate at the tapped count", asy
     const { page } = show;
     const stop = await emulateTouchScreen(page);
     try {
-        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await waitForTouchLayout(page);
         await waitForSettledField(page);
         const { box } = await laneSpots(page);
         await tapOn(page, page.getByTestId("workspace-view-write"));

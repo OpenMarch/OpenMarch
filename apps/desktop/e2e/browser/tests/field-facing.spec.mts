@@ -8,6 +8,9 @@ import {
     waitForField,
     waitForIdle,
     waitForSettledField,
+    openFieldMenuOn,
+    touchLayout,
+    showAnimateOn,
 } from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
@@ -97,10 +100,18 @@ test("Show facing turns each performer's caret through the turn, and a label the
     await goTo(page, "m3");
     await clickMarcher(page, "T1");
     await clickMarcher(page, "T2", { add: true });
-    const t1 = (await drawnMarchers(page)).find((m) => m.drillNumber === "T1")!;
-    await page.mouse.click(t1.screen.x, t1.screen.y, { button: "right" });
-    await page.getByTestId("field-menu-tab-facing").click();
-    await page.getByTestId("cue-chip-back").click();
+    // A right-click; on a touch screen, a long press
+    await openFieldMenuOn(page, "T1");
+    if (touchLayout()) {
+        // The touch menu has the directions themselves, under Facing: a tap sets one. Then
+        // Animate's Facing tab, which the mouse menu's entry opens on the way
+        await page.getByTestId("field-menu-facing").click();
+        await page.getByTestId("field-menu-facingBack").click();
+        await showAnimateOn(page, "Facing");
+    } else {
+        await page.getByTestId("field-menu-tab-facing").click();
+        await page.getByTestId("cue-chip-back").click();
+    }
     await waitForIdle(page);
     await expect.poll(() => savedFacing(show)).toHaveLength(1);
 

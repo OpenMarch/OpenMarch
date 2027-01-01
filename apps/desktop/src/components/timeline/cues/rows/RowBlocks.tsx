@@ -23,6 +23,7 @@
  */
 import { Fragment, memo, type CSSProperties, type ReactNode } from "react";
 import clsx from "clsx";
+import type { Icon } from "@phosphor-icons/react";
 import {
     descriptionsIn,
     type Description,
@@ -51,6 +52,7 @@ import {
     TOUCH_HIT_SIZE,
 } from "@/components/timeline/touchTargets";
 import { FlagPicture } from "@/components/assets/FlagPicture";
+import { Tip } from "@/components/ui/Tip";
 import { useLongPressMenu } from "../cueLaneParts";
 import { fittingLabel } from "./labelFit";
 import type { CueDragMode } from "./useCueDrag";
@@ -65,6 +67,9 @@ const MOVE_INSET = 3;
 const LABEL_PAD = 4;
 /** The room a value's picture takes before its label */
 const PICTURE = 18;
+/** A value's icon where its name has no room, and the least room it is drawn in */
+const MARK = 12;
+const MARK_ROOM = MARK + 4;
 /** A band shorter than this has no label */
 const LABELED_BAND = 10;
 /** Blocks narrower than this, side by side, are drawn as one (`crowded`) */
@@ -105,6 +110,12 @@ export interface LaneDraw {
      * one stored without a picture). Undefined for a value with none
      */
     readonly picture?: (what: What) => { hash: string | undefined } | undefined;
+    /**
+     * A value's own icon, drawn alone in a block too short for any of its labels (UI-43): the
+     * icon the field draws for that item. Undefined for a value without one; only Equipment's
+     * items have them
+     */
+    readonly mark?: (what: What) => Icon | undefined;
 }
 
 /** What a block was pressed for */
@@ -465,6 +476,45 @@ interface LabelRoom {
     readonly width: number;
 }
 
+/** A stretch of a lane, in px from its start */
+export interface PxSpan {
+    readonly from: number;
+    readonly to: number;
+}
+
+/** The parts of `[left, right)` that are clear of `taken`, left to right: all of it, or each side */
+export function clearOf(
+    left: number,
+    right: number,
+    taken: PxSpan | undefined,
+): [number, number][] {
+    if (!taken || taken.to <= left || taken.from >= right)
+        return [[left, right]];
+    const sides: [number, number][] = [];
+    if (taken.from > left) sides.push([left, taken.from]);
+    if (taken.to < right) sides.push([taken.to, right]);
+    return sides;
+}
+
+/**
+ * Where a block's label has room beside the + that stands on it (UI-43): the side it fits on,
+ * the first one first. Undefined where the + stands elsewhere: the label has the whole block.
+ */
+export function roomsBeside(
+    origin: number,
+    width: number,
+    taken: PxSpan | undefined,
+): LabelRoom[] | undefined {
+    if (!taken || taken.to <= origin || taken.from >= origin + width)
+        return undefined;
+    return clearOf(origin, origin + width, taken)
+        .filter(([left, right]) => right - left >= LABEL_ROOM)
+        .map(([left, right]) => ({
+            offset: left - origin,
+            width: right - left,
+        }));
+}
+
 /**
  * Where a held block's label has room: each stretch of it, among the counts drawn, that no
  * move is drawn over. A label under a move would read as struck through, and one that follows
@@ -476,6 +526,7 @@ function clearRooms(
     d: { readonly from: number; readonly to: number },
     moves: readonly MoveDescription[],
     drawn: { readonly from: number; readonly to: number },
+    keepClear?: PxSpan,
 ): LabelRoom[] {
     const start = xAt(lane, d.from);
     const first = Math.max(d.from, drawn.from);
@@ -484,9 +535,14 @@ function clearRooms(
     let from = first;
     for (const move of [...descriptionsIn(moves, first, last), null]) {
         const until = move ? Math.max(Math.min(move.from, last), from) : last;
-        const room = xAt(lane, until) - xAt(lane, from);
-        if (room >= LABEL_ROOM)
-            rooms.push({ offset: xAt(lane, from) - start, width: room });
+        // The + after the picked run stands on the row: the name is drawn clear of it (UI-43)
+        for (const [left, right] of clearOf(
+            xAt(lane, from),
+            xAt(lane, until),
+            keepClear,
+        ))
+            if (right - left >= LABEL_ROOM)
+                rooms.push({ offset: left - start, width: right - left });
         if (!move) break;
         from = Math.max(from, Math.min(move.to, last));
     }
@@ -537,6 +593,8 @@ interface HitProps {
      * Without it the label has the whole block
      */
     labelAt?: readonly LabelRoom[];
+    /** Where the + after the picked run stands on its row: no name is drawn under it */
+    keepClear?: PxSpan;
     /** The one value it is about, whose picture goes before its label */
     what?: What;
     /**
@@ -567,7 +625,8 @@ function Hit({
     lead,
     leadFill,
     marker = false,
-    labelAt,
+    labelAt: laneRooms,
+    keepClear,
     what,
     goesOn = false,
     children,
@@ -577,6 +636,10 @@ function Hit({
     if (marker) style.width = Math.min(style.width as number, MARKER);
     const width = style.width as number;
     const origin = style.left as number;
+    // A move under the + has its name beside it, as what is held does (`clearRooms`)
+    const labelAt =
+        laneRooms ??
+        (marker ? undefined : roomsBeside(origin, width, keepClear));
     const isPicked = pick?.some((id) => picked.has(id)) ?? false;
     // A block that stands for many cues says when the picked one is among them
     const holdsPicked =
@@ -670,15 +733,153 @@ function Hit({
         labeled = stretch;
         stretches.push({ room, text });
     }
+    // No label fits: the value's own icon says what it is, where it has one and room (UI-43)
+    const unnamedTip = label === undefined && stretches.length === 0;
+    const unnamed = unnamedTip && !marker;
+    const Mark = unnamed && what ? lane.mark?.(what) : undefined;
+    const flagMark = unnamed && !Mark ? picture : undefined;
+    const markRoom = labelAt
+        ? labelAt.find((room) => room.width >= MARK_ROOM)
+        : width >= MARK_ROOM
+          ? { offset: 0, width }
+          : undefined;
     const single = pick?.length === 1;
+    // Its edges drag once it is picked: nothing on a block that isn't picked changes its cue
+    // (UI-43), so a drag that starts on one marks counts, as anywhere on the row
     const handle =
-        single && !lane.locked && !marker && !goesOn
+        single && isPicked && !lane.locked && !marker && !goesOn
             ? clipHandleWidth(width)
             : 0;
     const leadWidth =
         lead !== undefined && lead > 0
             ? origin - xAt(lane, box.from - lead)
             : 0;
+    const blockElement = (
+        <div
+            role="button"
+            tabIndex={-1}
+            data-testid={`${lane.testId}-block`}
+            data-row={rowKey}
+            data-kind={kind}
+            data-layer={layer}
+            data-from={box.from}
+            data-to={box.to}
+            data-cue-ids={pick?.join(",")}
+            data-picked={isPicked || (holdsPicked ? "within" : undefined)}
+            data-flagged={flag ? "" : undefined}
+            data-timeline-interactive=""
+            title={unnamedTip ? undefined : title}
+            aria-label={title}
+            className={clsx(
+                "text-micro text-text absolute flex touch-none items-center leading-none font-medium whitespace-nowrap",
+                // A mark is too thin for a finger: on a touch screen its press reaches
+                // a finger's width around it
+                marker
+                    ? "touch:before:absolute touch:before:inset-y-0 touch:before:-inset-x-18 touch:before:content-['']"
+                    : "overflow-x-clip",
+                layer === "moves" ? "z-[2]" : "z-[1]",
+                namePicks && !lane.locked
+                    ? "cursor-cell"
+                    : pick && !lane.locked && single && isPicked
+                      ? "cursor-grab"
+                      : "cursor-pointer",
+                flag && "opacity-60",
+                isPicked && "ring-accent z-[3] ring-2",
+                holdsPicked && "ring-accent/70 z-[3] ring-1",
+                className,
+            )}
+            style={style}
+            {...longPress.handlers}
+            onPointerDown={(e) => {
+                e.stopPropagation();
+                if (!pick) return;
+                // A mark is all start: it picks, as the start of a bar does
+                acts.press(e, block, marker ? "name" : "move");
+                longPress.start(e);
+            }}
+            onClick={() => {
+                if (!pick) acts.list(block);
+            }}
+            onDoubleClick={(e) => {
+                e.stopPropagation();
+                acts.list(block);
+            }}
+            onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                if (pick) acts.pick(block);
+                else acts.list(block);
+            }}
+        >
+            {children?.(origin)}
+            {namePicks && (
+                // Its start picks it, wider under a finger
+                <span
+                    data-testid={`${lane.testId}-block-start`}
+                    className="touch:w-(--start-touch) absolute inset-y-0 left-0 z-[1] w-(--start) cursor-pointer"
+                    style={
+                        {
+                            "--start": `${Math.min(HELD_START, width / 2)}px`,
+                            "--start-touch": `${Math.min(TOUCH_HIT_SIZE, width / 2)}px`,
+                        } as CSSProperties
+                    }
+                    onPointerDown={(e) => {
+                        e.stopPropagation();
+                        acts.press(e, block, "name");
+                        longPress.start(e);
+                    }}
+                />
+            )}
+            {label !== undefined && labelIn(label)}
+            {markRoom && (Mark || flagMark) && (
+                <span
+                    aria-hidden
+                    data-testid={`${lane.testId}-block-mark`}
+                    className="pointer-events-none absolute inset-y-0 flex items-center justify-center"
+                    style={{ left: markRoom.offset, width: markRoom.width }}
+                >
+                    {Mark ? (
+                        <Mark size={MARK} weight="bold" />
+                    ) : (
+                        <FlagPicture
+                            hash={flagMark!.hash}
+                            className="size-12 shrink-0"
+                        />
+                    )}
+                </span>
+            )}
+            {stretches.map(({ room, text }, index) => (
+                // The label's own stretch: it pins to the view's left inside it
+                <span
+                    key={room.offset}
+                    className="pointer-events-none absolute inset-y-0 flex items-center"
+                    style={{ left: room.offset, width: room.width }}
+                >
+                    {labelIn(text, index === 0)}
+                </span>
+            ))}
+            {handle > 0 && (
+                <Edge
+                    lane={lane}
+                    side="start"
+                    width={width}
+                    handle={handle}
+                    picked={isPicked}
+                    onPress={(e) => acts.press(e, block, "start")}
+                />
+            )}
+            {handle > 0 && endEdge && (
+                <Edge
+                    lane={lane}
+                    side="end"
+                    width={width}
+                    handle={handle}
+                    picked={isPicked}
+                    onPress={(e) => acts.press(e, block, "end")}
+                />
+            )}
+        </div>
+    );
     return (
         <>
             {leadWidth > 0 && (
@@ -700,147 +901,53 @@ function Hit({
                     }}
                 />
             )}
-            {lead !== undefined && single && !lane.locked && !goesOn && (
-                <span
-                    data-testid={`${lane.testId}-cue-lead-start`}
-                    data-timeline-interactive=""
-                    title={t("cues.lane.dragLead")}
-                    aria-label={t("cues.lane.dragLead")}
-                    className="group/lead absolute z-[2] cursor-ew-resize touch-none"
-                    style={{
-                        left: origin - leadWidth - LEAD_GRIP,
-                        width: LEAD_GRIP,
-                        top: box.top,
-                        height: box.height,
-                    }}
-                    onPointerDown={(e) => {
-                        e.stopPropagation();
-                        acts.press(e, block, "lead");
-                    }}
-                >
+            {lead !== undefined &&
+                single &&
+                isPicked &&
+                !lane.locked &&
+                !goesOn && (
                     <span
-                        data-touch-drawn=""
-                        className={clsx(
-                            "bg-text/60 pointer-events-none absolute inset-y-[2px] right-0 w-[2px] rounded-full",
-                            !isPicked && "hidden group-hover/lead:block",
-                        )}
-                    />
-                    {isPicked && (
-                        <TouchHitArea
-                            selected
-                            className="touch:block pointer-events-auto absolute top-1/2 hidden h-full min-h-44 -translate-y-1/2"
-                            style={{ width: TOUCH_HIT_SIZE, right: 0 }}
-                        />
-                    )}
-                </span>
-            )}
-            <div
-                role="button"
-                tabIndex={-1}
-                data-testid={`${lane.testId}-block`}
-                data-row={rowKey}
-                data-kind={kind}
-                data-layer={layer}
-                data-from={box.from}
-                data-to={box.to}
-                data-cue-ids={pick?.join(",")}
-                data-picked={isPicked || (holdsPicked ? "within" : undefined)}
-                data-flagged={flag ? "" : undefined}
-                data-timeline-interactive=""
-                title={title}
-                aria-label={title}
-                className={clsx(
-                    "text-micro text-text absolute flex touch-none items-center leading-none font-medium whitespace-nowrap",
-                    // A mark is too thin for a finger: on a touch screen its press reaches
-                    // a finger's width around it
-                    marker
-                        ? "touch:before:absolute touch:before:inset-y-0 touch:before:-inset-x-18 touch:before:content-['']"
-                        : "overflow-x-clip",
-                    layer === "moves" ? "z-[2]" : "z-[1]",
-                    namePicks && !lane.locked
-                        ? "cursor-cell"
-                        : pick && !lane.locked && single
-                          ? "cursor-grab"
-                          : "cursor-pointer",
-                    flag && "opacity-60",
-                    isPicked && "ring-accent z-[3] ring-2",
-                    holdsPicked && "ring-accent/70 z-[3] ring-1",
-                    className,
-                )}
-                style={style}
-                {...longPress.handlers}
-                onPointerDown={(e) => {
-                    e.stopPropagation();
-                    if (!pick) return;
-                    // A mark is all start: it picks, as the start of a bar does
-                    acts.press(e, block, marker ? "name" : "move");
-                    longPress.start(e);
-                }}
-                onClick={() => {
-                    if (!pick) acts.list(block);
-                }}
-                onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    acts.list(block);
-                }}
-                onKeyDown={(e) => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    if (pick) acts.pick(block);
-                    else acts.list(block);
-                }}
-            >
-                {children?.(origin)}
-                {namePicks && (
-                    // Its start picks it, wider under a finger
-                    <span
-                        data-testid={`${lane.testId}-block-start`}
-                        className="touch:w-(--start-touch) absolute inset-y-0 left-0 z-[1] w-(--start) cursor-pointer"
-                        style={
-                            {
-                                "--start": `${Math.min(HELD_START, width / 2)}px`,
-                                "--start-touch": `${Math.min(TOUCH_HIT_SIZE, width / 2)}px`,
-                            } as CSSProperties
-                        }
+                        data-testid={`${lane.testId}-cue-lead-start`}
+                        data-timeline-interactive=""
+                        title={t("cues.lane.dragLead")}
+                        aria-label={t("cues.lane.dragLead")}
+                        className="group/lead absolute z-[2] cursor-ew-resize touch-none"
+                        style={{
+                            left: origin - leadWidth - LEAD_GRIP,
+                            width: LEAD_GRIP,
+                            top: box.top,
+                            height: box.height,
+                        }}
                         onPointerDown={(e) => {
                             e.stopPropagation();
-                            acts.press(e, block, "name");
-                            longPress.start(e);
+                            acts.press(e, block, "lead");
                         }}
-                    />
-                )}
-                {label !== undefined && labelIn(label)}
-                {stretches.map(({ room, text }, index) => (
-                    // The label's own stretch: it pins to the view's left inside it
-                    <span
-                        key={room.offset}
-                        className="pointer-events-none absolute inset-y-0 flex items-center"
-                        style={{ left: room.offset, width: room.width }}
                     >
-                        {labelIn(text, index === 0)}
+                        <span
+                            data-touch-drawn=""
+                            className={clsx(
+                                "bg-text/60 pointer-events-none absolute inset-y-[2px] right-0 w-[2px] rounded-full",
+                                !isPicked && "hidden group-hover/lead:block",
+                            )}
+                        />
+                        {isPicked && (
+                            <TouchHitArea
+                                selected
+                                className="touch:block pointer-events-auto absolute top-1/2 hidden h-full min-h-44 -translate-y-1/2"
+                                style={{ width: TOUCH_HIT_SIZE, right: 0 }}
+                            />
+                        )}
                     </span>
-                ))}
-                {handle > 0 && (
-                    <Edge
-                        lane={lane}
-                        side="start"
-                        width={width}
-                        handle={handle}
-                        picked={isPicked}
-                        onPress={(e) => acts.press(e, block, "start")}
-                    />
                 )}
-                {handle > 0 && endEdge && (
-                    <Edge
-                        lane={lane}
-                        side="end"
-                        width={width}
-                        handle={handle}
-                        picked={isPicked}
-                        onPress={(e) => acts.press(e, block, "end")}
-                    />
-                )}
-            </div>
+            {/* Nothing drawn in it names it: the app's own tip does, at once (UI-43). A finger
+                picks it, and the toolbar's line names it */}
+            {unnamedTip ? (
+                <Tip label={title} disabled={lane.touch}>
+                    {blockElement}
+                </Tip>
+            ) : (
+                blockElement
+            )}
         </>
     );
 }
@@ -856,6 +963,8 @@ type Shared = Pick<
     moves: readonly MoveDescription[];
     /** The counts drawn */
     drawn: { readonly from: number; readonly to: number };
+    /** Where the + after the picked run stands on this row: no name is drawn under it */
+    keepClear?: PxSpan;
 };
 
 const cuesOf = (group: HeldGroup) => [
@@ -933,7 +1042,7 @@ function heldBlock(d: HeldDescription, key: string, s: Shared): ReactNode {
     const { lane } = s;
     const box: Box = { from: d.from, to: d.to, top: BLOCK_TOP, height: BLOCK };
     const said = describe(d, lane.words, s.section);
-    const rooms = clearRooms(lane, d, s.moves, s.drawn);
+    const rooms = clearRooms(lane, d, s.moves, s.drawn, s.keepClear);
     const base = {
         ...s,
         layer: "held" as const,
@@ -1448,6 +1557,8 @@ export interface RowBlocksProps {
     from: number;
     to: number;
     picked: ReadonlySet<number>;
+    /** Where the + after the picked run stands on this row, in px from the lane's start */
+    keepClear?: PxSpan;
 }
 
 /** A row's blocks, both layers, for the counts in view */
@@ -1461,6 +1572,7 @@ export const RowBlocks = memo(function RowBlocks({
     from,
     to,
     picked,
+    keepClear,
 }: RowBlocksProps) {
     const shared: Shared = {
         lane,
@@ -1472,6 +1584,7 @@ export const RowBlocks = memo(function RowBlocks({
         everyone: row.people,
         moves: row.moves,
         drawn: { from, to },
+        keepClear,
     };
     const xOf = (count: number) => xAt(lane, count);
     const crowd = (

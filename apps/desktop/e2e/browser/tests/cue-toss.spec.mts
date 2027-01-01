@@ -153,7 +153,7 @@ test("each thing held has one Toss chip that writes its toss, and the tab has no
     const [first] = await positionCues(show);
     await expect(bar(page, first!.id)).toHaveAttribute("data-picked", "true");
     await expect(bar(page, first!.id)).toHaveAccessibleName(
-        "Color Guard 16: Toss 2×. Page 3, counts 4–5",
+        "Color Guard 16: Toss 2×. Page 3, counts 5–6",
     );
     await expect(
         bar(page, first!.id).getByTestId("position-lane-cue-end"),
@@ -222,8 +222,8 @@ test("a selection holding flags and rifles gets one Toss that writes each group 
     await expect
         .poll(() => blockTexts(page, "position", GUARD_ROW))
         .toEqual([
-            "Color Guard 16: G1–4: Toss 3×. Page 1, counts 12–14",
-            "Color Guard 16: G5–16: Toss 3×. Page 1, counts 12–14",
+            "Color Guard 16: G1–4: Toss 3×. Page 1, counts 13–15",
+            "Color Guard 16: G5–16: Toss 3×. Page 1, counts 13–15",
         ]);
     await page.screenshot({ path: test.info().outputPath("mixed.png") });
     // Both are picked, so what comes next (a length, Same again, the trash) is for the whole
@@ -292,10 +292,15 @@ test("Add selected on a Position cue reaches only who its value fits, and says s
         .poll(() => cues(show))
         .toEqual([[37, "rifle.toss1", 2, null, FOUR]]);
 
-    // The brass hold no rifle: nothing to add, and the entry says why
+    // Selecting people who share nobody with the picked cue lets go of it (UI-43)
     await pickWho(page, "Color Guard", 16);
     await bar(page, cue!.id).click();
+    await expect(settings(page)).toBeVisible();
     await pickWho(page, "Brass", BRASS.length);
+    await expect(settings(page)).toHaveCount(0);
+    // Picked with the brass selected, it stays picked. They hold no rifle: nothing to add,
+    // and the entry says why
+    await bar(page, cue!.id).click();
     await expect(settings(page)).toBeVisible();
     await more.click();
     await expect(add).toHaveAttribute("aria-disabled", "true");
@@ -323,9 +328,7 @@ test("a picked cue's lead-in stops where the cue before it ends, and says why", 
     await toMeasure(page, 11, 8);
     await openAdd(page);
     await page.keyboard.type("present");
-    expect(await addLines(page)).toEqual([
-        ["riflePresent", "Present · from here on"],
-    ]);
+    expect(await addLines(page)).toEqual([["riflePresent", "Present"]]);
     await page.screenshot({ path: test.info().outputPath("typed.png") });
     await page.keyboard.press("Enter");
     await waitForIdle(page);
@@ -417,9 +420,7 @@ test("a picked cue's lead-in stops where the cue before it ends, and says why", 
     await expect(page.getByTestId("cue-add-held")).toContainText("Present");
     await addFilter(page).focus();
     await page.keyboard.type("port");
-    expect(await addLines(page)).toEqual([
-        ["riflePortArms", "Port arms · from here on"],
-    ]);
+    expect(await addLines(page)).toEqual([["riflePortArms", "Port arms"]]);
     await page.keyboard.press("Enter");
     await waitForIdle(page);
     await expect(poseCounts(page)).toHaveValue("0");
@@ -467,10 +468,7 @@ test("a chip's own change is cut to the room it has, and the add menu's line say
     await openAdd(page);
     await page.keyboard.type("kneel");
     expect(await addLines(page)).toEqual([
-        [
-            "postureKneel",
-            "Kneel · from here on, over 1 count · shortened from 2",
-        ],
+        ["postureKneel", "Kneel · takes 1 count · shortened from 2"],
     ]);
     await page.keyboard.press("Escape");
     await expect(addMenu(page)).toHaveCount(0);

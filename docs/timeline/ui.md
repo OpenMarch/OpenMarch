@@ -2609,7 +2609,7 @@ from it. The spec still wins on the model; this file decides presentation.
     of what the row holds. Where a held cue covers the click the menu's first line is that
     cue ("Horns down · since Page 1, count 8"), which picks it. A held bar's start, its
     mark and its first name pick it, and once picked its body drags it. The half-second rule
-    of UI-40 is removed.
+    of UI-40 is removed. (UI-43 adds: nothing on a block that is not picked drags it.)
   - **The menu and the clock agree.** Marking counts moves the playhead to the first of them
     and the start flag to the start of that count's page (`seekOnPage`), so the edit window
     never stretches back over earlier pages. The Add button, the + and a click on a list line
@@ -2635,6 +2635,8 @@ from it. The spec still wins on the model; this file decides presentation.
     whole cue, whatever Only | All says. Taking the selected out is its own button in the
     line and its own entry in the menu, worded by who and what ("Take G1 out of this toss"),
     and the cue stays picked. (UI-31's trash that followed the switch is gone.)
+    **Superseded by UI-43:** a subset edit could erase the whole cue this way, so the trash
+    follows the switch again and the separate button is gone.
   - **The cue's menu converts.** "Hold from here on" makes a cue held for counts lasting;
     "Last 2 (4, 8) counts, then back" makes a lasting one momentary, and the line's Counts
     then adjusts it. A momentary held value has its lead-in here too ("Changes over": At
@@ -2725,6 +2727,184 @@ from it. The spec still wins on the model; this file decides presentation.
     the names that select and the map's hiding, `field/three/fieldNavigation.ts` the refit,
     `sidebar/Sidebar.tsx` the rail. `cue-add.spec.mts` and `cue-simple.spec.mts` hold it to
     these rules.
+- **UI-43: Animate, polished: one way of naming counts, short blocks that say what they are,
+  a field that stays whole (lead, 2027-01-01; not confirmed by the owner).** The owner said
+  "Continue" after seeing UI-41 without answering its open questions, so **every line of this
+  rule is a lead's or builder's call the owner has not confirmed**. No schema, migration,
+  file format or IPC change, and no shortcut or action added or renamed (Delete's name
+  follows the switch, and the Delete and Backspace keys reach it while a cue is picked).
+  - **Counts are named the way the ruler numbers them.** The ruler numbers a count as the
+    stretch that ends on its tick, and the edit window's line already worded its counts that
+    way ("Editing Page 3, counts 5–10"). The cue side was one count behind ("Page 3, counts
+    4–9" for the same span). Every value cue (position, posture, equipment, visible) is now
+    worded by the ruler's counts it covers, from one function (`cues/countsWhere.ts`,
+    `cueCountsWhere`, over the window line's own `rangeWhere`): the outline while dragging, the
+    add menu's heading, the picked line, the block's tooltip and accessible name, "from … on",
+    the list's page headings and the selected line's "who · where". With the start flag on a
+    cue's first count and the playhead on its last, the window line and the cue's line say the
+    same numbers, and one clicked count and a drag that starts on it name the same first
+    count. A page's counts in the list are the counts written inside its box, so the show's
+    first count is Page 1's count 1 and "Start of the show" no longer heads it.
+    - _The playhead's readout still names a moment_ ("ct 4/16": four counts of the page are
+      over). A cue written at the playhead starts on the next count, so the selected line
+      reads "Page 3, count 5" there, and marking a cue's counts leaves the window on "counts
+      1–4" in front of a cue on "counts 5–10".
+    - _A facing change keeps the count its turn lands on_ (`useCountsWhere`'s `lands`): a
+      turn is over at a moment, and its own lane, its drag tags and Move to count… were
+      already worded that way. The Cameras lane and the notes for cues carried to another
+      count when counts are deleted are moments too, and unchanged.
+  - **A block too short for its name still says what it is.** Names draw whole or not at
+    all, as before. A block with no name drawn shows its value's own icon, centered, where
+    the library has one and there is room (12 px and air): Equipment's items (flag, rifle,
+    sabre, each instrument; a show flag draws its picture). No abbreviation is made up, so a
+    value with no icon (No equipment, and every Position, Posture and Visible value) is a
+    plain bar. With a mouse such a block has the app's own tip at once ("Color Guard 16:
+    Double swing flags, then back. Page 3, counts 1–2") in place of the slower native one;
+    its accessible name is the same sentence. Picked, on both layouts, the toolbar's line
+    names it first ("Double swing flags · Color Guard 16 · Page 3, counts 1–2"): that was
+    already so. The field's icons and the blocks' read one table (`cues/equipmentIconOf.ts`).
+  - **Selecting never leaves the field under the timeline.** A selection adds the Selected
+    row, the timeline grows and the field's pane gets shorter. While the view is still at its
+    fit, the field is fitted again to the new height, in both directions, so the whole field
+    stays in its pane and the readout sits on the front sideline's strip, below the yard
+    numbers (1440×900 and 1100×700). A view the person has panned or zoomed is left alone, as
+    is any change of the panes they make themselves (dragging the divider, its keys, its
+    double-click: UI-19) and any resize of the window. The fit waits until a press on the
+    field is over and 550 ms have passed since it, so the second click of a double-click, or
+    a shift-click on the next performer, is not aimed at a dot that has moved.
+  - **Tablet: no Inspector in Animate.** The touch layout docks no Inspector in Animate, and
+    there is nothing to open one with; Write and Preview on touch are as they were. What it
+    held there: the selection's details (the Move pad, swap, the shape tools) are in the
+    readout at the bottom of the field, which a tap opens, as on a computer; the page's
+    counts, subset switch and notes are behind the page button in the playback row, as on a
+    computer. **Arrange (align, distribute, rotate) has no home in Animate on touch**, as it
+    has none in Animate on a computer: it is Write's Alignment tab.
+  - **The + stands clear of names.** The + after a picked toss or spin stands on its rows'
+    next counts. A block it stands on draws its name on the side of the + where it fits
+    whole, and no name where neither side has room; the name has its block again when the
+    cue is let go of. On a touch screen the + is a finger's reach past the cue's end, so at
+    a far-out zoom the next block can be without its name while the cue is picked.
+  - **The list's Select them selects everyone it is about**, those hidden on the playhead's
+    count too (the field draws a selected hidden performer faint), and a notice says how
+    many are hidden: "16 selected performers are hidden on this count. The field draws them
+    faint while selected." A row's name selects the same way and says nothing.
+  - **The add menu's filter is not focused on a touch screen**, as before: the on-screen
+    keyboard would cover the menu and the rows. A tap in the box brings it up.
+  - **Second list: a reviewer's walk on a real show** (`.scratch/animate-mode/journeys-astra/
+report-2.md`; lead's calls, 2027-01-01, not confirmed by the owner). - **Nothing on a block that is not picked drags it.** A press on a block that is not
+    picked (a toss, a spin, something held for counts), or on a held bar's name, start or
+    mark, marks counts as bare row does: a drag across counts opens the add menu for them,
+    and a press that does not move picks the cue. (A held bar's pale body was the row's own
+    space already: UI-41.) Edges, lead-in grips and the move itself exist only on a picked
+    block, with a mouse and with a finger. The walk's case: Everyone → Horns down at Home,
+    then a drag over counts 8–39 on the filled row moved the Home cue 31 counts; it now
+    opens the add menu for 8–39. On a closed lane's one row, which has no counts to mark, a
+    press on a block that is not picked only picks it (_builder's call_). - **A click seeks to the count clicked, and nowhere else.** A click on a block picks it
+    and puts the playhead on the count under the pointer, picked or not; it no longer goes
+    to the cue's end (for a value held from a count on, that was the end of the show) and
+    no click selects a cue's counts. So that the line still knows which cue is being
+    changed, **a picked cue is the one being changed while the playhead is anywhere on its
+    counts**, first to last (`editableCue`; it was its first and last count only), and the
+    Only | All switch shows there (_builder's call_). - **The add menu's heading says what will happen, once.** Who, which counts, and what
+    they go back to: "Brass 26 · Page 1 count 10 to Page 3 count 4 · then back to Horns
+    up", "Color Guard 16 · Page 2, counts 9–12 · then back to what each had" where they
+    differ, "… · until changed" for something set from a count on. What they go back to is
+    what the show has for them on the count after, so a later cue shows there (brass whose
+    horns were taken away and given back in between go back to "Horns up", not to the
+    "Horns down" the counts were marked on). Where a value fits only some of the people the
+    counts were marked for, its line says how many before anything is written ("Flag set ·
+    12 of 16"). - **One choice of timing, in the heading: "From here on | For N counts, then back".** Set
+    by how the counts were marked (a click is from here on, a drag is for its counts) and
+    changeable there; N has − and +, a box to type in and 2, 4, 8, 16 to tap. Lines are
+    then names, with the "N of M" above and "takes N counts" only where a value has its
+    own. Typed entry is unchanged ("kneel 8"), and a typed line says in full what it
+    writes. Facing keeps its own heading and stepper: a turn has no "then back".
+    _Builder's calls:_ "For" after a single click starts on 8 counts, or what is left of
+    the show; the numbers to tap always show and choose "For"; the menu is 344 px wide on a
+    touch screen. - **The window line never runs past its background.** A window that passes through more
+    than three sets says how many ("Editing Pages 4–27 · 23 sets") in place of naming
+    each, and the whole sentence ("Editing Pages 4–27, through sets 4, 5, … 25 and 26") is
+    on hover and on a click or tap of the count. Up to three sets are still named (_builder's call_). - **The empty line's sentence** is "Click a count to set a move from there on. Drag
+    across counts for a move that ends. Click a row's name to select its performers." It
+    fits whole at 1440×900 and 1100×700. A touch screen keeps its own sentence ("Press and
+    hold a row to add a move, or tap Add. Tap a row's name to select its performers."),
+    since a finger has no click to tell from a drag (_builder's call_). - **Delete follows Only | All, by one rule** (`cues/deleteReach.ts`). With **Only G1** on
+    the trash is "Remove G1": G1 is taken out and the cue stays for the rest. With **All
+    16** it is "Delete for all 16". It is plain "Delete cue" when the cue is for one
+    performer, for exactly the selection, or nobody of it is selected, and "Delete 3 cues"
+    with several picked. The separate "Take G1 out" button is gone from the line (the cue's
+    menu keeps its entry). **Delete and Backspace are the trash** while a cue is picked:
+    neither was bound before; they run the same command, and not while typing, with a menu
+    open, or while a line's points are being clicked. _Builder's calls:_ with some of a
+    cue's performers selected and the playhead off the cue there is no switch, and the
+    trash then says "Delete for all 16" too; the keys are a listener of the picked cue,
+    not a shortcut, because Backspace and Delete are already the shape tools' "remove last
+    point". - **A selection that shares nobody with the picked cue lets go of it**, so the line
+    shows what the new people can do. Only a change of selection does it: a cue picked
+    while other people are selected stays picked, so its menu can still add them
+    (_builder's call_). - **Subtract on a tablet takes a tapped performer out.** The touch pill's Subtract was a
+    box and lasso choice only; a tap ran the plain click, which selected the tapped
+    performer alone. It was Write's own tablet code from main (#1060), in the editor both
+    modes share, and small, so it is fixed there: with Subtract on, a tap on a selected
+    performer takes it (and its group or box, as a tap selects them) out, and a tap on one
+    that is not selected changes nothing. The walk's "a finger box selected only the first
+    dot" could not be reproduced: a finger drag that starts on a dot moves that dot, as a
+    mouse drag does, and a box drawn from bare field selects all it covers. - **"Lasts" and "Takes" are two words for two numbers.** How long a move is there is
+    **Lasts** ("Lasts − 8 + counts, then back"; a toss or spin "Lasts − 6 + counts"). How
+    long the body needs to get there is **Takes** ("Takes − 2 + counts", "At once" at 0),
+    for a lead-in and for a turn. The Takes label's tip says which counts those are, in
+    the ruler's numbers ("Starts on Page 1, count 10, there on Page 1, count 12"): a
+    lead-in ends on the cue's count, so it starts that many counts before it. The add menu,
+    the picked line, the lane's menus and tips and the guide use the two words this way.
+    _Left as they were:_ the menu entries "Last 2 (4, 8) counts, then back", which are
+    commands. - **A toss says when it is caught; the + says where the next starts.** A picked toss's
+    line ends "Catch on 10" (the count it lands on, in the ruler's numbers). The + after a
+    picked toss or spin is named "Next on 11: add after this", and the menu it opens lists
+    the moves that can follow at once first. _Builder's call:_ the two numbers are the
+    ruler's, so a toss caught on 10 is followed on 11. - **Several identical moves in one block are said in words.** "2 tosses · 4 rotations
+    each", then "2 tosses", in place of "Toss 4× ×2"; anything else "Spin · 4 times", then
+    "4 times". The bare "×4" stays only for a block too short for any words, and for the
+    live count while the + is dragged. The app's word stays **rotations** (the lead's
+    example said "turns", which Facing owns here; one word to swap if the owner prefers). - **A block for some of a row says what before who.** Fullest first: "G9–16 · Spin",
+    then "Spin · 8" (the move and how many do it), then "Spin", and the bare drill numbers
+    only where nothing else fits; the tip says both. A block that stands for the whole row
+    with only a few off the home value never shows the value alone. - **The map.** Hidden while the whole show is in view (UI-41). The lane is now exactly as
+    tall as its map and rows (the "Groups" row, which the map has no line for, was counted
+    into the map's height), and the timeline grows upward, so the rows stay where they are
+    on screen when the map appears; they moved 3 px before. - **Not built, waiting for the owner:** a ripple or stagger command; selecting a passage
+    of several moves to copy or delete; jumping to a show count with a "now" breakdown.
+  - **Cleared out.** `idsWith` and `choiceKey` (`cues/whoHasWhat.ts`) were used only by
+    their tests since UI-41 took the chips' head counts away, and are removed with them.
+  - **Calls to confirm.** (1) Facing keeps the moment its turn lands on, so a facing change
+    and a held value on the same tick are worded one count apart ("Page 2 count 8" and
+    "From Page 2, count 9 on"). (2) The playhead's readout keeps naming the count reached.
+    (3) Only Equipment has icons for short blocks. (4) The readout may sit on the front
+    sideline's strip of a fitted field; only the yard numbers are kept clear. (5) A moved
+    view is left alone, so there the timeline can still cover the field's front. (6) A
+    window resized under a fitted view keeps its zoom, as before. (7) Arrange stays out of
+    Animate on touch. (8) Select them tells about hidden performers with a notice; a row's
+    name does not. (9) The filter stays unfocused on touch. From the second list: (10) a
+    picked cue is being changed anywhere on its counts; (11) "rotations", not "turns";
+    (12) "Catch on 10" and "Next on 11" in the ruler's numbers; (13) "For" after a click
+    starts on 8 counts; (14) a selection change, and not a pick, lets go of a cue;
+    (15) Delete and Backspace as a listener of the picked cue; (16) "×4" kept for the
+    shortest blocks.
+  - **How.** `cues/countsWhere.ts` and `cues/useCountsWhere.ts` are the wording, with
+    `cues/rows/map.ts` (`pageSpans`) for the list; `cues/__test__/countsWhere.test.ts` pins
+    one span through each. `timeline/cues/rows/RowBlocks.tsx` draws the icon and the tip and
+    keeps names clear of the + (`clearOf`, `roomsBeside`). `field/three/fieldNavigation.ts`
+    (`paneHeightChangedByItself`, `fitToNewHeight`) with `global/layoutResize.ts`
+    (`layoutResizedByHand`) is the refit. `App.tsx`, `canvas/display/SelectionReadout.tsx`
+    and `timeline/TimelineTouchTransport.tsx` are the tablet's homes. The scenarios in
+    `cue-rows.spec.mts`, `cue-add.spec.mts`, `cue-tabs.spec.mts` and `cue-changes.spec.mts`
+    hold it to these rules on both layouts. The second list: `timeline/cues/CueLanes.tsx`
+    and `useCueDrag.ts` (the press rule), `cues/cueChoice.ts` (`editableCue`),
+    `cues/deleteReach.ts`, `cues/cueAdd.ts` and `cues/cueAddStore.ts` (`markedSpot`,
+    `addHow`), `toolbar/cues/CueAddMenu.tsx` and `CueSettings.tsx`, `cues/rows/words.ts`
+    (`namedFirst`, the repeat's words), `timeline/TimelineIsolationBar.tsx` and
+    `field/editor/fieldEditor.ts` (Subtract). `cue-safe.spec.mts` holds the safety rules:
+    its first three scenarios failed before the fix on both layouts, and its long-window
+    scenario failed against the banner as it was.
 
 ## Mapping the spec onto the view model
 

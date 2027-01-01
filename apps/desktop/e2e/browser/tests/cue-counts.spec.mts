@@ -9,6 +9,8 @@ import {
     waitForIdle,
     waitForSettledField,
     pickWho as pickWhoIn,
+    changeStep,
+    closeTransportMore,
 } from "../app.mjs";
 import {
     BAND,
@@ -98,7 +100,9 @@ test.describe("where every performer differs on every count", () => {
 
         // They follow the playhead: on the next count everyone holds something else
         const before = await pips(page);
-        await page.getByTestId("timeline-next-change").click();
+        // The step's button; in the touch layout it is in the transport's "…" panel
+        await (await changeStep(page, "next")).click();
+        await closeTransportMore(page);
         await expect
             .poll(async () => {
                 const now = new Map(await pips(page));

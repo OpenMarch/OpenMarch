@@ -6,6 +6,9 @@
  *
  * What the marked counts mean is one rule for everything but a facing (UI-41):
  *
+ * The menu's heading says which of the two it is and can change it (UI-43, `AddSpot.held`): "For
+ * N counts, then back" or "From here on". A drag starts on the first and a click on the second:
+ *
  * - **Two counts or more** are when it happens: whatever is picked starts on the first and is
  *   there for exactly those counts, and then what was there before shows again. A toss or spin
  *   takes them (a toss turns once a count, up to what its thing takes, `libraryWrite`); a
@@ -25,6 +28,7 @@
 import { cueLibraryValue } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
 import type { CueEdit } from "@/hooks/queries/useCues";
+import { addHow, type AddTiming } from "./cueAddStore";
 import { planInTurn } from "./cueAlike";
 import {
     isLibraryChoice,
@@ -64,10 +68,34 @@ export interface AddSpot {
     /** How many counts are marked, at least 1 */
     readonly length: number;
     /**
+     * Whether what is picked is there for exactly the marked counts and then lets go ("For N
+     * counts, then back", UI-43), even for one count. Left out: two counts or more are, and one
+     * count is where it starts (the rule at the top of this file). A facing has no such choice
+     */
+    readonly held?: boolean;
+    /**
      * The beat of the first count, where it isn't one of the show's stored counts (the playhead
      * past them, `playheadCueBeat`)
      */
     readonly beatId?: number;
+}
+
+/**
+ * The spot some marked counts are, for cues of `kind`: the menu's two-way choice (`addHow`)
+ * says whether what is picked is there for exactly the counts or from the first of them on. A
+ * facing has no such choice: its counts are its turn's.
+ */
+export function markedSpot(
+    kind: CueKind,
+    marked: { readonly length: number; readonly how?: AddTiming },
+    at: Pick<AddSpot, "ids" | "count" | "beatId">,
+): AddSpot {
+    const how = kind === "facing" ? null : addHow(marked);
+    return {
+        ...at,
+        length: how === "from" ? 1 : Math.max(1, Math.round(marked.length)),
+        ...(how !== null && { held: how === "for" }),
+    };
 }
 
 /** One thing the menu can offer before it is known who it fits */
@@ -293,6 +321,8 @@ export function addLanding(
     const end = show.beatIds.length;
     if (ids.length === 0 || spot.count < 0) return null;
     const marked = Math.max(1, Math.round(spot.length));
+    // For exactly the marked counts, or from the first of them on
+    const forCounts = spot.held ?? marked > 1;
     const typed = hasCounts(choice);
     // The last count there is: nothing sits on the show's end or past it
     const last = Math.max(spot.count, end - 1);
@@ -303,7 +333,7 @@ export function addLanding(
         case "equipment": {
             const length = typed
                 ? (choice.length ?? null)
-                : marked > 1
+                : forCounts
                   ? marked
                   : null;
             const fits =
@@ -345,7 +375,7 @@ export function addLanding(
                 const turns = choice.settings?.[ROTATIONS];
                 const asked =
                     choice.length ??
-                    (marked > 1
+                    (forCounts
                         ? marked
                         : // "toss 6x" on one count is a 6-count toss: it turns once a count
                           typeof turns === "number"
@@ -364,8 +394,7 @@ export function addLanding(
                 };
             }
             // A value that can last, for counts: held for exactly them, then back (UI-41)
-            const held =
-                choice.length ?? (!typed && marked > 1 ? marked : null);
+            const held = choice.length ?? (!typed && forCounts ? marked : null);
             if (held !== null) {
                 const length = Math.max(
                     1,

@@ -95,21 +95,21 @@ export function useCueDrag({
     const [drag, setDrag] = useState<CueDrag | null>(null);
 
     /**
-     * A press on a block backed by one cue. Short of the slop it is a click, which selects the
-     * cue's counts as a click on a move's clip does (not with Ctrl or Cmd, which a clip leaves to
-     * the range and the menu); `to` is the count the block ends on.
+     * A press on a picked block backed by one cue. Short of the slop it is a click, which is
+     * `onClick`'s (the lane puts the playhead on the count clicked, UI-43; not with Ctrl or Cmd,
+     * which a clip leaves to the range and the menu); `to` is the count the block ends on.
      */
     const start = (
         e: ReactPointerEvent<HTMLElement>,
         cueId: number,
         to: number,
         mode: CueDragMode,
+        onClick?: () => void,
     ) => {
         const cue = show?.cues.find((c) => c.id === cueId);
         const at = cue ? specOf.get(cue.beatId) : undefined;
         if (!cue || !show || at === undefined || e.button !== 0) return;
-        const { pixelsPerBeat, pageBeats, downbeats, onSelectRange } =
-            timeline();
+        const { pixelsPerBeat, pageBeats, downbeats } = timeline();
         const specAt = (count: number) =>
             countToSpecBeat(count, show.beatIds, specOf);
         const near = cueNeighbours({
@@ -119,21 +119,16 @@ export function useCueDrag({
         });
         const until = specAt(near.nextLasting ?? show.beatIds.length);
         const span = { start: at, length: cue.length };
-        const selectCounts = () => {
+        const clicked = () => {
             if (e.ctrlKey || e.metaKey) return;
-            onSelectRange?.({
-                startBeatIndex: toView(at),
-                endBeatIndex: toView(
-                    span.length === null ? until : at + span.length,
-                ),
-            });
+            onClick?.();
         };
         // Like move clips, cues don't drag while the show plays: the press is only a click
         if (isPlaying) {
             const onUp = (ev: PointerEvent) => {
                 if (ev.pointerId !== e.pointerId) return;
                 window.removeEventListener("pointerup", onUp);
-                selectCounts();
+                clicked();
             };
             window.addEventListener("pointerup", onUp);
             return;
@@ -273,7 +268,7 @@ export function useCueDrag({
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
-            if (commit && !dragging) selectCounts();
+            if (commit && !dragging) clicked();
             const plan = dragging && commit ? planned() : null;
             if (!plan) {
                 setDrag(null);

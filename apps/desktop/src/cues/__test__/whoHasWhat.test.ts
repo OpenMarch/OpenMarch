@@ -9,12 +9,9 @@ import {
 import { compileShowCues } from "../showCues";
 import {
     OWN,
-    choiceKey,
     equipmentPipsAt,
     NO_POSE,
     posePipsAt,
-    idsWith,
-    isSplit,
     segmentOn,
     whoHasWhat,
     type HasWhat,
@@ -28,6 +25,14 @@ import type { CueKind } from "../cueChoice";
 const range = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const TRUMPETS = range(1, 4);
+/** Whether they don't all have the same */
+const isSplit = (split: HasWhat) => split.groups.length > 1;
+/** Who has one of `keys` in a split, ascending */
+const idsOf = (split: HasWhat, keys: readonly string[]) =>
+    split.groups
+        .filter((group) => keys.includes(group.key))
+        .flatMap((group) => group.ids)
+        .sort((a, b) => a - b);
 const TUBAS = range(5, 8);
 const GUARD = range(9, 12);
 const PERFORMERS = [...TRUMPETS, ...TUBAS, ...GUARD];
@@ -95,8 +100,6 @@ describe("whoHasWhat: Equipment", () => {
         expect(split.selected).toBe(false);
         expect(groups(split)).toEqual([[OWN, PERFORMERS]]);
         expect(isSplit(split)).toBe(false);
-        // An unsplit subject gives the chips nothing to count
-        expect(idsWith(split, [OWN])).toEqual([]);
     });
 
     it("counts each performer under what a cue hands them, the largest group first", () => {
@@ -122,8 +125,8 @@ describe("whoHasWhat: Equipment", () => {
     it("reads the count the playhead is on: before a cue, on it, and after it ends", () => {
         const cues = [cue("equipment", 8, RIFLE, TRUMPETS, { length: 8 })];
         expect(groups(has("equipment", cues, 7))).toEqual([[OWN, PERFORMERS]]);
-        expect(idsWith(has("equipment", cues, 8), [RIFLE])).toEqual(TRUMPETS);
-        expect(idsWith(has("equipment", cues, 15), [RIFLE])).toEqual(TRUMPETS);
+        expect(idsOf(has("equipment", cues, 8), [RIFLE])).toEqual(TRUMPETS);
+        expect(idsOf(has("equipment", cues, 15), [RIFLE])).toEqual(TRUMPETS);
         expect(groups(has("equipment", cues, 16))).toEqual([[OWN, PERFORMERS]]);
     });
 
@@ -133,16 +136,16 @@ describe("whoHasWhat: Equipment", () => {
             cue("equipment", 16, USUAL, [1, 2]),
         ];
         const split = has("equipment", cues, 20);
-        expect(idsWith(split, [OWN])).toEqual([1, 2, ...TUBAS, ...GUARD]);
-        expect(idsWith(split, [RIFLE])).toEqual([3, 4]);
+        expect(idsOf(split, [OWN])).toEqual([1, 2, ...TUBAS, ...GUARD]);
+        expect(idsOf(split, [RIFLE])).toEqual([3, 4]);
     });
 
     it("counts a performer cued their own section's instrument under that instrument", () => {
         // As their bar in the lane says: a cue hands it to them
         const cues = [cue("equipment", 0, TRUMPET, [1, 5])];
         const split = has("equipment", cues, 4);
-        expect(idsWith(split, [TRUMPET])).toEqual([1, 5]);
-        expect(idsWith(split, [OWN])).toEqual([2, 3, 4, 6, 7, 8, ...GUARD]);
+        expect(idsOf(split, [TRUMPET])).toEqual([1, 5]);
+        expect(idsOf(split, [OWN])).toEqual([2, 3, 4, 6, 7, 8, ...GUARD]);
     });
 
     it("is about the selected performers only, and leaves a prop out of them", () => {
@@ -160,19 +163,6 @@ describe("whoHasWhat: Equipment", () => {
         const split = has("equipment", [], 4, [PROP]);
         expect(split.selected).toBe(false);
         expect(split.subject).toEqual(PERFORMERS);
-    });
-
-    it("gives a chip that stands for a menu the sum of its entries", () => {
-        const cues = [
-            cue("equipment", 0, FLAG, [9, 10]),
-            cue("equipment", 0, RIFLE, [11]),
-            cue("equipment", 0, NONE, [12]),
-        ];
-        const split = has("equipment", cues, 4, GUARD);
-        expect(idsWith(split, [FLAG, RIFLE])).toEqual([9, 10, 11]);
-        expect(idsWith(split, [FLAG, RIFLE, NONE, OWN])).toEqual(GUARD);
-        // A value nobody has counts nobody
-        expect(idsWith(split, ["builtin:equipment.sabre", null])).toEqual([]);
     });
 
     it("keeps equal groups in the subject's order", () => {
@@ -202,10 +192,10 @@ describe("whoHasWhat: Facing", () => {
             cue("facing", 0, ANGLE, [9], { settings: { degrees: 45 } }),
         ];
         const split = has("facing", cues, 8);
-        expect(idsWith(split, ["back"])).toEqual(TRUMPETS);
-        expect(idsWith(split, ["side1"])).toEqual([5, 6]);
-        expect(idsWith(split, ["side2"])).toEqual([]);
-        expect(idsWith(split, ["front"])).toEqual([7, 8, 10, 11, 12, PROP]);
+        expect(idsOf(split, ["back"])).toEqual(TRUMPETS);
+        expect(idsOf(split, ["side1"])).toEqual([5, 6]);
+        expect(idsOf(split, ["side2"])).toEqual([]);
+        expect(idsOf(split, ["front"])).toEqual([7, 8, 10, 11, 12, PROP]);
         // The four chips leave the angle out; the readout still names it
         const angle = split.groups.find((g) => g.key === "angle:45");
         expect(angle?.ids).toEqual([9]);
@@ -217,15 +207,15 @@ describe("whoHasWhat: Facing", () => {
             cue("facing", 0, ANGLE, [1], { settings: { degrees: 180 } }),
             cue("facing", 0, ANGLE, [2], { settings: { degrees: 540 } }),
         ];
-        expect(idsWith(has("facing", cues, 4), ["back"])).toEqual([1, 2]);
+        expect(idsOf(has("facing", cues, 4), ["back"])).toEqual([1, 2]);
     });
 
     it("counts someone mid-turn under where the turn takes them", () => {
         // A turn leads into its cue's count: over counts 13 to 16
         const cues = [cue("facing", 16, BACK, TRUMPETS, { transition: 4 })];
         expect(isSplit(has("facing", cues, 12))).toBe(false);
-        expect(idsWith(has("facing", cues, 14), ["back"])).toEqual(TRUMPETS);
-        expect(idsWith(has("facing", cues, 20), ["back"])).toEqual(TRUMPETS);
+        expect(idsOf(has("facing", cues, 14), ["back"])).toEqual(TRUMPETS);
+        expect(idsOf(has("facing", cues, 20), ["back"])).toEqual(TRUMPETS);
     });
 
     it("takes a selected prop with the performers", () => {
@@ -248,44 +238,8 @@ describe("whoHasWhat: Visible", () => {
             ["on", TUBAS],
             ["off", GUARD],
         ]);
-        expect(idsWith(has("visible", cues, 16), ["off"])).toEqual([
-            10, 11, 12,
-        ]);
+        expect(idsOf(has("visible", cues, 16), ["off"])).toEqual([10, 11, 12]);
         expect(isSplit(has("visible", [], 8))).toBe(false);
-    });
-});
-
-describe("choiceKey: the group a chip stands for", () => {
-    it("names an Equipment choice by the value its cue stores", () => {
-        expect(choiceKey({ kind: "equipment", choice: "usual" })).toBe(OWN);
-        expect(choiceKey({ kind: "equipment", choice: "none" })).toBe(NONE);
-        expect(choiceKey({ kind: "equipment", choice: "flag" })).toBe(FLAG);
-    });
-
-    it("names a direction, an angle on one, and no group for a turn from where they are", () => {
-        expect(choiceKey({ kind: "facing", choice: { kind: "side2" } })).toBe(
-            "side2",
-        );
-        expect(
-            choiceKey({
-                kind: "facing",
-                choice: { kind: "angle", degrees: 90 },
-            }),
-        ).toBe("side2");
-        expect(
-            choiceKey({
-                kind: "facing",
-                choice: { kind: "angle", degrees: 45 },
-            }),
-        ).toBe("angle:45");
-        expect(
-            choiceKey({ kind: "facing", choice: { kind: "left" } }),
-        ).toBeNull();
-    });
-
-    it("names on and off the field", () => {
-        expect(choiceKey({ kind: "visible", on: true })).toBe("on");
-        expect(choiceKey({ kind: "visible", on: false })).toBe("off");
     });
 });
 
@@ -444,7 +398,7 @@ describe("whoHasWhat: Position and Posture (UI-36)", () => {
             [UP, [3, 4]],
         ]);
         expect(isSplit(split)).toBe(true);
-        expect(idsWith(split, [DOWN])).toEqual([1, 2]);
+        expect(idsOf(split, [DOWN])).toEqual([1, 2]);
         // Before the cue they are all on the default
         expect(groups(has("position", cues, 2, TRUMPETS))).toEqual([
             [UP, TRUMPETS],
@@ -474,8 +428,8 @@ describe("whoHasWhat: Position and Posture (UI-36)", () => {
         const split = has("position", cues, 10, GUARD);
         // The one chip counts all three: a double and a 6× are both a toss
         expect(groups(split)[0]).toEqual(["builtin:rifle.toss1", [9, 10, 11]]);
-        expect(idsWith(split, ["builtin:rifle.toss1"])).toEqual([9, 10, 11]);
-        expect(idsWith(split, ["builtin:rifle.toss2"])).toEqual([]);
+        expect(idsOf(split, ["builtin:rifle.toss1"])).toEqual([9, 10, 11]);
+        expect(idsOf(split, ["builtin:rifle.toss2"])).toEqual([]);
     });
 
     it("keeps what was there while a change is still under way", () => {
@@ -512,13 +466,6 @@ describe("whoHasWhat: Position and Posture (UI-36)", () => {
             [KNEEL, [1, 2, 3]],
             [NEUTRAL, [4]],
         ]);
-    });
-
-    it("keys a choice by its value", () => {
-        expect(choiceKey({ kind: "position", value: DOWN })).toBe(DOWN);
-        expect(
-            choiceKey({ kind: "posture", value: KNEEL, transition: 5 }),
-        ).toBe(KNEEL);
     });
 
     it("gives a field pip to whoever a cue has in something other than the usual", () => {

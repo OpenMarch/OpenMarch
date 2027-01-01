@@ -12,15 +12,16 @@ import { MAP_ALPHA, pageSpans, spanAt } from "../map";
 beforeEach(resetCues);
 
 describe("the map's pages", () => {
-    // Count c clicks on beat c + 1; a page box holds the beats in (start, end]
+    // Count c is written on beat c + 1 and covers the ruler's count after it; a page box holds
+    // the counts written from its start up to its end (UI-43)
     const beatOf = (count: number) => count + 1;
 
-    it("are the counts whose click is in each page's box, covering the whole show in order", () => {
+    it("are the counts written in each page's box, covering the whole show in order", () => {
         const spans = pageSpans(
             [
-                { start: 16, end: 32, name: "2" },
-                { start: 0, end: 16, name: "1" },
-                { start: 32, end: 40, name: "2A" },
+                { start: 17, end: 33, name: "2" },
+                { start: 1, end: 17, name: "1" },
+                { start: 33, end: 41, name: "2A" },
             ],
             beatOf,
             40,
@@ -34,7 +35,7 @@ describe("the map's pages", () => {
 
     it("fills counts no page holds with unnamed stretches of sixteen", () => {
         const spans = pageSpans(
-            [{ start: 40, end: 48, name: "1" }],
+            [{ start: 41, end: 49, name: "1" }],
             beatOf,
             60,
         );
@@ -54,8 +55,8 @@ describe("the map's pages", () => {
     it("finds the page a count is on", () => {
         const spans = pageSpans(
             [
-                { start: 0, end: 16, name: "1" },
-                { start: 16, end: 32, name: "2" },
+                { start: 1, end: 17, name: "1" },
+                { start: 17, end: 33, name: "2" },
             ],
             beatOf,
             32,
