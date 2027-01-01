@@ -7,6 +7,7 @@ import { PLACED_KINDS, placedOf, type PlacedBox } from "../placed/placedBox";
 import type { AnyToolKind, ToolEnv, ToolKind } from "../tool/toolKind";
 import type { GroupParams } from "../group/groupGeometry";
 import type { ShapeContext, XY } from "../types";
+import { gridUnit, type StepRounding } from "../tool/stepGrid";
 import { mirrorParams, mirrorPoint, type MirrorAxes } from "../tool/mirror";
 
 /**
@@ -237,29 +238,33 @@ const middle = (points: readonly XY[]): XY => {
 
 /**
  * How far a picture whose middle is `from` moves to sit on the receiving marchers: onto the
- * middle of where they stand, in whole half steps, so every spot keeps its place on the grid.
+ * middle of where they stand, in whole spots of the grid, so every spot keeps its place on the grid.
  * Nowhere for Paste exactly.
  */
 function shift(
     from: XY,
     marchers: readonly AssignMarcher[],
-    stepPx: number,
+    grid: PasteGrid,
     inPlace: boolean,
 ): XY {
     if (inPlace) return { x: 0, y: 0 };
     const to = middle(marchers.map((m) => m.at));
-    const half = stepPx / 2;
     return {
-        x: Math.round((to.x - from.x) / half) * half,
-        y: Math.round((to.y - from.y) / half) * half,
+        x: toSpot(to.x - from.x, grid, "x"),
+        y: toSpot(to.y - from.y, grid, "y"),
     };
 }
 
 const startOf = (m: AssignMarcher): XY => m.from ?? m.at;
 
-/** `v` to the nearest whole half step */
-const toHalf = (v: number, stepPx: number) =>
-    Math.round(v / (stepPx / 2)) * (stepPx / 2);
+/** The grid a paste moves by: half steps, or Coordinate Rounding's step size */
+type PasteGrid = Pick<ToolEnv, "stepPx" | "rounding">;
+
+/** `v`, a distance along `axis`, to the nearest whole number of the grid's spots */
+const toSpot = (v: number, grid: PasteGrid, axis: "x" | "y") => {
+    const unit = gridUnit(grid, axis);
+    return Math.round(v / unit) * unit;
+};
 
 const plus = (points: readonly XY[], by: XY): XY[] =>
     points.map((p) => ({ x: p.x + by.x, y: p.y + by.y }));
@@ -270,7 +275,7 @@ const FITS = 8;
 /**
  * Loose dots fitted onto receivers they don't match in number (#961): where the dots go, which
  * dots are used (fewer receivers) or which receivers take one (more). From centered on the
- * receivers, the dots move by whole half steps until the pairs that would walk least line up
+ * receivers, the dots move by whole grid spots until the pairs that would walk least line up
  * on average. So receivers already standing on some of the dots stay on them, and pasting
  * again onto the same marchers doesn't move them (simulated users saw about 5 steps a paste).
  */
@@ -278,7 +283,7 @@ function fitDots(
     copied: readonly XY[],
     marchers: readonly AssignMarcher[],
     start: XY,
-    stepPx: number,
+    grid: PasteGrid,
 ): { by: XY; spots: number[] | null; taking: number[] | null } {
     const at = marchers.map((m) => m.at);
     let by = start;
@@ -296,15 +301,17 @@ function fitDots(
             pairs = taking.map((m, spot) => [at[m]!, dots[spot]!]);
         }
         const off = {
-            x: toHalf(
+            x: toSpot(
                 pairs.reduce((sum, [a, d]) => sum + a.x - d.x, 0) /
                     pairs.length,
-                stepPx,
+                grid,
+                "x",
             ),
-            y: toHalf(
+            y: toSpot(
                 pairs.reduce((sum, [a, d]) => sum + a.y - d.y, 0) /
                     pairs.length,
-                stepPx,
+                grid,
+                "y",
             ),
         };
         if (off.x === 0 && off.y === 0) break;
@@ -342,18 +349,17 @@ export function standingOnSpots(
     return kept;
 }
 
-/** What a kind lays a pasted shape out with: the field's half-step grid, snapping on */
-function pasteEnv(stepPx: number, ctx: ShapeContext | undefined): ToolEnv {
-    const half = stepPx / 2;
+/** What a kind lays a pasted shape out with: the field's grid, snapping on */
+function pasteEnv(grid: PasteGrid, ctx: ShapeContext | undefined): ToolEnv {
     return {
-        stepPx,
+        ...grid,
         snap: true,
         constrain: false,
         gridSnap:
             ctx?.snapPoint ??
             (({ x, y }) => ({
-                x: Math.round(x / half) * half,
-                y: Math.round(y / half) * half,
+                x: toSpot(x, grid, "x"),
+                y: toSpot(y, grid, "y"),
             })),
         hitRadius: 0,
     };
@@ -370,21 +376,21 @@ function planShape(
     { kind, params: copiedParams }: { kind: AnyToolKind; params: unknown },
     copied: number,
     marchers: readonly AssignMarcher[],
-    stepPx: number,
+    grid: PasteGrid,
     inPlace: boolean,
     ctx: ShapeContext | undefined,
     mirror: PasteMirror | undefined,
 ): PastePlan {
     const n = marchers.length;
     const params =
-        kind.atCount?.(copiedParams, copied, n, pasteEnv(stepPx, ctx)) ??
+        kind.atCount?.(copiedParams, copied, n, pasteEnv(grid, ctx)) ??
         copiedParams;
     const frame = kind.frameOf(params, n);
     const spots = ctx ? kind.shape.generate(params, n, ctx) : [];
     const by = shift(
         spots.length > 0 ? middle(spots) : frame.center,
         marchers,
-        stepPx,
+        grid,
         inPlace,
     );
     const shifted =
@@ -432,6 +438,7 @@ export function planPaste({
     picture,
     marchers,
     stepPx,
+    rounding,
     inPlace: inPlaceAsked = false,
     asPositions = false,
     kinds = PLACED_KINDS,
@@ -443,6 +450,8 @@ export function planPaste({
     marchers: readonly AssignMarcher[];
     /** Field units per step on the field pasted onto */
     stepPx: number;
+    /** Coordinate Rounding's step sizes, for the grid it lands on; half steps when absent */
+    rounding?: StepRounding;
     inPlace?: boolean;
     /** A copied shape pasted as its exact positions, plain marchers with no shape */
     asPositions?: boolean;
@@ -455,6 +464,7 @@ export function planPaste({
     const inPlace = inPlaceAsked || mirror !== undefined;
     const n = marchers.length;
     if (n === 0) return null;
+    const grid: PasteGrid = { stepPx, rounding };
     const scale = stepPx / picture.stepPx;
     const sameStep = Math.abs(scale - 1) <= SAME_STEP;
     const read = readShape(picture, stepPx, kinds, asPositions);
@@ -464,7 +474,7 @@ export function planPaste({
             read,
             picture.dots.length,
             marchers,
-            stepPx,
+            grid,
             inPlace,
             ctx,
             mirror,
@@ -477,12 +487,12 @@ export function planPaste({
     const copied = mirror
         ? sized.map((p) => mirrorPoint(p, mirror.point, mirror))
         : sized;
-    const centered = shift(middle(copied), marchers, stepPx, inPlace);
+    const centered = shift(middle(copied), marchers, grid, inPlace);
     // A centered paste onto another number of marchers fits the dots onto them
     const fit =
         inPlace || n === copied.length
             ? null
-            : fitDots(copied, marchers, centered, stepPx);
+            : fitDots(copied, marchers, centered, grid);
     const dots = plus(copied, fit?.by ?? centered);
     const kind = read ? pastedGroupTool : dotsTool;
     const starts = marchers.map(startOf);

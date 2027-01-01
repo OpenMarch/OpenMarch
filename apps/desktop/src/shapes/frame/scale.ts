@@ -4,6 +4,13 @@ import { SPACING_FINE_RATE, SPACING_RATE } from "../editor/scrub";
 import { paramGlyph, type AnyToolKind, type ToolEnv } from "../tool/toolKind";
 import { pivotPoint, samePivot, type Pivot } from "./frame";
 import { settled } from "./gestures";
+import {
+    followsRounding,
+    gridUnit,
+    isOnUnit,
+    nextUnit,
+    toUnit,
+} from "../tool/stepGrid";
 import { carryPivot, pivotOf } from "./pivot";
 
 /**
@@ -104,14 +111,23 @@ const onLadder = (steps: number) =>
 
 /**
  * Which spacing drives a step that keeps the ratio (owner's rule on #489): the one on the half-step
- * ladder when only one is; otherwise the larger. Its index in `steps`.
+ * ladder (or on its grid, `units`) when only one is; otherwise the larger. Its index in `steps`.
  */
-export function ratioDriver(steps: readonly number[]): number {
+export function ratioDriver(
+    steps: readonly number[],
+    units?: readonly number[],
+): number {
     const all = steps.map((_, i) => i);
-    const on = all.filter((i) => onLadder(steps[i]!));
+    const on = all.filter((i) =>
+        units ? isOnUnit(steps[i]!, units[i]!) : onLadder(steps[i]!),
+    );
     if (on.length === 1) return on[0]!;
     return all.reduce((best, i) => (steps[i]! > steps[best]! ? i : best));
 }
+
+/** Whether every spacing is at least half a step, the closest marchers can be */
+const eachFits = (steps: readonly number[]): boolean =>
+    steps.every((s) => s >= SCALE_STEP - LADDER_EPS);
 
 /**
  * One Expand (`by` 1) or Shrink (-1) of the spacings across and deep, in steps, keeping their
@@ -119,12 +135,19 @@ export function ratioDriver(steps: readonly number[]): number {
  * that way (from off the ladder it rounds on to it: 3.2 → 3.5 or 3) and the other follows in
  * proportion, so equal spacings both go to the same next half step (1.3 → 1.5 or 1; owner). Null
  * when a spacing would go under half a step.
+ *
+ * With `units`, each spacing's grid from Coordinate Rounding in steps, every one of them lands on
+ * its grid, so the ratio is as near as the grid allows ({@link expandOnGrid}), stopping where
+ * `fits` says the result is too small.
  */
 export function expandStep(
     steps: readonly number[],
     by: -1 | 1,
+    units?: readonly number[],
+    fits = eachFits,
 ): number[] | null {
     if (steps.length === 0) return null;
+    if (units) return expandOnGrid(steps, by, units, fits);
     const i = ratioDriver(steps);
     const from = steps[i]!;
     const to = onLadder(from)
@@ -134,14 +157,38 @@ export function expandStep(
     const next = steps.map((s, j) =>
         j === i || Math.abs(s - from) < LADDER_EPS ? to : (s * to) / from,
     );
-    return next.every((s) => s >= SCALE_STEP - LADDER_EPS) ? next : null;
+    return eachFits(next) ? next : null;
+}
+
+/**
+ * {@link expandStep} on the grid Coordinate Rounding sets: the larger spacing (or the only one on
+ * its grid) goes to its next spot that way and the others to the spot nearest their share of it,
+ * never the other way, and never to nought.
+ */
+function expandOnGrid(
+    steps: readonly number[],
+    by: -1 | 1,
+    units: readonly number[],
+    fits: (steps: readonly number[]) => boolean,
+): number[] | null {
+    const i = ratioDriver(steps, units);
+    const from = steps[i]!;
+    const to = nextUnit(from, units[i]!, by);
+    const next = steps.map((s, j) => {
+        const unit = units[j]!;
+        if (j === i) return to;
+        const near = toUnit((s * to) / from, unit, unit);
+        return (near - s) * by < -LADDER_EPS ? nextUnit(s, unit, by) : near;
+    });
+    return next.every((s) => s > LADDER_EPS) && fits(next) ? next : null;
 }
 
 /**
  * The shape one Expand (`by` 1) or Shrink (-1) scales to, around `pivot`, keeping its across:deep
  * ratio (#489, `expandStep`); null where it can't go. An interval kind's spacings take the step
- * (one or two of them: a single file, a circle and a spread have one); a footprint kind's size
- * does. Counts never change.
+ * (one or two of them: a single file, a circle and a spread have one), unless the kind steps
+ * itself (`ToolKind.expand`: an Outline circle's radius, #1627); a footprint kind's size does.
+ * Counts never change.
  */
 export function scaleKeepingRatio(
     kind: AnyToolKind,
@@ -151,8 +198,23 @@ export function scaleKeepingRatio(
     pivot: Pivot,
     env: ToolEnv,
 ): unknown {
-    return scaledBy(kind, params, n, pivot, env, (steps) =>
-        expandStep(steps, by),
+    const own = kind.expand?.(params, n, by, {
+        ...env,
+        ratioLocked: false,
+        pivot,
+    });
+    if (own !== undefined)
+        return own === null || own === params
+            ? null
+            : landed(
+                  kind,
+                  params,
+                  keepPivot(kind, params, carryPivot(params, own), n, pivot),
+                  n,
+                  env,
+              );
+    return scaledBy(kind, params, n, pivot, env, (steps, units) =>
+        expandStep(steps, by, units),
     );
 }
 
@@ -206,6 +268,30 @@ export function scrubKeepingRatio(
     return params;
 }
 
+/**
+ * `after`, scaled from `before` with its pivot kept, back on the grid Coordinate Rounding sets
+ * ({@link ToolKind.land}); as it is with none
+ */
+function landed(
+    kind: AnyToolKind,
+    before: unknown,
+    after: unknown,
+    n: number,
+    env: ToolEnv,
+): unknown {
+    if (!followsRounding(env) || !kind.land) return after;
+    return carryPivot(after, kind.land(before, after, n, env));
+}
+
+/**
+ * How a scaling changes the spacings (or sizes), in steps; `units` is each one's grid with
+ * Coordinate Rounding on
+ */
+type Change = (
+    steps: readonly number[],
+    units?: readonly number[],
+) => readonly number[] | null;
+
 /** The shape with its spacings (or size) changed by `change`, the pivot kept where it was */
 function scaledBy(
     kind: AnyToolKind,
@@ -213,7 +299,7 @@ function scaledBy(
     n: number,
     pivot: Pivot,
     env: ToolEnv,
-    change: (steps: readonly number[]) => readonly number[] | null,
+    change: Change,
 ): unknown {
     // Each spacing is set exactly as worked out: the ratio lock doesn't move the other
     const plain: ToolEnv = { ...env, ratioLocked: false, pivot };
@@ -222,7 +308,13 @@ function scaledBy(
             ? withSpacings(kind, params, n, plain, change)
             : withSizes(kind, params, n, plain, change);
     if (scaled === null || scaled === params) return null;
-    return keepPivot(kind, params, carryPivot(params, scaled), n, pivot);
+    return landed(
+        kind,
+        params,
+        keepPivot(kind, params, carryPivot(params, scaled), n, pivot),
+        n,
+        env,
+    );
 }
 
 /** An interval kind with the spacings it shows changed by `change`; null where one can't be */
@@ -231,13 +323,22 @@ function withSpacings(
     params: unknown,
     n: number,
     env: ToolEnv,
-    change: (steps: readonly number[]) => readonly number[] | null,
+    change: Change,
 ): unknown {
     const spacings = kind.params.filter(
         (p) => p.interval && p.value && p.set && (p.shown?.(params, n) ?? true),
     );
     if (spacings.length === 0) return null;
-    const next = change(spacings.map((p) => p.value!(params, n, env.stepPx)));
+    const next = change(
+        spacings.map((p) => p.value!(params, n, env.stepPx)),
+        followsRounding(env)
+            ? spacings.map(
+                  (p) =>
+                      (p.unitOf?.(params, n, env) ?? gridUnit(env)) /
+                      env.stepPx,
+              )
+            : undefined,
+    );
     if (next === null) return null;
     let out: unknown = params;
     for (const [i, param] of spacings.entries()) {
@@ -253,14 +354,19 @@ function withSizes(
     params: unknown,
     n: number,
     env: ToolEnv,
-    change: (steps: readonly number[]) => readonly number[] | null,
+    change: Change,
 ): unknown {
     if (!kind.withSize) return null;
     const frame = kind.frameOf(params, n);
     const halves = [frame.halfWidth, frame.halfDepth];
     const sized = halves.filter((h) => h > 1e-9);
     if (sized.length === 0) return null;
-    const next = change(sized.map((h) => (2 * h) / env.stepPx));
+    const next = change(
+        sized.map((h) => (2 * h) / env.stepPx),
+        followsRounding(env)
+            ? sized.map(() => gridUnit(env) / env.stepPx)
+            : undefined,
+    );
     if (next === null) return null;
     let i = 0;
     const [halfWidth, halfDepth] = halves.map((h) =>

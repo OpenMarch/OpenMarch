@@ -172,10 +172,13 @@ export function pasteFormation(
               deep: false,
           }
         : undefined;
+    const env = toolEnvFor(field);
     const plan = planPaste({
         picture,
         marchers: marchersOnField(field, ids),
         stepPx: field.fieldProperties.pixelsPerStep,
+        // With the Snap toggle off a paste moves by half steps, whatever the rounding
+        rounding: env.snap ? env.rounding : undefined,
         inPlace,
         asPositions: useCopiedPictureStore.getState().pasteAs === "positions",
         ctx: shapeContextFor(field),

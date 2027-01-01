@@ -16,7 +16,8 @@ ordinary positions it writes.
   history, who goes where); `toolKind.ts` is the kind contract; `shapeTools.ts` lists the kinds
   that can be drawn; `shapeToolStore.ts` holds the open shape; `useShapeToolActions.ts` has
   `placeShape`; `shapeMoment.ts` ties an open shape to its edit window; `selectionGate.ts` is the
-  one home of "Select marchers first"; `ShapesTab.tsx` and `FavoritesRing.tsx` are ways in.
+  one home of "Select marchers first"; `stepGrid.ts` is the grid shapes snap to (Coordinate
+  Rounding's step sizes, half steps on an axis with none), so snap through it, never `stepPx / 2`; `ShapesTab.tsx` and `FavoritesRing.tsx` are ways in.
 - `box/`, `circle/`, `line/`: the drawable kinds (`boxTool`, `circleTool`, `lineTool`) and their
   geometry. The Line's frame follows from its points, so it checks its own recipes (`readable`)
   and declares its spacing menu as a kind choice (`ToolChoice`, shown by `editor/ChoiceMenu.tsx`).

@@ -87,9 +87,7 @@ describe("dragging a number", () => {
             fromCenter: false,
         });
         const env = toolEnvFor(field, move.roles);
-        expect(spacingRate(env.snap, move.axis)).toMatchObject(
-            SPACING_FINE_RATE,
-        );
+        expect(spacingRate(env, move.axis)).toMatchObject(SPACING_FINE_RATE);
     });
 
     it("goes in hundredths of a step on a spacing with the Snap toggle off, no key held", () => {
@@ -102,9 +100,7 @@ describe("dragging a number", () => {
         const move = lastMove(onScrub);
         expect(move.roles.fine).toBe(false);
         const env = toolEnvFor(field, move.roles);
-        expect(spacingRate(env.snap, move.axis)).toMatchObject(
-            SPACING_FINE_RATE,
-        );
+        expect(spacingRate(env, move.axis)).toMatchObject(SPACING_FINE_RATE);
     });
 
     it("isn't fine with Alt, and $mod is constrain", () => {

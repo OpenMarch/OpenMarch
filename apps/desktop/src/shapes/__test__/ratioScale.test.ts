@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { boxTool } from "../box/boxTool";
 import { boxFrame, type BoxParams } from "../box/boxGeometry";
 import { circleTool } from "../circle/circleTool";
+import {
+    intervalFor,
+    radiusOf,
+    steppedCircle,
+    type CircleParams,
+} from "../circle/circleGeometry";
 import { pivotPoint, type PivotKey } from "../frame/frame";
 import {
     expandStep,
@@ -218,15 +224,105 @@ describe("expanding and shrinking the box", () => {
 });
 
 describe("expanding a circle", () => {
-    it("moves its one interval to the next half step", () => {
-        const N = 8;
+    const N = 8;
+    const radiusSteps = (p: unknown) => radiusOf(p as CircleParams, N) / STEP;
+    const onHalfSteps = (v: number) =>
+        Math.abs(v * 2 - Math.round(v * 2)) < 1e-9;
+
+    it("moves an Outline circle's radius half a step, around its center (#1627)", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 40, y: 0 });
+        expect(radiusSteps(t.params)).toBeCloseTo(4, 9);
+        const bigger = scaleKeepingRatio(
+            circleTool,
+            t.params,
+            N,
+            1,
+            "c",
+            env(),
+        );
+        expect(radiusSteps(bigger)).toBeCloseTo(4.5, 9);
+        const smaller = scaleKeepingRatio(
+            circleTool,
+            t.params,
+            N,
+            -1,
+            "c",
+            env(),
+        );
+        expect(radiusSteps(smaller)).toBeCloseTo(3.5, 9);
+        const center = circleTool.frameOf(t.params, N).center;
+        expect(near(circleTool.frameOf(bigger, N).center, center)).toBe(true);
+    });
+
+    it("puts a radius that was off the grid back on it", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 40, y: 0 });
+        const [interval] = circleTool.params;
+        // A typed interval keeps the radius wherever it puts it
+        const p = interval!.set!(t.params, N, 2.2, env())!;
+        expect(onHalfSteps(radiusSteps(p))).toBe(false);
+        for (const by of [1, -1] as const) {
+            const next = scaleKeepingRatio(circleTool, p, N, by, "c", env());
+            expect(onHalfSteps(radiusSteps(next))).toBe(true);
+            expect(Math.sign(radiusSteps(next) - radiusSteps(p))).toBe(by);
+        }
+    });
+
+    it("goes to the next half step from a radius off the grid, skipping none", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 40, y: 0 });
+        const at = (r: number) => ({
+            ...(t.params as CircleParams),
+            interval: intervalFor(r * STEP, N),
+        });
+        const to = (r: number, by: -1 | 1) =>
+            radiusSteps(
+                scaleKeepingRatio(circleTool, at(r), N, by, "c", env()),
+            );
+        for (const r of [11.59, 11.8]) {
+            expect(to(r, 1)).toBeCloseTo(12, 9);
+            expect(to(r, -1)).toBeCloseTo(11.5, 9);
+        }
+    });
+
+    it("never grows on a Shrink: it stops at the least interval", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 10, y: 0 });
+        const least = scaleKeepingRatio(
+            circleTool,
+            t.params,
+            N,
+            -1,
+            "c",
+            env(),
+        );
+        const [interval] = circleTool.params;
+        expect(interval!.value!(least, N, STEP)).toBeCloseTo(0.5, 9);
+        expect(
+            scaleKeepingRatio(circleTool, least, N, -1, "c", env()),
+        ).toBeNull();
+
+        // Two marchers half a step apart: the least radius on the grid is bigger than theirs
+        const two = drawn(circleTool, 2, { x: 0, y: 0 }, { x: 40, y: 0 });
+        const tiny = interval!.set!(two.params, 2, 0.5, env())!;
+        expect(
+            scaleKeepingRatio(circleTool, tiny, 2, -1, "c", env()),
+        ).toBeNull();
+        expect(steppedCircle(tiny as CircleParams, 2, -STEP / 2, env())).toBe(
+            tiny,
+        );
+    });
+
+    it("with snapping off, still moves the interval to the next half step", () => {
         const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 40, y: 0 });
         const [interval] = circleTool.params;
         const p = interval!.set!(t.params, N, 2.2, env())!;
-        const bigger = scaleKeepingRatio(circleTool, p, N, 1, "c", env());
+        const bigger = scaleKeepingRatio(
+            circleTool,
+            p,
+            N,
+            1,
+            "c",
+            env({ snap: false }),
+        );
         expect(interval!.value!(bigger, N, STEP)).toBe(2.5);
-        const center = circleTool.frameOf(p, N).center;
-        expect(near(circleTool.frameOf(bigger, N).center, center)).toBe(true);
     });
 });
 

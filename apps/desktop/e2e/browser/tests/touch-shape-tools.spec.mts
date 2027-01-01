@@ -208,8 +208,20 @@ test("a finger taps a line's points: Undo point takes one back, Finish ends it, 
     const drawn = (await shapeOverlay(page))!;
     expect(drawn.handles).toHaveLength(2);
     const end = drawn.handles.reduce((p, q) => (q.x > p.x ? q : p));
-    expect(Math.abs(end.x - b.x)).toBeLessThan(15);
+    // Rounding to whole steps (this file's setting), its marchers are a whole
+    // number of steps apart, so it ends within half a run of the tap
+    const grid = await fieldGrid(show);
+    const scale = await canvasScale(page);
+    const step = grid.pixelsPerStep * scale;
+    const halfRun = ((drawn.spots.length - 1) * step) / 2;
+    expect(Math.abs(end.x - b.x)).toBeLessThanOrEqual(halfRun + step / 2 + 1);
     expect(Math.abs(end.y - b.y)).toBeLessThan(15);
+    const xs = drawn.spots.map((s) => s.x).sort((p, q) => p - q);
+    for (const [i, x] of xs.slice(1).entries()) {
+        const steps = (x - xs[i]!) / grid.pixelsPerStep;
+        expect(steps).toBeGreaterThan(0.5);
+        expect(Math.abs(steps - Math.round(steps))).toBeLessThan(0.01);
+    }
 
     // A finger 15 px off the right end, below and right of it, still takes it
     // (a mouse reaches 10). The point keeps the finger's offset from the
@@ -218,11 +230,7 @@ test("a finger taps a line's points: Undo point takes one back, Finish ends it, 
     // so the line's length moves in runs of (marchers - 1) steps: the end
     // lands within half a run of where the drag took it, and stays level with
     // A, where a point on the finger would tilt the line 11 px down
-    const grid = await fieldGrid(show);
-    const scale = await canvasScale(page);
-    const step = grid.pixelsPerStep * scale;
     const by = 4 * step;
-    const halfRun = ((drawn.spots.length - 1) * step) / 2;
     const from = { x: end.x + 10, y: end.y + 11 };
     const to = { x: from.x + by, y: from.y };
     await touchDrag(page, from, to, { steps: 12 });

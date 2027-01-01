@@ -60,8 +60,8 @@ export function keepMirrorPoint(
 /**
  * Where Paste mirrored opens its mirror point (pure): `last`, the point last used, while the copy
  * mirrored side to side through it stays on the field; otherwise on the 50 (`centerX`) level with
- * the copy, between it and its mirror image. Through `snap`, so the mirrored spots land on the
- * half-step grid too.
+ * the copy, between it and its mirror image. Exactly on the 50, even where Coordinate Rounding's
+ * grid leaves it out; front to back it's put on the grid by `snap`.
  */
 export function startingMirrorPoint({
     last,
@@ -89,8 +89,7 @@ export function startingMirrorPoint({
     )
         return last;
     const ys = copied.map((p) => p.y);
-    return snap({
-        x: centerX,
-        y: ys.length > 0 ? (Math.min(...ys) + Math.max(...ys)) / 2 : height / 2,
-    });
+    const y =
+        ys.length > 0 ? (Math.min(...ys) + Math.max(...ys)) / 2 : height / 2;
+    return { x: centerX, y: snap({ x: centerX, y }).y };
 }

@@ -1,4 +1,6 @@
 import type { Roles } from "@/input/modifierRoles";
+import { gridUnit } from "../tool/stepGrid";
+import type { ToolEnv } from "../tool/toolKind";
 
 /**
  * The floating editor's numbers, which you type or drag (08-shape-system-ux.md, "Numbers you can
@@ -33,10 +35,20 @@ export interface ScrubRate {
 export const SPACING_RATE = { px: 8, step: 0.5 } as const;
 export const SPACING_FINE_RATE = { px: 1, step: 0.01 } as const;
 
-/** The spacing drag's rate: half steps, or with `snap` off (`fine`, or the Snap toggle) hundredths */
-export const spacingRate = (snap: boolean, axis: ScrubAxis): ScrubRate => ({
+/**
+ * The spacing drag's rate: one spot of the grid (`unit`, in field units; the coarser axis's when
+ * absent), so half steps with no rounding, or with snapping off (`fine`, or the Snap toggle)
+ * hundredths
+ */
+export const spacingRate = (
+    env: Pick<ToolEnv, "snap" | "stepPx" | "rounding">,
+    axis: ScrubAxis,
+    unit = gridUnit(env),
+): ScrubRate => ({
     axis,
-    ...(snap ? SPACING_RATE : SPACING_FINE_RATE),
+    ...(env.snap
+        ? { px: SPACING_RATE.px, step: unit / env.stepPx }
+        : SPACING_FINE_RATE),
 });
 /** Counts (how many across or deep): one per 16 px */
 export const COUNT_RATE = { px: 16, step: 1 } as const;

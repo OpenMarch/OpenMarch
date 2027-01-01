@@ -338,16 +338,13 @@ export function ScrubNumber({
         <span ref={wrapper} data-scrub-number>
             {onSnap && (
                 <Tip
-                    label={tolgee.t(
-                        "shapes.edit.snapTip",
-                        "Snap to the nearest half step",
-                    )}
+                    label={tolgee.t("shapes.edit.snapTip", "Snap to the grid")}
                 >
                     <button
                         type="button"
                         aria-label={tolgee.t(
                             "shapes.edit.snapLabel",
-                            "{label}: snap to the nearest half step",
+                            "{label}: snap to the grid",
                             { label },
                         )}
                         data-testid={testId && `${testId}-snap`}

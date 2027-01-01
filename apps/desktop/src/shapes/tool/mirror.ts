@@ -90,9 +90,10 @@ export function pointAfterMove(mirror: Mirror, by: XY): XY {
 
 /**
  * Where a dragged mirror point lands: on a marcher within reach, else on each axis onto one of
- * the field's lines within pull (a yard line, a hash, a sideline), else on the half-step grid.
- * `fine` leaves the grid out but keeps the lines and marchers; the Snap toggle off leaves it
- * where the pointer is.
+ * the field's lines within pull (a yard line, a hash, a sideline), else on the grid shapes snap
+ * to. The lines pull whatever Coordinate Rounding is, whose grid can leave out the 50. `fine`
+ * leaves the grid out but keeps the lines and marchers; the Snap toggle off leaves it where the
+ * pointer is.
  */
 export function snapMirrorPoint(at: XY, env: ToolEnv): XY {
     if (env.pull === false && !env.snap) return at;
@@ -116,9 +117,10 @@ export function snapMirrorPoint(at: XY, env: ToolEnv): XY {
                 found = line;
         return found;
     };
+    const lines = env.allLines ?? env.fieldLines;
     return {
-        x: nearest(at.x, env.fieldLines?.x) ?? grid.x,
-        y: nearest(at.y, env.fieldLines?.y) ?? grid.y,
+        x: nearest(at.x, lines?.x) ?? grid.x,
+        y: nearest(at.y, lines?.y) ?? grid.y,
     };
 }
 

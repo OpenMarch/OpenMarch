@@ -213,7 +213,7 @@ export function withGroupInterval(
 }
 
 /**
- * The group moved by `delta`; with snapping on, its first spot lands on the half-step grid, so a
+ * The group moved by `delta`; with snapping on, its first spot lands on the grid, so a
  * group whose marchers were on the grid stays on it (its center usually isn't)
  */
 export function moveGroup(

@@ -24,6 +24,14 @@ import {
     type OutlineSides,
 } from "../distribute/outline";
 import type { ToolEnv } from "../tool/toolKind";
+import {
+    backToGrid,
+    breakTies,
+    gridUnit,
+    inShapeAxes,
+    isOnUnit,
+    toUnit,
+} from "../tool/stepGrid";
 import { pivotOf } from "../frame/pivot";
 import {
     fieldToFrame,
@@ -369,11 +377,12 @@ export function filesIn(
     env: ToolEnv,
 ): BoxParams {
     const { spreadAspect: _aspect, ...flat } = next;
+    const own = inShapeAxes(env, next.rotation);
     const fit = (files: number) => {
         const p = withFileCount(flat, files);
         const { across: a, deep: b } = boxBlock(p, n);
-        const across = a > 1 ? snapInterval(width / (a - 1), env) : p.across;
-        const deep = b > 1 ? snapInterval(depth / (b - 1), env) : p.deep;
+        const across = spread(width, a, own, "x") ?? p.across;
+        const deep = spread(depth, b, own, "y") ?? p.deep;
         return {
             params: { ...p, across, deep },
             off:
@@ -457,10 +466,17 @@ export const halfStep = (env: ToolEnv): number => env.stepPx / 2;
 const TYPED_PER_STEP = 600;
 
 /**
- * An interval as drawn, stretched or typed: half steps, hundredths of a step with fine (spec #344,
- * #411), or as typed (`typed`: 1/600 of a step, so 1⅔ stays exact, #423); never under half a step
+ * An interval as drawn, stretched or typed: on the grid (Coordinate Rounding's step size, else
+ * half steps; `unit`, in field units, is the coarser axis's unless given), hundredths of a step
+ * with fine (spec #344, #411), or as typed (`typed`: 1/600 of a step, so 1⅔ stays exact, #423);
+ * never under half a step
  */
-export function snapInterval(v: number, env: ToolEnv, typed = false): number {
+export function snapInterval(
+    v: number,
+    env: ToolEnv,
+    typed = false,
+    unit = gridUnit(env),
+): number {
     const half = halfStep(env);
     if (typed)
         return Math.max(
@@ -469,8 +485,9 @@ export function snapInterval(v: number, env: ToolEnv, typed = false): number {
             (Math.round((v / env.stepPx) * TYPED_PER_STEP) * env.stepPx) /
                 TYPED_PER_STEP,
         );
-    const unit = env.snap ? half : env.stepPx / 100;
-    return Math.max(half, Math.round(v / unit) * unit);
+    if (env.snap) return toUnit(v, unit, half);
+    const hundredth = env.stepPx / 100;
+    return Math.max(half, Math.round(v / hundredth) * hundredth);
 }
 
 /**
@@ -553,7 +570,7 @@ export function snapToGrid(
         y: -frame.halfDepth,
     });
     const snapped = tie
-        ? breakTies(first, env.gridSnap(first), tie, halfStep(env))
+        ? breakTies(first, env.gridSnap(first), tie, env)
         : env.gridSnap(first);
     return {
         ...p,
@@ -565,17 +582,16 @@ export function snapToGrid(
 }
 
 /**
- * The box's own axes (x across, y deep) on which its marchers aren't a whole number of half steps
- * apart, so snapping its corner would shift them off where they were (#423). A single file or
+ * The box's own axes (x across, y deep) on which its marchers aren't a whole number of grid spots
+ * (half steps, or Coordinate Rounding's) apart, so snapping its corner would shift them off where they were (#423). A single file or
  * rank has nothing apart.
  */
-function offHalfSteps(p: BoxParams, n: number, env: ToolEnv): HeldAxes {
+function offGridAxes(p: BoxParams, n: number, env: ToolEnv): HeldAxes {
     const { files, ranks } = spanOf(p, n);
-    const off = (count: number, interval: number) => {
-        const halves = interval / halfStep(env);
-        return count > 1 && Math.abs(halves - Math.round(halves)) > 1e-6;
-    };
-    return { x: off(files, p.across), y: off(ranks, p.deep) };
+    const own = inShapeAxes(env, p.rotation);
+    const off = (count: number, interval: number, axis: "x" | "y") =>
+        count > 1 && !isOnUnit(interval, gridUnit(own, axis));
+    return { x: off(files, p.across, "x"), y: off(ranks, p.deep, "y") };
 }
 
 /** Axes of the box's own (x across, y deep) as the field's, for a box square to the field */
@@ -585,21 +601,6 @@ function toFieldAxes(p: BoxParams, n: number, own: HeldAxes): HeldAxes {
     const u = frameToField(frame, { x: 1, y: 0 });
     const acrossIsX = Math.abs(u.x - o.x) >= Math.abs(u.y - o.y);
     return acrossIsX ? own : { x: own.y, y: own.x };
-}
-
-/**
- * `snapped`, the grid point the field rounded `at` to, with each axis where `at` was exactly
- * between two grid points taken the way `tie` points instead (left alone where `tie` is 0)
- */
-function breakTies(at: XY, snapped: XY, tie: XY, unit: number): XY {
-    const axis = (a: number, s: number, t: number) => {
-        const d = a - s;
-        if (t === 0 || Math.abs(Math.abs(d) - unit / 2) > 1e-6) return s;
-        const other = s + 2 * d;
-        // The candidate on `t`'s side of `at`
-        return Math.sign(other - a) === Math.sign(t) ? other : s;
-    };
-    return { x: axis(at.x, snapped.x, tie.x), y: axis(at.y, snapped.y, tie.y) };
 }
 
 /**
@@ -666,7 +667,7 @@ function boxFrom(
             y: anchor.y + (grow.y * (span.ranks - 1) * deep) / 2,
         },
     };
-    return snapToGrid(box, n, env, tie, held ?? offHalfSteps(box, n, env));
+    return snapToGrid(box, n, env, tie, held ?? offGridAxes(box, n, env));
 }
 
 const signOf = (v: number) => (v < 0 ? -1 : 1);
@@ -679,10 +680,17 @@ function equalized(across: number, deep: number, env: ToolEnv) {
 
 /**
  * The interval that spreads `count` marchers across `extent`, edge to edge, or undefined for a
- * single marcher, which has no interval on that axis
+ * single marcher, which has no interval on that axis (`axis`, the box's own as `env` has them)
  */
-const spread = (extent: number, count: number, env: ToolEnv) =>
-    count > 1 ? snapInterval(extent / (count - 1), env) : undefined;
+const spread = (
+    extent: number,
+    count: number,
+    env: ToolEnv,
+    axis: "x" | "y",
+) =>
+    count > 1
+        ? snapInterval(extent / (count - 1), env, false, gridUnit(env, axis))
+        : undefined;
 
 /**
  * The layout a `width` × `depth` drag draws for `n` (#387): the layout this drag drew a moment
@@ -800,8 +808,9 @@ export function boxInFrame(
     const width = 2 * frame.halfWidth;
     const depth = 2 * frame.halfDepth;
     const drawn = drawnLayout(width, depth, n, env);
-    const a = spread(width, drawn.block.across, env);
-    const d = spread(depth, drawn.block.deep, env);
+    const own = inShapeAxes(env, frame.rotation);
+    const a = spread(width, drawn.block.across, own, "x");
+    const d = spread(depth, drawn.block.deep, own, "y");
     const across = a ?? d ?? snapInterval(Math.max(width, depth), env);
     const box: BoxParams = {
         center: frame.center,
@@ -844,11 +853,13 @@ export function drawBox(
             reachOf(env) * Math.abs(to.x - corner.x),
             drawn.block.across,
             env,
+            "x",
         ),
         y: spread(
             reachOf(env) * Math.abs(to.y - corner.y),
             drawn.block.deep,
             env,
+            "y",
         ),
     };
     const pull = pullEdges(
@@ -971,13 +982,13 @@ export function stretchBox(
             base,
             n,
             env,
-            (flat) =>
+            (flat, flatEnv) =>
                 reshapeSpread(
                     flat,
                     n,
                     key,
                     fieldToFrame(boxFrame(base, n), to),
-                    env,
+                    flatEnv,
                 ),
             // The opposite side stays exactly where it was: the center isn't snapped that way
             () => ({
@@ -1026,31 +1037,16 @@ export function stretchBox(
         // marchers aren't half steps apart (#423). From the center nothing is held on the half
         // steps: the marchers go on the grid, at most a quarter step off the center.
         (out) => {
-            const off = offHalfSteps(out, n, env);
+            // `out` is in the box's own axes, not turned
+            const off = offGridAxes(out, n, inShapeAxes(env, base.rotation));
             const fixed = !env.fromCenter;
             return {
                 x: (fixed && movesX) || off.x,
                 y: (fixed && movesY) || off.y,
             };
         },
-        env.fromCenter ? backToGrid(base, env) : undefined,
+        env.fromCenter ? backToGrid(base.center, env) : undefined,
     );
-}
-
-/**
- * Which way a resize about the center moves a box whose marchers land exactly between two grid
- * spots: with its center a quarter step off the grid already, back to the grid spot the field's
- * rounding doesn't take it to, so each such center pairs with one spot and resizing again and
- * again doesn't walk the box away; with its center on the grid, the field's rounding (0)
- */
-function backToGrid(p: BoxParams, env: ToolEnv): XY {
-    const snapped = env.gridSnap(p.center);
-    const axis = (d: number) =>
-        Math.abs(Math.abs(d) - halfStep(env) / 2) < 1e-6 ? Math.sign(d) : 0;
-    return {
-        x: axis(p.center.x - snapped.x),
-        y: axis(p.center.y - snapped.y),
-    };
 }
 
 /**
@@ -1082,7 +1078,11 @@ function inBoxAxes(
     const lines = env.fieldLines;
     const out = change(
         flat,
-        { ...env, gridSnap: (p) => p, fieldLines: undefined },
+        {
+            ...inShapeAxes(env, base.rotation),
+            gridSnap: (p) => p,
+            fieldLines: undefined,
+        },
         lines && { lines, toField: (p) => frameToField(frame, p) },
     );
     const placed: BoxParams = {
@@ -1156,8 +1156,8 @@ function stretchSquare(
     // A moving corner lands on a field line near the pointer, at any turn (#425, #446), or the
     // interval steps by halves
     const ladder = {
-        x: movesX ? spread(extent("x"), across0, env) : undefined,
-        y: movesY ? spread(extent("y"), ranks, env) : undefined,
+        x: movesX ? spread(extent("x"), across0, env, "x") : undefined,
+        y: movesY ? spread(extent("y"), ranks, env, "y") : undefined,
     };
     const pull = pullEdges(
         movesX
@@ -1238,12 +1238,12 @@ function reshapeSpread(
         env,
     );
     const least = halfStep(env);
-    const side = (v: number) =>
-        Math.max(least, env.snap ? Math.round(v / least) * least : v);
+    const side = (v: number, axis: "x" | "y") =>
+        env.snap ? toUnit(v, gridUnit(env, axis), least) : Math.max(least, v);
     const w0 = 2 * frame.halfWidth;
     const d0 = 2 * frame.halfDepth;
-    let width = movesX ? side(reachOf(env) * Math.abs(to.x - at.x)) : w0;
-    let depth = movesY ? side(reachOf(env) * Math.abs(to.y - at.y)) : d0;
+    let width = movesX ? side(reachOf(env) * Math.abs(to.x - at.x), "x") : w0;
+    let depth = movesY ? side(reachOf(env) * Math.abs(to.y - at.y), "y") : d0;
     // The handle stops where the interval would go under half a step, as at the least size
     const d = boxDistribution(base);
     if (d.mode !== "spread") throw new Error("Not a spread");
@@ -1323,16 +1323,20 @@ export function keepRatio(
             : acrossLeads
               ? typed.across
               : typed.deep;
-    const follow = (v: number) =>
-        Math.abs(ratio - 1) < 1e-9 ? v : snapInterval(v, env, exact);
+    // A square box's two are the same where the grid is the same both ways
+    const same =
+        Math.abs(ratio - 1) < 1e-9 &&
+        (!env.snap || gridUnit(env, "x") === gridUnit(env, "y"));
+    const follow = (v: number, axis: "x" | "y") =>
+        same ? v : snapInterval(v, env, exact, gridUnit(env, axis));
     return acrossLeads
-        ? { across, deep: follow(across * ratio) }
-        : { across: follow(deep / ratio), deep };
+        ? { across, deep: follow(across * ratio, "y") }
+        : { across: follow(deep / ratio, "x"), deep };
 }
 
 /**
  * The box moved by `delta`, its marchers back on the grid. A box turned off the field's axes
- * can't stand on the grid, so it moves by whole half steps instead.
+ * can't stand on the grid, so it moves by whole grid spots instead.
  */
 export function moveBox(
     base: BoxParams,
@@ -1343,8 +1347,8 @@ export function moveBox(
     const by =
         env.snap && !squareToField(base.rotation)
             ? {
-                  x: Math.round(delta.x / halfStep(env)) * halfStep(env),
-                  y: Math.round(delta.y / halfStep(env)) * halfStep(env),
+                  x: toUnit(delta.x, gridUnit(env, "x"), -Infinity),
+                  y: toUnit(delta.y, gridUnit(env, "y"), -Infinity),
               }
             : delta;
     return snapToGrid(
@@ -1425,7 +1429,7 @@ export function grownFromPivot(
         n,
         env,
         growthBias(before, moved, n),
-        toFieldAxes(moved, n, offHalfSteps(moved, n, env)),
+        toFieldAxes(moved, n, offGridAxes(moved, n, env)),
     );
 }
 
@@ -1497,3 +1501,23 @@ export function onField(p: BoxParams, spots: number) {
         deepKey: (swap ? "across" : "deep") as "across" | "deep",
     };
 }
+
+/**
+ * `after`, `before` scaled about its pivot, moved the little it takes to put its marchers back on
+ * the grid ({@link snapToGrid}); a spread, which has none on its corners, stays where it is
+ */
+export const landBox = (
+    before: BoxParams,
+    after: BoxParams,
+    n: number,
+    env: ToolEnv,
+): BoxParams =>
+    isSpread(after)
+        ? after
+        : snapToGrid(
+              after,
+              n,
+              env,
+              backToGrid(before.center, env),
+              toFieldAxes(after, n, offGridAxes(after, n, env)),
+          );

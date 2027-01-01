@@ -14,7 +14,8 @@ import type { FieldLines, ToolEnv } from "./toolKind";
 import { useLastLayoutStore } from "./lastLayout";
 import type { Roles } from "@/input/modifierRoles";
 import type { NudgeArgs } from "@/shortcuts/definitions";
-import { isSnapOn } from "@/stores/UiSettingsStore";
+import { isSnapOn, useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { stepRoundingOf, type StepRounding } from "./stepGrid";
 import {
     thresholdsFor,
     type PointerKind,
@@ -46,10 +47,41 @@ const fieldLinesOf = (fieldProperties: FieldProperties): FieldLines => {
     return lines;
 };
 
-/** Marchers drawn by the shape tool stand on half steps from where the drawn step grid starts */
-const HALF_STEP_ROUNDING = {
-    coordinateRounding: { nearestXSteps: 0.5, nearestYSteps: 0.5 },
-} as const;
+/**
+ * The rounding a shape's spots stand on: Coordinate Rounding's step size and offset on each axis
+ * that has one, else half steps from where the drawn step grid starts
+ */
+function gridRounding(
+    rounding: UiSettings["coordinateRounding"],
+    set: StepRounding | undefined,
+): NonNullable<UiSettings["coordinateRounding"]> {
+    return {
+        ...(set?.x
+            ? {
+                  nearestXSteps: rounding?.nearestXSteps,
+                  referencePointX: rounding?.referencePointX,
+              }
+            : { nearestXSteps: 0.5 }),
+        ...(set?.y
+            ? {
+                  nearestYSteps: rounding?.nearestYSteps,
+                  referencePointY: rounding?.referencePointY,
+              }
+            : { nearestYSteps: 0.5 }),
+    };
+}
+
+/** The lines that pull: none on an axis Coordinate Rounding decides, as for dragged marchers */
+const pullingLines = (
+    lines: FieldLines,
+    rounding: StepRounding | undefined,
+): FieldLines =>
+    rounding
+        ? {
+              x: rounding.x ? [] : lines.x,
+              y: rounding.y ? [] : lines.y,
+          }
+        : lines;
 
 /** No role held: what a change from outside a drag (a menu, a button, a typed number) reads */
 export const NO_ROLES: Roles = {
@@ -65,7 +97,8 @@ export const NO_ROLES: Roles = {
  * dragged pivot snaps to every marcher drawn, and to `spots` (an open shape's, where its marchers
  * will stand). `kind` is what presses: a pen or finger reaches handles from further away, and
  * that reach gives way to a move on a marcher or on the shape (`marcherReach`, tablet 1.4); it
- * drags them keeping its offset from the press (#873). A mouse when absent.
+ * drags them keeping its offset from the press (#873). A mouse when absent. The grid is
+ * Coordinate Rounding's (`rounding`, the settings' unless given; null for half steps).
  */
 export function toolEnvFor(
     field: ShapeField,
@@ -74,8 +107,10 @@ export function toolEnvFor(
         snapOn = isSnapOn(),
         spots,
         kind = "mouse",
+        rounding = useUiSettingsStore.getState().uiSettings.coordinateRounding,
     }: {
         snapOn?: boolean;
+        rounding?: UiSettings["coordinateRounding"] | null;
         spots?: () => readonly XY[];
         kind?: PointerKind;
     } = {},
@@ -85,6 +120,14 @@ export function toolEnvFor(
     // fine is off the half-step ladder and still pulled onto the field's lines (owner on #453); the
     // Snap toggle off snaps nothing
     const snap = snapOn && !roles.fine;
+    const stepRounding = stepRoundingOf(
+        rounding ?? undefined,
+        fieldProperties.pixelsPerStep,
+    );
+    const onGrid = {
+        coordinateRounding: gridRounding(rounding ?? undefined, stepRounding),
+    };
+    const allLines = fieldLinesOf(fieldProperties);
     return {
         stepPx: fieldProperties.pixelsPerStep,
         snap,
@@ -97,10 +140,11 @@ export function toolEnvFor(
             const r = getRoundCoordinates2({
                 coordinate: { xPixels: p.x, yPixels: p.y },
                 fieldProperties,
-                uiSettings: HALF_STEP_ROUNDING,
+                uiSettings: onGrid,
             });
             return { x: r.xPixels, y: r.yPixels };
         },
+        ...(stepRounding ? { rounding: stepRounding } : {}),
         hitRadius: thresholdsFor(kind).shapeHandleReach / (field.zoom() || 1),
         stemUnit: HANDLE_REACH_PX / (field.zoom() || 1),
         marcherReach:
@@ -110,7 +154,9 @@ export function toolEnvFor(
         keepGrab: kind !== "mouse",
         zoom: field.zoom() || 1,
         kind,
-        fieldLines: fieldLinesOf(fieldProperties),
+        // fine is off the grid, so there the lines pull again
+        fieldLines: snap ? pullingLines(allLines, stepRounding) : allLines,
+        allLines,
         pullRadius: EDGE_PULL_PX / (field.zoom() || 1),
         // constrain flips the box's ratio lock for the drag: one idea, not two (modifier roles, 2)
         ratioLocked: editor.ratioLocked !== roles.constrain,
@@ -155,7 +201,8 @@ const NUDGE_DIRECTIONS = {
  * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
  * next line or half line, the first that one of `points` (the shape's corners and center, its
  * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
- * nudge's steps ({@link nudgeEnvFor}).
+ * nudge's steps ({@link nudgeEnvFor}). On Coordinate Rounding's grid only the arrow's axis snaps, as
+ * for marchers: a shape off the grid the other way stays where it is that way.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -164,7 +211,17 @@ export function shapeNudge(
     points: readonly XY[],
 ): { delta: XY; env: ToolEnv } {
     const { fieldProperties } = field;
-    const env = nudgeEnvFor(field, nudge);
+    const both = nudgeEnvFor(field, nudge);
+    const vertical = nudge.direction === "up" || nudge.direction === "down";
+    const env: ToolEnv = both.rounding
+        ? {
+              ...both,
+              gridSnap: (p) => {
+                  const on = both.gridSnap(p);
+                  return vertical ? { x: p.x, y: on.y } : { x: on.x, y: p.y };
+              },
+          }
+        : both;
     const toLine = nudgeToNextLine(
         { ...nudge, snap: nudge.snap && isSnapOn() },
         rounding,
@@ -178,7 +235,7 @@ export function shapeNudge(
     const d = NUDGE_DIRECTIONS[nudge.direction];
     return {
         delta: { x: d.x * px, y: d.y * px },
-        // On a line exactly: the half-step grid would round it off one that isn't on it (a hash)
+        // On a line exactly: the grid would round it off one that isn't on it (a hash)
         env: toLine === null ? env : { ...env, snap: false },
     };
 }

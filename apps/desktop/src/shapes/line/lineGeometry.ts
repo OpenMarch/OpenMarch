@@ -22,6 +22,16 @@ import {
     type Distribution,
 } from "../distribute/distribution";
 import { isRows, type LineRows } from "./rowsParams";
+import { expandStep } from "../frame/scale";
+import {
+    backToGrid,
+    breakTies,
+    fieldAxisOf,
+    followsRounding,
+    gridUnit,
+    isOnUnit,
+    toUnit,
+} from "../tool/stepGrid";
 import type { ToolEnv } from "../tool/toolKind";
 import type { Slot, XY } from "../types";
 
@@ -1660,7 +1670,7 @@ function at45(from: XY, to: XY, env: ToolEnv): XY {
     const t = d.x * u.x + d.y * u.y;
     const free = { x: from.x + u.x * t, y: from.y + u.y * t };
     if (!env.snap) return free;
-    const unit = halfStep(env);
+    const unit = gridUnit(env, fieldAxisOf(angle));
     const along =
         Math.round((Math.max(Math.abs(u.x), Math.abs(u.y)) * t) / unit) * unit;
     const sx = Math.abs(u.x) < 1e-9 ? 0 : Math.sign(u.x);
@@ -1674,16 +1684,19 @@ const endAt = (other: XY, to: XY, env: ToolEnv): XY =>
 
 /**
  * A straight line drawn from `from` to `to`, in Fit, its two points of `tension` (a Curve's are
- * smooth, #525); undefined while it's under half a step
+ * smooth, #525); undefined while it's under half a step. With Coordinate Rounding on, a straight
+ * line for `n` marchers ends where they all stand on the grid ({@link spacedEnd}).
  */
 export function drawLine(
     from: XY,
     to: XY,
     env: ToolEnv,
     tension = 0,
+    n = 0,
 ): LineParams | undefined {
     const a = landPoint(from, env);
-    const b = endAt(a, to, env);
+    const end = endAt(a, to, env);
+    const b = tension === 0 ? spacedEnd(a, end, n, env) : end;
     if (length(sub(b, a)) < halfStep(env) - 1e-9) return undefined;
     const line: LineParams = {
         points: [a, b].map(withTension(tension)),
@@ -1699,7 +1712,7 @@ export function drawLine(
  * a line starts measured side to side (↔), the common diagonal needing no setting
  */
 function yardToYard(a: XY, b: XY, env: ToolEnv): boolean {
-    const yards = env.fieldLines?.x ?? [];
+    const yards = (env.allLines ?? env.fieldLines)?.x ?? [];
     const onYard = (x: number) =>
         yards.some((line) => Math.abs(line - x) < 1e-6);
     return (
@@ -1746,19 +1759,24 @@ export function landClicked(previous: readonly XY[], at: XY, env: ToolEnv): XY {
 /**
  * A line through clicked points, in Fit (#524), each of `tension` (a Curve's are smooth, #525)
  * unless it carries its own (a stroke's end is a Corner, so a click after it draws a straight
- * leg), a point landed on the one before it dropped; undefined while that leaves under two, or a
+ * leg), a point landed on the one before it dropped, two points for `n` marchers spaced as a line
+ * drawn between them is ({@link drawLine}); undefined while that leaves under two, or a
  * line under half a step long
  */
 export function drawPoints(
     clicked: readonly (XY & { readonly tension?: number })[],
     env: ToolEnv,
     tension = 0,
+    n = 0,
 ): LineParams | undefined {
     const points = clicked.filter(
         (q, i) =>
             i === 0 || q.x !== clicked[i - 1]!.x || q.y !== clicked[i - 1]!.y,
     );
     if (points.length < 2) return undefined;
+    const [a, b] = points;
+    if (points.length === 2 && !points.some((q) => q.tension ?? tension))
+        points[1] = { ...b!, ...spacedEnd(a!, b!, n, env) };
     const p: LineParams = {
         points: points.map((q) => withTension(q.tension ?? tension)(q)),
         spacing: FIT,
@@ -1792,13 +1810,11 @@ export function swungDirection(
     return { x: clean(Math.cos(angle)), y: clean(Math.sin(angle)) };
 }
 
-/** `d` with each axis on the half-step ladder */
-const onHalfSteps = (d: XY, env: Pick<ToolEnv, "stepPx">): XY => {
-    const unit = halfStep(env);
-    return {
-        x: Math.round(d.x / unit) * unit,
-        y: Math.round(d.y / unit) * unit,
-    };
+/** `d` with each axis on the grid: half steps, or Coordinate Rounding's step size */
+const onGridSteps = (d: XY, env: Pick<ToolEnv, "stepPx" | "rounding">): XY => {
+    const x = gridUnit(env, "x");
+    const y = gridUnit(env, "y");
+    return { x: Math.round(d.x / x) * x, y: Math.round(d.y / y) * y };
 };
 
 /** `d` made one long, or null when it has no direction */
@@ -1820,10 +1836,16 @@ const along = (a: XY, u: XY, t: number): XY => ({
 export const HALF_STEP_SNAP_PX = 8;
 
 /**
- * What a dragged interval snaps to with the interval unlocked: whole steps, or half steps once
+ * What a dragged interval snaps to with the interval unlocked: Coordinate Rounding's step size
+ * (along `axis`; the coarser one's with none) when it's on, else whole steps, or half steps once
  * the field is zoomed in so far that half a step is {@link HALF_STEP_SNAP_PX} on screen
  */
-export function intervalUnit(env: Pick<ToolEnv, "stepPx" | "zoom">): number {
+export function intervalUnit(
+    env: Pick<ToolEnv, "stepPx" | "zoom"> &
+        Partial<Pick<ToolEnv, "snap" | "rounding">>,
+    axis: LineMeasured | null = null,
+): number {
+    if (followsRounding(env)) return gridUnit(env, axis);
     const half = env.stepPx / 2;
     return env.zoom !== undefined && half * env.zoom >= HALF_STEP_SNAP_PX - 1e-9
         ? half
@@ -1838,6 +1860,41 @@ function onUnits(x: number, unit: number, zero = false, way = 1): number {
     const k = Math.round(x / unit);
     if (k !== 0 || zero) return k * unit;
     return (Math.sign(x) || Math.sign(way) || 1) * unit;
+}
+
+/**
+ * How a straight line of `gaps` gaps goes for its end to be about `d` from its start and every
+ * marcher on the grid Coordinate Rounding sets: each way a whole number of grid spots a gap, either
+ * way nought; the same number of the coarser spots both ways when `diagonal`. Null when both come
+ * out nought.
+ */
+function onSpacingGrid(
+    d: XY,
+    gaps: number,
+    env: ToolEnv,
+    diagonal = false,
+): XY | null {
+    const unit = (axis: LineMeasured) =>
+        gridUnit(env, diagonal ? null : axis) * gaps;
+    const v = {
+        x: onUnits(d.x, unit("x"), true) || 0,
+        y: onUnits(d.y, unit("y"), true) || 0,
+    };
+    return v.x === 0 && v.y === 0 ? null : v;
+}
+
+/**
+ * Where a straight line drawn from `a` for `n` marchers ends, let go at `end`: with Coordinate
+ * Rounding on, the nearest spot that puts every marcher on its grid, so the spacing is on it too;
+ * `end` itself with rounding or snapping off, or for a line too short to space them that way.
+ */
+function spacedEnd(a: XY, end: XY, n: number, env: ToolEnv): XY {
+    if (n <= 1 || !followsRounding(env)) return end;
+    const d = sub(end, a);
+    const diagonal =
+        env.constrain && Math.abs(Math.abs(d.x) - Math.abs(d.y)) < 1e-6;
+    const v = onSpacingGrid(d, n - 1, env, diagonal);
+    return v ? { x: a.x + v.x, y: a.y + v.y } : end;
 }
 
 /** `p` with point `index` at `at` */
@@ -2122,8 +2179,9 @@ function alongKept(
     env: ToolEnv,
 ): XY {
     const t = Math.max(dot(sub(to, other), kept), halfStep(env));
+    const spot = gridUnit(env, fieldAxisOf(Math.atan2(kept.y, kept.x)));
     if (!(fit && env.snap))
-        return along(other, kept, env.snap ? onUnits(t, halfStep(env)) : t);
+        return along(other, kept, env.snap ? onUnits(t, spot) : t);
     // The nearest whole interval is at most half a step of interval away, about half a step on
     // each of its gaps (fewer than n) along: searched for twice that far and no further, since
     // each try is a layout searched for itself straight across (#596)
@@ -2211,7 +2269,7 @@ function snappedFree(
     const landed = landPoint(to, env);
     const axis = measuredAxis(base);
     if (!axis) {
-        const u = unitOf(onHalfSteps(sub(landed, other), env));
+        const u = unitOf(onGridSteps(sub(landed, other), env));
         if (!u) return landed;
         // A spot `d` along from where the pointer lands is at least `d` from it, so further than
         // this from there it's never near enough the pointer to take
@@ -2228,7 +2286,7 @@ function snappedFree(
         );
         return softSnap(to, spot, env);
     }
-    const unit = intervalUnit(env);
+    const unit = intervalUnit(env, axis);
     const side = coord(landed, across(axis));
     const at = (c: number) => pointOn(axis, c, side);
     const c0 = coord(landed, axis);
@@ -2312,7 +2370,7 @@ function cornerOnMeasured(
     const { r } = stretchesAt(p, index);
     const count = p.points.length;
     const from = coord(p.points[(index - 1 + count) % count]!, axis);
-    const unit = intervalUnit(env);
+    const unit = intervalUnit(env, axis);
     const onUnit = (x: number) =>
         x > 1e-9 && Math.abs(x / unit - Math.round(x / unit)) < 1e-6;
     const whole = (c: number) => {
@@ -2465,7 +2523,9 @@ function dragEnd(
         return base;
     const ends = index === 1 ? [start, finish] : [finish, start];
     const points = base.points.map((q, i) => ({ ...q, ...ends[i]! }));
-    const moved: LineParams = { ...base, points };
+    const drawn: LineParams = { ...base, points };
+    // From the center, an odd number of spots across puts its marchers between them
+    const moved = center && drag.fit ? landLine(base, drawn, n, env) : drawn;
     // Unlocked, a line measured as an offset keeps the offset it's drawn at
     return offset && n > 1
         ? {
@@ -2501,12 +2561,18 @@ function keptDirection(d: EndDrag, env: ToolEnv): XY | null {
     if (!u) return null;
     let k = Math.max(dot(d.pointer, u), 1e-9);
     if (env.snap) {
-        const part = d.axis
-            ? Math.abs(d.axis === "x" ? u.x : u.y)
-            : d.offset
-              ? Math.max(Math.abs(u.x), Math.abs(u.y))
-              : 1;
-        const per = d.fit ? intervalUnit(env) * d.gaps : halfStep(env);
+        // With Coordinate Rounding on, its larger part. The other follows the direction, so it's on
+        // the grid too only where the direction allows (level, upright, 45°)
+        const larger = Math.abs(u.x) >= Math.abs(u.y) ? "x" : "y";
+        const way =
+            d.axis ?? (d.offset || followsRounding(env) ? larger : null);
+        const part = way ? Math.abs(u[way]) : 1;
+        // At 45° both parts are the same length, so it has to suit both axes
+        const diagonal = Math.abs(Math.abs(u.x) - Math.abs(u.y)) < 1e-6;
+        const grid = diagonal && followsRounding(env) ? null : way;
+        const per = d.fit
+            ? intervalUnit(env, grid) * d.gaps
+            : gridUnit(env, grid);
         k = onUnits((k * part) / per, 1) * (per / part);
     }
     return { x: u.x * k, y: u.y * k };
@@ -2515,15 +2581,21 @@ function keptDirection(d: EndDrag, env: ToolEnv): XY | null {
 /**
  * The line locked (Keep interval): measured ↔ or ↕ it keeps that way's distance and takes the
  * pointer's place the other way; else it swings round, pointing the way the pointer is in the
- * knob's steps ({@link swungDirection}), its length kept
+ * knob's steps ({@link swungDirection}), its length kept. With Coordinate Rounding on, the other way
+ * goes by spots that put every marcher on the grid.
  */
 function lockedVector(d: EndDrag, env: ToolEnv): XY | null {
-    if (d.axis)
+    if (d.axis) {
+        const side = coord(d.raw, across(d.axis));
+        const spots = gridUnit(env, across(d.axis)) * d.gaps;
         return pointOn(
             d.axis,
             coord(d.was, d.axis),
-            coord(d.raw, across(d.axis)),
+            followsRounding(env)
+                ? onUnits(side / spots, 1, true) * spots
+                : side,
         );
+    }
     const u = swungDirection(d.pointer, env);
     if (!u) return null;
     const l = length(d.was);
@@ -2539,7 +2611,26 @@ function lockedVector(d: EndDrag, env: ToolEnv): XY | null {
  */
 function unlockedVector(d: EndDrag, env: ToolEnv): XY | null {
     if (!d.fit || !env.snap) return d.raw;
-    const per = intervalUnit(env) * d.gaps;
+    // Coordinate Rounding on: every marcher on its grid, whichever way the line goes, as drawn
+    if (followsRounding(env)) {
+        const v = onSpacingGrid(d.raw, d.gaps, env);
+        // Measured ↔ or ↕, the line always goes that way
+        return d.axis && (!v || coord(v, d.axis) === 0)
+            ? pointOn(
+                  d.axis,
+                  onUnits(
+                      coord(d.raw, d.axis) / (gridUnit(env, d.axis) * d.gaps),
+                      1,
+                      false,
+                      coord(d.was, d.axis),
+                  ) *
+                      gridUnit(env, d.axis) *
+                      d.gaps,
+                  v ? coord(v, across(d.axis)) : 0,
+              )
+            : v;
+    }
+    const per = intervalUnit(env, d.axis) * d.gaps;
     if (d.offset)
         return {
             x: onUnits(d.raw.x / per, 1, true) * per,
@@ -2815,7 +2906,7 @@ export function withGroups(
 
 /** What sizing a line in Keep interval needs: where it grows from, and the grid */
 export type SizeEnv = Pick<ToolEnv, "pivot" | "anchor"> &
-    Partial<Pick<ToolEnv, "snap" | "gridSnap">>;
+    Partial<Pick<ToolEnv, "snap" | "gridSnap" | "rounding">>;
 
 /**
  * A line measured along `axis` slid along itself (first point to last) until its start is on the
@@ -3070,14 +3161,14 @@ export function settleLine(
         const d = sub(p.points.at(-1)!, p.points[0]!);
         let offset = { x: d.x / (n - 1), y: d.y / (n - 1) };
         if (env.snap && env.stepPx) {
-            const unit = env.stepPx / 2;
-            const on = {
-                x: Math.round(offset.x / unit) * unit,
-                y: Math.round(offset.y / unit) * unit,
-            };
+            const on = onGridSteps(offset, {
+                stepPx: env.stepPx,
+                rounding: env.rounding,
+            });
+            const noise = 1e-6 * env.stepPx;
             const square =
-                Math.abs(on.x - offset.x) <= 1e-6 * unit &&
-                Math.abs(on.y - offset.y) <= 1e-6 * unit;
+                Math.abs(on.x - offset.x) <= noise &&
+                Math.abs(on.y - offset.y) <= noise;
             if (square && length(on) > 1e-9) offset = on;
         }
         return keptToRun({ ...p, offset }, n, env);
@@ -3085,9 +3176,9 @@ export function settleLine(
     return measuredAxis(p) ? keptToRun(p, n, env) : p;
 }
 
-/** Whether `q` is on the half-step grid, within float noise */
-const onTheGrid = (q: XY, unit: number): boolean =>
-    [q.x, q.y].every((v) => Math.abs(v / unit - Math.round(v / unit)) < 1e-6);
+/** Whether `d` is a whole number of the grid's spots each way, within float noise */
+const onTheGrid = (d: XY, env: Pick<ToolEnv, "stepPx" | "rounding">): boolean =>
+    isOnUnit(d.x, gridUnit(env, "x")) && isOnUnit(d.y, gridUnit(env, "y"));
 
 /**
  * When snapping, a line turned square to the field put back on the grid as a box is (ADR 0006,
@@ -3103,9 +3194,9 @@ function squareOnGrid(
     env: SizeEnv & Partial<Pick<ToolEnv, "stepPx">>,
 ): LineParams {
     if (!env.snap || !env.gridSnap || !env.stepPx) return p;
-    const unit = env.stepPx / 2;
+    const grid = { stepPx: env.stepPx, rounding: env.rounding };
     const first = p.points[0]!;
-    const shaped = p.points.every((q) => onTheGrid(sub(q, first), unit));
+    const shaped = p.points.every((q) => onTheGrid(sub(q, first), grid));
     const ends = sub(p.points.at(-1)!, first);
     // Level or plumb, and straight: every point on the line between the ends, so stretching it
     // along itself reshapes nothing
@@ -3141,6 +3232,10 @@ function squareOnGrid(
                 : lastIndex;
         const reach = sub(points[far]!, landed);
         const span = length(reach);
+        const unit = gridUnit(
+            grid,
+            Math.abs(reach.x) >= Math.abs(reach.y) ? "x" : "y",
+        );
         const to = Math.round(span / unit) * unit;
         if (span > 1e-9 && to > 1e-9 && Math.abs(to - span) > 1e-9) {
             const k = to / span;
@@ -3152,16 +3247,172 @@ function squareOnGrid(
         }
     }
     // Float noise from turning: exactly on the grid where a point is within it
-    points = points.map((q) =>
-        onTheGrid(q, unit) ? { ...q, ...env.gridSnap!(q) } : q,
-    );
+    points = points.map((q) => {
+        const spot = env.gridSnap!(q);
+        const on = grid.rounding
+            ? length(sub(spot, q)) < 1e-6 * grid.stepPx
+            : onTheGrid(q, grid);
+        return on ? { ...q, ...spot } : q;
+    });
     const moved = points.some(
         (q, i) => q.x !== p.points[i]!.x || q.y !== p.points[i]!.y,
     );
     return moved ? { ...p, points } : p;
 }
 
-/** The line moved by `delta`, its first point on the half-step grid when snapping */
+/** Which axis of the field a straight line of two points runs along; null for any other line */
+export const straightAlong = (p: LineParams): LineMeasured | null =>
+    isStraightPair(p) ? fieldAxisOf(lineFrame(p).rotation) : null;
+
+/** Whether the line is one straight segment (an Arc's is bent) */
+const isStraightPair = (p: LineParams): boolean =>
+    p.points.length === 2 &&
+    !isClosed(p) &&
+    !bends(p.points[0]!) &&
+    p.points.every((q) => !q.tension);
+
+/**
+ * How far each of `n` marchers is from the last, across and up the field, on a straight line whose
+ * marchers Coordinate Rounding's grid spaces: one interval for everyone, not laid on the path (which
+ * keeps the drawn line's length). Null for any other line, and with rounding or snapping off.
+ */
+function gridGap(p: LineParams, n: number, env: ToolEnv): XY | null {
+    if (
+        !followsRounding(env) ||
+        n <= 1 ||
+        !isStraightPair(p) ||
+        p.spacing.mode === "path" ||
+        hasGroups(p) ||
+        offsetOf(p)
+    )
+        return null;
+    const d = sub(p.points[1]!, p.points[0]!);
+    return length(d) > 1e-9 ? { x: d.x / (n - 1), y: d.y / (n - 1) } : null;
+}
+
+/** Whether a part of a gap is there at all, past float noise */
+const goes = (v: number): boolean => Math.abs(v) > 1e-6;
+
+/** {@link gridGap} of a line slanted across the field, both parts of which must be on the grid */
+export function slantedGap(p: LineParams, n: number, env: ToolEnv): XY | null {
+    const gap = gridGap(p, n, env);
+    return gap && goes(gap.x) && goes(gap.y) ? gap : null;
+}
+
+/** Whether a slanted line's marchers are a whole number of the grid's spots apart both ways */
+export const isGapOnGrid = (gap: XY, env: ToolEnv): boolean =>
+    onTheGrid(gap, env);
+
+/** The straight line `p` with each of its `n` marchers `gap` from the last, from its first point */
+function withGap(p: LineParams, n: number, gap: XY): LineParams {
+    const [a, b] = p.points as [LinePoint, LinePoint];
+    const axis = measuredAxis(p);
+    const interval = axis ? Math.abs(coord(gap, axis)) : length(gap);
+    return {
+        ...p,
+        points: [
+            a,
+            { ...b, x: a.x + gap.x * (n - 1), y: a.y + gap.y * (n - 1) },
+        ],
+        spacing:
+            p.spacing.mode === "keep"
+                ? { mode: "keep", groups: [{ interval }] }
+                : FIT,
+    };
+}
+
+/**
+ * A slanted line sized about its pivot so its interval is as near `interval` as its grid allows:
+ * how far each marcher is from the last goes on Coordinate Rounding's grid both ways, neither way
+ * to nought, so the slant is as near as the grid has. `gap` is its {@link slantedGap} now.
+ */
+export function slantedAt(
+    p: LineParams,
+    n: number,
+    gap: XY,
+    interval: number,
+    env: ToolEnv,
+): LineParams {
+    const axis = measuredAxis(p);
+    const k = interval / (axis ? Math.abs(coord(gap, axis)) : length(gap));
+    const least = halfStep(env);
+    const on = (w: LineMeasured, more = 0) => {
+        const unit = gridUnit(env, w);
+        const v = Math.abs(gap[w]) * k;
+        return (
+            Math.sign(gap[w]) *
+            (toUnit(v, unit, w === axis ? least : unit) + more * unit)
+        );
+    };
+    const next = { x: on("x"), y: on("y") };
+    // Too close together for marchers: the longer way takes the spots it needs
+    const longer = Math.abs(gap.x) >= Math.abs(gap.y) ? "x" : "y";
+    for (let more = 1; length(next) < least - 1e-6; more++)
+        next[longer] = on(longer, more);
+    return landLine(p, pinned(p, withGap(p, n, next), env), n, env);
+}
+
+/**
+ * `after`, the line `before` sized about its pivot, moved the little it takes to put its marchers
+ * on the grid Coordinate Rounding sets, when it's straight and they are a whole number of grid
+ * spots apart. Exactly between two spots it goes back rather than on ({@link backToGrid}), so it
+ * doesn't walk away over several changes. As it is with rounding or snapping off.
+ */
+export function landLine(
+    before: LineParams,
+    after: LineParams,
+    n: number,
+    env: ToolEnv,
+): LineParams {
+    if (!followsRounding(env) || n <= 1 || !isStraightPair(after)) return after;
+    const [a, b] = after.points as [LinePoint, LinePoint];
+    const d = sub(b, a);
+    if (!onTheGrid({ x: d.x / (n - 1), y: d.y / (n - 1) }, env)) return after;
+    const tie = backToGrid(lineFrame(before).center, env);
+    const spot = breakTies(a, env.gridSnap(a), tie, env);
+    const by = sub(spot, a);
+    if (length(by) < 1e-9) return after;
+    return {
+        ...after,
+        points: after.points.map((q) => ({
+            ...q,
+            x: q.x + by.x,
+            y: q.y + by.y,
+        })),
+    };
+}
+
+/**
+ * One Expand (`by` 1) or Shrink (-1) with Coordinate Rounding on, of a straight line, locked or
+ * not: how far each marcher is from the last, across and up the field, takes the step as a box's two
+ * spacings do ({@link expandStep}), so a diagonal's marchers stay on the grid. Either part can be
+ * under half a step, but not the two together. Null where it can't go; undefined for any other
+ * line, whose interval takes the step.
+ */
+export function expandedLine(
+    p: LineParams,
+    n: number,
+    by: -1 | 1,
+    env: ToolEnv,
+): LineParams | null | undefined {
+    const gap = gridGap(p, n, env);
+    if (!gap) return undefined;
+    const ways = (["x", "y"] as const).filter((w) => goes(gap[w]));
+    const next = expandStep(
+        ways.map((w) => Math.abs(gap[w]) / env.stepPx),
+        by,
+        ways.map((w) => gridUnit(env, w) / env.stepPx),
+        (steps) => Math.hypot(...steps) >= 0.5 - 1e-6,
+    );
+    if (next === null) return null;
+    const v = { x: 0, y: 0 };
+    ways.forEach((w, i) => {
+        v[w] = Math.sign(gap[w]) * next[i]! * env.stepPx;
+    });
+    return withGap(p, n, v);
+}
+
+/** The line moved by `delta`, its first point on the grid when snapping */
 export function moveLine(
     base: LineParams,
     delta: XY,
@@ -3218,7 +3469,8 @@ export function onLine(
 
 /**
  * A new line through `frame`, as if drawn along its longer side, through its middle: the shape
- * turned into a line keeps its frame. A frame with no size gets a line of 2-step intervals.
+ * turned into a line keeps its frame. A frame with no size gets a line of 2-step intervals. A Line
+ * is then spaced on Coordinate Rounding's grid ({@link spacedInFrame}).
  */
 export function lineInFrame(
     frame: ShapeFrame,
@@ -3241,6 +3493,25 @@ export function lineInFrame(
         spacing: FIT,
     };
     return withTurn(line, frame.rotation);
+}
+
+/**
+ * {@link lineInFrame} for a straight Line: with Coordinate Rounding on, as near the frame's length
+ * as puts every marcher on the grid, as one drawn is; a line too short for that keeps the frame's
+ */
+export function spacedInFrame(
+    frame: ShapeFrame,
+    n: number,
+    env: ToolEnv,
+): LineParams {
+    const line = lineInFrame(frame, n, env);
+    const gap = gridGap(line, n, env);
+    if (!gap) return line;
+    const run = { x: gap.x * (n - 1), y: gap.y * (n - 1) };
+    const v = onSpacingGrid(run, n - 1, env);
+    if (!v) return line;
+    const sized = withGap(line, n, { x: v.x / (n - 1), y: v.y / (n - 1) });
+    return landLine(line, pinned(line, sized, { pivot: "c" }), n, env);
 }
 
 /**

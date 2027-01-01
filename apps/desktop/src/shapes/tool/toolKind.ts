@@ -1,3 +1,4 @@
+import type { StepRounding } from "./stepGrid";
 import type { PointerKind } from "@/field/editor/pointerThresholds";
 import type { HonoredRoles } from "@/input/gestureChipStore";
 import type { Pivot, ShapeFrame } from "../frame/frame";
@@ -39,8 +40,13 @@ export interface ToolEnv {
      * about its center, the opposite side moving the other way. Corner to corner when absent.
      */
     readonly fromCenter?: boolean;
-    /** The nearest spot on the half-step grid */
+    /** The nearest spot on the grid: Coordinate Rounding's, else half steps (`stepGrid.ts`) */
     readonly gridSnap: (p: XY) => XY;
+    /**
+     * Coordinate Rounding's step size on each axis that has one, in field units. Half steps on
+     * the others, and on both when absent. Read it through `stepGrid.ts`.
+     */
+    readonly rounding?: StepRounding;
     /**
      * How far from a handle a press still takes it, in field units: the reach of the pointer
      * pressing (a mouse's, unless the env was made for a pen or finger, `pointerThresholds.ts`)
@@ -108,9 +114,11 @@ export interface ToolEnv {
     /**
      * The field's lines a box's edge is pulled onto while its handle is dragged or it's drawn
      * (#425), in field units: x for lines side to side (yard lines), y for front to back (hashes,
-     * sidelines). None when absent.
+     * sidelines). None when absent, or on an axis where Coordinate Rounding decides.
      */
     readonly fieldLines?: FieldLines;
+    /** Every one of the field's lines, to tell what stands on one; `fieldLines` when absent */
+    readonly allLines?: FieldLines;
     /** How near a line a moving edge must come to be pulled onto it, in field units (#425) */
     readonly pullRadius?: number;
 }
@@ -173,12 +181,18 @@ export interface ToolParam<P> {
     readonly key: string;
     /**
      * Shown as about so much ("≈1.83"): worked out from the shape rather than set, off the half
-     * steps. Still dragged and typed; pressed, it goes to the nearest half step ({@link snap}).
+     * steps and the rounding grid (`env`'s). Still dragged and typed; pressed, it goes to the
+     * nearest spot on the grid ({@link snap}).
      * An outline's spacing a drag or the other spacing left there (owner on #459).
      */
-    readonly derived?: (params: P, n: number, stepPx: number) => boolean;
+    readonly derived?: (
+        params: P,
+        n: number,
+        stepPx: number,
+        env?: ToolEnv,
+    ) => boolean;
     /**
-     * The number put on the nearest half step, as an edit of it: what pressing it does while it
+     * The number put on the nearest spot of the grid, as an edit of it: what pressing it does while it
      * shows as about so much ({@link ToolParam.derived}; an outline's spacing: owner on #459)
      */
     readonly snap?: (params: P, n: number, env: ToolEnv) => P;
@@ -200,6 +214,11 @@ export interface ToolParam<P> {
      * time are built (#355).
      */
     readonly blends: boolean;
+    /**
+     * How far apart the values an interval snaps to are, in field units, where that depends on
+     * which way it runs; the coarser axis's (`gridUnit`) when absent
+     */
+    readonly unitOf?: (params: P, n: number, env: ToolEnv) => number;
     /** The answer the command bar starts from, in `unit`; absent when it depends on the shape */
     readonly default?: number;
     /** Smallest and largest values, in `unit`; counts are also capped by the spot count */
@@ -693,6 +712,17 @@ export interface ToolKind<P> {
      * ({@link ToolEnv.ratioLocked})
      */
     readonly ratioLock?: boolean;
+    /**
+     * One Expand (`by` 1) or Shrink (-1) the kind works out itself instead of stepping its
+     * spacings (an Outline circle steps its radius, #1627); the caller keeps the pivot. Undefined:
+     * the spacings take the step as usual. Null: it can't go that way.
+     */
+    expand?(
+        params: P,
+        n: number,
+        by: -1 | 1,
+        env: ToolEnv,
+    ): P | null | undefined;
     /** Whether this shape offers the ratio lock, when the kind does; always when absent */
     ratioLockFor?(params: P, n: number): boolean;
     /**
@@ -833,6 +863,12 @@ export interface ToolKind<P> {
      * or null.
      */
     handleTip?(params: P, n: number, key: string): string | null;
+    /**
+     * After Expand or Shrink with Coordinate Rounding on: `after`, `before` scaled about its pivot,
+     * moved the little it takes to put its marchers back on the grid, without walking away over
+     * several presses. Absent for a kind whose scaling leaves it on the grid already.
+     */
+    land?(before: P, after: P, n: number, env: ToolEnv): P;
     /** After a turn or flip: the shape put back on the grid, if it snaps to one */
     settle?(params: P, n: number, env: ToolEnv): P;
     /**

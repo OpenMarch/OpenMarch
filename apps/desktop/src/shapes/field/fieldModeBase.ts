@@ -183,7 +183,7 @@ export function guideDrawing(
         // A move lands its center on a line too (#444)
         moving ? kind.snapPoints(params, n) : outline,
         spots,
-        env.fieldLines,
+        env.allLines ?? env.fieldLines,
         { width, height },
     );
     if (guides.length === 0) return {};

@@ -14,6 +14,7 @@ import {
     withOddGap,
 } from "../distribute/outlineGap";
 import { formatSteps } from "./format";
+import { gridUnit, isCleanSteps } from "../tool/stepGrid";
 import type { ToolEnv } from "../tool/toolKind";
 import type { ShapeEditTarget } from "./editTargets";
 import { useEditorMenu, useMenuFocus } from "./menuFocus";
@@ -92,7 +93,8 @@ export function OutlineGap({
     // The leftover side's own spacing, when it spreads wider than the full sides' (owner on
     // #459): the chip shows the full sides', which can hide a clean 4 here
     const spread = leftoverSpacing(kind, params, spots);
-    const stepPx = envFor()?.stepPx;
+    const env = envFor();
+    const stepPx = env?.stepPx;
     const fullSpacing =
         gap.side === "back" || gap.side === "front"
             ? closedOf(kind, params, spots)?.intervals?.(params).across
@@ -103,7 +105,7 @@ export function OutlineGap({
         fullSpacing !== undefined &&
         Math.abs(spread - fullSpacing) > 1e-9;
     const steps = differs ? spread / stepPx! : 0;
-    const onHalves = Math.abs(steps * 2 - Math.round(steps * 2)) < 1e-6;
+    const clean = isCleanSteps(steps, env ? gridUnit(env) / env.stepPx : 0.5);
     const title = side;
     // "4 steps", "≈3¾ steps": what the pill's spacing note and its sentence say (owner, B2)
     const spacingText = differs
@@ -112,7 +114,7 @@ export function OutlineGap({
               "{count, plural, one {{value} step} other {{value} steps}}",
               {
                   count: steps,
-                  value: `${onHalves ? "" : "≈"}${formatSteps(steps)}`,
+                  value: `${clean ? "" : "≈"}${formatSteps(steps)}`,
               },
           )
         : "";

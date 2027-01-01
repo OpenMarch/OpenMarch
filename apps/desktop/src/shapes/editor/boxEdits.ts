@@ -33,6 +33,7 @@ import {
 import type { ToolEnv } from "../tool/toolKind";
 import { filesDistribution } from "../distribute/distribution";
 import { layoutOrientations, type LayoutVersion } from "../distribute/layouts";
+import { gridUnit, inShapeAxes } from "../tool/stepGrid";
 import { COUNT_RATE, spacingRate, scrubValue } from "./scrub";
 import { formatSteps, parseSteps } from "./format";
 
@@ -91,7 +92,9 @@ export function withSpacing(
     env: ToolEnv,
     typed = false,
 ): BoxParams {
-    const value = snapInterval(steps * env.stepPx, env, typed);
+    const own = inShapeAxes(env, p.rotation);
+    const unit = gridUnit(own, which === "across" ? "x" : "y");
+    const value = snapInterval(steps * env.stepPx, env, typed, unit);
     // A spread's interval is whatever fits its frame (#439): typing back the one shown keeps it
     if (typed && isSpread(p)) {
         const shown = parseSteps(formatSteps(p.across / env.stepPx));
@@ -116,7 +119,7 @@ export function withSpacing(
             deep,
             which === "across",
             which === "deep",
-            env,
+            own,
             typed,
         ));
     if (across === p.across && deep === p.deep) return p;
@@ -312,7 +315,7 @@ function reorientedGap(p: BoxParams, spots: number): Partial<BoxParams> {
 }
 
 /**
- * A spacing (the box's own `which`) dragged `distance` px for more: ½ step per 8 px, hundredths
+ * A spacing (the box's own `which`) dragged `distance` px for more: one spot of the grid per 8 px, hundredths
  * with fine (still pulled onto the field's lines, #452) or the Snap toggle off (not), from where it
  * started
  */
@@ -326,7 +329,14 @@ export function scrubSpacing(
     const was = (which === "across" ? base.across : base.deep) / env.stepPx;
     // A corner or the center near a field line pulls the spacing onto it (#452): measured from
     // where the drag has the spacing before the ladder rounds it
-    const rate = spacingRate(env.snap, "x");
+    const rate = spacingRate(
+        env,
+        "x",
+        gridUnit(
+            inShapeAxes(env, base.rotation),
+            which === "across" ? "x" : "y",
+        ),
+    );
     const raw = (was + (distance / rate.px) * rate.step) * env.stepPx;
     const onLine =
         env.pull !== false ? spacingOnLine(base, which, raw, spots, env) : null;

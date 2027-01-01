@@ -146,8 +146,7 @@ function guideParam(way: "width" | "depth"): ToolParam<LineParams> {
         size: number,
         keep: boolean,
         env: ToolEnv,
-    ): LineParams =>
-        withFootprint(p, width, size, keep, env.snap ? env.stepPx : null);
+    ): LineParams => withFootprint(p, width, size, keep, env.snap ? env : null);
     return {
         key: way,
         get label() {
@@ -206,7 +205,7 @@ function guideParam(way: "width" | "depth"): ToolParam<LineParams> {
                 was,
                 scrubDistance("x", m.dx, m.dy),
                 0,
-                spacingRate(env.snap, "x"),
+                spacingRate(env, "x"),
             );
             if (steps === was || steps < 0.5) return base;
             return keptInterval(
