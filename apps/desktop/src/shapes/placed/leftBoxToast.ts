@@ -4,7 +4,8 @@ import {
     saveShapeRecipeInTransaction,
     type ShapeRecipeMember,
 } from "@/db-functions/shapeRecipes";
-import type { DbTransaction } from "@/db-functions/types";
+import { forEditAskedNow } from "@/db-functions/history";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { toolEnvFor } from "../tool/toolEnv";
@@ -12,7 +13,7 @@ import type { BoxLeave } from "./boxMembership";
 import { nameOf } from "./leftOutToast";
 import { closeUp, isPlacedBox, resplit, type BoxRecipe } from "./placedBox";
 import { closedOf } from "../distribute/modes";
-import { oneMoveForShape } from "../tool/shapePlacement";
+import { oneMoveForShape, refuseLockedMembers } from "../tool/shapePlacement";
 
 /** One toast per box, so marchers leaving two boxes in one edit can fill either */
 const leftBoxToastId = (recipeId: number) => `shape-left-box-${recipeId}`;
@@ -26,10 +27,12 @@ export type BoxRewrite = (
         timelineId: number | null,
         written: readonly number[],
     ) => Promise<void | boolean>,
+    database: DbConnection,
 ) => Promise<unknown>;
 
-/** The box's remaining members filled in again by `fill`, as one edit */
+/** The box's remaining members filled in again by `fill`, as one edit; refused with one locked */
 async function refill(
+    db: DbConnection,
     leave: BoxLeave,
     rewrite: BoxRewrite,
     fill: (
@@ -40,6 +43,7 @@ async function refill(
         }[],
     ) => BoxRecipe | null,
 ): Promise<void> {
+    const database = forEditAskedNow(db);
     const out = fill(
         leave.members.map((m: ShapeRecipeMember, i) => ({
             id: m.marcherId,
@@ -50,6 +54,10 @@ async function refill(
     if (!out) return;
     const inThisMove = oneMoveForShape(out.members.map((m) => m.marcherId));
     try {
+        await refuseLockedMembers(
+            database,
+            out.members.map((m) => m.marcherId),
+        );
         await rewrite(
             out.members.map((m) => ({
                 marcherId: m.marcherId,
@@ -70,6 +78,7 @@ async function refill(
                             : undefined,
                 });
             },
+            database,
         );
     } catch (e) {
         toastTimelineError(
@@ -84,13 +93,18 @@ async function refill(
  * box, **Re-split** to fill the holes. Ignoring it leaves the holes, and undo puts the marchers back (docs/timeline/research/shapes/07-placed-boxes.md).
  */
 export function showLeftBoxToast(
+    database: DbConnection,
     leaves: readonly BoxLeave[],
     rewrite: BoxRewrite,
 ): void {
-    for (const leave of leaves) showOne(leave, rewrite);
+    for (const leave of leaves) showOne(database, leave, rewrite);
 }
 
-function showOne(leave: BoxLeave, rewrite: BoxRewrite): void {
+function showOne(
+    database: DbConnection,
+    leave: BoxLeave,
+    rewrite: BoxRewrite,
+): void {
     const field = currentShapeField();
     if (!field) return;
     const ctx = shapeContextFor(field);
@@ -132,7 +146,7 @@ function showOne(leave: BoxLeave, rewrite: BoxRewrite): void {
             action: {
                 label: tolgee.t("shapes.box.left.closeUp", "Close up"),
                 onClick: () =>
-                    void refill(leave, rewrite, (marchers) =>
+                    void refill(database, leave, rewrite, (marchers) =>
                         closeUp(box, marchers, env(), ctx),
                     ),
             },
@@ -142,7 +156,7 @@ function showOne(leave: BoxLeave, rewrite: BoxRewrite): void {
                 cancel: {
                     label: tolgee.t("shapes.box.left.resplit", "Re-split"),
                     onClick: () =>
-                        void refill(leave, rewrite, (marchers) =>
+                        void refill(database, leave, rewrite, (marchers) =>
                             resplit(
                                 box.params,
                                 box.spots,

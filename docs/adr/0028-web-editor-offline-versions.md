@@ -50,6 +50,14 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
   its versions, a download of them that is under way stops, and the device is left alone for a
   week. The second part matters most: Chrome
   reports 10 GB free whatever is there.
+- **So does a version that isn't whole yet** (added 2026-12-29), an update or the first download. It
+  starts, or goes on, only with room for what's left of it and the same 200 MB. A save that runs out
+  of space removes its files first, before the 3D files, and stops its download. After that, or after
+  its own write found the device full, checks leave it alone for a day: less than the 3D files' week,
+  as updates carry fixes. A check the person asks for doesn't wait. A list beside the pages names
+  those files, so a whole version, running or waiting, never loses any. The rare exception: a build
+  from before this, after a rollback, doesn't know the list, and could finish a version whose files
+  are still on it.
 - **What's left out:** the welcome videos. They load from the site.
 - **Large PDF fonts are kept per show.** The Japanese, Chinese and Korean fonts exports use are 17 MB,
   so they aren't in the version. While online, the page stores the pieces the open show's text and the
@@ -61,6 +69,17 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - **The off switch.** Every other channel's build (but the lab's) serves a `sw.js` that unregisters
   itself, and its page removes the stored files. Taking a channel out of the list and deploying
   turns offline use off for everyone who has it, the next time they are online.
+- **Turning it off is offered as an update** (added 2026-12-29). A window that is open then still runs
+  its stored version, whose files the site may no longer have. The retired `sw.js` says which version
+  the site has, so the window shows that as ready, and **Update now** stores the show, unregisters the
+  service worker and reloads from the site. It doesn't wait for the retired one to take over: Chrome
+  can hold that back while the old one is busy, and the reload with it. Nothing on the device opens
+  the editor by then, so it first checks that the site answers, and stays if it doesn't.
+  The offer follows the newest service worker. Checks go on, and register again if it's gone (another
+  window can drop it first), so once a build with offline use on again is stored, that one is the
+  update. A window opened on such a build beside an older one gets the retired service worker back
+  when it registers. That one was there before the page, so its version isn't offered, and the page
+  looks at the site for its own.
 
 ## Consequences
 
@@ -78,9 +97,19 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 
 ## Verification
 
+- `web/offline/__test__/updateSpace.test.ts`: a save and an update on one nearly full device.
 - `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
   removing old versions, the 3D files. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
-- By hand, with two builds and a server that can be stopped: open a show offline, cut an update off
-  and resume it, Update now with the 3D View open, a second tab, closing every window, a full
-  device, and the off switch. For 3D: open it offline, cut its download off and resume it, two tabs,
-  an edit on a device that is full.
+- `web/renderer/__test__/offlineTurnedOff.test.ts`: open windows when a channel turns offline use off.
+- `e2e/web-offline` ([README](../../apps/desktop/e2e/web-offline/README.md)), in CI: the real build
+  and service worker in headless Chromium, against a site that can be stopped. It opens the editor
+  with the site unreachable and saves an edit there, cuts an update off and resumes it, opens the
+  version before after a cut-off, uses Update now, turns offline use off, and compares the service
+  worker's file list with the build.
+  One test is marked as failing: files a cut-off update stored are removed when the editor is
+  reopened, so it starts over (#1363).
+- By hand, with two builds and a server that can be stopped: a device that is itself offline (the
+  suite only stops the site), Update now with the 3D View open, a second tab, closing every window,
+  and a full device. For 3D: open it offline, cut its download off and resume it, two tabs, an edit
+  on a device that is full. And everything above in Safari (an iPad, in the browser and from the
+  Home Screen), Firefox and an installed app: the suite is only Chromium.

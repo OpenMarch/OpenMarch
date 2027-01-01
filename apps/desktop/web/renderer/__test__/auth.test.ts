@@ -459,4 +459,60 @@ describe("web sign-in", () => {
         expect(second.error).toBeNull();
         expect(loadClerk).toHaveBeenCalledTimes(2);
     });
+
+    it("loads ClerkJS again after its script failed, without a reload", async () => {
+        const handlers = createWebAuth({
+            publishableKey: PUBLISHABLE_KEY,
+            namespace: `test-${Math.random()}`,
+            emit: () => {},
+            doneUrl: DONE_URL,
+            confirmLeave: async () => true,
+            leave: () => {},
+        });
+        const clerkScript = () =>
+            document.querySelector<HTMLScriptElement>(
+                "script[data-clerk-publishable-key]",
+            );
+
+        const offline = handlers["auth:get-state"]();
+        const failed = clerkScript()!;
+        failed.dispatchEvent(new Event("error"));
+        expect((await offline).error?.code).toBe("AUTH_UNAVAILABLE");
+
+        // A script that failed never loads: it takes a new one
+        const online = handlers["auth:get-state"]();
+        expect(clerkScript()).not.toBe(failed);
+        const clerk = fakeClerk();
+        clerk.signIn();
+        window.Clerk = clerk as unknown as ClerkJs;
+        clerkScript()!.dispatchEvent(new Event("load"));
+        expect((await online).isAuthenticated).toBe(true);
+        delete window.Clerk;
+        clerkScript()!.remove();
+    });
+
+    it("loads ClerkJS again after its script made no window.Clerk", async () => {
+        const handlers = createWebAuth({
+            publishableKey: PUBLISHABLE_KEY,
+            namespace: `test-${Math.random()}`,
+            emit: () => {},
+            doneUrl: DONE_URL,
+            confirmLeave: async () => true,
+            leave: () => {},
+        });
+        const clerkScript = () =>
+            document.querySelector<HTMLScriptElement>(
+                "script[data-clerk-publishable-key]",
+            );
+
+        const first = handlers["auth:get-state"]();
+        const empty = clerkScript()!;
+        empty.dispatchEvent(new Event("load"));
+        expect((await first).error?.code).toBe("AUTH_UNAVAILABLE");
+
+        const again = handlers["auth:get-state"]();
+        expect(clerkScript()).not.toBe(empty);
+        clerkScript()!.dispatchEvent(new Event("error"));
+        await again;
+    });
 });

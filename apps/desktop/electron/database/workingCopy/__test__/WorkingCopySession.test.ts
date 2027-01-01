@@ -477,9 +477,10 @@ describe("WorkingCopySession", () => {
         const { session } = await openStarted();
         edit(session, "unsaved");
         await session.close();
-        // Another spelling of the same file: through a symbolic link to its folder
+        // Another spelling of the same file: through a symbolic link to its folder (on Windows
+        // a junction, which needs no special rights)
         const link = join(root, "linked");
-        fs.symlinkSync(showDir, link, "dir");
+        fs.symlinkSync(showDir, link, "junction");
 
         const entry = findRecoverableFor(
             scanWorkingCopies(workingRoot),

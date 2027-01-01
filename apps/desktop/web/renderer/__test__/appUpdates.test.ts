@@ -44,6 +44,7 @@ function setup({
     });
     const container = Object.assign(new EventTarget(), {
         register: vi.fn(async () => registration),
+        getRegistration: async () => registration,
     });
     if (registration.waiting)
         registration.waiting.onActivate = () =>
@@ -53,6 +54,7 @@ function setup({
         go: !stay,
     }));
     const store3d = vi.fn<AppUpdatesDeps["store3d"]>(async () => true);
+    const skipWait = vi.fn(async () => {});
     const updates = createAppUpdates({
         serviceWorkers: container as unknown as ServiceWorkerContainer,
         scope: "https://editor.test/",
@@ -60,8 +62,10 @@ function setup({
         channel: "stable",
         onState: () => {},
         prepareReload,
+        siteAnswers: async () => true,
         reload,
         store3d,
+        skipWait,
     });
     return {
         updates,
@@ -70,6 +74,7 @@ function setup({
         reload,
         prepareReload,
         store3d,
+        skipWait,
     };
 }
 
@@ -169,6 +174,25 @@ describe("the web editor's updater", () => {
             setTimeout(() => (registration.installing = null));
         });
         expect((await updates.check()).phase.kind).toBe("error");
+    });
+
+    it("skips a full device's wait only when the person asks", async () => {
+        const { updates, registration, skipWait } = setup();
+        await updates.start();
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60 * 1000);
+        updates.checkIfDue();
+        await vi.waitFor(() =>
+            expect(registration.update).toHaveBeenCalledOnce(),
+        );
+        expect(skipWait).not.toHaveBeenCalled();
+        vi.mocked(Date.now).mockRestore();
+        skipWait.mockRejectedValueOnce(new Error("no storage"));
+        const phase = (await updates.check()).phase.kind;
+        expect(skipWait).toHaveBeenCalledOnce();
+        expect(phase).toBe("upToDate");
+        expect(skipWait.mock.invocationCallOrder[0]).toBeLessThan(
+            registration.update.mock.invocationCallOrder[1],
+        );
     });
 
     it("still offers a ready update when a newer one fails to download", async () => {

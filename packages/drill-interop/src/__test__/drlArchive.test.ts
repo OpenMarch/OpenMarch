@@ -46,6 +46,12 @@ describe("TextArchive", () => {
         );
     });
 
+    it("says it lost its place, not that a class is tracked, when a header can't be one", () => {
+        expect(() => archive("7 21").object("Cast", () => 0)).toThrow(
+            /Expected the header of class Cast/,
+        );
+    });
+
     it("rejects files that are not text archives", () => {
         expect(() => new TextArchive("12 not-a-text-file1")).toThrow(
             TextArchiveError,

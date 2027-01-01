@@ -25,6 +25,7 @@ import { DEFAULT_STALE_TIME } from "./constants";
 import { marcherAppearancesKeys } from "./marcherAppearancesKeys";
 import { marcherKeys } from "./useMarchers";
 import { cueKeys } from "./useCues";
+import { tagKeys } from "./tags/queries";
 
 // The table names, so undo and redo invalidate them (`singleTableNameToQueryKey`)
 const ITEMS_KEY = "items";
@@ -45,12 +46,15 @@ export const itemGeometryKeys = {
  * from before would turn the next prop made.
  */
 export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
+    const tags = qc.invalidateQueries({ queryKey: tagKeys.allMarcherTags() });
     // The marchers first: the canvas makes an item's Outline from its visual group
     await qc.invalidateQueries({ queryKey: marcherKeys.all() });
     void qc.invalidateQueries({ queryKey: itemKeys.all() });
     void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
     void qc.invalidateQueries({ queryKey: cueKeys.all() });
-    // A front ensemble preset brings performers, colored by their section
+    // The looks: a front ensemble preset brings performers, colored by their section. After the
+    // tags: a new marcher can take a deleted item's id, and would get its tags' colors
+    await tags;
     void qc.invalidateQueries({ queryKey: marcherAppearancesKeys.all() });
 };
 
@@ -105,6 +109,8 @@ export const updateItemsMutationOptions = (qc: QueryClient) =>
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: itemKeys.all() });
             void qc.invalidateQueries({ queryKey: marcherKeys.all() });
+            // Another model resizes its Outline (`updateItems`)
+            void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("props.errors.update"), e, variables);

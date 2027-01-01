@@ -24,6 +24,8 @@ const sha256 = (filePath: string) =>
 
 /** Permissions don't stop root, so the read-only cases can't happen there. */
 const isRoot = process.getuid?.() === 0;
+/** On Windows `chmod` only sets the read-only flag: it can't make a file unreadable or a folder read-only. */
+const lacksModes = isRoot || process.platform === "win32";
 
 /** A small database with some rows, at the timeline file version. */
 function createDb(filePath: string) {
@@ -131,7 +133,7 @@ describe("leftover journals", () => {
         },
     );
 
-    it.skipIf(isRoot)(
+    it.skipIf(lacksModes)(
         "refuses as no folder access when SQLite can't create a journal",
         () => {
             fs.chmodSync(path.dirname(showPath), 0o555);
@@ -169,7 +171,7 @@ describe("leftover journals", () => {
             expect(sha256(journalPathFor(showPath))).toBe(journalHash);
         });
 
-        it.skipIf(isRoot)(
+        it.skipIf(lacksModes)(
             "still copies the file when the journal can't be read",
             () => {
                 leaveHotJournal(showPath);

@@ -245,20 +245,24 @@ export async function capture(app, target, rect) {
     return Buffer.from(png, "base64");
 }
 
-/** Waits two frames in every open window, so each one draws what it has now. */
+/**
+ * Waits two frames in every open window, so each one draws what it has now. A window whose
+ * frames are held (a film's `drawOnce`) draws one.
+ */
 async function drawEveryWindow(app) {
     await Promise.all(
         app
             .windows()
             .map((w) =>
                 w
-                    .evaluate(
-                        () =>
-                            new Promise((r) =>
-                                requestAnimationFrame(() =>
-                                    requestAnimationFrame(r),
-                                ),
-                            ),
+                    .evaluate(() =>
+                        window.__whatsNewClock?.holding
+                            ? window.__whatsNewClock.frame()
+                            : new Promise((r) =>
+                                  requestAnimationFrame(() =>
+                                      requestAnimationFrame(r),
+                                  ),
+                              ),
                     )
                     .catch(() => {}),
             ),
@@ -311,9 +315,21 @@ export async function freezeClocks(app) {
  * Films `box` of `target` into `framesDir`: `film.frame()` steps the virtual clock 1/fps
  * seconds in every window, waits for them to draw, and saves a screenshot of the region.
  * `maxFrames` caps a clip (quick tests).
+ *
+ * `drawOnce` draws `target` once a frame, not at every display frame that passes meanwhile: for
+ * the 3D View, whose draws take seconds in software. Only for a show that isn't playing: what
+ * plays reaches the 3D View from the editor window, and can arrive after that one draw.
  */
 // eslint-disable-next-line max-lines-per-function
-export function makeFilm({ app, target, box, framesDir, fps, maxFrames }) {
+export function makeFilm({
+    app,
+    target,
+    box,
+    framesDir,
+    fps,
+    maxFrames,
+    drawOnce = false,
+}) {
     const step = 1000 / fps;
     let wallMs = null;
     let count = 0;
@@ -337,6 +353,10 @@ export function makeFilm({ app, target, box, framesDir, fps, maxFrames }) {
             wallMs = Date.now();
             await setClock(wallMs);
             await settle();
+            if (drawOnce)
+                await target.evaluate(() =>
+                    window.__whatsNewClock.holdFrames(),
+                );
         },
         /** Moves time on by `seconds` without filming it. */
         async skip(seconds) {
@@ -358,7 +378,7 @@ export function makeFilm({ app, target, box, framesDir, fps, maxFrames }) {
                 await setClock(wallMs);
             }
             await settle();
-            await settle();
+            if (!drawOnce) await settle();
             await beforeShot?.(count);
             fs.writeFileSync(
                 path.join(framesDir, `${String(count).padStart(5, "0")}.png`),

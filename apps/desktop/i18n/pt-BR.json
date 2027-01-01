@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Ajustar à grade",
             "toggleSnap": "Ativar/desativar ajuste",
             "toggleSnapKeywords": "ajustar ajuste ímã grade livre snap magnet grid free",
-            "lockedOnly": "Só há itens travados selecionados: itens travados não são alinhados nem distribuídos"
+            "lockedOnly": "Tudo o que está selecionado está travado: integrantes e adereços travados não são alinhados nem distribuídos"
         },
         "batchEdit": {
             "clearPage": "Limpar página {page}",
@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "celular telefone app aplicativo enviar phone upload",
             "exportVideo": "Exportar vídeo…",
             "exportVideoKeywords": "mp4 vídeo filme renderizar movie render",
-            "importMusicXml": "Importar MusicXML…",
             "insertAudio": "Adicionar arquivo de áudio…",
             "loadDialogue": "Abrir arquivo…",
             "newDialogue": "Novo arquivo…",
@@ -155,7 +154,11 @@
             "nextBeat": "Próxima batida",
             "nextPage": "Próxima página",
             "previousBeat": "Batida anterior",
-            "previousPage": "Página anterior"
+            "previousPage": "Página anterior",
+            "zoomToSelection": "Zoom na seleção",
+            "zoomToSelectionEditFieldReason": "A visualização fica fixa enquanto você edita o campo. Clique em Concluído para dar zoom na seleção",
+            "zoomToSelectionKeywords": "enquadrar ajustar focar encontrar selecionados integrantes campo visualização frame fit focus find selected marchers field view",
+            "zoomToSelectionNoFieldReason": "Zoom na seleção move o campo 2D, que não está na tela"
         },
         "playback": {
             "pause": "Pausar",
@@ -330,17 +333,29 @@
             "viewFromPerformers": "Ver campo dos integrantes",
             "viewFromAudience": "Ver campo do público",
             "rotateFieldViewClockwise": "Girar vista do campo no sentido horário",
-            "rotateFieldViewCounterclockwise": "Girar vista do campo no sentido anti-horário"
+            "rotateFieldViewCounterclockwise": "Girar vista do campo no sentido anti-horário",
+            "fieldZoomIn": "Aumentar zoom do campo",
+            "fieldZoomOut": "Diminuir zoom do campo",
+            "fieldZoomReset": "Redefinir zoom e centralizar o campo",
+            "fieldZoomKeywords": "zoom ampliar aproximar afastar campo perto longe escala mais menos ajustar inteiro 100 por cento zoom magnify field closer farther scale plus minus fit whole 100 percent",
+            "sidebarPanel": "Painel {item}",
+            "sidebarPanelKeywords": "barra lateral painel abrir fechar mostrar ocultar exibir sidebar panel open close show hide",
+            "toggleInspector": "Mostrar ou ocultar inspetor",
+            "toggleInspectorKeywords": "inspetor painel lateral gaveta detalhes selecionados integrantes página inspector side panel drawer details selected marchers page",
+            "toolbarTab": "Aba {item}",
+            "toolbarTabKeywords": "barra de ferramentas aba alternar trocar ferramentas abrir toolbar tab switch tools open"
         },
         "items": {
-            "edit": "Editar adereço ou equipamento selecionado",
+            "edit": "Editar adereço, equipamento ou integrante travado selecionado",
             "editNamed": "Editar {name}",
-            "editKeywords": "editar configurações propriedades adereço equipamento pódio instrumento nome tamanho travar edit settings properties prop equipment podium instrument name size lock",
-            "unlock": "Destravar adereço ou equipamento selecionado",
+            "editKeywords": "editar configurações propriedades adereço equipamento pódio instrumento integrante nome tamanho travar edit settings properties prop equipment podium instrument marcher name size lock",
+            "unlock": "Destravar integrantes, adereços ou equipamentos selecionados",
             "unlockNamed": "Destravar {name}",
-            "lock": "Travar adereço ou equipamento selecionado",
+            "unlockCount": "Destravar {count} selecionados",
+            "lock": "Travar integrantes, adereços ou equipamentos selecionados",
             "lockNamed": "Travar {name}",
-            "lockKeywords": "travar destravar bloquear desbloquear adereço equipamento pit proteger manter selecionar mover lock unlock prop equipment protect keep select move",
+            "lockCount": "Travar {count} selecionados",
+            "lockKeywords": "travar destravar bloquear desbloquear integrante adereço equipamento pit grupo proteger manter selecionar mover lock unlock marcher performer prop equipment pit front ensemble protect keep select move",
             "resize": "Redimensionar e girar",
             "resizeKeywords": "redimensionar girar rotacionar tamanho escala alças adereço equipamento resize turn rotate size scale handles prop equipment",
             "importModel": "Importar um modelo 3D…",
@@ -388,7 +403,10 @@
             "facingTurnLeft": "Direção: virar 45° à esquerda",
             "facingTurnRight": "Direção: virar 45° à direita",
             "facingAngle": "Direção: ângulo…",
-            "facingKeywords": "direção virado virar girar ângulo graus giro frente costas lado facing face turn direction angle degrees spin front back side",
+            "facingTurnKeywords": "direção virado virar girar ângulo graus giro facing face turn direction angle degrees spin",
+            "facingFrontKeywords": "direção virado virar girar ângulo graus giro frente facing face turn direction angle degrees spin front",
+            "facingBackKeywords": "direção virado virar girar ângulo graus giro costas facing face turn direction angle degrees spin back",
+            "facingSideKeywords": "direção virado virar girar ângulo graus giro lado facing face turn direction angle degrees spin side",
             "hideFromPlayhead": "Ocultar a partir do indicador",
             "showFromPlayhead": "Mostrar a partir do indicador",
             "visibleKeywords": "visível oculto ocultar mostrar fora do campo no campo aparecer desaparecer entrar sair visible hidden hide show off field on field appear disappear enter exit leave",
@@ -496,6 +514,8 @@
         "insert": {
             "noFileOpen": "Nenhum arquivo aberto. Crie ou abra um show primeiro.",
             "databaseUnavailable": "O banco de dados ficou indisponível. Verifique se o arquivo do banco de dados está pronto e tente novamente.",
+            "editOpen": "O OpenMarch ainda estava salvando outra alteração, então a música não foi adicionada. Tente novamente em instantes.",
+            "otherShow": "O show ao qual você estava adicionando música não está mais aberto, então a música não foi adicionada.",
             "invalidAudio": "Não foi possível ler a música, então ela não foi adicionada.",
             "tooLarge": "A música tem mais de {limit} MB, então não foi adicionada."
         }
@@ -507,6 +527,22 @@
         "signOutFailed": "Não foi possível sair. Verifique sua conexão com a internet e tente novamente.",
         "userFallback": "Usuário",
         "fullName": "{firstName} {lastName}",
+        "waiting": {
+            "heading": "Conclua o login no seu navegador",
+            "body": "Volte aqui quando terminar. Não viu a página de login, ou o navegador perguntou se deveria abrir o OpenMarch e você perdeu o aviso? Abra novamente.",
+            "openAgain": "Abrir página de login novamente",
+            "copyLink": "Copiar link",
+            "linkCopied": "Link de login copiado. Cole no seu navegador.",
+            "copyFailed": "Não foi possível copiar o link.",
+            "cancel": "Cancelar"
+        },
+        "errors": {
+            "timedOut": "O login demorou demais e foi cancelado. Tente novamente.",
+            "failed": "Não foi possível entrar. Tente novamente.",
+            "sessionExpired": "Seu login expirou. Entre novamente.",
+            "unavailable": "Não foi possível carregar o login. Verifique sua conexão com a internet e tente novamente.",
+            "offline": "Você está offline. Conecte-se à internet para entrar e tente novamente."
+        },
         "api": {
             "requestFailed": "Falha na solicitação à API: {reason}",
             "requestFailedStatus": "Falha na solicitação à API: {status} {statusText}",
@@ -530,7 +566,8 @@
         "unavailable": "Indisponível no momento",
         "offInPreview": "Indisponível na Pré-visualização — saia da Pré-visualização para editar",
         "previewUndoCutsOnly": "Na Pré-visualização, Desfazer e Refazer só revertem alterações nas câmeras do diretor",
-        "offInEditMusic": "Indisponível ao editar a música — selecione Editar música para voltar",
+        "offInEditMusic": "Indisponível ao editar a música — selecione Concluído para voltar",
+        "offInRecordMode": "Indisponível no Modo de gravação — selecione Concluído para voltar",
         "shape": "Forma",
         "next": "Avançar",
         "done": "Concluir",
@@ -561,7 +598,7 @@
             "internalError": "Algo deu errado, então nada foi alterado. Tente de novo e avise a pessoa se continuar acontecendo.",
             "invalidParams": "O parâmetro “{param}” não é válido. Confira o esquema de entrada da ferramenta e tente de novo.",
             "invalidParamsAll": "Os parâmetros não são válidos. Confira o esquema de entrada da ferramenta e tente de novo.",
-            "locked": "Um item travado não pode ser movido. Peça à pessoa para destravá-lo ou escolha outro.",
+            "locked": "Um integrante, adereço ou equipamento travado não pode ser movido. Peça à pessoa para destravá-lo ou escolha outro.",
             "moveIsolated": "A pessoa está com um movimento isolado, então os agentes não podem editar posições agora. Peça para ela sair do isolamento e tente de novo.",
             "notFound": "Alguns ids em “{param}” não estão no show aberto. Leia o show de novo para obter os ids atuais.",
             "playing": "O show está sendo reproduzido. Tente de novo quando a reprodução parar.",
@@ -596,7 +633,7 @@
             "title": "Adicionar integrantes"
         },
         "editMarchers": {
-            "description": "Altera integrantes como o formulário Editar integrante, vários em uma única etapa de desfazer: name, section, drill_prefix e drill_number, year e notes. Informe o id de cada integrante só com os campos a alterar; \"\" limpa name, year ou notes. Um novo naipe traz o prefixo dele e o menor número livre, a menos que você os informe. Um número de coreografia que outro já tem (inclusive um adereço) é recusado, mas integrantes podem trocar números entre si em uma única chamada. Retorna `changed.marchers` e o id, o número de coreografia e o naipe de cada integrante editado em `edited_marchers`. Adereços são editados com edit_props.",
+            "description": "Altera integrantes como o formulário Editar integrante, vários em uma única etapa de desfazer: name, section, drill_prefix e drill_number, year, notes e `locked` (um integrante travado não pode ser selecionado nem movido no campo até ser destravado). Informe o id de cada integrante só com os campos a alterar; \"\" limpa name, year ou notes. Um novo naipe traz o prefixo dele e o menor número livre, a menos que você os informe. Um número de coreografia que outro já tem (inclusive um adereço) é recusado, mas integrantes podem trocar números entre si em uma única chamada. Retorna `changed.marchers` e o id, o número de coreografia e o naipe de cada integrante editado em `edited_marchers`. Adereços são editados com edit_props.",
             "drillNumberTaken": "Outro já tem esse número de coreografia. Escolha um número livre ou troque os dois integrantes na mesma chamada.",
             "notFound": "Alguns ids em “marchers” não são integrantes deste show. list_marchers informa os ids atuais.",
             "nothing": "Nada mudou: esses integrantes já têm esses valores.",
@@ -990,6 +1027,7 @@
             "diskFull": "Não há espaço livre suficiente em disco para fazer backup do seu arquivo em \"{folder}\". Seu arquivo não foi alterado. Libere espaço e tente novamente.",
             "busy": "Seu arquivo está sendo usado por outro programa, então não é possível fazer backup agora. Seu arquivo não foi alterado. Feche os outros programas que o usam e tente novamente.",
             "nameTooLong": "O nome do arquivo de backup é longo demais para o sistema de arquivos em \"{folder}\". Seu arquivo não foi alterado. Encurte o nome do arquivo e tente novamente.",
+            "pathTooLong": "O caminho do arquivo é longo demais para convertê-lo no Windows. O OpenMarch cria outros arquivos ao lado dele em \"{folder}\", e os caminhos ficariam maiores do que o Windows permite. Seu arquivo não foi alterado. Encurte o nome do arquivo ou mova-o para uma pasta com um caminho mais curto e tente novamente.",
             "unreadable": "Seu arquivo não é um arquivo do OpenMarch legível ({error}). Seu arquivo não foi alterado.",
             "unknown": "Não foi possível fazer o backup: {error}. Seu arquivo não foi alterado.",
             "noFreeName": "Nenhum nome livre para o backup foi encontrado em \"{folder}\". Seu arquivo não foi alterado.",
@@ -1074,6 +1112,12 @@
         "coordinateSheets": "Folhas de coordenadas",
         "drillCharts": "Folhas de coreografia",
         "drillChartPreviewAlt": "Pré-visualização da folha de coreografia",
+        "drillChartsWebMissing": "Estas folhas de coreografia não estão mais disponíveis. Exporte-as novamente.",
+        "drillChartsWebReady": "Seu PDF de folhas de coreografia está pronto.",
+        "drillChartsWebReadyZip": "Seus {count} PDFs de folhas de coreografia estão prontos, em um único arquivo zip.",
+        "drillChartsWebSave": "Salvar folhas de coreografia",
+        "drillChartsWebSaveHintApple": "Escolha “Salvar em Arquivos” para guardá-las ou envie por AirDrop ou Mail.",
+        "drillChartsWebSaved": "Folhas de coreografia salvas",
         "errorRendering": "Erro ao renderizar {drillNumber}",
         "errorTitle": "Erro ao exportar folha de coordenadas",
         "exampleMarcherName": "Integrante de exemplo",
@@ -1161,6 +1205,7 @@
         "videoFieldScale": "Escala",
         "videoFrameRate": "Taxa de quadros",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "Ele não tem som, porque o OpenMarch não conseguiu carregar a música do show.",
         "videoNoAudio": "Nenhum arquivo de áudio selecionado. O vídeo terá uma faixa de áudio silenciosa.",
         "videoNoPages": "O show não tem páginas para exportar",
         "videoNoDuration": "O show não tem duração para exportar",
@@ -1187,7 +1232,7 @@
         "videoPicture": "Imagem",
         "videoPictureField": "Campo 2D",
         "videoPictureNoCuts": "Câmeras do diretor (ainda sem cortes)",
-        "videoPictureCamera": "Uma câmera",
+        "videoPictureCamera": "Visualização 3D",
         "video3dLoading": "Carregando a Visualização 3D…",
         "video3dBuildingChanges": "Criando mudanças de direção: {built, number} de {total, number}",
         "video3dNoRoom": "{count, number} de {total, number} mudanças de direção não couberam na memória gráfica deste dispositivo. Esses integrantes viram instantaneamente para a nova direção.",
@@ -1216,6 +1261,11 @@
             "videoTitle": "Exportar vídeo"
         },
         "coordinateSheetsExported": "{count, plural, one {Folhas de coordenadas exportadas para # integrante} other {Folhas de coordenadas exportadas para # integrantes}}",
+        "coordinateSheetsWebMissing": "Estas folhas de coordenadas não estão mais disponíveis. Exporte-as novamente.",
+        "coordinateSheetsWebReady": "Seu PDF de folhas de coordenadas está pronto.",
+        "coordinateSheetsWebReadyZip": "Seus {count} PDFs de folhas de coordenadas estão prontos, em um único arquivo zip.",
+        "coordinateSheetsWebSave": "Salvar folhas de coordenadas",
+        "coordinateSheetsWebSaved": "Folhas de coordenadas salvas",
         "checkFieldProperties": "Propriedades do campo: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Integrante: {status, select, ok {✓} other {✗}}",
         "checkPage": "Página: {status, select, ok {✓} other {✗}}",
@@ -1224,6 +1274,8 @@
         "viewFromAudience": "Plateia",
         "viewFromPerformers": "Integrantes",
         "viewFromTooltip": "Integrantes gira o campo como os integrantes o veem de frente para a plateia: a linha lateral da frente fica em cima e o Lado 1 fica à direita. Os números das jardas giram com o campo; os rótulos ao redor continuam na vertical.",
+        "webOffline": "Você está offline. Conecte-se à internet para exportar.",
+        "webUpdated": "O OpenMarch foi atualizado desde que você o abriu. Recarregue para exportar.",
         "drillChartPreviewLoading": "Desenhando a prévia…",
         "drillChartPreviewUnavailable": "Não foi possível desenhar a prévia."
     },
@@ -1296,6 +1348,10 @@
             "tag": "Travado",
             "open": "Travado: clique para destravar ou editar"
         },
+        "stackedProps": {
+            "title": "Selecione um destes",
+            "titleAdd": "Adicione ou remova um destes"
+        },
         "audienceMark": "Plateia"
     },
     "fieldDisplay": {
@@ -1360,6 +1416,7 @@
         "customFieldName": "Personalizado",
         "errors": {
             "notDefined": "FieldProperties não está definido. Isso nunca deveria acontecer; entre em contato com o suporte.",
+            "importFailed": "Não foi possível importar o campo.",
             "invalidJson": "Arquivo JSON inválido.\n\nVerifique se o arquivo contém sintaxe JSON válida.",
             "invalidFile": "Arquivo de propriedades do campo inválido.\n\n{details}\n\nVerifique se o arquivo contém todas as entradas obrigatórias com valores corretos.",
             "fieldsHaveErrors": "As seguintes entradas têm erros:\n{issues}",
@@ -1377,6 +1434,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "Campo de futebol americano escolar (com end zones)",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "Campo de futebol americano universitário (com end zones)",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Campo de futebol americano profissional (com end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "Campo de futebol americano 6 contra 6 (sem end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "Campo de futebol americano 6 contra 6 (com end zones)",
                 "INDOOR_40x60_8to5": "Indoor 40x60 - passos de 24 polegadas",
                 "INDOOR_45x90_8to5": "Indoor 45x90 - passos de 24 polegadas",
                 "INDOOR_50x70_8to5": "Indoor 50x70 - passos de 24 polegadas",
@@ -1571,7 +1630,7 @@
             "drillNumber": "Número na coreografia",
             "errorLoadingCoords": "Erro ao carregar as coordenadas",
             "propsLook": "Tamanho e aparência: painel Adereços",
-            "lockedSelected": "{count, plural, one {# item travado selecionado. Ele não é movido aqui: clique com o botão direito nele e escolha Destravar para movê-lo.} other {# itens travados selecionados. Eles não são movidos aqui: clique com o botão direito em um deles e escolha Destravar para movê-lo.}}",
+            "lockedSelected": "{count, plural, one {# integrante ou adereço travado selecionado. Ele não é movido aqui: clique com o botão direito nele e escolha Destravar para movê-lo.} other {# integrantes e adereços travados selecionados. Eles não são movidos aqui: clique com o botão direito em um deles e escolha Destravar para movê-lo.}}",
             "playing": "Reproduzindo. Pause para ver e editar os integrantes selecionados.",
             "maxStepSize": "Maior tamanho de passo",
             "minStepSize": "Menor tamanho de passo",
@@ -1729,6 +1788,7 @@
                 "activity": "Escolha uma atividade primeiro",
                 "field": "Escolha um campo primeiro",
                 "fileLocation": "Escolha onde salvar o show primeiro",
+                "folder": "Escolha outra pasta primeiro",
                 "floorSize": "Corrija o tamanho do piso primeiro",
                 "showName": "Dê um nome ao show primeiro",
                 "start": "Escolha como começar primeiro",
@@ -1746,6 +1806,9 @@
                 "filePathRequired": "O caminho do arquivo é obrigatório",
                 "importFailed": "Falha ao importar o arquivo .dots anterior",
                 "drillImportFailed": "Não foi possível ler esse arquivo de coreografia",
+                "blockedByWindows": "O Windows impediu o OpenMarch de salvar em {folder}. Volte para Detalhes do projeto e escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+                "folderNotWritable": "Você não tem permissão para salvar em {folder}. Volte para Detalhes do projeto e escolha outra pasta.",
+                "targetInUse": "Não foi possível substituir {path}. Outro programa pode estar usando o arquivo. Feche esse programa e tente novamente, ou volte para Detalhes do projeto e renomeie o show.",
                 "saveFailed": "Falha ao salvar o show em {path}",
                 "xmlNotImported": "O MusicXML pode não ter sido importado. Você pode importá-lo depois no editor."
             },
@@ -1754,6 +1817,10 @@
                 "confirm": "Descartar",
                 "description": "Você tem alterações não salvas neste fluxo de configuração. Se você sair agora, seu rascunho será excluído e nada será salvo.",
                 "title": "Descartar novo show?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "O Windows está impedindo o OpenMarch de salvar em {folder}. Escolha outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado. Se continuar bloqueado, reinicie o OpenMarch.",
+                "folderNotWritable": "Você não tem permissão para salvar em {folder}. Escolha outra pasta."
             },
             "fileExistsWarning": "Já existe um arquivo com este nome neste local. Ele será substituído quando você concluir a criação do show.",
             "next": "Avançar",
@@ -1893,7 +1960,8 @@
         "deleteWarningNoShortcut": "Você está prestes a excluir estes integrantes: {marchers}. Isso pode ser desfeito.",
         "drillOrder": "Número de coreografia",
         "drillOrderError": {
-            "exists": "Este número de coreografia já existe"
+            "exists": "Este número de coreografia já existe",
+            "range": "Digite um número inteiro de 1 a 9999"
         },
         "drillPrefix": "Prefixo de coreografia",
         "editMarcher": "Editar integrante",
@@ -2036,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "Revisão enviada, mas a sincronização do áudio falhou: {msg}",
+            "audioNotSynced": "Revisão enviada, mas o áudio não foi sincronizado porque não foi possível conectar ao OpenMarch. Ele será sincronizado na próxima revisão que você enviar.",
             "backgroundSyncFailed": "Revisão enviada, mas a sincronização da imagem de fundo falhou: {msg}",
+            "backgroundNotSynced": "Revisão enviada, mas a imagem de fundo não foi sincronizada porque não foi possível conectar ao OpenMarch. Ela será sincronizada na próxima revisão que você enviar.",
             "initialTitle": "Revisão inicial",
             "leftOutDismiss": "Entendi",
             "missingAndSimplifiedOnPhones": "Enviado, mas {missing} não vai aparecer nos celulares e {simplified} vai ficar mais simples, porque parte do show não pôde ser enviada.",
@@ -2088,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "Ainda não tem uma conta? Crie uma agora!",
             "errors": {
-                "failed": "Não foi possível entrar. Tente novamente.",
-                "sessionExpired": "Seu login expirou. Entre novamente para continuar enviando.",
-                "unavailable": "Não foi possível carregar o login. Verifique sua conexão com a internet e tente novamente."
+                "sessionExpired": "Seu login expirou. Entre novamente para continuar enviando."
             },
             "setupAccount": "Configurar sua conta",
             "signInPrompt": "Já tem uma conta? Conecte-a ao app para computador e leve seu show com o On The Move!",
             "signInPromptWeb": "Já tem uma conta? Entre e leve seu show com o On The Move!"
         },
         "title": "Exportar para celular",
+        "offline": "Você está offline. Conecte-se à internet e tente novamente.",
         "unreachable": {
             "description": "O OpenMarch não conseguiu acessar o serviço online nem confirmar seu login. Verifique sua conexão com a internet e tente novamente.",
             "retry": "Tentar novamente",
@@ -2126,6 +2195,7 @@
         "deleteAllMeasures": "Excluir todos os compassos e suas páginas associadas",
         "deleteAudioFile": "Excluir arquivo de áudio",
         "deleteAudioFileDescription": "Tem certeza de que deseja excluir este arquivo de áudio? Esta ação não pode ser desfeita.",
+        "deleteFailed": "Não foi possível excluir o arquivo de áudio",
         "deleteTempoGroupAlert": "Tem certeza?",
         "deleteTempoGroupDescription": "Excluir o grupo de andamento também excluirá todas as páginas associadas a ele.",
         "endTempo": "Andamento final",
@@ -2162,6 +2232,7 @@
         "saveChanges": "Salvar alterações",
         "seeDocs": "Ver documentação",
         "select": "Selecionar",
+        "selectFailed": "Não foi possível alternar para esse arquivo de áudio",
         "selectPattern": "Selecione um padrão",
         "sharp": "Seco",
         "smooth": "Suave",
@@ -2190,7 +2261,12 @@
                 "delete": "Erro ao excluir frases",
                 "update": "Erro ao atualizar frases"
             }
-        }
+        },
+        "importFailed.send": "Envie esta partitura para nós",
+        "importFailed.title": "Não foi possível importar {fileName}",
+        "importFailed.body": "Envie a partitura para nós e vamos corrigir a importação de MusicXML para partituras como a sua. Para enviar o relato, você sairá da configuração do novo show.",
+        "importFailed.notNow": "Agora não",
+        "importSomethingWrong": "Algo deu errado?"
     },
     "pages": {
         "undoDeleteUnavailable": "Não é possível desfazer a exclusão: algo mudou desde então. Use Desfazer na barra de ferramentas para voltar.",
@@ -2245,7 +2321,8 @@
             "delete": "Não foi possível excluir o adereço",
             "outline": "Não foi possível alterar o contorno do adereço",
             "update": "Não foi possível alterar o adereço",
-            "preset": "Não foi possível aplicar a predefinição"
+            "preset": "Não foi possível aplicar a predefinição",
+            "changeModel": "Não foi possível alterar o modelo do adereço"
         },
         "height": "Altura",
         "lengthUnreadable": "Não foi possível ler “{text}” como comprimento. Digite como 4 ft 6 in, 4.5 ft ou 1.4 m.",
@@ -2286,11 +2363,11 @@
         "width": "Largura",
         "locked": "Travado",
         "lockLabel": "Travado",
-        "lockHint": "Uma só posição durante todo o show",
+        "lockHint": "Cliques e arrastos no campo passam por cima sem selecioná-lo",
         "imported": {
             "title": "Importados",
             "import": "Importar…",
-            "empty": "Importe um modelo .glb ou .gltf, ou solte um na janela, para posicioná-lo como qualquer adereço.",
+            "empty": "Importe um modelo .glb, .gltf ou .zip, ou solte um na janela, para posicioná-lo como qualquer adereço.",
             "place": "Posicionar {name}",
             "manage": "Gerenciar recursos"
         },
@@ -2362,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Nenhum modelo nos arquivos",
-                    "detail": "Escolha um arquivo .glb, ou um .gltf com os arquivos que ele menciona."
+                    "detail": "Escolha um arquivo .glb, um .zip de um site de modelos, ou um .gltf com os arquivos que ele menciona."
                 },
                 "severalModelFiles": {
                     "title": "Mais de um modelo",
@@ -2406,7 +2483,7 @@
                     "detail": "{triangles} triângulos; o máximo que dá para importar é {limit}."
                 },
                 "rigged": {
-                    "title": "Modelos com rig não são compatíveis",
+                    "title": "Não foi possível ler o rig deste modelo",
                     "detail": "Importe uma versão estática dele."
                 },
                 "noGeometry": {
@@ -2454,6 +2531,26 @@
             "give": "Entregar {name} aos integrantes selecionados",
             "empty": "Adicione uma bandeira para cada desenho de seda que o show usa.",
             "hint": "Selecione integrantes e escolha uma bandeira para entregá-la a eles a partir do indicador de reprodução. Também está no menu do botão direito do campo: Equipamento › Equipamento de color guard."
+        },
+        "model": {
+            "label": "Modelo",
+            "none": "Bloco simples",
+            "missing": "Modelo ausente",
+            "change": "Alterar modelo…"
+        },
+        "changeModel": {
+            "title": "Alterar modelo",
+            "introOne": "Escolha um modelo para {name}. Ele usa esse modelo em todos os tempos, com a altura atual do adereço ou no tamanho real do modelo se o adereço não tiver altura.",
+            "introMany": "Escolha um modelo para {count, plural, one {# adereço selecionado} other {os # adereços selecionados}}. Cada um usa esse modelo em todos os tempos, com a altura atual ou no tamanho real do modelo se não tiver altura.",
+            "skipped": "{count, plural, one {# adereço selecionado já usa esse modelo e continua como está.} other {# adereços selecionados já usam esse modelo e continuam como estão.}}",
+            "imported": "Modelos deste show",
+            "empty": "Este show ainda não tem modelos. Importe um para usá-lo aqui.",
+            "current": "Atual",
+            "pick": "Usar {name}",
+            "pickFirst": "Escolha um modelo primeiro.",
+            "allWear": "{count, plural, one {O adereço já usa este modelo.} other {Todos os adereços selecionados já usam este modelo.}} Escolha outro.",
+            "cancel": "Cancelar",
+            "confirm": "Alterar modelo"
         }
     },
     "frontEnsemble": {
@@ -2619,11 +2716,16 @@
         "general.updates.ready": "O OpenMarch {version} está pronto. Ele será instalado na próxima vez que você sair ou agora, pelo botão de atualização na barra de título.",
         "general.updates.readyUpdateNowOnly": "O OpenMarch {version} está pronto. Instale-o pelo botão de atualização na barra de título. Seu computador vai pedir sua senha.",
         "general.updates.failed": "A atualização não funcionou. Você tem o OpenMarch {version}.",
+        "general.updates.readyWeb": "O OpenMarch {version} está pronto. Ele será instalado assim que todas as janelas do OpenMarch forem fechadas ou agora, pelo botão de atualização na barra de título.",
+        "general.offlineUse": "Uso offline",
+        "general.offlineUse.downloading": "Baixando: {percent}%",
+        "general.offlineUse.ready": "Pronto.",
+        "general.offlineUse.readyExcept3d": "Pronto, exceto modelos 3D.",
         "general.checkForUpdates": "Verificar atualizações",
         "general.automaticDownload": "Baixar atualizações automaticamente",
         "general.automaticDownload.description": "As atualizações são instaladas quando você sai do OpenMarch ou na hora, com Atualizar agora.",
         "general.automaticDownload.descriptionUpdateNowOnly": "As atualizações são instaladas quando você escolhe Atualizar agora, que pede a senha do seu computador.",
-        "general.description": "Modo do editor, idioma e outras preferências de todo o aplicativo.",
+        "general.description": "Idioma, atualizações e onde as janelas abrem.",
         "general.editorMode": "Modo do editor",
         "general.editorMode.basic": "Básico",
         "general.editorMode.basic.description": "Páginas, como uma folha de coreografia. Defina cada página; os integrantes ficam parados até você movê-los de novo. Posições no meio de uma página são permitidas.",
@@ -2655,7 +2757,7 @@
         "noResults": "Nenhuma configuração encontrada.",
         "privacy": "Privacidade",
         "privacy.analytics": "Compartilhar análises de uso",
-        "privacy.analytics.description": "Para nos ajudar a melhorar o OpenMarch, coletamos dados de análise, logs de erros e gravações de sessão. Isso nos ajuda a entender como você usa o aplicativo e a identificar bugs. Leia nossa <a>política de privacidade</a> para saber mais.",
+        "privacy.analytics.whatWeCollect": "Para nos ajudar a melhorar o OpenMarch, coletamos dados de análise e logs de erros. Isso nos ajuda a entender como você usa o aplicativo e a identificar bugs. Leia nossa <a>política de privacidade</a> para saber mais.",
         "privacy.analytics.disabled": "Você não está compartilhando análises de uso. Se tiver problemas ou encontrar bugs, não ficaremos sabendo. Se tiver algum problema, <a>envie seu feedback</a> para que possamos resolvê-lo.",
         "privacy.analytics.enabled.thanks": "Obrigado por nos ajudar a melhorar o OpenMarch para todos.",
         "privacy.analytics.enabled.use": "Você está compartilhando dados de uso. Nós os usamos só para melhorar o OpenMarch, nunca para treinar modelos de IA que geram coreografias ou outros conteúdos.",
@@ -2695,6 +2797,37 @@
         "shortcuts.category.timeline": "Linha do tempo",
         "shortcuts.category.ui": "Interface",
         "shortcuts.description": "Altere as teclas de qualquer ação. As mudanças são aplicadas na hora.",
+        "shortcuts.export": "Exportar…",
+        "shortcuts.exported": "Atalhos exportados para “{name}”",
+        "shortcuts.exportFailed": "Não foi possível exportar os atalhos",
+        "shortcuts.fileError.permission": "O OpenMarch não tem permissão para usar esse local. Escolha outra pasta.",
+        "shortcuts.fileError.missing": "Não foi possível encontrar o arquivo ou a pasta. Ele pode ter sido movido ou excluído.",
+        "shortcuts.fileError.diskFull": "O disco está cheio. Libere espaço e tente novamente.",
+        "shortcuts.fileError.readOnly": "Esse local é somente leitura. Escolha outra pasta.",
+        "shortcuts.fileError.folder": "Isso é uma pasta, não um arquivo.",
+        "shortcuts.fileError.busy": "O arquivo está sendo usado por outro aplicativo. Feche-o e tente novamente.",
+        "shortcuts.fileError.tooManyOpen": "Há arquivos demais abertos neste computador. Feche alguns aplicativos e tente novamente.",
+        "shortcuts.fileError.nameTooLong": "O nome ou o local do arquivo é longo demais. Escolha um mais curto.",
+        "shortcuts.fileError.disk": "O disco relatou um erro. Tente novamente ou escolha outro local.",
+        "shortcuts.fileError.unknown": "Algo deu errado com o arquivo. Tente novamente ou escolha outro local.",
+        "shortcuts.import": "Importar…",
+        "shortcuts.importTitle": "{count, plural, one {Importar # atalho?} other {Importar # atalhos?}}",
+        "shortcuts.importTitleReset": "Redefinir todos os atalhos?",
+        "shortcuts.importReplaces": "{count, plural, one {Isso substitui # atalho que você alterou.} other {Isso substitui os # atalhos que você alterou.}}",
+        "shortcuts.importEmpty": "{count, plural, one {O arquivo não tem atalhos alterados, então # atalho que você alterou volta ao padrão.} other {O arquivo não tem atalhos alterados, então os # atalhos que você alterou voltam ao padrão.}}",
+        "shortcuts.importNothingUsable": "{count, plural, one {Nada no arquivo altera um atalho aqui, então importá-lo faz # atalho que você alterou voltar ao padrão.} other {Nada no arquivo altera um atalho aqui, então importá-lo faz os # atalhos que você alterou voltarem ao padrão.}}",
+        "shortcuts.importNoChange": "Importar “{name}” não alteraria nenhum atalho, então nada foi alterado.",
+        "shortcuts.importUnknown": "{count, plural, one {# comando no arquivo não existe nesta versão do OpenMarch, então suas teclas serão ignoradas.} other {# comandos no arquivo não existem nesta versão do OpenMarch, então suas teclas serão ignoradas.}}",
+        "shortcuts.importReserved": "{count, plural, one {O {os} reserva # tecla do arquivo para si, então ela será ignorada.} other {O {os} reserva # teclas do arquivo para si, então elas serão ignoradas.}}",
+        "shortcuts.importUnreadable": "{count, plural, one {# tecla do arquivo não pode ser lida pelo OpenMarch e será ignorada.} other {# teclas do arquivo não podem ser lidas pelo OpenMarch e serão ignoradas.}}",
+        "shortcuts.importConflicts": "{count, plural, one {# tecla do arquivo está definida para mais de um comando; apenas um deles será executado.} other {# teclas do arquivo estão definidas para mais de um comando; apenas um comando será executado para cada uma.}}",
+        "shortcuts.importCancel": "Cancelar",
+        "shortcuts.importConfirm": "Importar",
+        "shortcuts.importConfirmReset": "Redefinir",
+        "shortcuts.imported": "{count, plural, =0 {Atalhos redefinidos para o padrão} one {# atalho importado} other {# atalhos importados}}",
+        "shortcuts.importNotShortcuts": "“{name}” não é um arquivo de atalhos do OpenMarch. Nada foi alterado.",
+        "shortcuts.importNewer": "“{name}” foi exportado de uma versão mais recente do OpenMarch. Atualize o OpenMarch para importá-lo. Nada foi alterado.",
+        "shortcuts.importReadFailed": "Não foi possível ler o arquivo de atalhos. Nada foi alterado.",
         "shortcuts.family.nudgeSizes": "Mais tamanhos de deslocamento ({count})",
         "shortcuts.family.selectHolding": "Selecionar por equipamento ({count})",
         "shortcuts.family.setEquipment": "Definir equipamento ({count})",
@@ -2964,6 +3097,8 @@
             "scrubTip": "{label}: clique para digitar, arraste para alterar",
             "snapTip": "Ajustar ao meio passo mais próximo",
             "snapLabel": "{label}: ajustar ao meio passo mais próximo",
+            "typedEmpty": "{label}: digite um número",
+            "typedRefused": "{label}: não é possível usar “{text}”",
             "aboutValue": "{label}: cerca de {value}",
             "seed": {
                 "copied": "Copiada",
@@ -3557,6 +3692,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} está em uma forma} other {{shapeNames} estão em uma forma}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, e }}}}{leaderCount, plural, =0 {} one {{leaderNames} segue o líder} other {{leaderNames} seguem o líder}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, e }}} other {, e }}}}{orderCount, plural, =0 {} one {{orderNames} compartilha um movimento curvo com uma ordem de siga o líder} other {{orderNames} compartilham um movimento curvo com uma ordem de siga o líder}}, então {count, plural, one {o movimento dele não muda} other {os movimentos deles não mudam}} aqui.",
+            "shapeLocked": "{count, plural, one {{names} está travado, então a forma não foi alterada. Para alterá-la, destrave {names} primeiro.} other {{names} estão travados, então a forma não foi alterada. Para alterá-la, destrave-os primeiro.}}",
             "shapePartlyHeld": "Estes integrantes não estão todos Parados a partir do mesmo quadro-chave aqui. Deixe todos parados a partir de um quadro-chave, ou nenhum, para posicionar ou alterar uma forma.",
             "passThrough": {
                 "catchUp": "Agora alcança a formação no fim de {caughtUp}",
@@ -4285,6 +4421,15 @@
         "alignmentTabShort": "Alinhar",
         "pathsTab": "Trajetos"
     },
+    "offline": {
+        "pill": {
+            "downloading": "Baixando para uso offline: {percent}%",
+            "ready": "Pronto offline",
+            "readyExcept3d": "Pronto offline, exceto modelos 3D",
+            "failed": "Indisponível offline"
+        },
+        "failedBody": "Não foi possível baixar o OpenMarch para uso offline. Ele continua funcionando online."
+    },
     "updates": {
         "pill": {
             "available": "Atualização disponível",
@@ -4300,6 +4445,7 @@
             "downloadingBody": "{transferred} de {total} MB, {speed} MB/s",
             "downloadingStarting": "Iniciando o download…",
             "readyBody": "Atualizar agora fecha seu show, instala a atualização e abre o OpenMarch e seu show de novo. Seu trabalho já está salvo.",
+            "readyBodyWeb": "Atualizar agora recarrega o OpenMarch e abre seu show de novo. Seu trabalho já está salvo.",
             "moveBody": "O macOS só consegue atualizar o OpenMarch na pasta Aplicativos. Mova-o para lá, e o OpenMarch será aberto de novo a partir de Aplicativos.",
             "errorBody": "Não foi possível baixar a atualização. Tente novamente ou baixe o instalador e execute-o você mesmo.",
             "installFailedBody": "O OpenMarch {version} não foi instalado. Baixe o instalador e execute-o você mesmo."
@@ -4466,6 +4612,7 @@
             "showNote": "Salvo com este show. Desfazer no editor reverte uma alteração.",
             "computerNote": "Salvo somente neste computador. Não faz parte do show.",
             "shortcuts": "Atalhos de teclado",
+            "highlightSelected": "Destacar integrantes selecionados quando pausado",
             "followTurns": "Seguindo: girar junto com o integrante",
             "povShowsBody": "Ponto de vista: mostrar os braços e o instrumento",
             "customUniforms": "Uniformes personalizados (prévia)",
@@ -4871,6 +5018,8 @@
         "backUpDone": "Backup de “{name}” concluído",
         "backUpReady": "O backup de “{name}” está pronto",
         "backUpSave": "Salvar backup",
+        "shortcutsReady": "Seu arquivo de atalhos está pronto para salvar",
+        "shortcutsSave": "Salvar arquivo",
         "backUpFailed": "Não foi possível fazer backup de “{name}”: {message}",
         "backUpNow": "Fazer backup agora",
         "backedUpAgo": "Último backup: {ago}",
@@ -4954,7 +5103,7 @@
         "versionsWhen": "{date} ({ago})",
         "welcome.backUpBody": "Arquivo → Fazer backup (ou <keys></keys>) salva uma cópia do show no app Arquivos, no Google Drive ou por e-mail. Se os dados deste dispositivo forem apagados ou o dispositivo for perdido, só restarão seus backups.",
         "welcome.backUpTitle": "Faça backup regularmente",
-        "welcome.desktopBody": "A exportação em PDF e algumas ferramentas de arquivo precisam do app para desktop. A exportação de vídeo funciona aqui.",
+        "welcome.desktopBody": "As folhas de coordenadas e algumas ferramentas de arquivo precisam do app para desktop. As folhas de coreografia e a exportação de vídeo funcionam aqui.",
         "welcome.desktopTitle": "Alguns recursos do desktop ainda não estão aqui",
         "welcome.intro": "O OpenMarch roda aqui mesmo, neste dispositivo. Não há conta e nada é enviado.",
         "welcome.labIntro": "Esta é uma versão de teste de um recurso ainda em desenvolvimento, então espere algumas imperfeições. Ela abre com um show de exemplo.",
@@ -5069,6 +5218,12 @@
         "loadingSettings": "Carregando configurações do show...",
         "measurementOffset": "Deslocamento do número de compasso",
         "noSettingsFound": "Nenhuma configuração do show encontrada",
+        "numberError": {
+            "any": "Digite um número, como 1.5",
+            "beforeSaving": "{count, plural, =1 {Corrija o número acima para salvar} other {Corrija os números acima para salvar}}",
+            "whole": "Digite um número inteiro",
+            "wholeFrom": "Digite um número inteiro, {min} ou maior"
+        },
         "pageNumberOffset": "Deslocamento do número de página",
         "resetToDefaults": "Restaurar padrões",
         "saveChanges": "Salvar alterações",
@@ -5124,6 +5279,8 @@
         "zoom": {
             "group": "Zoom",
             "in": "Aumentar zoom",
+            "atMax": "O campo já está no zoom máximo",
+            "atMin": "O campo já está no zoom mínimo",
             "out": "Diminuir zoom",
             "reset": "Zoom {zoom}%, redefinir zoom e centralizar",
             "resetAndCenter": "Redefinir zoom e centralizar"
@@ -5358,7 +5515,8 @@
             "drillFile": "Arquivo de coreografia",
             "allFiles": "Todos os arquivos",
             "audioFile": "Arquivo de áudio",
-            "video": "Vídeo"
+            "video": "Vídeo",
+            "shortcutsFile": "Arquivo de atalhos"
         },
         "leftoverJournal": {
             "damagedMessage": "O OpenMarch não conseguiu recuperar este show, com ou sem “{name}”. Nada foi alterado. Relate o problema e inclua o show e “{name}”, se puder.",
@@ -5391,6 +5549,8 @@
             "message": "Suas últimas alterações em “{name}” ainda não estão no arquivo.",
             "conflictDetail": "“{name}” foi alterado por outro programa ou computador, então o OpenMarch não o substituiu.",
             "readOnlyDetail": "“{name}” é somente leitura, então o OpenMarch não pode gravar suas alterações nele.",
+            "blockedByWindowsDetail": "O Windows está impedindo o OpenMarch de salvar na pasta de “{name}”. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+            "folderNotWritableDetail": "Você não tem permissão para salvar na pasta de “{name}”. Salve o show em outra pasta.",
             "busyDetail": "Não foi possível atualizar “{name}”: outro programa pode estar usando o arquivo, ou não é possível gravar na pasta dele.",
             "busySyncDetail": "Não foi possível atualizar “{name}”: o {service} pode estar usando o arquivo.",
             "keptDetail": "Se você fechar mesmo assim, o OpenMarch guarda suas alterações e oferece recuperá-las na próxima vez que você abrir o show.",
@@ -5560,6 +5720,7 @@
             "pausedVisible": "Pause para ocultar ou mostrar",
             "alreadyOff": "Já oculto no indicador de reprodução",
             "alreadyOn": "Já visível no indicador de reprodução",
+            "alreadyFacing": "Já estão virados para essa direção",
             "firstCount": "Já está no primeiro tempo do show",
             "lastCount": "Já está no último tempo do show"
         },
@@ -5568,6 +5729,7 @@
             "back": "Fundo",
             "side1": "Lado 1",
             "side2": "Lado 2",
+            "travel": "Direção do movimento",
             "turnLeft": "Girar 45° à esquerda",
             "turnRight": "Girar 45° à direita",
             "angle": "Ângulo…"
@@ -6009,7 +6171,7 @@
         "attach.diagnostics": "As ações e erros recentes do app também são enviados, para nos ajudar a encontrar o problema.",
         "record.start": "Gravar a tela",
         "record.microphone": "Com microfone",
-        "record.hint": "Grava só a janela do OpenMarch, por até 5 minutos. O relato sai da frente enquanto você grava: mostre o problema enquanto explica o que está acontecendo.",
+        "record.hint": "Grava só as janelas do OpenMarch, acompanhando a que está na frente, por até 5 minutos. O relato sai da frente enquanto você grava: mostre o problema enquanto explica o que está acontecendo.",
         "record.recording": "Gravando {time}",
         "record.stop": "Parar",
         "record.minimized": "O OpenMarch está minimizado",
@@ -6028,15 +6190,16 @@
         "error.failed": "Não foi possível enviar seu relato. Verifique sua conexão e tente novamente.",
         "attach.music.off": "A música não é enviada.",
         "attach.music.on": "A música também é enviada.",
-        "attach.models": "Incluir modelos importados",
-        "attach.models.off": "Os modelos importados não são enviados, só os tamanhos e detalhes deles.",
-        "attach.models.on": "Os modelos importados também são enviados ({size}).",
+        "attach.assets": "Incluir modelos e imagens",
+        "attach.assets.off": "Os modelos importados, as artes e a imagem do campo ficam de fora. Só os tamanhos e detalhes dos modelos e das artes são enviados.",
+        "attach.assets.on": "Os modelos importados, as artes e a imagem do campo também são enviados ({size}).",
         "sending.recording": "Enviando a gravação…",
         "sending.show_file": "Enviando seu show…",
         "sending.diagnostics": "Enviando diagnósticos…",
         "sending.creating": "Enviando…",
         "sent.view": "Ver este relato",
         "error.signedOut": "Você foi desconectado. Entre novamente e envie o relato.",
+        "error.offline": "Você está offline. Conecte-se à internet para enviar seu relato e tente novamente.",
         "error.tooMany": "Você enviou muitos relatos hoje. Tente novamente amanhã.",
         "error.showChanged": "Agora há outro show aberto. Confira o anexo e envie novamente.",
         "sent.showTooLarge": "Seu show era grande demais para anexar (mais de 1 GB), então o relato foi enviado sem ele.",
@@ -6090,7 +6253,32 @@
         "public.drillTest.hint": "Assim a importação continua funcionando para coreografias como a sua. O arquivo da coreografia passa a fazer parte do código aberto do OpenMarch.",
         "sending.drill_file": "Enviando a coreografia…",
         "sending.coordinate_sheets": "Enviando as folhas de coordenadas…",
-        "sending.drill_charts": "Enviando as folhas de coreografia…"
+        "sending.drill_charts": "Enviando as folhas de coreografia…",
+        "type.music_import": "Uma partitura não foi importada direito",
+        "type.music_import.hint": "Uma partitura MusicXML (.mxl, .musicxml ou .xml) veio errada ou não foi importada",
+        "question.scoreNotes": "Mais alguma coisa veio errada?",
+        "question.scoreNotes.placeholder": "Por exemplo: a mudança de andamento no compasso 37 está faltando",
+        "score.titleDefault": "{fileName} não foi importado direito",
+        "score.file.label": "O arquivo da partitura",
+        "score.file.change": "Escolher outro…",
+        "score.file.loading": "Procurando a partitura que você importou…",
+        "score.file.none": "Escolha o arquivo .mxl, .musicxml ou .xml que você tentou importar.",
+        "score.file.choose": "Escolher arquivo da partitura…",
+        "score.file.needed": "Escolha o arquivo da partitura para enviar este relato.",
+        "score.problems.label": "O que veio errado?",
+        "score.problems.hint": "(marque o que quiser)",
+        "score.problem.counts_off": "Tempos ou batidas errados",
+        "score.problem.tempo_wrong": "Andamento errado",
+        "score.problem.meter_wrong": "Fórmulas de compasso erradas",
+        "score.problem.repeats_wrong": "Repetições ou saltos tocados errado",
+        "score.problem.measures_wrong": "Compassos faltando ou sobrando",
+        "score.problem.marks_wrong": "Marcas de ensaio erradas",
+        "score.problem.would_not_import": "Não importou de jeito nenhum",
+        "score.pick.type": "Esse tipo de arquivo não pode ser enviado aqui.",
+        "score.pick.size": "Esse arquivo é grande demais para enviar.",
+        "public.scoreTest": "O OpenMarch pode adicionar esta partitura aos seus testes públicos",
+        "public.scoreTest.hint": "Assim a importação de MusicXML continua funcionando para partituras como a sua. O arquivo da partitura passa a fazer parte do código aberto do OpenMarch.",
+        "sending.score_file": "Enviando a partitura…"
     },
     "fieldEdits": {
         "issues": {
@@ -6549,6 +6737,8 @@
             "pending": "Suas alterações ficam guardadas com segurança no OpenMarch e são gravadas em “{name}” alguns segundos depois que você para de editar, quando muda para outro app e quando fecha o show.",
             "deferred": "Ainda não foi possível atualizar “{name}”: outro programa pode estar usando o arquivo, ou não é possível gravar na pasta dele. Suas alterações ficam guardadas com segurança no OpenMarch, que continua tentando sozinho.",
             "deferredSync": "Ainda não foi possível atualizar “{name}”: o {service} pode estar usando o arquivo. Suas alterações ficam guardadas com segurança no OpenMarch, que continua tentando sozinho.",
+            "blockedByWindows": "O Windows está impedindo o OpenMarch de salvar na pasta deste show, então “{name}” não tem suas últimas alterações. Elas ficam guardadas com segurança no OpenMarch. Salve o show em outra pasta. Ou permita o OpenMarch na Segurança do Windows em Acesso a pastas controlado e tente novamente. Se continuar bloqueado, reinicie o OpenMarch.",
+            "folderNotWritable": "Você não tem permissão para salvar na pasta deste show, então “{name}” não tem suas últimas alterações. Elas ficam guardadas com segurança no OpenMarch. Salve o show em outra pasta.",
             "readOnly": "“{name}” é somente leitura, então o OpenMarch não consegue gravar suas alterações nele. Salve-as como um novo arquivo para mantê-las.",
             "conflict": "“{name}” foi alterado por outro programa ou computador. Escolha qual versão manter."
         },
@@ -6912,7 +7102,7 @@
                 "title": "Executar as verificações"
             },
             "listMarchers": {
-                "description": "Lista cada integrante do show aberto com seu id, número na coreografia, nome, naipe, ano, notas e etiquetas, e as etiquetas do show com seus ids (como tg_3), nomes, membros e `looks`: quantos visuais (cores e formatos a partir de uma página) a etiqueta tem, que são excluídos junto com ela. Adereços não estão em `marchers`; liste-os com a ferramenta de adereços.",
+                "description": "Lista cada integrante do show aberto com seu id, número na coreografia, nome, naipe, ano, notas, etiquetas e se está travado (não pode ser selecionado nem movido no campo), e as etiquetas do show com seus ids (como tg_3), nomes, membros e `looks`: quantos visuais (cores e formatos a partir de uma página) a etiqueta tem, que são excluídos junto com ela. Adereços não estão em `marchers`; liste-os com a ferramenta de adereços.",
                 "summary": "{count, plural, one {# integrante} other {# integrantes}}.",
                 "title": "Listar os integrantes"
             },

@@ -84,6 +84,7 @@ import { useShapeFocus } from "@/shapes/field/useShapeFocus";
 import { useFollowFocus } from "@/pathways/useFollowFocus";
 import { useOrderSweepFocus } from "@/pathways/marcherOrderStore";
 import MarcherOrderOverlay from "@/pathways/MarcherOrderOverlay";
+import { createLabelAnchors } from "./labelAnchors";
 import { useFieldItemWrites } from "@/field/fieldItemWrites";
 import {
     snapToRounding,
@@ -111,6 +112,7 @@ import { useShowFieldItems } from "@/hooks/useShowFieldItems";
 import FieldOverlay from "./FieldOverlay";
 import TouchModifierButtons from "@/components/canvas/touch/TouchModifierButtons";
 import FieldContextMenu, { useFieldMenu } from "./FieldContextMenu";
+import StackedPropPicker, { useStackedPropPicker } from "./StackedPropPicker";
 import { attachFieldPointerInput } from "./fieldPointerInput";
 import { attachFieldGestures } from "./fieldGestures";
 import { fingerRole, holdDragArea, penDrag } from "./fieldDragModes";
@@ -392,7 +394,7 @@ function ThreeFieldView() {
     const equipmentIcons = useEquipmentIcons(showCues);
     const flagPictures = useFlagPictures(equipmentIcons !== null);
     // Where the labels layer anchors each label as drawn, for the field test API
-    const labelAnchors = useRef<Float64Array | null>(null);
+    const labelAnchors = useMemo(createLabelAnchors, []);
     const equipmentIconPlace = useUiSettingsStore(
         (s) => s.uiSettings.equipmentIconPlace ?? "beside",
     );
@@ -494,8 +496,9 @@ function ThreeFieldView() {
             style: labelStyle,
             atlas: atlases.label,
             fadeFrom: labelFadeFrom,
+            anchors: labelAnchors,
         }),
-        [labels, labelStyle, atlases, labelFadeFrom],
+        [labels, labelStyle, atlases, labelFadeFrom, labelAnchors],
     );
 
     const selectedIds = useMemo(
@@ -607,6 +610,20 @@ function ThreeFieldView() {
         ) => {},
     );
     const takeMenuPress = useRef((): boolean => false);
+    // #870: a click where props overlap asks which one it meant
+    const previewing = useIsPreviewMode();
+    const {
+        stack: stackedProps,
+        open: openPropPicker,
+        close: closePropPicker,
+        takePress: takePickerPress,
+    } = useStackedPropPicker({
+        marchers,
+        items,
+        isPlaying,
+        previewing,
+        pageId: selectedPage?.id ?? null,
+    });
 
     const editor = useMemo(
         () =>
@@ -640,7 +657,9 @@ function ThreeFieldView() {
                     // #558: the shape's hidden marchers aren't there to press while it's seen alone
                     marcherHidden: (id) => dimming.isHidden(id),
                     takePress: () =>
-                        takeMenuPress.current() || takeFieldPress(),
+                        takeMenuPress.current() ||
+                        takePickerPress() ||
+                        takeFieldPress(),
                     selectionBoxPadding: () =>
                         selectionBoxPadding(useFieldViewStore.getState().zoom),
                     // Step 4j: the box stands clear of the order lane drawn on the selection
@@ -670,6 +689,8 @@ function ThreeFieldView() {
                     isLocked: (id) => items.isLocked(id),
                     itemAt: (point, accept, reach) =>
                         items.itemAt(point, accept, reach),
+                    itemsAt: (point, accept) => items.itemsAt(point, accept),
+                    pickItem: openPropPicker,
                     // Shown once asked for, with an item's Resize and turn (props epic step 2)
                     itemHandlesShown,
                     lockedItemClicked: (id, at) =>
@@ -715,7 +736,7 @@ function ThreeFieldView() {
                     ),
                 },
             ),
-        [marchers, items, dimming],
+        [marchers, items, dimming, openPropPicker, takePickerPress],
     );
     // The marcher under the pointer: an equipment icon in place of the number gives way to it
     const hoveredMarcher = useMemo(
@@ -732,7 +753,6 @@ function ThreeFieldView() {
     }, [editor]);
     // Preview edits nothing: the editor hears no presses there at all (`EditorInput`), only
     // navigation
-    const previewing = useIsPreviewMode();
     useEffect(() => editor.setReadOnly(previewing), [editor, previewing]);
     // A rotation typed into the inspector belongs to its selection and page:
     // when either changes before it's saved, it's dropped (#198)
@@ -820,7 +840,7 @@ function ThreeFieldView() {
             }),
         );
         return () => installFieldTestApi(undefined);
-    }, [marchers, items, editor, dimming, look]);
+    }, [marchers, items, editor, dimming, look, labelAnchors]);
 
     // Navigation (#194): wheel, pan drags and touch anywhere on the field
     useEffect(() => {
@@ -1143,6 +1163,11 @@ function ThreeFieldView() {
                         editor.openLockedItemMenu(id, field, screen);
                     }}
                 />
+                <StackedPropPicker
+                    stack={stackedProps}
+                    selectedIds={selectedIds}
+                    onClose={closePropPicker}
+                />
                 <FieldContextMenu
                     at={menu.at}
                     actions={menu.actions}
@@ -1295,9 +1320,11 @@ function usePreviewFit(
  * view.
  * Until the view has `settled`, a resize fits it again. After that a resize
  * keeps the zoom and where the field sits from the top-left; in Preview it
- * fits the field again, unless a glide is following the pane.
+ * fits the field again, unless a glide is following the pane. A field of
+ * another size is always fitted again; a strip coming or going beside it isn't
+ * one, so moving equipment never moves the view.
  */
-function FieldCamera({
+export function FieldCamera({
     fieldProperties,
     strips,
     ready,
@@ -1329,10 +1356,21 @@ function FieldCamera({
         if (complete) noteFieldDrawn();
     });
 
+    /** The field's own size, strips aside, that the view was last set for */
+    const viewedField = useRef<{ width: number; height: number } | null>(null);
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
         useFieldViewStore.setState({ width, height, field });
         if (width <= 0 || height <= 0) return;
+        const viewed = viewedField.current;
+        const fieldResized =
+            viewed !== null &&
+            (viewed.width !== fieldProperties.width ||
+                viewed.height !== fieldProperties.height);
+        viewedField.current = {
+            width: fieldProperties.width,
+            height: fieldProperties.height,
+        };
         if (!opened.current) {
             opened.current = ready;
             // Fitted before it's ready, the field can already be moved: that view stays
@@ -1340,7 +1378,7 @@ function FieldCamera({
             else resetView();
             fitted.current = true;
         } else {
-            fitAfterResize(settled.current && laidOut());
+            fitAfterResize(settled.current && laidOut(), fieldResized);
         }
     }, [
         width,

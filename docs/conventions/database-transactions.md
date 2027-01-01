@@ -146,11 +146,13 @@ that lands inside another edit's transaction joins it and is lost if that edit r
 second transaction fails to begin. So every write the renderer makes takes the same lock:
 
 - `transactionWithHistory()`, undo and redo take it themselves.
-- Wrap a write outside undo history in `withTimelineWriteLock()` (`@/db-functions/history`):
+- Wrap a write outside undo history in `withTimelineWriteLock()`, and open its transaction with
+  `editTransaction()`, which has what was read meanwhile read again if it fails (both in
+  `@/db-functions/history`):
 
 ```typescript
 await withTimelineWriteLock(() =>
-  db.transaction((tx) => saveInTransaction({ tx, data })),
+  editTransaction(db, (tx) => saveInTransaction({ tx, data })),
 );
 ```
 
@@ -162,6 +164,11 @@ await withTimelineWriteLock(() =>
   function instead.
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
 - Never hold it while a person has a dialog open: no edit could save until they close it.
+- Text that is saved only once the typing pauses, as page notes are, registers its save with
+  `onSavePendingTyping()`. Undo and redo then save it first (`savePendingTyping()`), and so does the
+  desktop app before it closes the show, quits or opens another show. A show edited in place, without
+  a working copy, isn't asked when another one opens. An undo holds the lock while the save settles,
+  so the save has to ask for the lock before it returns and can't need it again after its write.
 
 #### When the page goes
 
@@ -170,9 +177,14 @@ of an edit, main rolls that edit back (`watchPage` in `database.services.ts`), a
 began it can cause that. It happens on `did-navigate`, not `did-start-navigation`: the old page still
 runs in between, and a navigation may come to nothing. Main also refuses statements and batches
 from a replaced page, and the rest of an edit whose show was closed under it, since they would save on
-their own or join the next page's edit. A
-reload or crash needs none of this in the web editor: its database is in a worker that ends with the
-page, and only finished edits are copied to browser storage.
+their own or join the next page's edit.
+
+In the web editor, a reload or crash needs none of this: its database is in a worker that ends with the
+page, and only finished edits are copied to browser storage. Opening another show does, because the old
+page runs until it reloads. The page waits for its open edit first (`betweenEdits` in
+`web/renderer/handlers.ts`), and once the other show is open the worker refuses all of the old page's
+SQL and audio calls. The new-show wizard writes its draft from the same page, so there the wait alone keeps
+earlier edits out.
 
 #### Audio files
 
@@ -196,7 +208,7 @@ Performer figures (`writePerformerFigures`) follow the same rule, though they ar
 lock around the call. In a WAL file, a commit on another connection after an edit's first read makes
 that edit's first write fail with "database is locked".
 
-ESLint (`no-restricted-syntax`) refuses `db.transaction`, `db.insert`, `db.update` and `db.delete`
+ESLint (`no-restricted-syntax`) refuses `db.transaction`, `editTransaction`, `db.insert`, `db.update` and `db.delete`
 outside `withTimelineWriteLock()`, and taking the lock inside a call that holds it. It only reads one
 file at a time: it can't see raw SQL (`db.run`), `db.with(...)`, a handle with another name, or a
 function that takes the lock further down.
@@ -218,6 +230,10 @@ onError: (error) => {
 - Invalidate all relevant query keys after successful mutations
 - Use the query key factories from `@/hooks/queries`
 - Consider which queries might be affected by your operation
+- An edit that fails needs no invalidation of its own: the app reads again whatever was read while
+  the rolled-back edit was open (`rereadAfterRollbacks`). That covers queries only: a store that
+  reads `db` itself, or a read put in the cache with `setQueryData`, reads under
+  `withTimelineWriteLock()`
 
 ```typescript
 onSuccess: () => {

@@ -9,13 +9,15 @@
  * - **Cut to camera** in the lane's header lists the venue's cameras and cuts to one at the paused
  *   playhead's count.
  * - Drag a cut sideways to move it to another count, as a cue moves: whole counts, pulled to page
- *   lines, measures and the playhead (Alt drags free of them). Each drag is one undo step.
+ *   lines, measures and the playhead (Alt drags free of them). Each drag is one undo step. It goes
+ *   as far as the timeline draws; past the stored counts, the drop stores the counts up to it.
  * - Click a cut to pick it and select its counts. Right-click or long-press it for **Change
  *   camera** and **Delete cut**.
  * - A press on empty lane space is the timeline's, as on the cue lanes: it moves the playhead.
  */
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import {
+    useEffect,
     useMemo,
     useRef,
     useState,
@@ -29,7 +31,12 @@ import {
     WarningIcon,
 } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+    notifyManager,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from "@tanstack/react-query";
 import clsx from "clsx";
 import { Tip } from "@/components/ui/Tip";
 import {
@@ -94,6 +101,7 @@ import {
     ROW,
     useLongPressMenu,
 } from "./cueLaneParts";
+import { useLaneBeats } from "./useLaneBeats";
 
 /** Each transition's name. */
 const TRANSITION_NAME = {
@@ -144,13 +152,17 @@ export function useCamerasLaneBand(): TimelineBand | undefined {
 }
 
 type CutMenu = { x: number; y: number; cutId: number };
-/** A cut being dragged, and the count it would land on (null while it would stay) */
-type CutDrag = { cutId: number; beatId: number | null };
+/**
+ * A cut being dragged, and the spec beat it would land on (null while it would stay). A spec beat,
+ * not an id: a drop past the stored counts gives the count there a stored id. `written` once the
+ * drop is saved and the cuts are read again.
+ */
+type CutDrag = { cutId: number; to: number | null; written?: true };
 
 export function CamerasLaneView({
     geometry,
     cuts,
-    beats,
+    beats: storedBeats,
 }: {
     geometry: TimelineBandGeometry;
     cuts: readonly CameraCut[];
@@ -160,7 +172,7 @@ export function CamerasLaneView({
     const queryClient = useQueryClient();
     // As cues: cuts don't move while the show plays
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
-    const { mutate: edit } = useMutation(
+    const { mutate: edit, mutateAsync: editAsync } = useMutation(
         editCameraCutsMutationOptions(queryClient),
     );
     const venue = useVenueCameraNames(true);
@@ -179,6 +191,9 @@ export function CamerasLaneView({
     } | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const ppb = geometry.pixelsPerBeat;
+    // Past the stored counts too, to the end of what the timeline draws: that last line included,
+    // and spec beats are one ahead of the timeline's
+    const beats = useLaneBeats(storedBeats, geometry.beatCount + 2);
     const { axis, specOf } = useMemo(
         () => ({
             axis: createTimelineBeatAxis(beats),
@@ -187,14 +202,24 @@ export function CamerasLaneView({
         [beats],
     );
     const xOf = (spec: number) => axis.toView(spec) * ppb;
+    const dragTo = drag?.to != null ? beats[drag.to] : undefined;
     const shownCuts =
-        drag?.beatId != null
-            ? withCutMoved(cuts, drag.cutId, drag.beatId)
-            : cuts;
+        drag && dragTo ? withCutMoved(cuts, drag.cutId, dragTo.id) : cuts;
+    // The counts a drop stores can be read after the cuts are: the cut stays drawn where it was
+    // dropped until its count is there
+    useEffect(() => {
+        if (!drag?.written) return;
+        const cut = cuts.find((c) => c.id === drag.cutId);
+        if (!cut || specOf.has(cut.beatId)) setDrag(null);
+    }, [drag, cuts, specOf]);
     const bars = cameraLaneBars({
         cuts: shownCuts,
         specOf,
-        beatCount: beats.length,
+        // The last cut's bar ends with the stored counts, or a count after one dragged past them
+        beatCount: Math.max(
+            storedBeats.length,
+            drag?.to != null ? drag.to + 1 : 0,
+        ),
         cameras: venue.cameras,
     });
     const barName = (bar: CameraLaneBar) =>
@@ -278,7 +303,12 @@ export function CamerasLaneView({
             useDirectorModeStore.getState().setPreview({
                 cutId: bar.cutId,
                 transition: span.kind,
-                durationMs: transitionMs(beats, bar.beatId, span.kind, counts),
+                durationMs: transitionMs(
+                    storedBeats,
+                    bar.beatId,
+                    span.kind,
+                    counts,
+                ),
             });
         };
         show(start);
@@ -401,7 +431,7 @@ export function CamerasLaneView({
             landed = landAt(ev);
             setDrag({
                 cutId: bar.cutId,
-                beatId: landed === at ? null : beats[landed]!.id,
+                to: landed === at ? null : landed,
             });
         };
         const done = (commit: boolean) => {
@@ -417,11 +447,21 @@ export function CamerasLaneView({
                 setDrag(null);
                 return;
             }
-            // The preview stays as dropped until the cuts reload
-            edit(
-                { kind: "move", cutId: bar.cutId, beatId: beats[landed]!.id },
-                { onSettled: () => setDrag(null) },
-            );
+            // The preview stays as dropped until the cuts reload. A drag begun since keeps its own
+            const dropped: CutDrag = { cutId: bar.cutId, to: landed };
+            setDrag(dropped);
+            // In the queries' own queue, so the lane has the cuts read again by then
+            const written = () =>
+                notifyManager.schedule(() =>
+                    setDrag((now) =>
+                        now === dropped ? { ...dropped, written: true } : now,
+                    ),
+                );
+            editAsync({
+                kind: "move",
+                cutId: bar.cutId,
+                beatId: beats[landed]!.id,
+            }).then(written, written);
         };
         const onUp = (ev: PointerEvent) => {
             if (ev.pointerId === e.pointerId) done(true);
@@ -642,7 +682,7 @@ export function CamerasLaneView({
                                       cutId: cut.id,
                                       transition,
                                       durationMs: transitionMs(
-                                          beats,
+                                          storedBeats,
                                           cut.beatId,
                                           transition,
                                           counts ??

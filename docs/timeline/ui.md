@@ -793,7 +793,9 @@ from it. The spec still wins on the model; this file decides presentation.
     handle or a page flag's grip the line wins: move the line off to drag the edge. The selected
     move's start and end handles are the exception (#593). Selecting a move parks the start flag on
     its start and the playhead on its end, so there the handles win over both lines, for a mouse
-    and a finger. Off the handles, the lines still take the press, at those counts too. A Ctrl or
+    and a finger. The selected page's own flag is the other (owner, 2027-01-01, #1468): selecting a
+    page parks the playhead on it, so dragging there, in the page row, moves the flag, and a
+    click there changes nothing. Below the row the playhead keeps its press. The start flag, on the flag before the selected page, still takes its press. Off the handles, the lines still take the press, at those counts too. A Ctrl or
     Cmd press stays with the line.
   - **Afterwards.** A selected move's start flag and playhead follow its new start and end; an
     isolated move keeps the playhead unless it was on the end. A playhead or start flag on a moved
@@ -814,7 +816,8 @@ from it. The spec still wins on the model; this file decides presentation.
     row the line isn't a grip), 12px wide (narrower on a narrow box), with a bar on hover and a
     horizontal-drag (`ew-resize`) cursor. The playhead's head and the start pennant are dragged from
     the headroom strip above the row (UI-20; the measure row before), and clicking a page box puts
-    the playhead on its flag. A press that doesn't move selects the box on that side; a plain drag elsewhere on a
+    the playhead on its flag. A press that doesn't move selects the box on that side, except on a playhead parked on the
+    selected page's own flag, where it changes nothing (#1468); a plain drag elsewhere on a
     box still scrubs (UI-12). Home's flag has no grip. While playing or isolated, there are no
     grips.
   - **Limits.** Every page keeps one count, so flags never pass or push each other, and the last
@@ -1092,10 +1095,11 @@ from it. The spec still wins on the model; this file decides presentation.
     height, over the waveform and the clip rows too, as at its top; this replaces UI-14's rule that
     they were only drawn there. The lines are drawn on top, so they act on top (owner, 2026-10-14,
     reversing a first "handles win" build): where a line crosses a move's end handle or a page
-    flag's grip, a press takes the line. A page whose edge a line sits on (a page whose box was
-    clicked) is resized after moving the line off it. The selected move's start and end handles win
+    flag's grip, a press takes the line. The selected move's start and end handles win
     over the lines instead (#593), since selecting a move puts the start flag on its start and the
-    playhead on its end. A press on a clip under a line takes the line too. A click on the timeline,
+    playhead on its end. So does the selected page's own flag (owner, 2027-01-01, #1468), since
+    selecting a page puts the playhead on it. Any other flag a line sits on is dragged after moving
+    the line off it. A press on a clip under a line takes the line too. A click on the timeline,
     a click on the playhead, and a scrub started anywhere else move only the playhead, and pass the
     start flag as before (owner). In Expert UI-26 changes this: behind the start flag they swap.
   - **The swap.** Drag the start flag past the playhead and the line being dragged becomes the

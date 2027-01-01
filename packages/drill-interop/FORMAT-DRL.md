@@ -4,7 +4,8 @@ Reverse-engineered notes for the `.drl` drill document a third-party drill
 designer writes. Confirmed against a real 2.4 MB show (173 performers, 20 props,
 23 sets, 7 subsets): the reader consumes every byte, and the positions match the
 designer's own printed charts on every page (median error under 0.25 pt on a
-1:24-yard chart). As in `FORMAT.md`, the vendor and product are never named.
+1:24-yard chart). Files from an older release of the designer (§6) have a few
+values fewer. As in `FORMAT.md`, the vendor and product are never named.
 
 Reader: `src/drl/` — `textArchive.ts` (the cursor), `drlDocument.ts` (the
 schema), `drlPaths.ts` (path geometry), `drlShow.ts` (to `DrillShow`).
@@ -32,12 +33,18 @@ There are no names or type tags:
   each performer's keyframe list are `count items…`.
 
 Because ids are positional, the reader must name every class at exactly the
-point the writer first serialized it. The file seen so far declares ids 0–61.
+point the writer first serialized it. The sample declares ids 0–61.
+
+**A header that isn't `0 version` or `1 version` means the reader lost its place
+earlier**, usually because an older or newer file has a value more or fewer in a
+class before it. Compare the class versions with §6 first. Real object tracking
+(flag 1) hasn't been seen.
 
 ## 2. Top level
 
-`Document(v5)`: int, float (zoom), `ShowInfo(v2)` (title, subtitle, document
-path, directory, file name, audio path, int, int), `Band(v7)`:
+`Document(v5)`: int (goes up with the designer's release), float (zoom),
+`ShowInfo(v2)` (title, subtitle, document path, directory, file name, audio path,
+int, int), `Band(v7)`:
 
 - performer count, then that many `Performer(v6)` (§3)
 - the trailer (§5)
@@ -112,7 +119,7 @@ chart labels: 24.10 pt per unit across, against 7.23 pt per yard.
 
 1. int, look count + (figure model, uniform file)…
 2. A fixed run of field and display settings: 6 integers, label font (a Windows font
-   string), a string, 3 integers, 3 floats, 5 integers, 2 floats, 2 integers, 40 floats (ten
+   string), a string, 3 integers, **half the floor's width, half its depth** (floats, §5.4), a float, 5 integers, 2 floats, 2 integers, 40 floats (ten
    RGBA field colors), 4 integers, 2 floats, int, string, 4 grid-line colors, 7 integers,
    float, int, float, 18 integers. **Eight class headers sit inside this run**; the
    reader reads it value by value and registers eight placeholder classes so
@@ -120,7 +127,9 @@ chart labels: 24.10 pt per unit across, against 7.23 pt per yard.
 3. first set number (int)
 4. `SetList` {collection of `Set` pointers} (§5.1)
 5. 3 integers; frames per set (collection); **milliseconds into the audio at which
-   each set starts** (collection); int; audio path; audio length (ms); int.
+   each set starts** (collection, sometimes empty); int;
+   audio path; audio length (ms); int. With no start times, each set's tempo times
+   its counts. The unit of the frames isn't known, so they aren't used.
 
 ### 5.1 Set
 
@@ -128,7 +137,7 @@ chart labels: 24.10 pt per unit across, against 7.23 pt per yard.
 
 `Subset(v6)`: counts to the next (sub)set, int, 4 floats (chart view), note,
 `FormList` {int, int, count, forms…}, int, int, `SubsetExtra` {int, int},
-`SubsetAudio` {string, string, int}.
+`SubsetAudio(v1)` {string, string}, int.
 
 **Counts live on the set a move leaves**: set N's counts are the move N → N+1.
 The note is the one printed on set N's chart and describes the move _into_ N.
@@ -146,6 +155,9 @@ A form is a type id then an object:
 - `504`, `CurveForm`: `Outline` {collection of `Vec2` pointers, 45 samples}, int,
   10 floats (curve parameters), 6 integers, `MemberList` → `MemberListBody`
   {collection of `FormMember` pointers}, form base.
+- `501`, `LineForm`: number of ends (2 in the one line seen, others are refused), x and y of each end, float
+  (spacing between members in 8-to-5 steps), 5 integers (the first is the member
+  count), `MemberList` as above, form base.
 - `500`, `PathForm`: length, int, collection of paths (§3.2 layout), members,
   form base.
 
@@ -153,7 +165,31 @@ A form is a type id then an object:
 base: type id, 3 integers, `FormLabel` {double, 4 floats}, name (`Form 3 Set 26
 Subset 0`).
 
-## 6. Mapping to `DrillShow`
+### 5.4 Floor size
+
+A football field is stored as 18 by 7.875 units: 180 ft to the outside of an end zone, and
+the sideline rounded to the 3.75 ft grid. Another floor stores its own size: in the one seen,
+4 by 2.5 is 80 × 50 ft. Measured from that front edge in 22.5 in steps, nearly every spot is a
+whole step; from a football sideline, none is. Everyone who moves stays inside it, and the
+file's floor picture has its shape. Performers who never move may stand outside it. The
+picture is only a file name; the image isn't in the file.
+
+## 6. Older releases
+
+The first integer in `Document` goes with the release: 25 in the sample above,
+24 in an older one. In a 24 file two classes are a version lower and lack their last
+value:
+
+| Class      | 25  | 24  | What 24 leaves out                      |
+| ---------- | --- | --- | --------------------------------------- |
+| `ShowInfo` | v2  | v1  | the second integer after the audio path |
+| `Subset`   | v6  | v5  | the integer after `SubsetAudio`         |
+
+Read by class version, not by release number. Every other class checked has the
+same version in both. The 24 file has no curve or path forms, so theirs aren't
+confirmed.
+
+## 7. Mapping to `DrillShow`
 
 - Each set and subset is a `DrillSet`, named `53`, `54`, `54A`, …; subsets are
   `isSubset`. Counts move to the set they arrive at.

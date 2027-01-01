@@ -1,4 +1,13 @@
 words:
+  # Homebrew tap sync workflow and graduation guide
+  - autobump
+  - livecheck
+  - mktemp
+  - pathlib
+  - subn
+  - subshell
+  - unarchived
+  - untap
   # the uniform pack file's extension (.omasset), used across code, docs and test names
   - omasset
   - autocheckpoint
@@ -18,10 +27,20 @@ words:
   - Taydon
   - fstop
   - rehome
+  - Bettendorf
+  - Towson
+  - Masison
+  - Vona
+  - sweetwater
   - rehomed
+  - Wasko
   - rehoming
+  - Bettendorf
+  - Sweetwater
   - CANTOPEN
   - errcode
+  - Ashburn
+  - dsideline
   - onedrive
   - googledrive
   - iclouddrive
