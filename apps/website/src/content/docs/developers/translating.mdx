@@ -116,10 +116,11 @@ This section is for developers who need to make new text translatable in the cod
 **Important**: As a developer, you don't need to use Tolgee API keys or interact with Tolgee directly. You only need to:
 
 1. Add translation keys to your code
-2. Manually update the English translation file (`apps/desktop/i18n/en.json`) with the new keys and English text
-3. Commit your changes
+2. Add the keys and English text to `apps/desktop/i18n/en.json`
+3. Add translator context notes for each new key to `apps/desktop/i18n-meta/context.json`
+4. Run `pnpm --dir apps/desktop check:i18n` and commit your changes
 
-The OpenMarch team will upload new keys to Tolgee, where translators can add translations for other languages.
+Translations for the other languages are updated in batches before each release and synced to Tolgee after release so volunteers always see the keys that shipped.
 
 ### Adding Translations in Code
 
@@ -168,10 +169,7 @@ export function MyComponent() {
 For dynamic content, use parameters:
 
 ```tsx
-<T
-  keyName="settings.plugins.toast.installSuccess"
-  params={{ pluginName: "My Plugin" }}
-/>
+<T keyName="settings.shortcuts.reset" params={{ action: "Play / Pause" }} />
 ```
 
 In the translation file, use the parameter like this:
@@ -179,10 +177,8 @@ In the translation file, use the parameter like this:
 ```json
 {
   "settings": {
-    "plugins": {
-      "toast": {
-        "installSuccess": "Plugin {pluginName} installed successfully!"
-      }
+    "shortcuts": {
+      "reset": "Reset {action} to default"
     }
   }
 }
@@ -190,19 +186,16 @@ In the translation file, use the parameter like this:
 
 #### Translations with Rich Text
 
-For translations containing HTML elements:
+For translations containing inline React elements:
 
 ```tsx
 <T
-  keyName="settings.plugins.refreshNotice"
+  keyName="languages.help.madeWithAi"
   params={{
-    a: (content) => (
-      <strong
-        className="cursor-pointer"
-        onClick={() => window.location.reload()}
-      >
+    link: (content) => (
+      <button type="button" onClick={openTranslateDocs}>
         {content}
-      </strong>
+      </button>
     ),
   }}
 />
@@ -212,9 +205,9 @@ In the translation file:
 
 ```json
 {
-  "settings": {
-    "plugins": {
-      "refreshNotice": "Please <a>refresh</a> the app to apply changes"
+  "languages": {
+    "help": {
+      "madeWithAi": "This translation was made with AI, so some words may be wrong. <link>Help us check it</link>"
     }
   }
 }
@@ -250,9 +243,15 @@ Translation files are organized by language code in `apps/desktop/i18n/`:
 apps/desktop/i18n/
 ├── en.json      # English (default)
 ├── es.json      # Spanish
+├── fil.json     # Filipino
 ├── fr.json      # French
+├── id.json      # Indonesian
+├── ja.json      # Japanese
+├── ms.json      # Malay
 ├── pt-BR.json   # Portuguese (Brazil)
-└── ja.json      # Japanese
+├── th.json      # Thai
+├── zh-Hans.json # Chinese (Simplified)
+└── zh-Hant.json # Chinese (Traditional)
 ```
 
 Each file contains a nested JSON structure organized by feature or section:
@@ -262,28 +261,25 @@ Each file contains a nested JSON structure organized by feature or section:
   "settings": {
     "developer": "Developer Settings",
     "tolgeeDevToolsToggle": "Tolgee In-Context Translating",
-    "tolgeeApiKeyPlaceholder": "Enter your Tolgee API key",
-    "plugins": {
-      "refreshNotice": "Please <a>refresh</a> the app to apply changes"
-    }
+    "tolgeeApiKeyPlaceholder": "Tolgee API Key"
   },
   "actions": {
     "alignment": {
       "alignHorizontally": "Align horizontally",
-      "distributeVertically": "Evenly distribute marchers vertically"
+      "distributeVertically": "Distribute vertically"
     }
   }
 }
 ```
 
-When using translation keys in your code, reference them with dot notation: `settings.developer`, `settings.plugins.refreshNotice`, `actions.alignment.alignHorizontally`.
+When using translation keys in your code, reference them with dot notation: `settings.developer`, `actions.alignment.alignHorizontally`.
 
 ### Best Practices for Developers
 
 #### Key Naming Conventions
 
 - Use dot notation for hierarchical organization: `section.subsection.key`
-- Use descriptive names that indicate where the text appears: `settings.plugins.install`
+- Use descriptive names that indicate where the text appears: `settings.shortcuts.reset`
 - Keep keys lowercase with camelCase for the last segment
 
 #### Writing Translatable Content
