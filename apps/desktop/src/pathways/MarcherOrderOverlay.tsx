@@ -694,8 +694,9 @@ export default function MarcherOrderOverlay({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [showing, labels, marchers, version],
     );
-    // The labels layer moves anchors per frame with no React signal: its version says when one moved
-    const anchors = labels?.anchors;
+    // The labels layer moves anchors per frame with no React signal: its version says when one
+    // moved. Read only while the lane shows, so a hidden one doesn't render for every move
+    const anchors = showing ? labels?.anchors : undefined;
     const anchorsVersion = useSyncExternalStore(
         anchors?.subscribe ?? noLabelAnchorsSubscribe,
         anchors ? () => anchors.version : noLabelAnchorsVersion,
