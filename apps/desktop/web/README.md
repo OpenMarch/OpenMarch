@@ -80,8 +80,9 @@ keeps a whole version of the app on the device, so the editor opens without a co
   use on a preview, put "offline" in the branch's name. That preview then updates as nightly does,
   with **Update now**.
 - **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
-  unregisters itself and the page removes the stored files. The offline checks (below) test
-  `nightly`, so taking that one out means changing them too, or PR checks fail.
+  unregisters itself and the page removes the stored files. Windows that are open then offer that
+  build as an update. The offline checks (below) test `nightly`, so taking that one out means
+  changing them too, or PR checks fail.
 - **Never undo it by reverting ADR 0028's change or rolling nightly back to a deploy from before
   it.** Those builds have no `sw.js`, and a browser keeps the one it has when it's missing: people
   would stay on their stored version with no update offered. PR checks fail on a build without one.
@@ -312,15 +313,16 @@ its own Worker on a Custom Domain (`web/wrangler.jsonc`):
 - `stable` → `editor.openmarch.com` (Worker `openmarch-editor`)
 
 `.github/workflows/web-editor.yaml` force-pushes each published,
-non-pre-release GitHub release's tag to `stable`. To roll back, run it from
-the Actions tab with an older tag. A tag that predates the web editor fails
+non-pre-release GitHub release's tag to `stable`, and to `website`, which
+openmarch.com is built from (`apps/website/README.md`). To roll back,
+run it from the Actions tab with an older tag and choose which site to move. A tag that predates the web editor fails
 to build.
 
-Only that workflow can move `stable`: a ruleset blocks every push except
+Only that workflow moves `stable`: a ruleset blocks every push except
 from deploy keys, and the workflow pushes with the `STABLE_DEPLOY_KEY`
 deploy key (`GITHUB_TOKEN` can't bypass a ruleset or push workflow-file
 changes). Keep it the repo's only deploy key, since any deploy key can push
-to `stable`.
+to `stable`. `publish-website.yaml` uses the same key to push to `website`.
 
 The build settings live in each Worker's **Settings → Builds** in the
 Cloudflare dashboard. Both use the repo root as the root directory and:

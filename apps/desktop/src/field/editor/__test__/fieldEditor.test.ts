@@ -615,6 +615,16 @@ describe("FieldEditor buttons", () => {
         pc.editor.pointerUp(at(100, 100, { ctrl: true }));
         expect(pc.state.selected).toEqual([1]);
     });
+
+    it("drops a drag on a Mac after a Ctrl+press whose release never came", () => {
+        const { editor, state } = setup({ isMac: true });
+        editor.pointerDown(at(EMPTY.x, EMPTY.y, { ctrl: true }));
+        editor.pointerDown(at(100, 100));
+        editor.pointerMove(at(100, 160));
+        editor.pointerUp(at(100, 160));
+        expect(state.drops).toHaveLength(1);
+        expect(editor.activeGesture()).toBeNull();
+    });
 });
 
 describe("FieldEditor right-click menu (#315)", () => {

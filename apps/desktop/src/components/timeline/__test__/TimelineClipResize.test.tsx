@@ -527,13 +527,13 @@ describe("resizing a clip by its edges", () => {
                 screen.getByTestId(`timeline-clip-resize-${edge}`),
             );
         for (const edge of edges()) {
-            expect(edge.hasAttribute("data-selected-clip-edge")).toBe(false);
+            expect(edge.hasAttribute("data-selected-edge")).toBe(false);
             expect(edge.querySelector("[data-touch-over-lines]")).toBeNull();
         }
         fireEvent.click(screen.getByTestId("timeline-clip"));
         // Selecting it parks the start flag on its start and the playhead on its end
         for (const edge of edges()) {
-            expect(edge.hasAttribute("data-selected-clip-edge")).toBe(true);
+            expect(edge.hasAttribute("data-selected-edge")).toBe(true);
             expect(
                 edge.querySelector("[data-touch-over-lines]"),
             ).not.toBeNull();

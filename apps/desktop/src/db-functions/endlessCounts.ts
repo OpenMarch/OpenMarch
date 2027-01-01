@@ -25,8 +25,9 @@ import type { DbTransaction } from "./types";
  * lands at or past the last stored count stores the counts up to it first, in its own transaction
  * and undo step (`ensureCountsInTransaction`). Looking, scrolling and playing store nothing.
  *
- * Appended counts continue the show's last measure as it sounds (`countContinuation`), the same
- * counts the grid draws there, so storing one changes nothing on screen. Measure lines carry on
+ * Appended counts continue the show's last measure as it sounds, but for its fermatas
+ * (`countContinuation`), the same counts the grid draws there, so storing one changes nothing on
+ * screen. Measure lines carry on
  * with them. The append runs inside `withTimelinePageRipple`, like every beat edit: timeline rows
  * hold plain count numbers, and counts appended after the last one move none of them, even moves
  * that run past the show's end.
@@ -59,7 +60,11 @@ async function readContinuation(tx: DbTransaction): Promise<{
     beatCount: number;
 }> {
     const beats = await tx
-        .select({ id: schema.beats.id, duration: schema.beats.duration })
+        .select({
+            id: schema.beats.id,
+            duration: schema.beats.duration,
+            hold: schema.beats.tempo_hold,
+        })
         .from(schema.beats)
         .orderBy(asc(schema.beats.position), asc(schema.beats.id))
         .all();
@@ -73,7 +78,13 @@ async function readContinuation(tx: DbTransaction): Promise<{
         return index === undefined ? [] : [index];
     });
     return {
-        continuation: countContinuation({ beats, measureStarts }),
+        continuation: countContinuation({
+            beats: beats.map(({ duration, hold }) => ({
+                duration,
+                fermata: hold === 1,
+            })),
+            measureStarts,
+        }),
         beatCount: beats.length,
     };
 }

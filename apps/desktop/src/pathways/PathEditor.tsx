@@ -9,6 +9,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { toast } from "sonner";
+import { repeatableToast } from "@/utilities/repeatableToast";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { T } from "@tolgee/react";
 import {
@@ -953,7 +954,7 @@ function PathSlots({ session }: { session: PathSession }) {
     const editing = session.phase === "open" && !session.lane;
     const lineId = laneFocusOf(session);
     const sayWhy = (why: string | null) => () => {
-        if (why !== null) toast.info(why, { id: "path-slot-why" });
+        if (why !== null) toast.info(why, repeatableToast("path-slot-why"));
     };
     const lineReason = "reason" in slots.line ? slots.line.reason : null;
     const lineDrill = "drill" in slots.line ? slots.line.drill : null;
@@ -1309,7 +1310,7 @@ function FollowEndsControls({ session }: { session: PathSession }) {
     const ripple = ripplesIn(follow);
     // A finger gets no tooltip: a press on the greyed-out choice says why (step 9 review)
     const sayWhy = (why: string) => () =>
-        toast.info(why, { id: "follow-ends-why" });
+        toast.info(why, repeatableToast("follow-ends-why"));
     const needSpots = tolgee.t(
         "pathways.editor.endsNeedSpots",
         "Ripple in and Keep end spots follow into end spots the line already has on this page. Place them first (a shape tool, or move the marchers), then choose Follow",

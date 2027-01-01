@@ -206,6 +206,51 @@ describe("attachFieldPointerInput, right presses that start off the field (#315 
     });
 });
 
+describe("attachFieldPointerInput, the right button touched during a drag", () => {
+    // The browser sends one pointerdown for the first button and one pointerup
+    // for the last; the buttons between are moves
+    const dragWithRightTouched = () => {
+        const field = setup();
+        const { fire } = field;
+        fire("pointerdown", { x: 100, y: 100, buttons: 1 });
+        fire("pointermove", { x: 100, y: 160, buttons: 1 });
+        fire("pointermove", { x: 100, y: 160, button: 2, buttons: 3 });
+        return field;
+    };
+
+    it("drops the marchers when the right button is the last one lifted", () => {
+        const { editor, state, fire } = dragWithRightTouched();
+        fire("pointermove", { x: 100, y: 160, button: 0, buttons: 2 });
+        expect(state.drops).toBe(0);
+        fire("pointerup", { x: 100, y: 160, button: 2 });
+        fire("lostpointercapture");
+        expect(state.drops).toBe(1);
+        expect(editor.activeGesture()).toBeNull();
+        expect(state.menus).toBe(0);
+    });
+
+    it("drops the marchers when the left button is the last one lifted", () => {
+        const { state, fire } = dragWithRightTouched();
+        fire("pointermove", { x: 100, y: 160, button: 2, buttons: 1 });
+        expect(state.drops).toBe(0);
+        fire("pointerup", { x: 100, y: 160, button: 0 });
+        fire("lostpointercapture");
+        expect(state.drops).toBe(1);
+        expect(state.menus).toBe(0);
+    });
+
+    it("still opens the menu on a right-click after such a drag", () => {
+        const { state, fire, root } = dragWithRightTouched();
+        fire("pointermove", { x: 100, y: 160, button: 0, buttons: 2 });
+        fire("pointerup", { x: 100, y: 160, button: 2 });
+        fire("lostpointercapture");
+        expect(state.drops).toBe(1);
+        fire("pointerdown", { x: 300, y: 300, button: 2, buttons: 2 });
+        fire("pointerup", { x: 300, y: 300, button: 2, target: root });
+        expect(state.menus).toBe(1);
+    });
+});
+
 describe("attachFieldPointerInput, the pen and the drag modes (tablet 1.3)", () => {
     const pen = { pointerType: "pen" } as const;
 

@@ -127,15 +127,19 @@ function loadClerkScript(publishableKey: string): Promise<ClerkJs> {
                 SHARED_LOAD_WAIT_MS,
             );
         const script = loading ?? document.createElement("script");
+        // A script that didn't deliver never will: take it out, so the next
+        // try (back online) adds a new one.
+        const fail = (message: string) => {
+            script.remove();
+            reject(new Error(message));
+        };
         script.addEventListener("load", () =>
             window.Clerk
                 ? resolve(window.Clerk)
-                : reject(
-                      new Error("ClerkJS loaded without making window.Clerk"),
-                  ),
+                : fail("ClerkJS loaded without making window.Clerk"),
         );
         script.addEventListener("error", () =>
-            reject(new Error(`Couldn't load ClerkJS from ${host}`)),
+            fail(`Couldn't load ClerkJS from ${host}`),
         );
         if (loading) return;
         script.src = src;

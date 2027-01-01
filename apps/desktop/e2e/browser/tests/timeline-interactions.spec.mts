@@ -22,7 +22,8 @@ import { goToPage, isolate, pageBox, splitMoveIntoClip } from "../timeline.mjs";
 // Selecting a move's clip parks the start flag on its start and the playhead
 // on its end, where the lines are painted over the clip's resize handles: the
 // selected clip's edges take a mouse's press there (#593), and the lines still
-// take it everywhere else.
+// take it everywhere else. Selecting a page parks the playhead on its flag, and
+// there the page's own flag takes the press (#1468).
 
 const desktop = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -241,3 +242,106 @@ test.describe("the selected clip's edges under the start flag and the playhead (
         await expect(page.getByTestId("timeline-clip-resize-tag")).toBeHidden();
     });
 });
+
+/** The counts a page's flag says its page has */
+const countsOf = async (page: Page, index: number) =>
+    Number(
+        /after (\d+) counts/.exec(
+            (await page
+                .getByTestId("timeline-page-flag-grip")
+                .nth(index)
+                .getAttribute("aria-label"))!,
+        )![1],
+    );
+
+for (const editorMode of ["basic", "expert"] as const)
+    test.describe(`the selected page's flag under the playhead, in ${editorMode} (#1468)`, () => {
+        test.use({
+            appSettings: { optOutAnalytics: true, editorMode },
+            initScript: "localStorage.setItem('openmarch:inputMode', 'mouse');",
+        });
+
+        test("a drag there gives the page counts; off the page row the line still drags the playhead", async ({
+            show,
+        }) => {
+            const { page } = show;
+            await waitForField(page);
+            await goToPage(page, 53);
+            const grips = page.getByTestId("timeline-page-flag-grip");
+            // Selecting the page parked the playhead on its flag
+            const line = await centerX(page);
+            const index = await grips.evaluateAll(
+                (all, x) =>
+                    all.findIndex((g) => {
+                        const at = g.getBoundingClientRect();
+                        return Math.abs(at.x + at.width / 2 - x) < 2;
+                    }),
+                line,
+            );
+            expect(index).toBeGreaterThanOrEqual(0);
+            const before = [
+                await countsOf(page, index),
+                await countsOf(page, index + 1),
+            ];
+            const row = (await grips.nth(index).boundingBox())!;
+            const y = row.y + row.height / 2;
+            const playhead = await playheadAt(page);
+            const perCount =
+                (await pageBox(page, 53).boundingBox())!.width / before[0]!;
+
+            // A click there changes nothing
+            await page.mouse.click(line + 1, y);
+            await page.waitForTimeout(300);
+            expect(await playheadAt(page)).toBe(playhead);
+            // Nor does it leave the arrow keys on the flag
+            await page.keyboard.press("ArrowLeft");
+            await page.waitForTimeout(300);
+            expect(await countsOf(page, index)).toBe(before[0]);
+
+            // Esc during a drag puts the flag back, and letting go writes nothing
+            const readout = page.getByTestId("timeline-page-flag-readout");
+            await pressAndDrag(page, line, y, -2 * perCount);
+            await expect(readout).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(readout).toBeHidden();
+            await page.mouse.up();
+            await page.waitForTimeout(500);
+            expect(await countsOf(page, index)).toBe(before[0]);
+            expect(await playheadAt(page)).toBe(playhead);
+
+            // Two counts earlier (Alt: on any count), so it fits whatever the next page's length
+            await page.keyboard.down("Alt");
+            await pressAndDrag(page, line, y, -2 * perCount);
+            await expect(
+                page.getByTestId("timeline-page-flag-readout"),
+            ).toBeVisible();
+            expect(await playheadAt(page), "the playhead stayed").toBe(
+                playhead,
+            );
+            await page.mouse.up();
+            await page.keyboard.up("Alt");
+            await expect
+                .poll(async () => [
+                    await countsOf(page, index),
+                    await countsOf(page, index + 1),
+                ])
+                .toEqual([before[0]! - 2, before[1]! + 2]);
+
+            // The playhead went with the flag, so it can be dragged on from there
+            await expect
+                .poll(async () =>
+                    Math.abs((await centerX(page)) - (line - 2 * perCount)),
+                )
+                .toBeLessThan(2);
+            const moved = await playheadAt(page);
+            await pressAndDrag(
+                page,
+                await centerX(page),
+                await aboveClips(page),
+                -3 * perCount,
+            );
+            await page.mouse.up();
+            await expect.poll(() => playheadAt(page)).not.toBe(moved);
+            expect(await countsOf(page, index)).toBe(before[0]! - 2);
+        });
+    });

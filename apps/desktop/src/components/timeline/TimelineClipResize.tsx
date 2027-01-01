@@ -508,9 +508,9 @@ export function useClipEdgeResize({
         "data-testid": `timeline-clip-resize-${edge}`,
         "aria-hidden": true,
         // The selected move's edges, where selecting it parks the start flag and the playhead: a
-        // press on the line there is this handle's (#593, `attachSelectedClipEdgePress`,
+        // press on the line there is this handle's (#593, `attachSelectedEdgePress`,
         // `pickTouchTarget`)
-        "data-selected-clip-edge": selected ? "" : undefined,
+        "data-selected-edge": selected ? "" : undefined,
         onPointerDown: (event: ReactPointerEvent<HTMLSpanElement>) => {
             swallowRef.current = false;
             // Ctrl/Cmd draws a range from here, and other buttons open menus: the clip's

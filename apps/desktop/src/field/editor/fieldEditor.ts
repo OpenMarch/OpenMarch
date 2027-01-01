@@ -968,6 +968,8 @@ export class FieldEditor {
         }
         this.cancelGesture();
         this.ignoredButton = null;
+        // A Mac's Ctrl-press whose release never came mustn't claim this press's
+        this.rightPress = null;
         const taken = this.ports.takePress?.() ?? false;
         if (this.propTool) {
             // The prop tool's presses draw and never select; its moves and

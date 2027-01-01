@@ -9,6 +9,12 @@ import { AXIOS_INSTANCE } from "@/api/editor-client";
 import tolgee from "@/global/singletons/Tolgee";
 import { AudioFileSettings } from "../settings/AudioFileSettings";
 
+// jsdom never loads audio, so the file's length would never come
+vi.mock("../audio-files/utils", () => ({
+    getAudioDuration: async () => 10,
+    getAudioSizeMegabytes: () => 1,
+}));
+
 const adapter = vi.fn<AxiosAdapter>();
 const originalAdapter = AXIOS_INSTANCE.defaults.adapter;
 
@@ -37,6 +43,15 @@ beforeAll(async () => {
     await tolgee.run();
 });
 beforeEach(() => {
+    // The add dialog's checkbox measures itself; jsdom has no ResizeObserver
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    );
     vi.stubGlobal("electron", {
         auth: { getAccessToken: async () => ({ token: "jwt" }) },
     });
@@ -53,7 +68,13 @@ afterEach(() => {
 
 const show = () =>
     render(
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider
+            client={
+                new QueryClient({
+                    defaultOptions: { queries: { retry: false } },
+                })
+            }
+        >
             <TolgeeProvider tolgee={tolgee} fallback="">
                 <AudioFileSettings
                     production={{ id: 7, default_audio_file_id: null }}
@@ -118,4 +139,53 @@ it("still says so for each file when the panel has closed", async () => {
     unmount();
     fail();
     await waitFor(() => expect(error).toHaveBeenCalledTimes(2));
+});
+
+it.each([
+    [false, "You're offline. Connect to the internet, then try again."],
+    [true, "Check your internet connection and try again."],
+])(
+    "says why adding audio got no answer (onLine %s), not the raw error",
+    async (onLine, reason) => {
+        const spy = vi
+            .spyOn(navigator, "onLine", "get")
+            .mockReturnValue(onLine);
+        serve(noNetwork);
+        show();
+        const user = userEvent.setup();
+        await screen.findByText("opener.mp3");
+        await user.upload(
+            document.querySelector<HTMLInputElement>('input[type="file"]')!,
+            new File(["la"], "slow.mp3", { type: "audio/mpeg" }),
+        );
+        await user.click(await screen.findByRole("button", { name: "Add" }));
+
+        expect(
+            await screen.findByText(reason, { exact: false }),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Network Error/)).not.toBeInTheDocument();
+        spy.mockRestore();
+    },
+);
+
+const NO_ANSWER =
+    "OpenMarch couldn't reach its online service or confirm your sign-in. Check your internet connection and try again.";
+
+it("says why the list got no answer, not the raw error", async () => {
+    adapter.mockImplementation(noNetwork);
+    show();
+
+    expect(await screen.findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(/Network Error/)).not.toBeInTheDocument();
+});
+
+it("says why renaming got no answer, not the raw error", async () => {
+    serve(noNetwork);
+    show();
+    await choose(0, "Edit Nickname");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(/Network Error/)).not.toBeInTheDocument();
 });
