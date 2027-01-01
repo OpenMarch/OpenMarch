@@ -816,7 +816,8 @@ from it. The spec still wins on the model; this file decides presentation.
     row the line isn't a grip), 12px wide (narrower on a narrow box), with a bar on hover and a
     horizontal-drag (`ew-resize`) cursor. The playhead's head and the start pennant are dragged from
     the headroom strip above the row (UI-20; the measure row before), and clicking a page box puts
-    the playhead on its flag. A press that doesn't move selects the box on that side; a plain drag elsewhere on a
+    the playhead on its flag. A press that doesn't move selects the box on that side, except on a playhead parked on the
+    selected page's own flag, where it changes nothing (#1468); a plain drag elsewhere on a
     box still scrubs (UI-12). Home's flag has no grip. While playing or isolated, there are no
     grips.
   - **Limits.** Every page keeps one count, so flags never pass or push each other, and the last
