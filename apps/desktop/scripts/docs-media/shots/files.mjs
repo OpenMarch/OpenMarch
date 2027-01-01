@@ -219,6 +219,8 @@ const shots = [
     {
         id: "files-video-3d",
         kind: "still",
+        // As the 3D View's own stills (`COST.scene` in 3d-view.mjs): its scene loads in software too
+        cost: 9,
         // The Video tab with a 3D View camera as the picture, and the preview of what it films
         async setup({ page, around, wait }) {
             const dialog = await exportDialog(page, "Video");
@@ -226,14 +228,15 @@ const shots = [
             // The cameras are listed once their venue is built
             await page
                 .getByRole("option", { name: "Press box", exact: true })
-                .click({ timeout: 60_000 });
+                .click({ timeout: 120_000 });
             // The sample show's music is named by the path on the computer it came from
             await dialog
                 .getByText(/^Audio track: /)
                 .evaluate((el) => (el.textContent = "Audio track: Opener.mp3"));
+            // Drawn in software, a scene takes minutes to load: as long as waitForScene gives one
             await page
                 .locator('[data-testid="video-3d-preview"][data-drawn="true"]')
-                .waitFor({ timeout: 120_000 });
+                .waitFor({ timeout: 8 * 60_000 });
             // The dialog scrolls: from Picture down, with most of the preview
             await page
                 .getByTestId("video-picture")

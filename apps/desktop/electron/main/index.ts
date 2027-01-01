@@ -22,6 +22,7 @@ import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
 import { closeActionFor } from "./close-window";
 import { createLaunchFile } from "./launchFile";
 import { showArgument } from "./showArgument";
+import { createRefusedOpen } from "./refusedOpen";
 import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
 import { release } from "node:os";
@@ -189,7 +190,7 @@ import {
     stopConversionWorkersOnQuit,
 } from "./convertWorkerHost";
 import {
-    openOnce,
+    queueOpen,
     openShowDatabase,
     openShowFile,
     resumeSqlProxyAfterReload,
@@ -568,6 +569,9 @@ async function createWindow(title?: string) {
         );
     });
 
+    // A new page has replaced the last one and hasn't run yet
+    win.webContents.on("did-navigate", () => refusedOpen.pageReplaced());
+
     win.webContents.on(
         "did-start-navigation",
         (_event, _url, _isInPlace, isMainFrame) => {
@@ -634,8 +638,12 @@ async function createWindow(title?: string) {
     });
 }
 
-function resolveStartupDatabasePath(): string {
-    const { path: pathToOpen, forgetRemembered } = startupShowToOpen({
+function resolveStartupShow(): { path: string; askedFor: boolean } {
+    const {
+        path: pathToOpen,
+        forgetRemembered,
+        askedFor,
+    } = startupShowToOpen({
         remembered: store.get("databasePath") as string | undefined,
         fromLaunch:
             launchFile.takeAtStartup() ??
@@ -651,9 +659,9 @@ function resolveStartupDatabasePath(): string {
     if (pathToOpen && isNewShowDraftPath(pathToOpen)) {
         if (fs.existsSync(pathToOpen)) fs.unlinkSync(pathToOpen);
         store.delete("databasePath");
-        return "";
+        return { path: "", askedFor: false };
     }
-    return pathToOpen || "";
+    return { path: pathToOpen, askedFor };
 }
 
 function getPlaywrightDefaultDocumentsPath(): string | undefined {
@@ -690,11 +698,21 @@ async function showSaveDialogHandler(options: Electron.SaveDialogOptions) {
  * that a main-process dialog already explained (convert on open), and a page-era file waiting for
  * the person to agree to convert it (the renderer asks), so no second dialog shows.
  */
-/**
- * A refused open that closed the show that was open. The window reloads to the launch page,
- * which takes this with `load-file:takeRefusal` and explains it there.
- */
-let refusalAfterReload: number | null = null;
+const refusedOpen = createRefusedOpen(
+    (status) => {
+        if (win && !win.isDestroyed())
+            win.webContents.send("load-file-response", status);
+    },
+    (status) =>
+        status === OPEN_STOPPED_STATUS || status === NEEDS_CONVERSION_STATUS,
+);
+
+/** Loads the editor's page again. A show refused meanwhile is explained by the new page. */
+function reloadPage() {
+    if (!win || win.isDestroyed()) return;
+    refusedOpen.pageLeaves();
+    win.webContents.reload();
+}
 
 /**
  * The file whose last open was refused for a leftover journal SQLite can't use
@@ -791,14 +809,6 @@ async function recoverAndOpenLeftoverJournalFile(): Promise<number> {
     return openRecentFile(filePath);
 }
 
-function sendLoadFileResponse(resCode: number) {
-    if (resCode === OPEN_STOPPED_STATUS || resCode === NEEDS_CONVERSION_STATUS)
-        return;
-    // The reloaded launch page explains it (`load-file:takeRefusal`).
-    if (resCode === refusalAfterReload) return;
-    win?.webContents.send("load-file-response", resCode);
-}
-
 /**
  * The page-era file waiting for the person to agree to convert it. Asked when an open returns
  * `NEEDS_CONVERSION_STATUS`; the renderer's `ConvertShowDialog` reads it when the window loads
@@ -818,9 +828,9 @@ async function confirmPendingConversion(): Promise<number> {
     const resCode = await setActiveDb(pending.filePath, false, {
         conversionConfirmed: true,
         conversionBackupPath: pending.backupPath,
+        explainRefusal: true,
     });
     if (resCode === 200) addRecentFile(pending.filePath, { keepPreview: true });
-    sendLoadFileResponse(resCode);
     return resCode;
 }
 
@@ -829,11 +839,7 @@ async function openRecentFile(filePath: string) {
     // show that is open stays the one to reopen.
     addRecentFile(filePath, { keepPreview: true });
 
-    const resCode = await setActiveDb(filePath);
-
-    sendLoadFileResponse(resCode);
-
-    return resCode;
+    return setActiveDb(filePath, false, { explainRefusal: true });
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -956,11 +962,7 @@ function initDatabaseIpcHandlers() {
         }
     });
     ipcMain.handle("conversion:getPending", () => conversionQuestion.current());
-    ipcMain.handle("load-file:takeRefusal", () => {
-        const resCode = refusalAfterReload;
-        refusalAfterReload = null;
-        return resCode;
-    });
+    ipcMain.handle("load-file:takeRefusal", () => refusedOpen.take());
     ipcMain.handle("conversion:confirm", async () =>
         confirmPendingConversion(),
     );
@@ -1015,8 +1017,13 @@ const startup = app.whenReady().then(async () => {
 
     // Working copies a crash left (ADR 0018). Opening one of their shows offers recovery first.
     workingCopies.scanAtStartup();
-    const pathToOpen = resolveStartupDatabasePath();
-    if (pathToOpen.length > 0) await setActiveDb(pathToOpen);
+    const startupShow = resolveStartupShow();
+    if (startupShow.path) {
+        await setActiveDb(startupShow.path, false, {
+            // Double-clicked or passed on the command line, so say why it didn't open
+            explainRefusal: startupShow.askedFor,
+        });
+    }
     DatabaseServices.initHandlers();
 
     console.log(
@@ -1332,9 +1339,11 @@ async function openShowFromOutside(path: string) {
     if (launchFile.holdForStartup(path)) return;
     // On its way out: the show would close again with the app
     if (windowIsClosing || isQuitting) return;
-    const resCode = await setActiveDb(path, false, { keepIfOpen: true });
+    const resCode = await setActiveDb(path, false, {
+        keepIfOpen: true,
+        explainRefusal: true,
+    });
     if (resCode === 200) addRecentFile(path, { keepPreview: true });
-    sendLoadFileResponse(resCode);
 }
 
 app.on("open-file", (event, path) => {
@@ -1422,7 +1431,7 @@ export function openRecentFromMenu(filePath: string) {
 
 registerReports({ getMainWindow: () => win });
 
-ipcMain.on("main-window:reload", () => win?.reload());
+ipcMain.on("main-window:reload", reloadPage);
 
 /** Tells every window except the one that made the change. */
 function broadcastSettingsChanged(
@@ -2041,12 +2050,9 @@ export async function loadDatabaseFile() {
             // Add to recent files
             addRecentFile(path.filePaths[0], { keepPreview: true });
 
-            const resCode = await setActiveDb(path.filePaths[0]);
-
-            // Handle alert dialogs in frontend
-            sendLoadFileResponse(resCode);
-
-            return resCode;
+            return setActiveDb(path.filePaths[0], false, {
+                explainRefusal: true,
+            });
         })
         .catch((err) => {
             console.log(err);
@@ -2122,7 +2128,7 @@ async function closeCurrentFileNow({
         await discardNewShowDraft();
         newShowRequest.showClosed(forNewShow);
         if (!isAppQuitting) {
-            win.webContents.reload();
+            reloadPage();
         }
         return 200;
     }
@@ -2154,7 +2160,7 @@ async function closeCurrentFileNow({
 
     // Only reload if we're NOT quitting the app
     if (!isAppQuitting) {
-        win.webContents.reload();
+        reloadPage();
     }
 
     return 200;
@@ -2855,6 +2861,7 @@ const reloadEvents = () => (win && !win.isDestroyed() ? win.webContents : null);
  *
  * @param path path to the database file
  * @param isNewFile True if this is a new file, false if it is an existing file
+ * @param options `explainRefusal`: the page says why the show didn't open, if it doesn't
  * @returns 200, a refusal code, `OPEN_STOPPED_STATUS` when a main-process
  *   dialog already explained why nothing opened, or `NEEDS_CONVERSION_STATUS`
  *   when the renderer must first ask to convert a page-era file
@@ -2862,13 +2869,18 @@ const reloadEvents = () => (win && !win.isDestroyed() ? win.webContents : null);
 function setActiveDb(
     path: string,
     isNewFile = false,
-    options: OpenShowOptions = {},
+    {
+        explainRefusal,
+        ...options
+    }: OpenShowOptions & { explainRefusal?: boolean } = {},
 ): Promise<number> {
     // Get the current path from the store if the path is "."
     // I.e. last opened file
     if (path === ".") path = store.get("databasePath") as string;
-    return openOnce(path, () =>
-        withOpenLock(() => setActiveDbNow(path, isNewFile, options)),
+    return queueOpen(
+        path,
+        () => setActiveDbNow(path, isNewFile, options),
+        explainRefusal ? refusedOpen.answer : undefined,
     );
 }
 
@@ -2885,7 +2897,7 @@ async function setActiveDbNow(
     if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
         return OPEN_STOPPED_STATUS;
     newShowRequest.forget();
-    refusalAfterReload = null;
+    refusedOpen.forget();
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
     try {
@@ -2941,7 +2953,7 @@ async function setActiveDbNow(
                 // over the launch page.
                 store.delete("databasePath");
                 win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                if (token !== undefined) win?.webContents.reload();
+                if (token !== undefined) reloadPage();
             }
             return result.status;
         }
@@ -2965,7 +2977,7 @@ async function setActiveDbNow(
                 // Convert on open: a dialog already told the person why the file didn't open.
                 // Open nothing.
                 win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                win?.webContents.reload();
+                reloadPage();
             } else {
                 console.error(
                     `Error loading database file [code=${result.status}] [in ${whereIs(path)}]`,
@@ -2973,9 +2985,9 @@ async function setActiveDbNow(
                 if (hadShowOpen && !DatabaseServices.getDbPath()) {
                     // The refusal closed the show that was open: go to the launch page, which
                     // explains why the file didn't open.
-                    refusalAfterReload = result.status;
                     win?.setTitle("OpenMarch"); // i18n-ignore: product name
-                    win?.webContents.reload();
+                    reloadPage();
+                    refusedOpen.answer(result.status);
                 }
             }
             return result.status;
@@ -2987,7 +2999,7 @@ async function setActiveDbNow(
 
         win?.setTitle("OpenMarch - " + path); // i18n-ignore: product name and path
         store.set("databasePath", path); // Save current db path
-        win?.webContents.reload();
+        reloadPage();
         // Only once the reloaded page has navigated may it query the file. Another open can
         // start meanwhile; it takes the suspension over, and this resume then leaves it be.
         if (token !== undefined)
@@ -3002,7 +3014,7 @@ async function setActiveDbNow(
             t("fileDialog.openFailed.title"),
             (error as Error).message,
         );
-        win?.webContents.reload();
+        reloadPage();
         throw error;
     }
 }

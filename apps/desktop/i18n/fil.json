@@ -19,7 +19,7 @@
             "snapToCustomFraction": "I-snap sa grid",
             "toggleSnap": "I-on/i-off ang Snap",
             "toggleSnapKeywords": "snap magnet grid free dikit magneto malaya",
-            "lockedOnly": "Mga naka-lock na item lang ang napili: hindi inihahanay o pinag-aagwat ang mga naka-lock na item"
+            "lockedOnly": "Naka-lock ang lahat ng napili: hindi inihahanay o pinag-aagwat ang mga naka-lock na miyembro at prop"
         },
         "batchEdit": {
             "clearPage": "I-clear ang Pahina {page}",
@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "phone app upload telepono cellphone i-upload",
             "exportVideo": "I-export ang video…",
             "exportVideoKeywords": "mp4 movie render video pelikula i-render",
-            "importMusicXml": "I-import ang MusicXML…",
             "insertAudio": "Magdagdag ng audio file…",
             "loadDialogue": "Buksan ang file…",
             "newDialogue": "Bagong file…",
@@ -155,7 +154,11 @@
             "nextBeat": "Susunod na kumpas",
             "nextPage": "Susunod na pahina",
             "previousBeat": "Nakaraang kumpas",
-            "previousPage": "Nakaraang pahina"
+            "previousPage": "Nakaraang pahina",
+            "zoomToSelection": "I-zoom sa napili",
+            "zoomToSelectionEditFieldReason": "Nananatili sa puwesto ang view habang ine-edit mo ang field. I-click ang Tapos para mag-zoom sa napili",
+            "zoomToSelectionKeywords": "frame fit focus find selected marchers field view i-frame ikasya tutok hanapin napili mga miyembro view ng field",
+            "zoomToSelectionNoFieldReason": "Ginagalaw ng I-zoom sa napili ang 2D field, na wala sa screen"
         },
         "playback": {
             "pause": "I-pause",
@@ -330,17 +333,29 @@
             "viewFromPerformers": "Tingnan ang field mula sa mga performer",
             "viewFromAudience": "Tingnan ang field mula sa audience",
             "rotateFieldViewClockwise": "Paikutin ang view ng field pakanan",
-            "rotateFieldViewCounterclockwise": "Paikutin ang view ng field pakaliwa"
+            "rotateFieldViewCounterclockwise": "Paikutin ang view ng field pakaliwa",
+            "fieldZoomIn": "I-zoom in ang field",
+            "fieldZoomOut": "I-zoom out ang field",
+            "fieldZoomReset": "I-reset ang zoom ng field at igitna",
+            "fieldZoomKeywords": "zoom magnify field closer farther scale plus minus fit whole 100 percent palakihin paliitin mas malapit mas malayo sukatin dagdag bawas ikasya buo porsyento",
+            "sidebarPanel": "Panel ng {item}",
+            "sidebarPanelKeywords": "sidebar panel open close show hide buksan isara ipakita itago",
+            "toggleInspector": "Ipakita o itago ang inspector",
+            "toggleInspectorKeywords": "inspector side panel drawer details selected marchers page gilid detalye napili mga miyembro pahina",
+            "toolbarTab": "Tab ng {item}",
+            "toolbarTabKeywords": "toolbar tab switch tools open palitan mga tool buksan"
         },
         "items": {
-            "edit": "I-edit ang napiling prop o kagamitan",
+            "edit": "I-edit ang napiling prop, kagamitan o naka-lock na miyembro",
             "editNamed": "I-edit ang {name}",
-            "editKeywords": "edit settings properties prop equipment podium instrument name size lock i-edit mga setting kagamitan instrumento pangalan laki i-lock",
-            "unlock": "I-unlock ang napiling prop o kagamitan",
+            "editKeywords": "edit settings properties prop equipment podium instrument marcher name size lock i-edit mga setting katangian kagamitan instrumento miyembro pangalan laki i-lock",
+            "unlock": "I-unlock ang mga napiling miyembro, prop o kagamitan",
             "unlockNamed": "I-unlock ang {name}",
-            "lock": "I-lock ang napiling prop o kagamitan",
+            "unlockCount": "I-unlock ang {count} na napili",
+            "lock": "I-lock ang mga napiling miyembro, prop o kagamitan",
             "lockNamed": "I-lock ang {name}",
-            "lockKeywords": "lock unlock prop equipment pit protect keep select move i-lock i-unlock kagamitan protektahan panatilihin piliin ilipat",
+            "lockCount": "I-lock ang {count} na napili",
+            "lockKeywords": "lock unlock marcher performer prop equipment pit front ensemble protect keep select move i-lock i-unlock miyembro kagamitan grupo protektahan panatilihin piliin ilipat",
             "resize": "I-resize at paikutin",
             "resizeKeywords": "resize turn rotate size scale handles prop equipment i-resize paikutin ikot laki sukat hawakan kagamitan",
             "importModel": "Mag-import ng 3D model…",
@@ -388,7 +403,10 @@
             "facingTurnLeft": "Harap: Umikot pakaliwa nang 45°",
             "facingTurnRight": "Harap: Umikot pakanan nang 45°",
             "facingAngle": "Harap: Anggulo…",
-            "facingKeywords": "facing face turn direction angle degrees spin front back side harap humarap lumiko direksyon anggulo degree ikot likod gilid",
+            "facingTurnKeywords": "harap humarap lumiko direksyon anggulo degree ikot facing face turn direction angle degrees spin",
+            "facingFrontKeywords": "harap humarap lumiko direksyon anggulo degree ikot harap facing face turn direction angle degrees spin front",
+            "facingBackKeywords": "harap humarap lumiko direksyon anggulo degree ikot likod facing face turn direction angle degrees spin back",
+            "facingSideKeywords": "harap humarap lumiko direksyon anggulo degree ikot gilid facing face turn direction angle degrees spin side",
             "hideFromPlayhead": "Itago mula sa playhead",
             "showFromPlayhead": "Ipakita mula sa playhead",
             "visibleKeywords": "visible hidden hide show off field on field appear disappear enter exit leave nakikita nakatago itago ipakita lumitaw mawala pumasok lumabas umalis",
@@ -496,6 +514,8 @@
         "insert": {
             "noFileOpen": "Walang nakabukas na file. Gumawa o magbukas muna ng palabas.",
             "databaseUnavailable": "Hindi na magamit ang database. Subukang muli kapag handa na ang database file.",
+            "editOpen": "Nagsi-save pa ang OpenMarch ng ibang pagbabago, kaya hindi naidagdag ang musika. Subukang muli maya-maya.",
+            "otherShow": "Hindi na nakabukas ang palabas na dinadagdagan mo ng musika, kaya hindi naidagdag ang musika.",
             "invalidAudio": "Hindi mabasa ang musika, kaya hindi ito naidagdag.",
             "tooLarge": "Mas malaki sa {limit} MB ang musika, kaya hindi ito naidagdag."
         }
@@ -507,6 +527,22 @@
         "signOutFailed": "Hindi makapag-sign out. Tingnan ang internet connection mo at subukan ulit.",
         "userFallback": "User",
         "fullName": "{firstName} {lastName}",
+        "waiting": {
+            "heading": "Tapusin ang pag-sign in sa browser mo",
+            "body": "Bumalik dito kapag tapos ka na. Hindi mo nakita ang pahina ng pag-sign in, o nagtanong ang browser mo kung bubuksan ang OpenMarch at nakaligtaan mo ito? Buksan ito ulit.",
+            "openAgain": "Buksan ulit ang pahina ng pag-sign in",
+            "copyLink": "Kopyahin ang link",
+            "linkCopied": "Nakopya ang link ng pag-sign in. I-paste ito sa browser mo.",
+            "copyFailed": "Hindi nakopya ang link.",
+            "cancel": "Kanselahin"
+        },
+        "errors": {
+            "timedOut": "Masyadong nagtagal ang pag-sign in, kaya huminto ito. Subukang muli.",
+            "failed": "Hindi gumana ang pag-sign in. Subukang muli.",
+            "sessionExpired": "Nag-expire ang pag-sign in mo. Mag-sign in ulit.",
+            "unavailable": "Hindi nag-load ang pag-sign in. Suriin ang koneksyon mo sa internet at subukang muli.",
+            "offline": "Offline ka. Kumonekta sa internet para mag-sign in, pagkatapos ay subukang muli."
+        },
         "api": {
             "requestFailed": "Nabigo ang API request: {reason}",
             "requestFailedStatus": "Nabigo ang API request: {status} {statusText}",
@@ -530,7 +566,8 @@
         "unavailable": "Hindi available sa ngayon",
         "offInPreview": "Hindi gumagana sa Preview — lumabas sa Preview para mag-edit",
         "previewUndoCutsOnly": "Sa Preview, ang mga pagbabago lang sa lane na Mga camera ng director ang ina-undo at nire-redo",
-        "offInEditMusic": "Hindi puwede habang ine-edit ang musika — piliin ang I-edit ang musika para bumalik",
+        "offInEditMusic": "Hindi puwede habang ine-edit ang musika — piliin ang Tapos para bumalik",
+        "offInRecordMode": "Hindi magagamit sa Record mode — piliin ang Tapos para bumalik",
         "shape": "Hugis",
         "next": "Susunod",
         "done": "Tapos",
@@ -561,7 +598,7 @@
             "internalError": "Nagkaproblema, kaya walang binago. Subukan ulit, at sabihin sa tao kung paulit-ulit itong nangyayari.",
             "invalidParams": "Hindi valid ang parameter na “{param}”. Tingnan ang input schema ng tool at subukan ulit.",
             "invalidParamsAll": "Hindi valid ang mga parameter. Tingnan ang input schema ng tool at subukan ulit.",
-            "locked": "Hindi maililipat ang naka-lock na item. Hilingin sa tao na i-unlock ito, o pumili ng iba.",
+            "locked": "Hindi puwedeng ilipat ang naka-lock na miyembro, prop o kagamitan. Hilingin sa tao na i-unlock ito, o pumili ng iba.",
             "moveIsolated": "May naka-isolate na galaw ang tao, kaya hindi muna makakapag-edit ng posisyon ang mga agent. Hilingin sa kanya na umalis sa isolation, saka subukan ulit.",
             "notFound": "May mga id sa “{param}” na wala sa nakabukas na palabas. Basahin ulit ang palabas para sa kasalukuyang mga id.",
             "playing": "Nagpe-play ang palabas. Subukan ulit kapag huminto na ang playback.",
@@ -596,7 +633,7 @@
             "title": "Magdagdag ng mga miyembro"
         },
         "editMarchers": {
-            "description": "Binabago ang mga miyembro (performer) gaya ng form na Edit marcher, marami sa isang undo: name, section, drill_prefix at drill_number, year at notes. Ibigay ang id ng bawat miyembro kasama lang ang mga field na babaguhin; kina-clear ng \"\" ang name, year o notes. Ang bagong seksyon ay may kasamang drill prefix at pinakamababang hindi pa ginagamit na numero maliban kung ibibigay mo ang mga ito. Tinatanggihan ang drill number na hawak na ng iba (kasama ang sa prop), pero puwedeng magpalitan ng numero ang mga miyembro sa iisang tawag. Ibinabalik ang `changed.marchers` at ang id, drill number at seksyon ng bawat na-edit na miyembro sa `edited_marchers`. Ine-edit ang mga prop gamit ang edit_props.",
+            "description": "Binabago ang mga miyembro (performer) gaya ng form na Edit marcher, marami sa isang hakbang ng undo: name, section, drill_prefix at drill_number, year, notes, at `locked` (hindi mapipili o mailipat sa field ang naka-lock na miyembro hanggang sa ma-unlock ito). Ibigay ang id ng bawat miyembro kasama lang ang mga field na babaguhin; kina-clear ng \"\" ang name, year o notes. Ang bagong seksyon ay may kasamang drill prefix at pinakamababang hindi pa ginagamit na numero maliban kung ibibigay mo ang mga ito. Tinatanggihan ang drill number na hawak na ng iba (kasama ang sa prop), pero puwedeng magpalitan ng numero ang mga miyembro sa iisang tawag. Ibinabalik ang `changed.marchers` at ang id, drill number at seksyon ng bawat na-edit na miyembro sa `edited_marchers`. Ine-edit ang mga prop gamit ang edit_props.",
             "drillNumberTaken": "May iba nang may hawak ng drill number na iyan. Pumili ng hindi pa ginagamit, o pagpalitin ang dalawang miyembro sa iisang tawag.",
             "notFound": "May mga id sa “marchers” na hindi performer sa palabas na ito. Ibinibigay ng list_marchers ang kasalukuyang mga id.",
             "nothing": "Walang nagbago: nasa mga miyembrong iyon na ang mga value na iyon.",
@@ -990,6 +1027,7 @@
             "diskFull": "Kulang ang libreng disk space para ma-back up ang iyong file sa \"{folder}\". Hindi binago ang iyong file. Magbakante ng espasyo, pagkatapos ay subukang muli.",
             "busy": "Ginagamit ng ibang program ang iyong file, kaya hindi ito ma-back up ngayon. Hindi binago ang iyong file. Isara ang ibang program na gumagamit nito, pagkatapos ay subukang muli.",
             "nameTooLong": "Masyadong mahaba ang pangalan ng backup file para sa file system sa \"{folder}\". Hindi binago ang iyong file. Paikliin ang pangalan ng file, pagkatapos ay subukang muli.",
+            "pathTooLong": "Masyadong mahaba ang path ng file mo para ma-convert ito sa Windows. Gumagawa ang OpenMarch ng ibang file sa tabi nito sa \"{folder}\", at lalampas ang mga path nila sa pinapayagan ng Windows. Hindi nabago ang file mo. Paikliin ang pangalan ng file, o ilipat ito sa folder na may mas maikling path, pagkatapos ay subukang muli.",
             "unreadable": "Hindi nababasang OpenMarch file ang iyong file ({error}). Hindi binago ang iyong file.",
             "unknown": "Hindi nagawa ang backup: {error}. Hindi binago ang iyong file.",
             "noFreeName": "Walang nahanap na bakanteng pangalan para sa backup sa \"{folder}\". Hindi binago ang iyong file.",
@@ -1074,6 +1112,12 @@
         "coordinateSheets": "Mga coordinate sheet",
         "drillCharts": "Mga drill chart",
         "drillChartPreviewAlt": "Preview ng drill chart",
+        "drillChartsWebMissing": "Hindi na available ang mga drill chart na ito. I-export ulit.",
+        "drillChartsWebReady": "Handa na ang PDF ng iyong drill chart.",
+        "drillChartsWebReadyZip": "Handa na ang iyong {count} PDF ng drill chart, sa iisang zip file.",
+        "drillChartsWebSave": "I-save ang mga drill chart",
+        "drillChartsWebSaveHintApple": "Piliin ang “Save to Files” para itago ang mga ito, o ipadala gamit ang AirDrop o Mail.",
+        "drillChartsWebSaved": "Na-save ang mga drill chart",
         "errorRendering": "Error sa pag-render ng {drillNumber}",
         "errorTitle": "Error sa pag-export ng coordinate sheet",
         "exampleMarcherName": "Halimbawang Miyembro",
@@ -1161,6 +1205,7 @@
         "videoFieldScale": "Scale",
         "videoFrameRate": "Frame rate",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "Wala itong tunog dahil hindi ma-load ng OpenMarch ang musika ng palabas.",
         "videoNoAudio": "Walang napiling audio file. Gagamit ang video ng tahimik na audio track.",
         "videoNoPages": "Walang pahinang mae-export sa palabas",
         "videoNoDuration": "Walang tagal ang palabas na mae-export",
@@ -1187,7 +1232,7 @@
         "videoPicture": "Larawan",
         "videoPictureField": "2D field",
         "videoPictureNoCuts": "Mga camera ng director (wala pang cut)",
-        "videoPictureCamera": "Isang camera",
+        "videoPictureCamera": "3D View",
         "video3dLoading": "Nilo-load ang 3D View…",
         "video3dBuildingChanges": "Binubuo ang mga pagpalit ng direksyon: {built, number} sa {total, number}",
         "video3dNoRoom": "{count, number} sa {total, number} na pagpalit ng direksyon ang hindi nagkasya sa graphics memory ng device na ito. Biglang haharap sa bagong direksyon ang mga miyembrong iyon.",
@@ -1216,6 +1261,11 @@
             "videoTitle": "I-export ang video"
         },
         "coordinateSheetsExported": "{count, plural, one {Na-export ang mga coordinate sheet para sa # miyembro} other {Na-export ang mga coordinate sheet para sa # miyembro}}",
+        "coordinateSheetsWebMissing": "Hindi na available ang mga coordinate sheet na ito. I-export ulit.",
+        "coordinateSheetsWebReady": "Handa na ang PDF ng iyong coordinate sheet.",
+        "coordinateSheetsWebReadyZip": "Handa na ang iyong {count} PDF ng coordinate sheet, sa iisang zip file.",
+        "coordinateSheetsWebSave": "I-save ang mga coordinate sheet",
+        "coordinateSheetsWebSaved": "Na-save ang mga coordinate sheet",
         "checkFieldProperties": "Mga katangian ng field: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Miyembro: {status, select, ok {✓} other {✗}}",
         "checkPage": "Pahina: {status, select, ok {✓} other {✗}}",
@@ -1224,6 +1274,8 @@
         "viewFromAudience": "Audience",
         "viewFromPerformers": "Mga performer",
         "viewFromTooltip": "Sa Mga performer, iniikot ang field gaya ng nakikita ng mga miyembro habang nakaharap sa harap: nasa itaas ang front sideline at nasa kanan ang side 1. Umiikot kasama ng field ang mga numero ng yard line; nananatiling patayo ang mga label sa paligid nito.",
+        "webOffline": "Offline ka. Kumonekta sa internet para makapag-export.",
+        "webUpdated": "Na-update ang OpenMarch mula nang buksan mo ito. I-reload para makapag-export.",
         "drillChartPreviewLoading": "Iginuguhit ang preview…",
         "drillChartPreviewUnavailable": "Hindi maiguhit ang preview."
     },
@@ -1296,6 +1348,10 @@
             "tag": "Naka-lock",
             "open": "Naka-lock: i-click para i-unlock o i-edit"
         },
+        "stackedProps": {
+            "title": "Pumili ng isa sa mga ito",
+            "titleAdd": "Magdagdag o mag-alis ng isa sa mga ito"
+        },
         "audienceMark": "Audience"
     },
     "fieldDisplay": {
@@ -1360,6 +1416,7 @@
         "customFieldName": "Custom",
         "errors": {
             "notDefined": "Hindi naka-define ang FieldProperties. Hindi ito dapat mangyari, pakikontak ang suporta.",
+            "importFailed": "Hindi na-import ang field.",
             "invalidJson": "Hindi wastong JSON file.\n\nTiyaking wasto ang JSON syntax ng file.",
             "invalidFile": "Hindi wastong file ng field properties.\n\n{details}\n\nTiyaking nasa file ang lahat ng kailangang entry na may tamang value.",
             "fieldsHaveErrors": "May mga error ang sumusunod na entry:\n{issues}",
@@ -1377,6 +1434,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "Football field ng high school (may end zone)",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "Football field ng kolehiyo (may end zone)",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Football field ng pro (may end zone)",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "Six-man football field (walang end zone)",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "Six-man football field (may end zone)",
                 "INDOOR_40x60_8to5": "Indoor 40x60 - 24-pulgadang hakbang",
                 "INDOOR_45x90_8to5": "Indoor 45x90 - 24-pulgadang hakbang",
                 "INDOOR_50x70_8to5": "Indoor 50x70 - 24-pulgadang hakbang",
@@ -1571,7 +1630,7 @@
             "drillNumber": "Numero sa drill",
             "errorLoadingCoords": "Hindi ma-load ang mga coordinate",
             "propsLook": "Laki at itsura ng prop: panel na Props",
-            "lockedSelected": "{count, plural, one {# naka-lock na item ang napili. Hindi ito maililipat dito: i-right-click ito at piliin ang I-unlock para mailipat.} other {# naka-lock na item ang napili. Hindi sila maililipat dito: i-right-click ang isa at piliin ang I-unlock para mailipat ito.}}",
+            "lockedSelected": "{count, plural, one {# naka-lock na miyembro o prop ang napili. Hindi ito maililipat dito: i-right-click ito at piliin ang I-unlock para mailipat ito.} other {# naka-lock na miyembro at prop ang napili. Hindi sila maililipat dito: i-right-click ang isa at piliin ang I-unlock para mailipat ito.}}",
             "playing": "Nagpe-play. I-pause para makita at ma-edit ang mga napiling miyembro.",
             "maxStepSize": "Pinakamalaking laki ng hakbang",
             "minStepSize": "Pinakamaliit na laki ng hakbang",
@@ -1729,6 +1788,7 @@
                 "activity": "Pumili muna ng uri ng grupo",
                 "field": "Pumili muna ng field",
                 "fileLocation": "Piliin muna kung saan ise-save ang palabas",
+                "folder": "Pumili muna ng ibang folder",
                 "floorSize": "Ayusin muna ang laki ng sahig",
                 "showName": "Pangalanan muna ang palabas",
                 "start": "Piliin muna kung paano magsisimula",
@@ -1746,6 +1806,9 @@
                 "filePathRequired": "Kailangan ang file path",
                 "importFailed": "Hindi na-import ang nakaraang .dots file",
                 "drillImportFailed": "Hindi mabasa ang drill file na iyon",
+                "blockedByWindows": "Hinarangan ng Windows ang OpenMarch sa pag-save sa {folder}. Bumalik sa Detalye ng proyekto at pumili ng ibang folder. O payagan ang OpenMarch sa Windows Security sa ilalim ng Controlled folder access, pagkatapos ay subukang muli. Kung naka-block pa rin ito, i-restart ang OpenMarch.",
+                "folderNotWritable": "Wala kang pahintulot na mag-save sa {folder}. Bumalik sa Detalye ng proyekto at pumili ng ibang folder.",
+                "targetInUse": "Hindi mapalitan ang {path}. Maaaring ginagamit ito ng ibang program. Isara ang program na iyon at subukang muli, o bumalik sa Detalye ng proyekto at palitan ang pangalan ng palabas.",
                 "saveFailed": "Hindi na-save ang palabas sa {path}",
                 "xmlNotImported": "Maaaring hindi na-import ang MusicXML. Puwede mo itong i-import mamaya sa editor."
             },
@@ -1754,6 +1817,10 @@
                 "confirm": "Itapon",
                 "description": "May mga hindi pa naka-save na pagbabago sa setup na ito. Kapag umalis ka ngayon, mabubura ang draft mo at walang mase-save.",
                 "title": "Itapon ang bagong palabas?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Hinaharangan ng Windows ang OpenMarch sa pag-save sa {folder}. Pumili ng ibang folder. O payagan ang OpenMarch sa Windows Security sa ilalim ng Controlled folder access. Kung naka-block pa rin ito, i-restart ang OpenMarch.",
+                "folderNotWritable": "Wala kang pahintulot na mag-save sa {folder}. Pumili ng ibang folder."
             },
             "fileExistsWarning": "May file na sa lokasyong ito na may ganitong pangalan. Papalitan ito kapag natapos mo nang gawin ang palabas.",
             "next": "Susunod",
@@ -1893,7 +1960,8 @@
         "deleteWarningNoShortcut": "Buburahin mo ang mga miyembrong ito: {marchers}. Maaari itong i-undo.",
         "drillOrder": "Drill number",
         "drillOrderError": {
-            "exists": "Ginagamit na ang drill number na ito"
+            "exists": "Ginagamit na ang drill number na ito",
+            "range": "Maglagay ng buong numero mula 1 hanggang 9999"
         },
         "drillPrefix": "Drill prefix",
         "editMarcher": "I-edit ang miyembro",
@@ -2036,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "Na-upload ang rebisyon, pero hindi na-sync ang audio: {msg}",
+            "audioNotSynced": "Na-upload ang rebisyon, pero hindi na-sync ang audio dahil hindi maabot ang OpenMarch. Masi-sync ito sa susunod na rebisyong ipu-push mo.",
             "backgroundSyncFailed": "Na-upload ang rebisyon, pero hindi na-sync ang background image: {msg}",
+            "backgroundNotSynced": "Na-upload ang rebisyon, pero hindi na-sync ang background image dahil hindi maabot ang OpenMarch. Masi-sync ito sa susunod na rebisyong ipu-push mo.",
             "initialTitle": "Unang rebisyon",
             "leftOutDismiss": "Sige",
             "missingAndSimplifiedOnPhones": "Na-upload, pero hindi lalabas sa mga phone ang {missing} at magmumukhang mas simple ang {simplified}, dahil hindi naipadala ang bahagi ng palabas.",
@@ -2088,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "Wala ka pang account? Gumawa na ngayon!",
             "errors": {
-                "failed": "Hindi gumana ang pag-sign in. Subukan ulit.",
-                "sessionExpired": "Nag-expire ang sign-in mo. Mag-sign in ulit para maituloy ang pag-upload.",
-                "unavailable": "Hindi nag-load ang sign-in. Tingnan ang internet connection mo at subukan ulit."
+                "sessionExpired": "Nag-expire ang sign-in mo. Mag-sign in ulit para maituloy ang pag-upload."
             },
             "setupAccount": "I-set up ang iyong account",
             "signInPrompt": "May account ka na? Ikonekta ito sa desktop app para madala mo na ang palabas mo On The Move!",
             "signInPromptWeb": "May account ka na? Mag-sign in para madala mo na ang palabas mo On The Move!"
         },
         "title": "I-export sa Mobile",
+        "offline": "Offline ka. Kumonekta sa internet, pagkatapos ay subukang muli.",
         "unreachable": {
             "description": "Hindi maabot ng OpenMarch ang online service nito o hindi nito makumpirma ang sign-in mo. Tingnan ang internet connection mo at subukan ulit.",
             "retry": "Subukang muli",
@@ -2126,6 +2195,7 @@
         "deleteAllMeasures": "Burahin ang lahat ng sukat at ang mga kaugnay na pahina",
         "deleteAudioFile": "Burahin ang audio file",
         "deleteAudioFileDescription": "Sigurado ka bang gusto mong burahin ang audio file na ito? Hindi na ito mababawi.",
+        "deleteFailed": "Hindi mabura ang audio file",
         "deleteTempoGroupAlert": "Sigurado ka ba?",
         "deleteTempoGroupDescription": "Kapag binura ang tempo group, mabubura rin ang lahat ng pahinang kaugnay nito.",
         "endTempo": "Huling tempo",
@@ -2162,6 +2232,7 @@
         "saveChanges": "I-save ang mga pagbabago",
         "seeDocs": "Tingnan ang docs",
         "select": "Pumili",
+        "selectFailed": "Hindi makalipat sa audio file na iyon",
         "selectPattern": "Pumili ng pattern",
         "sharp": "Matalas",
         "smooth": "Malambot",
@@ -2190,7 +2261,12 @@
                 "delete": "Nagka-error sa pagbura ng mga phrase",
                 "update": "Nagka-error sa pag-update ng mga phrase"
             }
-        }
+        },
+        "importFailed.send": "Ipadala sa amin ang score na ito",
+        "importFailed.title": "Hindi na-import ang {fileName}",
+        "importFailed.body": "Ipadala sa amin ang score at aayusin namin ang pag-import ng MusicXML para sa mga score na tulad ng sa iyo. Para maiulat ito, aalis ka sa setup ng bagong palabas.",
+        "importFailed.notNow": "Hindi muna",
+        "importSomethingWrong": "May mali ba?"
     },
     "pages": {
         "undoDeleteUnavailable": "Hindi ma-undo ang pagbura: may nagbago na mula noon. Gamitin ang I-undo sa toolbar para bumalik.",
@@ -2245,7 +2321,8 @@
             "delete": "Hindi mabura ang prop",
             "outline": "Hindi mabago ang outline ng prop",
             "update": "Hindi mabago ang prop",
-            "preset": "Hindi nailapat ang preset"
+            "preset": "Hindi nailapat ang preset",
+            "changeModel": "Hindi mapalitan ang model ng prop"
         },
         "height": "Taas",
         "lengthUnreadable": "Hindi mabasa ang “{text}” bilang haba. I-type ito nang gaya ng 4 ft 6 in, 4.5 ft o 1.4 m.",
@@ -2286,11 +2363,11 @@
         "width": "Lapad",
         "locked": "Naka-lock",
         "lockLabel": "Naka-lock",
-        "lockHint": "Iisang posisyon sa buong palabas",
+        "lockHint": "Lalampas lang dito ang mga click at drag sa field",
         "imported": {
             "title": "Na-import",
             "import": "I-import…",
-            "empty": "Mag-import ng .glb o .gltf na model, o i-drop ito sa window, para mailagay ito tulad ng ibang prop.",
+            "empty": "Mag-import ng .glb, .gltf, o .zip na model, o i-drop ito sa window, para mailagay ito tulad ng ibang prop.",
             "place": "Ilagay ang {name}",
             "manage": "Pamahalaan ang mga asset"
         },
@@ -2362,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Walang model sa mga file",
-                    "detail": "Pumili ng .glb file, o ng .gltf kasama ang mga file na binabanggit nito."
+                    "detail": "Pumili ng .glb file, .zip mula sa model site, o ng .gltf kasama ang mga file na binabanggit nito."
                 },
                 "severalModelFiles": {
                     "title": "Higit sa isang model",
@@ -2406,7 +2483,7 @@
                     "detail": "{triangles} triangle; ang pinakamarami na kaya nitong i-import ay {limit}."
                 },
                 "rigged": {
-                    "title": "Hindi suportado ang mga rigged na model",
+                    "title": "Hindi mabasa ang rig ng model na ito",
                     "detail": "Mag-import ng bersyong hindi gumagalaw."
                 },
                 "noGeometry": {
@@ -2454,6 +2531,26 @@
             "give": "Ibigay ang {name} sa mga napiling miyembro",
             "empty": "Magdagdag ng flag para sa bawat disenyo ng silk na ginagamit ng palabas.",
             "hint": "Pumili ng mga miyembro, tapos pumili ng flag para ibigay ito sa kanila mula sa playhead. Nasa right-click menu rin ito ng field: Kagamitan › Kagamitan ng color guard."
+        },
+        "model": {
+            "label": "Model",
+            "none": "Simpleng bloke",
+            "missing": "Nawawalang model",
+            "change": "Palitan ang model…"
+        },
+        "changeModel": {
+            "title": "Palitan ang model",
+            "introOne": "Pumili ng model para sa {name}. Gagamitin nito iyon sa bawat bilang, kasintaas ng prop ngayon, o sa totoong laki ng model kung walang taas ang prop.",
+            "introMany": "Pumili ng model para sa {count, plural, one {# napiling prop} other {# napiling prop}}. Gagamitin ng bawat isa iyon sa bawat bilang, kasintaas nito ngayon, o sa totoong laki ng model kung wala itong taas.",
+            "skipped": "{count, plural, one {# napiling prop ang gumagamit na nito at mananatili sa dati.} other {# napiling prop ang gumagamit na nito at mananatili sa dati.}}",
+            "imported": "Mga model ng palabas na ito",
+            "empty": "Wala pang mga model ang palabas na ito. Mag-import ng isa para magamit dito.",
+            "current": "Kasalukuyan",
+            "pick": "Gamitin ang {name}",
+            "pickFirst": "Pumili muna ng model.",
+            "allWear": "{count, plural, one {Gumagamit na ang prop ng model na ito.} other {Gumagamit na ang bawat napiling prop ng model na ito.}} Pumili ng iba.",
+            "cancel": "Kanselahin",
+            "confirm": "Palitan ang model"
         }
     },
     "frontEnsemble": {
@@ -2619,11 +2716,16 @@
         "general.updates.ready": "Handa na ang OpenMarch {version}. Mai-install ito sa susunod mong pag-quit, o ngayon na gamit ang update button sa title bar.",
         "general.updates.readyUpdateNowOnly": "Handa na ang OpenMarch {version}. I-install ito gamit ang update button sa title bar. Hihingin ng computer mo ang password mo.",
         "general.updates.failed": "Hindi gumana ang update. OpenMarch {version} ang gamit mo.",
+        "general.updates.readyWeb": "Handa na ang OpenMarch {version}. Mai-install ito kapag naisara na ang lahat ng window ng OpenMarch, o ngayon na gamit ang update button sa title bar.",
+        "general.offlineUse": "Paggamit nang offline",
+        "general.offlineUse.downloading": "Dina-download: {percent}%",
+        "general.offlineUse.ready": "Handa na.",
+        "general.offlineUse.readyExcept3d": "Handa na, maliban sa mga 3D model.",
         "general.checkForUpdates": "Tingnan kung may update",
         "general.automaticDownload": "Awtomatikong i-download ang mga update",
         "general.automaticDownload.description": "Ini-install ang mga update kapag nag-quit ka sa OpenMarch, o agad-agad gamit ang I-update ngayon.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Ini-install ang mga update kapag pinili mo ang I-update ngayon, na hihingi ng password ng computer mo.",
-        "general.description": "Editor mode, wika at iba pang setting para sa buong app.",
+        "general.description": "Wika, mga update, at kung saan bumubukas ang mga window.",
         "general.editorMode": "Editor mode",
         "general.editorMode.basic": "Basic",
         "general.editorMode.basic.description": "Mga pahina, tulad ng drill chart. Itakda ang bawat pahina; nananatili ang mga miyembro hanggang ilipat mo ulit sila. Puwede ang mga posisyon sa gitna ng pahina.",
@@ -2655,7 +2757,7 @@
         "noResults": "Walang tumugmang setting.",
         "privacy": "Privacy",
         "privacy.analytics": "Ibahagi ang usage analytics",
-        "privacy.analytics.description": "Para matulungan kaming pagbutihin ang OpenMarch, nangongolekta kami ng analytics data, mga error log, at mga recording ng session. Nakakatulong ito para maunawaan namin kung paano mo ginagamit ang app at matukoy ang mga bug. Basahin ang aming <a>privacy policy</a> para malaman ang higit pa.",
+        "privacy.analytics.whatWeCollect": "Para matulungan kaming pagbutihin ang OpenMarch, nangongolekta kami ng analytics data at mga error log. Nakakatulong ito para maunawaan namin kung paano mo ginagamit ang app at matukoy ang mga bug. Basahin ang aming <a>privacy policy</a> para malaman ang higit pa.",
         "privacy.analytics.disabled": "Hindi ka nagbabahagi ng analytics. Kung makaranas ka ng problema o bug, hindi namin ito malalaman. Kung may problema ka, <a>magpadala ng feedback</a> para maayos namin ito.",
         "privacy.analytics.enabled.thanks": "Salamat sa pagtulong sa amin na pagbutihin ang OpenMarch para sa lahat.",
         "privacy.analytics.enabled.use": "Nagbabahagi ka ng usage analytics. Ginagamit lang namin ito para pagbutihin ang OpenMarch, at hinding-hindi para mag-train ng mga AI model na gumagawa ng drill o iba pang content.",
@@ -2695,6 +2797,37 @@
         "shortcuts.category.timeline": "Timeline",
         "shortcuts.category.ui": "Interface",
         "shortcuts.description": "Palitan ang mga key ng anumang aksyon. Agad na magkakabisa ang mga pagbabago.",
+        "shortcuts.export": "I-export…",
+        "shortcuts.exported": "Na-export ang mga shortcut sa “{name}”",
+        "shortcuts.exportFailed": "Hindi na-export ang mga shortcut",
+        "shortcuts.fileError.permission": "Walang pahintulot ang OpenMarch na gamitin ang lokasyong iyan. Pumili ng ibang folder.",
+        "shortcuts.fileError.missing": "Hindi mahanap ang file o folder. Maaaring nailipat o nabura na ito.",
+        "shortcuts.fileError.diskFull": "Puno na ang disk. Magbakante ng espasyo at subukang muli.",
+        "shortcuts.fileError.readOnly": "Read-only ang lokasyong iyan. Pumili ng ibang folder.",
+        "shortcuts.fileError.folder": "Folder iyan, hindi file.",
+        "shortcuts.fileError.busy": "Ginagamit ng ibang app ang file. Isara ito at subukang muli.",
+        "shortcuts.fileError.tooManyOpen": "Masyadong maraming file ang nakabukas sa computer na ito. Isara ang ilang app at subukang muli.",
+        "shortcuts.fileError.nameTooLong": "Masyadong mahaba ang pangalan ng file o lokasyon. Pumili ng mas maikli.",
+        "shortcuts.fileError.disk": "Nag-ulat ng error ang disk. Subukang muli, o pumili ng ibang lokasyon.",
+        "shortcuts.fileError.unknown": "May nagkaproblema sa file. Subukang muli, o pumili ng ibang lokasyon.",
+        "shortcuts.import": "I-import…",
+        "shortcuts.importTitle": "{count, plural, one {I-import ang # shortcut?} other {I-import ang # shortcut?}}",
+        "shortcuts.importTitleReset": "I-reset ang lahat ng shortcut?",
+        "shortcuts.importReplaces": "{count, plural, one {Papalitan nito ang # shortcut na binago mo.} other {Papalitan nito ang # shortcut na binago mo.}}",
+        "shortcuts.importEmpty": "{count, plural, one {Walang binagong shortcut sa file, kaya babalik sa default ang # shortcut na binago mo.} other {Walang binagong shortcut sa file, kaya babalik sa default ang # shortcut na binago mo.}}",
+        "shortcuts.importNothingUsable": "{count, plural, one {Walang laman ang file na nagbabago ng shortcut dito, kaya sa pag-import nito babalik sa default ang # shortcut na binago mo.} other {Walang laman ang file na nagbabago ng shortcut dito, kaya sa pag-import nito babalik sa default ang # shortcut na binago mo.}}",
+        "shortcuts.importNoChange": "Walang mababagong shortcut kapag in-import ang “{name}”, kaya walang binago.",
+        "shortcuts.importUnknown": "{count, plural, one {Wala sa bersyong ito ng OpenMarch ang # command sa file, kaya lalaktawan ang mga key nito.} other {Wala sa bersyong ito ng OpenMarch ang # command sa file, kaya lalaktawan ang mga key nila.}}",
+        "shortcuts.importReserved": "{count, plural, one {Nakalaan sa {os} ang # key sa file, kaya lalaktawan ito.} other {Nakalaan sa {os} ang # key sa file, kaya lalaktawan ang mga ito.}}",
+        "shortcuts.importUnreadable": "{count, plural, one {Hindi mabasa ng OpenMarch ang # key sa file kaya lalaktawan ito.} other {Hindi mabasa ng OpenMarch ang # key sa file kaya lalaktawan ang mga ito.}}",
+        "shortcuts.importConflicts": "{count, plural, one {Nakatalaga sa higit sa isang command ang # key sa file; isa lang sa mga ito ang tatakbo.} other {Nakatalaga sa higit sa isang command ang bawat isa sa # key sa file; isang command lang ang tatakbo para sa bawat isa.}}",
+        "shortcuts.importCancel": "Kanselahin",
+        "shortcuts.importConfirm": "I-import",
+        "shortcuts.importConfirmReset": "I-reset",
+        "shortcuts.imported": "{count, plural, =0 {Na-reset sa default ang mga shortcut} one {Na-import ang # shortcut} other {Na-import ang # shortcut}}",
+        "shortcuts.importNotShortcuts": "Hindi file ng mga shortcut ng OpenMarch ang “{name}”. Walang binago.",
+        "shortcuts.importNewer": "Na-export ang “{name}” mula sa mas bagong bersyon ng OpenMarch. I-update ang OpenMarch para ma-import ito. Walang binago.",
+        "shortcuts.importReadFailed": "Hindi mabasa ang file ng mga shortcut. Walang binago.",
         "shortcuts.family.nudgeSizes": "Iba pang laki ng nudge ({count})",
         "shortcuts.family.selectHolding": "Pumili ayon sa kagamitan ({count})",
         "shortcuts.family.setEquipment": "Itakda ang kagamitan ({count})",
@@ -2964,6 +3097,8 @@
             "scrubTip": "{label}: i-click para mag-type, i-drag para baguhin",
             "snapTip": "I-snap sa pinakamalapit na kalahating hakbang",
             "snapLabel": "{label}: i-snap sa pinakamalapit na kalahating hakbang",
+            "typedEmpty": "{label}: mag-type ng numero",
+            "typedRefused": "{label}: hindi magamit ang “{text}”",
             "aboutValue": "{label}: mga {value}",
             "seed": {
                 "copied": "Nakopya",
@@ -3557,6 +3692,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} ay nasa hugis} other {{shapeNames} ay nasa hugis}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, at }}}}{leaderCount, plural, =0 {} one {{leaderNames} ay sumusunod sa leader} other {{leaderNames} ay sumusunod sa leader}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, at }}} other {, at }}}}{orderCount, plural, =0 {} one {{orderNames} ay may kurbadong galaw na kasama sa isang follow-the-leader na pagkakasunod} other {{orderNames} ay may kurbadong galaw na kasama sa isang follow-the-leader na pagkakasunod}}, kaya {count, plural, one {nananatili ang galaw nito} other {nananatili ang mga galaw nila}} dito.",
+            "shapeLocked": "{count, plural, one {Naka-lock ang {names}, kaya hindi nabago ang hugis. Para mabago ito, i-unlock muna ang {names}.} other {Naka-lock ang {names}, kaya hindi nabago ang hugis. Para mabago ito, i-unlock muna sila.}}",
             "shapePartlyHeld": "Hindi lahat ng miyembrong ito ay Naka-hold mula sa iisang keyframe dito. I-hold silang lahat mula sa iisang keyframe, o wala ni isa, para maglagay o magbago ng hugis.",
             "passThrough": {
                 "catchUp": "Hahabol na ngayon sa set sa dulo ng {caughtUp}",
@@ -4285,6 +4421,15 @@
         "alignmentTabShort": "Align",
         "pathsTab": "Mga path"
     },
+    "offline": {
+        "pill": {
+            "downloading": "Dina-download para magamit nang offline: {percent}%",
+            "ready": "Handa na offline",
+            "readyExcept3d": "Handa na offline, maliban sa mga 3D model",
+            "failed": "Hindi magagamit nang offline"
+        },
+        "failedBody": "Hindi ma-download ang OpenMarch para magamit nang offline. Gumagana pa rin ito nang online."
+    },
     "updates": {
         "pill": {
             "available": "May update",
@@ -4300,6 +4445,7 @@
             "downloadingBody": "{transferred} sa {total} MB, {speed} MB/s",
             "downloadingStarting": "Sinisimulan ang download…",
             "readyBody": "Isasara ng I-update ngayon ang palabas mo, ii-install ang update, at bubuksan ulit ang OpenMarch at ang palabas mo. Naka-save na ang gawa mo.",
+            "readyBodyWeb": "Ire-reload ng I-update ngayon ang OpenMarch at bubuksan ulit ang palabas mo. Naka-save na ang gawa mo.",
             "moveBody": "Maa-update lang ng macOS ang OpenMarch kung nasa Applications folder mo ito. Ilipat ito roon, at magbubukas ulit ang OpenMarch mula sa Applications.",
             "errorBody": "Hindi na-download ang update. Subukan ulit, o i-download ang installer at ikaw na ang magpatakbo nito.",
             "installFailedBody": "Hindi na-install ang OpenMarch {version}. I-download ang installer at ikaw na ang magpatakbo nito."
@@ -4466,6 +4612,7 @@
             "showNote": "Naka-save kasama ng palabas na ito. Ibinabalik ng I-undo sa editor ang isang pagbabago.",
             "computerNote": "Naka-save sa computer na ito lang. Hindi bahagi ng palabas.",
             "shortcuts": "Mga keyboard shortcut",
+            "highlightSelected": "I-highlight ang mga napiling miyembro kapag naka-pause",
             "followTurns": "Habang sumusunod: umikot kasama ng miyembro",
             "povShowsBody": "Point of view: ipakita ang kanyang mga braso at instrumento",
             "customUniforms": "Sariling uniporme (preview)",
@@ -4871,6 +5018,8 @@
         "backUpDone": "Na-back up ang “{name}”",
         "backUpReady": "Handa nang i-back up ang “{name}”",
         "backUpSave": "I-save ang backup",
+        "shortcutsReady": "Handa nang i-save ang file ng mga shortcut mo",
+        "shortcutsSave": "I-save ang file",
         "backUpFailed": "Hindi ma-back up ang “{name}”: {message}",
         "backUpNow": "I-back up ngayon",
         "backedUpAgo": "Huling na-back up: {ago}",
@@ -4954,7 +5103,7 @@
         "versionsWhen": "{date} ({ago})",
         "welcome.backUpBody": "Ang File → I-back up (o <keys></keys>) ay nagse-save ng kopya ng palabas sa Files, Google Drive o email. Kung mabura ang data ng device na ito o mawala ang device, ang mga backup mo lang ang matitira.",
         "welcome.backUpTitle": "Mag-back up nang regular",
-        "welcome.desktopBody": "Kailangan ng desktop app para sa pag-export sa PDF at ilang file tool. Gumagana rito ang pag-export ng video.",
+        "welcome.desktopBody": "Kailangan ng desktop app para sa mga coordinate sheet at ilang file tool. Gumagana rito ang mga drill chart at pag-export ng video.",
         "welcome.desktopTitle": "Wala pa rito ang ilang feature ng desktop",
         "welcome.intro": "Tumatakbo ang OpenMarch dito mismo sa device na ito. Walang account, at walang ina-upload.",
         "welcome.labIntro": "Isa itong test build ng feature na dine-develop pa, kaya asahan ang ilang kakulangan. Magbubukas ito na may halimbawang palabas.",
@@ -5069,6 +5218,12 @@
         "loadingSettings": "Nilo-load ang mga setting ng workspace...",
         "measurementOffset": "Offset ng numero ng sukat",
         "noSettingsFound": "Walang nakitang setting ng workspace",
+        "numberError": {
+            "any": "Maglagay ng numero, gaya ng 1.5",
+            "beforeSaving": "{count, plural, =1 {Ayusin ang numero sa itaas para makapag-save} other {Ayusin ang mga numero sa itaas para makapag-save}}",
+            "whole": "Maglagay ng buong numero",
+            "wholeFrom": "Maglagay ng buong numero, {min} o mas mataas"
+        },
         "pageNumberOffset": "Offset ng numero ng pahina",
         "resetToDefaults": "Ibalik sa default",
         "saveChanges": "I-save ang mga pagbabago",
@@ -5124,6 +5279,8 @@
         "zoom": {
             "group": "Zoom",
             "in": "Mag-zoom in",
+            "atMax": "Naka-zoom in na nang sagad ang field",
+            "atMin": "Naka-zoom out na nang sagad ang field",
             "out": "Mag-zoom out",
             "reset": "Zoom {zoom}%, i-reset ang zoom at igitna",
             "resetAndCenter": "I-reset ang zoom at igitna"
@@ -5358,7 +5515,8 @@
             "drillFile": "Drill file",
             "allFiles": "Lahat ng file",
             "audioFile": "Audio file",
-            "video": "Video"
+            "video": "Video",
+            "shortcutsFile": "File ng mga shortcut"
         },
         "leftoverJournal": {
             "damagedMessage": "Hindi ma-recover ng OpenMarch ang palabas na ito, kasama man o hindi ang “{name}”. Walang binago. I-report ang problema at isama ang palabas at ang “{name}” kung kaya mo.",
@@ -5391,6 +5549,8 @@
             "message": "Wala pa sa file ang mga pinakabagong pagbabago mo sa “{name}”.",
             "conflictDetail": "Binago ng ibang program o computer ang “{name}”, kaya hindi ito pinatungan ng OpenMarch.",
             "readOnlyDetail": "Read-only ang “{name}”, kaya hindi maisulat ng OpenMarch ang mga pagbabago mo rito.",
+            "blockedByWindowsDetail": "Hinaharangan ng Windows ang OpenMarch sa pag-save sa folder ng “{name}”. I-save ang palabas sa ibang folder. O payagan ang OpenMarch sa Windows Security sa ilalim ng Controlled folder access, pagkatapos ay subukang muli. Kung naka-block pa rin ito, i-restart ang OpenMarch.",
+            "folderNotWritableDetail": "Wala kang pahintulot na mag-save sa folder ng “{name}”. I-save ang palabas sa ibang folder.",
             "busyDetail": "Hindi ma-update ang “{name}”: baka ginagamit ito ng ibang program, o hindi masulatan ang folder nito.",
             "busySyncDetail": "Hindi ma-update ang “{name}”: baka ginagamit ito ng {service}.",
             "keptDetail": "Kung isasara mo pa rin, itatago ng OpenMarch ang mga pagbabago mo at mag-aalok na i-recover ang mga ito sa susunod na buksan mo ang palabas.",
@@ -5560,6 +5720,7 @@
             "pausedVisible": "I-pause para itago o ipakita",
             "alreadyOff": "Nakatago na sa playhead",
             "alreadyOn": "Nakikita na sa playhead",
+            "alreadyFacing": "Nakaharap na roon",
             "firstCount": "Nasa unang bilang na ito ng palabas",
             "lastCount": "Nasa huling bilang na ito ng palabas"
         },
@@ -5568,6 +5729,7 @@
             "back": "Likod",
             "side1": "Side 1",
             "side2": "Side 2",
+            "travel": "Direksyon ng galaw",
             "turnLeft": "Umikot pakaliwa nang 45°",
             "turnRight": "Umikot pakanan nang 45°",
             "angle": "Anggulo…"
@@ -6009,7 +6171,7 @@
         "attach.diagnostics": "Ipinapadala rin ang mga kamakailang aksyon at error ng app mo, para matulungan kaming mahanap ang problema.",
         "record.start": "I-record ang screen",
         "record.microphone": "May mikropono",
-        "record.hint": "Ang window lang ng OpenMarch ang nire-record, hanggang 5 minuto. Tatabi muna ang ulat habang nagre-record ka: ipakita sa amin ang problema habang ipinapaliwanag mo ito.",
+        "record.hint": "Ang mga window lang ng OpenMarch ang nire-record, sinusundan kung alin ang nasa harap, hanggang 5 minuto. Tatabi muna ang ulat habang nagre-record ka: ipakita sa amin ang problema habang ipinapaliwanag mo ito.",
         "record.recording": "Nagre-record {time}",
         "record.stop": "Ihinto",
         "record.minimized": "Naka-minimize ang OpenMarch",
@@ -6028,15 +6190,16 @@
         "error.failed": "Hindi naipadala ang ulat mo. Tingnan ang koneksyon mo at subukan ulit.",
         "attach.music.off": "Hindi ipinapadala ang musika.",
         "attach.music.on": "Ipinapadala rin ang musika.",
-        "attach.models": "Isama ang mga in-import na modelo",
-        "attach.models.off": "Hindi ipinapadala ang mga in-import na modelo, ang laki at detalye lang nila.",
-        "attach.models.on": "Ipinapadala rin ang mga in-import na modelo ({size}).",
+        "attach.assets": "Isama ang mga model at larawan",
+        "attach.assets.off": "Hindi isinasama ang mga in-import na model, artwork, at larawan ng field. Ang laki at detalye lang ng mga model at artwork ang ipinapadala.",
+        "attach.assets.on": "Ipinapadala rin ang mga in-import na model, artwork, at larawan ng field ({size}).",
         "sending.recording": "Ina-upload ang recording…",
         "sending.show_file": "Ina-upload ang palabas mo…",
         "sending.diagnostics": "Ina-upload ang diagnostics…",
         "sending.creating": "Ipinapadala…",
         "sent.view": "Tingnan ang ulat na ito",
         "error.signedOut": "Na-sign out ka. Mag-sign in ulit at ipadala ang ulat.",
+        "error.offline": "Offline ka. Kumonekta sa internet para maipadala ang ulat mo, pagkatapos ay subukang muli.",
         "error.tooMany": "Marami ka nang naipadalang ulat ngayong araw. Subukan ulit bukas.",
         "error.showChanged": "Ibang palabas na ang nakabukas ngayon. Tingnan ang attachment at ipadala ulit.",
         "sent.showTooLarge": "Masyadong malaki ang palabas mo para i-attach (lampas 1 GB), kaya ipinadala ang ulat nang wala ito.",
@@ -6090,7 +6253,32 @@
         "public.drillTest.hint": "Para patuloy na gumana ang pag-import ng drill para sa mga drill na tulad ng sa iyo. Magiging bahagi ng open-source code ng OpenMarch ang drill file.",
         "sending.drill_file": "Ina-upload ang drill…",
         "sending.coordinate_sheets": "Ina-upload ang mga coordinate sheet…",
-        "sending.drill_charts": "Ina-upload ang mga drill chart…"
+        "sending.drill_charts": "Ina-upload ang mga drill chart…",
+        "type.music_import": "Hindi tama ang pag-import ng score",
+        "type.music_import.hint": "Mali ang pagpasok o hindi na-import ang isang MusicXML score (.mxl, .musicxml o .xml)",
+        "question.scoreNotes": "May iba pa bang mali ang pagpasok?",
+        "question.scoreNotes.placeholder": "Halimbawa: nawawala ang pagbabago ng tempo sa sukat 37",
+        "score.titleDefault": "Hindi tama ang pag-import ng {fileName}",
+        "score.file.label": "Ang score file",
+        "score.file.change": "Pumili ng iba…",
+        "score.file.loading": "Hinahanap ang score na in-import mo…",
+        "score.file.none": "Piliin ang .mxl, .musicxml o .xml file na sinubukan mong i-import.",
+        "score.file.choose": "Pumili ng score file…",
+        "score.file.needed": "Pumili ng score file para maipadala ang ulat na ito.",
+        "score.problems.label": "Ano ang mali ang pagpasok?",
+        "score.problems.hint": "(i-tsek ang alinman)",
+        "score.problem.counts_off": "Mali ang mga bilang o kumpas",
+        "score.problem.tempo_wrong": "Mali ang tempo",
+        "score.problem.meter_wrong": "Mali ang mga time signature",
+        "score.problem.repeats_wrong": "Mali ang tugtog sa mga repeat o jump",
+        "score.problem.measures_wrong": "May kulang o sobrang mga sukat",
+        "score.problem.marks_wrong": "Mali ang mga rehearsal mark",
+        "score.problem.would_not_import": "Hindi talaga na-import",
+        "score.pick.type": "Hindi maipapadala rito ang ganyang uri ng file.",
+        "score.pick.size": "Masyadong malaki ang file na iyan para ipadala.",
+        "public.scoreTest": "Maaaring idagdag ng OpenMarch ang score na ito sa mga pampublikong test nito",
+        "public.scoreTest.hint": "Para patuloy na gumana ang pag-import ng MusicXML para sa mga score na tulad ng sa iyo. Magiging bahagi ng open-source code ng OpenMarch ang score file.",
+        "sending.score_file": "Ina-upload ang score…"
     },
     "fieldEdits": {
         "issues": {
@@ -6549,6 +6737,8 @@
             "pending": "Ligtas na nakatago sa OpenMarch ang mga pagbabago mo at isinusulat sa “{name}” ilang segundo pagkatapos mong tumigil sa pag-edit, kapag lumipat ka sa ibang app, at kapag isinara mo ang palabas.",
             "deferred": "Hindi pa ma-update ang “{name}”: maaaring ginagamit ito ng ibang program, o hindi masulatan ang folder nito. Ligtas na nakatago sa OpenMarch ang mga pagbabago mo, at patuloy itong sumusubok nang kusa.",
             "deferredSync": "Hindi pa ma-update ang “{name}”: maaaring ginagamit ito ng {service}. Ligtas na nakatago sa OpenMarch ang mga pagbabago mo, at patuloy itong sumusubok nang kusa.",
+            "blockedByWindows": "Hinaharangan ng Windows ang OpenMarch sa pag-save sa folder ng palabas na ito, kaya wala sa “{name}” ang mga pinakahuling pagbabago mo. Ligtas na nakatago ang mga ito sa OpenMarch. I-save ang palabas sa ibang folder. O payagan ang OpenMarch sa Windows Security sa ilalim ng Controlled folder access, pagkatapos ay subukang muli. Kung naka-block pa rin ito, i-restart ang OpenMarch.",
+            "folderNotWritable": "Wala kang pahintulot na mag-save sa folder ng palabas na ito, kaya wala sa “{name}” ang mga pinakahuling pagbabago mo. Ligtas na nakatago ang mga ito sa OpenMarch. I-save ang palabas sa ibang folder.",
             "readOnly": "Read-only ang “{name}”, kaya hindi maisulat ng OpenMarch ang mga pagbabago mo rito. I-save ang mga ito bilang bagong file para hindi mawala.",
             "conflict": "Binago ang “{name}” ng ibang program o computer. Piliin kung aling bersyon ang itatago."
         },
@@ -6912,7 +7102,7 @@
                 "title": "Patakbuhin ang mga pagsusuri"
             },
             "listMarchers": {
-                "description": "Inililista ang bawat miyembro (performer) sa nakabukas na palabas kasama ang id, drill number, pangalan, seksyon, taon, mga tala at mga tag nito, at ang mga tag ng palabas kasama ang mga id nila (gaya ng tg_3), mga pangalan, mga kasapi at `looks`: kung ilang look (mga kulay at hugis mula sa isang pahina pataas) ang mayroon ang tag, na nabubura rin kapag binura ito. Wala ang mga prop sa `marchers`; ilista sila gamit ang props tool.",
+                "description": "Inililista ang bawat miyembro (performer) sa nakabukas na palabas kasama ang id, drill number, pangalan, seksyon, taon, mga tala, mga tag at kung naka-lock ito (hindi napipili o mailipat sa field), at ang mga tag ng palabas kasama ang mga id nila (gaya ng tg_3), mga pangalan, mga kasapi at `looks`: kung ilang look (mga kulay at hugis mula sa isang pahina pataas) ang mayroon ang tag, na nabubura rin kapag binura ito. Wala ang mga prop sa `marchers`; ilista sila gamit ang props tool.",
                 "summary": "{count, plural, one {# miyembro} other {# miyembro}}.",
                 "title": "Ilista ang mga miyembro"
             },

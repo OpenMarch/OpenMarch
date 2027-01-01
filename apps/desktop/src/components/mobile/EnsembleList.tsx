@@ -17,6 +17,7 @@ import {
     useGetApiEditorV1Ensembles,
 } from "@/api/generated/ensembles/ensembles";
 import { editorApiStatus } from "@/api/editor-client";
+import { noAnswerReason } from "./utilities/noAnswerReason";
 import { usePostApiEditorV1Productions } from "@/api/generated/productions/productions";
 import type { Ensemble, ProductionPreview } from "@/api/generated/model";
 import {
@@ -92,9 +93,10 @@ export default function EnsembleList() {
                     });
                 }
                 setCreateProductionError(
-                    error instanceof Error
-                        ? error.message
-                        : t("ensembles.createDialog.failed"),
+                    noAnswerReason(error) ??
+                        (error instanceof Error
+                            ? error.message
+                            : t("ensembles.createDialog.failed")),
                 );
             },
         },
@@ -267,12 +269,13 @@ export default function EnsembleList() {
 
                 {error && (
                     <div className="text-body text-red">
-                        {t("ensembles.loadError", {
-                            error:
-                                error instanceof Error
-                                    ? error.message
-                                    : String(error),
-                        })}
+                        {noAnswerReason(error) ??
+                            t("ensembles.loadError", {
+                                error:
+                                    error instanceof Error
+                                        ? error.message
+                                        : String(error),
+                            })}
                     </div>
                 )}
 

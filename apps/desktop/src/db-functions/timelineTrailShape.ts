@@ -124,7 +124,7 @@ type WayPiece =
 /** The way's pieces and the tension at the end of each, in order (R-13″, R-14″) */
 function wayPieces(way: FtlTrail): { piece: WayPiece; endTension: number }[] {
     const out: { piece: WayPiece; endTension: number }[] = [];
-    const lineUp = way.lineUp ?? [];
+    const { lineUp } = way;
     for (let i = 1; i < lineUp.length; i++) {
         const d0 = way.cum[i - 1]!;
         const d1 = way.cum[i]!;

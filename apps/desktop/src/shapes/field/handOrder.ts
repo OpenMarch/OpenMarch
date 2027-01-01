@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { db } from "@/global/database/db";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { rememberedOrderAt } from "@/db-functions/rememberedOrder";
 import {
     displayedBeat,
@@ -34,16 +35,19 @@ export function useHandOrder(): void {
         if (marchers.some((m) => m.along !== undefined)) return;
         const ids = marchers.map((m) => m.id);
         let stale = false;
-        void rememberedOrderAt(db, ids, startBeat()).then((order) => {
-            const field = currentShapeField();
-            if (stale || !order || order.length !== ids.length || !field)
-                return;
-            updateTool((t) =>
-                t.marchers === marchers
-                    ? takeHandOrder(t, order, shapeContextFor(field))
-                    : t,
-            );
-        });
+        const beat = startBeat();
+        void withTimelineWriteLock(() => rememberedOrderAt(db, ids, beat)).then(
+            (order) => {
+                const field = currentShapeField();
+                if (stale || !order || order.length !== ids.length || !field)
+                    return;
+                updateTool((t) =>
+                    t.marchers === marchers
+                        ? takeHandOrder(t, order, shapeContextFor(field))
+                        : t,
+                );
+            },
+        );
         return () => {
             stale = true;
         };

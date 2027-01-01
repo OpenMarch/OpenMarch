@@ -220,10 +220,10 @@ function planDrillNumberRow(ctx: RowContext): RowResult {
         sectionName = candidates[0].name;
     }
 
-    // Use the section's own casing, so "f7" collides with "F7"
-    const prefix =
-        sectionsForPrefix(parsed.prefix)[0]?.prefix ??
-        parsed.prefix.toUpperCase();
+    // A built-in section's prefix takes the section's own casing, so "f7" collides with "F7". Any
+    // other prefix stays as written, and Ab1 and AB1 are two drill numbers, as they are in the Add
+    // marchers form (`drillNumberClashes`) and the database's unique constraint
+    const prefix = sectionsForPrefix(parsed.prefix)[0]?.prefix ?? parsed.prefix;
     const key = `${prefix}\u0000${parsed.order}`;
     if (ctx.existingKeys.has(key)) return err("duplicateInShow", rawNumber);
     if (ctx.inFile.has(key)) return err("duplicateInFile", rawNumber);

@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Lekap ke grid",
             "toggleSnap": "Togol lekap",
             "toggleSnapKeywords": "snap magnet grid free lekap bebas",
-            "lockedOnly": "Hanya item berkunci dipilih: item berkunci tidak dijajarkan atau dijarakkan"
+            "lockedOnly": "Semua yang dipilih dikunci: pemain dan prop berkunci tidak dijajarkan atau dijarakkan"
         },
         "batchEdit": {
             "clearPage": "Kosongkan halaman {page}",
@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "phone app upload telefon aplikasi apl muat naik",
             "exportVideo": "Eksport video…",
             "exportVideoKeywords": "mp4 movie render filem video",
-            "importMusicXml": "Import MusicXML…",
             "insertAudio": "Tambah fail audio…",
             "loadDialogue": "Buka fail…",
             "newDialogue": "Fail baharu…",
@@ -155,7 +154,11 @@
             "nextBeat": "Rentak seterusnya",
             "nextPage": "Halaman seterusnya",
             "previousBeat": "Rentak sebelumnya",
-            "previousPage": "Halaman sebelumnya"
+            "previousPage": "Halaman sebelumnya",
+            "zoomToSelection": "Zum ke pilihan",
+            "zoomToSelectionEditFieldReason": "Paparan kekal tidak berubah semasa anda mengedit padang. Klik Selesai untuk zum ke pilihan",
+            "zoomToSelectionKeywords": "frame fit focus find selected marchers field view bingkai muat fokus cari pemain dipilih pilihan padang paparan zum",
+            "zoomToSelectionNoFieldReason": "Zum ke pilihan mengalihkan padang 2D, yang tiada pada skrin"
         },
         "playback": {
             "pause": "Jeda",
@@ -330,17 +333,29 @@
             "viewFromPerformers": "Lihat padang dari pemain",
             "viewFromAudience": "Lihat padang dari penonton",
             "rotateFieldViewClockwise": "Putar paparan padang ikut arah jam",
-            "rotateFieldViewCounterclockwise": "Putar paparan padang lawan arah jam"
+            "rotateFieldViewCounterclockwise": "Putar paparan padang lawan arah jam",
+            "fieldZoomIn": "Zum masuk padang",
+            "fieldZoomOut": "Zum keluar padang",
+            "fieldZoomReset": "Set semula zum padang dan tengahkan",
+            "fieldZoomKeywords": "zoom magnify field closer farther scale plus minus fit whole 100 percent zum besar padang dekat jauh skala tambah tolak muat penuh keseluruhan peratus",
+            "sidebarPanel": "Panel {item}",
+            "sidebarPanelKeywords": "sidebar panel open close show hide bar sisi panel buka tutup tunjuk papar sembunyi",
+            "toggleInspector": "Tunjuk atau sembunyikan pemeriksa",
+            "toggleInspectorKeywords": "inspector side panel drawer details selected marchers page pemeriksa panel sisi laci butiran pemain dipilih halaman",
+            "toolbarTab": "Tab {item}",
+            "toolbarTabKeywords": "toolbar tab switch tools open bar alat tab tukar alatan buka"
         },
         "items": {
-            "edit": "Edit prop atau peralatan yang dipilih",
+            "edit": "Edit prop, peralatan atau pemain berkunci yang dipilih",
             "editNamed": "Edit {name}",
-            "editKeywords": "edit settings properties prop equipment podium instrument name size lock tetapan sifat peralatan alat muzik nama saiz kunci",
-            "unlock": "Buka kunci prop atau peralatan yang dipilih",
+            "editKeywords": "edit settings properties prop equipment podium instrument marcher name size lock tetapan sifat peralatan alat muzik pemain nama saiz kunci",
+            "unlock": "Buka kunci pemain, prop atau peralatan yang dipilih",
             "unlockNamed": "Buka kunci {name}",
-            "lock": "Kunci prop atau peralatan yang dipilih",
+            "unlockCount": "Buka kunci {count} yang dipilih",
+            "lock": "Kunci pemain, prop atau peralatan yang dipilih",
             "lockNamed": "Kunci {name}",
-            "lockKeywords": "kunci buka prop peralatan pit lindungi kekalkan pilih alih lock unlock equipment protect keep select move",
+            "lockCount": "Kunci {count} yang dipilih",
+            "lockKeywords": "lock unlock marcher performer prop equipment pit front ensemble protect keep select move kunci buka pemain peralatan kumpulan hadapan lindungi kekalkan pilih alih",
             "resize": "Ubah saiz dan putar",
             "resizeKeywords": "ubah saiz putar pusing skala pemegang prop peralatan resize turn rotate size scale handles equipment",
             "importModel": "Import model 3D…",
@@ -388,7 +403,10 @@
             "facingTurnLeft": "Arah hadap: Pusing kiri 45°",
             "facingTurnRight": "Arah hadap: Pusing kanan 45°",
             "facingAngle": "Arah hadap: Sudut…",
-            "facingKeywords": "arah hadap menghadap pusing sudut darjah putar depan hadapan belakang sisi facing face turn direction angle degrees spin front back side",
+            "facingTurnKeywords": "arah hadap menghadap pusing sudut darjah putar facing face turn direction angle degrees spin",
+            "facingFrontKeywords": "arah hadap menghadap pusing sudut darjah putar depan hadapan facing face turn direction angle degrees spin front",
+            "facingBackKeywords": "arah hadap menghadap pusing sudut darjah putar belakang facing face turn direction angle degrees spin back",
+            "facingSideKeywords": "arah hadap menghadap pusing sudut darjah putar sisi facing face turn direction angle degrees spin side",
             "hideFromPlayhead": "Sembunyikan dari kepala main",
             "showFromPlayhead": "Tunjukkan dari kepala main",
             "visibleKeywords": "kelihatan tersembunyi sembunyi tunjuk luar padang dalam muncul hilang masuk keluar tinggalkan visible hidden hide show off field on appear disappear enter exit leave",
@@ -496,6 +514,8 @@
         "insert": {
             "noFileOpen": "Tiada fail dibuka. Cipta atau buka persembahan dahulu.",
             "databaseUnavailable": "Pangkalan data tidak lagi tersedia. Sila cuba lagi selepas memastikan fail pangkalan data sedia.",
+            "editOpen": "OpenMarch masih menyimpan perubahan lain, jadi muzik tidak ditambah. Cuba lagi sebentar lagi.",
+            "otherShow": "Persembahan yang anda tambahkan muzik tidak lagi dibuka, jadi muzik tidak ditambah.",
             "invalidAudio": "Muzik tidak dapat dibaca, jadi ia tidak ditambah.",
             "tooLarge": "Muzik lebih besar daripada {limit} MB, jadi ia tidak ditambah."
         }
@@ -507,6 +527,22 @@
         "signOutFailed": "Tidak dapat log keluar. Semak sambungan internet anda dan cuba lagi.",
         "userFallback": "Pengguna",
         "fullName": "{firstName} {lastName}",
+        "waiting": {
+            "heading": "Selesaikan log masuk dalam pelayar anda",
+            "body": "Kembali ke sini apabila anda selesai. Tidak nampak halaman log masuk, atau pelayar anda meminta untuk membuka OpenMarch dan anda terlepas? Buka semula.",
+            "openAgain": "Buka halaman log masuk semula",
+            "copyLink": "Salin pautan",
+            "linkCopied": "Pautan log masuk disalin. Tampalkannya dalam pelayar anda.",
+            "copyFailed": "Tidak dapat menyalin pautan.",
+            "cancel": "Batal"
+        },
+        "errors": {
+            "timedOut": "Log masuk mengambil masa terlalu lama, jadi prosesnya dihentikan. Cuba lagi.",
+            "failed": "Log masuk tidak berjaya. Cuba lagi.",
+            "sessionExpired": "Sesi log masuk anda telah tamat tempoh. Log masuk semula.",
+            "unavailable": "Log masuk tidak dapat dimuatkan. Semak sambungan internet anda dan cuba lagi.",
+            "offline": "Anda berada di luar talian. Sambung ke internet untuk log masuk, kemudian cuba lagi."
+        },
         "api": {
             "requestFailed": "Permintaan API gagal: {reason}",
             "requestFailedStatus": "Permintaan API gagal: {status} {statusText}",
@@ -530,7 +566,8 @@
         "unavailable": "Tidak tersedia buat masa ini",
         "offInPreview": "Tidak boleh dalam Pratonton — keluar dari Pratonton untuk mengedit",
         "previewUndoCutsOnly": "Dalam Pratonton, Buat asal dan Buat semula hanya membatalkan perubahan pada lorong Kamera pengarah",
-        "offInEditMusic": "Tidak semasa mengedit muzik — pilih Edit muzik untuk kembali",
+        "offInEditMusic": "Tidak semasa mengedit muzik — pilih Selesai untuk kembali",
+        "offInRecordMode": "Tiada dalam Mod rakam — pilih Selesai untuk kembali",
         "shape": "Bentuk",
         "next": "Seterusnya",
         "done": "Selesai",
@@ -561,7 +598,7 @@
             "internalError": "Sesuatu tidak kena, jadi tiada apa-apa yang diubah. Cuba lagi, dan beritahu pengguna jika ia terus berlaku.",
             "invalidParams": "Parameter “{param}” tidak sah. Semak skema input alat itu dan cuba lagi.",
             "invalidParamsAll": "Parameter tidak sah. Semak skema input alat itu dan cuba lagi.",
-            "locked": "Item berkunci tidak boleh dialihkan. Minta pengguna membuka kuncinya, atau pilih item lain.",
+            "locked": "Pemain, prop atau peralatan berkunci tidak boleh dialihkan. Minta pengguna membuka kuncinya, atau pilih yang lain.",
             "moveIsolated": "Pengguna sedang mengasingkan satu gerakan, jadi ejen tidak boleh mengedit kedudukan sekarang. Minta mereka keluar dari pengasingan, kemudian cuba lagi.",
             "notFound": "Sesetengah id dalam “{param}” tiada dalam persembahan yang dibuka. Baca persembahan sekali lagi untuk mendapatkan id semasa.",
             "playing": "Persembahan sedang dimainkan. Cuba lagi selepas main balik berhenti.",
@@ -596,7 +633,7 @@
             "title": "Tambah pemain"
         },
         "editMarchers": {
-            "description": "Menukar pemain seperti borang Edit pemain, banyak sekali gus dalam satu langkah buat asal: name, section, drill_prefix dan drill_number, year dan notes. Berikan id setiap pemain dengan hanya medan yang hendak ditukar; \"\" mengosongkan name, year atau notes. Seksyen baharu membawa awalan drillnya dan nombor terendah yang belum digunakan melainkan anda memberikannya. Nombor drill yang dimiliki orang lain (termasuk prop) ditolak, tetapi pemain boleh bertukar nombor dalam satu panggilan. Mengembalikan `changed.marchers` serta id, nombor drill dan seksyen setiap pemain yang diedit dalam `edited_marchers`. Prop diedit dengan edit_props.",
+            "description": "Menukar pemain seperti borang Edit pemain, banyak sekali gus dalam satu langkah buat asal: name, section, drill_prefix dan drill_number, year, notes, serta `locked` (pemain berkunci tidak boleh dipilih atau dialihkan di padang sehingga kuncinya dibuka). Berikan id setiap pemain dengan hanya medan yang hendak ditukar; \"\" mengosongkan name, year atau notes. Seksyen baharu membawa awalan drillnya dan nombor terendah yang belum digunakan melainkan anda memberikannya. Nombor drill yang dimiliki orang lain (termasuk prop) ditolak, tetapi pemain boleh bertukar nombor dalam satu panggilan. Mengembalikan `changed.marchers` serta id, nombor drill dan seksyen setiap pemain yang diedit dalam `edited_marchers`. Prop diedit dengan edit_props.",
             "drillNumberTaken": "Orang lain sudah mempunyai nombor drill itu. Pilih nombor yang belum digunakan, atau tukar kedua-dua pemain dalam panggilan yang sama.",
             "notFound": "Sesetengah id dalam “marchers” bukan pemain dalam persembahan ini. list_marchers memberikan id semasa.",
             "nothing": "Tiada apa-apa yang berubah: pemain itu sudah mempunyai nilai tersebut.",
@@ -990,6 +1027,7 @@
             "diskFull": "Ruang cakera tidak mencukupi untuk menyandarkan fail anda dalam \"{folder}\". Fail anda tidak diubah. Kosongkan sedikit ruang, kemudian cuba lagi.",
             "busy": "Fail anda sedang digunakan oleh program lain, jadi fail itu tidak dapat disandarkan sekarang. Fail anda tidak diubah. Tutup program lain yang menggunakannya, kemudian cuba lagi.",
             "nameTooLong": "Nama fail sandaran terlalu panjang untuk sistem fail dalam \"{folder}\". Fail anda tidak diubah. Pendekkan nama fail, kemudian cuba lagi.",
+            "pathTooLong": "Laluan fail anda terlalu panjang untuk ditukar pada Windows. OpenMarch mencipta fail lain di sebelahnya dalam \"{folder}\", dan laluannya akan lebih panjang daripada yang dibenarkan oleh Windows. Fail anda tidak diubah. Pendekkan nama fail, atau alihkan fail ke folder dengan laluan yang lebih pendek, kemudian cuba lagi.",
             "unreadable": "Fail anda bukan fail OpenMarch yang boleh dibaca ({error}). Fail anda tidak diubah.",
             "unknown": "Sandaran tidak dapat dibuat: {error}. Fail anda tidak diubah.",
             "noFreeName": "Tiada nama yang tersedia untuk sandaran dalam \"{folder}\". Fail anda tidak diubah.",
@@ -1074,6 +1112,12 @@
         "coordinateSheets": "Helaian koordinat",
         "drillCharts": "Carta drill",
         "drillChartPreviewAlt": "Pratonton carta drill",
+        "drillChartsWebMissing": "Carta drill ini tidak lagi tersedia. Eksportnya semula.",
+        "drillChartsWebReady": "PDF carta drill anda sudah sedia.",
+        "drillChartsWebReadyZip": "{count} PDF carta drill anda sudah sedia, dalam satu fail zip.",
+        "drillChartsWebSave": "Simpan carta drill",
+        "drillChartsWebSaveHintApple": "Pilih “Simpan ke Fail” untuk menyimpannya, atau hantar dengan AirDrop atau Mail.",
+        "drillChartsWebSaved": "Carta drill disimpan",
         "errorRendering": "Ralat semasa memaparkan {drillNumber}",
         "errorTitle": "Ralat semasa mengeksport helaian koordinat",
         "exampleMarcherName": "Contoh Pemain",
@@ -1161,6 +1205,7 @@
         "videoFieldScale": "Skala",
         "videoFrameRate": "Kadar bingkai",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicNotLoaded": "Video ini tiada bunyi kerana OpenMarch tidak dapat memuatkan muzik persembahan.",
         "videoNoAudio": "Tiada fail audio dipilih. Video akan menggunakan trek audio senyap.",
         "videoNoPages": "Persembahan tiada halaman untuk dieksport",
         "videoNoDuration": "Persembahan tiada tempoh untuk dieksport",
@@ -1187,7 +1232,7 @@
         "videoPicture": "Gambar",
         "videoPictureField": "Padang 2D",
         "videoPictureNoCuts": "Kamera pengarah (belum ada potongan)",
-        "videoPictureCamera": "Satu kamera",
+        "videoPictureCamera": "Paparan 3D",
         "video3dLoading": "Memuatkan Paparan 3D…",
         "video3dBuildingChanges": "Membina perubahan arah: {built, number} daripada {total, number}",
         "video3dNoRoom": "{count, number} daripada {total, number} perubahan arah tidak muat dalam memori grafik peranti ini. Pemain tersebut terus bertukar ke arah baharu.",
@@ -1216,6 +1261,11 @@
             "videoTitle": "Eksport video"
         },
         "coordinateSheetsExported": "{count, plural, one {Helaian koordinat dieksport untuk # pemain} other {Helaian koordinat dieksport untuk # pemain}}",
+        "coordinateSheetsWebMissing": "Helaian koordinat ini tidak lagi tersedia. Eksportnya semula.",
+        "coordinateSheetsWebReady": "PDF helaian koordinat anda sudah sedia.",
+        "coordinateSheetsWebReadyZip": "{count} PDF helaian koordinat anda sudah sedia, dalam satu fail zip.",
+        "coordinateSheetsWebSave": "Simpan helaian koordinat",
+        "coordinateSheetsWebSaved": "Helaian koordinat disimpan",
         "checkFieldProperties": "Sifat padang: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Pemain: {status, select, ok {✓} other {✗}}",
         "checkPage": "Halaman: {status, select, ok {✓} other {✗}}",
@@ -1224,6 +1274,8 @@
         "viewFromAudience": "Penonton",
         "viewFromPerformers": "Pemain",
         "viewFromTooltip": "Pemain memusingkan padang, seperti yang dilihat pemain apabila menghadap ke hadapan: garisan sisi hadapan berada di atas dan Sisi 1 di sebelah kanan. Nombor ela berpusing bersama padang; label di sekelilingnya kekal tegak.",
+        "webOffline": "Anda berada di luar talian. Sambung ke internet untuk mengeksport.",
+        "webUpdated": "OpenMarch telah dikemas kini sejak anda membukanya. Muat semula untuk mengeksport.",
         "drillChartPreviewLoading": "Melukis pratonton…",
         "drillChartPreviewUnavailable": "Pratonton tidak dapat dilukis."
     },
@@ -1296,6 +1348,10 @@
             "tag": "Dikunci",
             "open": "Dikunci: klik untuk membuka kunci atau mengeditnya"
         },
+        "stackedProps": {
+            "title": "Pilih salah satu daripada ini",
+            "titleAdd": "Tambah atau alih keluar salah satu daripada ini"
+        },
         "audienceMark": "Penonton"
     },
     "fieldDisplay": {
@@ -1360,6 +1416,7 @@
         "customFieldName": "Tersuai",
         "errors": {
             "notDefined": "FieldProperties tidak ditakrifkan. Perkara ini tidak sepatutnya berlaku, sila hubungi sokongan.",
+            "importFailed": "Padang tidak dapat diimport.",
             "invalidJson": "Fail JSON tidak sah.\n\nSila pastikan fail mengandungi sintaks JSON yang sah.",
             "invalidFile": "Fail sifat padang tidak sah.\n\n{details}\n\nSila pastikan fail mengandungi semua medan yang diperlukan dengan nilai yang betul.",
             "fieldsHaveErrors": "Medan berikut mempunyai ralat:\n{issues}",
@@ -1377,6 +1434,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "Padang bola sepak sekolah menengah (dengan zon hujung)",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "Padang bola sepak kolej (dengan zon hujung)",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Padang bola sepak profesional (dengan zon hujung)",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "Padang bola sepak enam pemain (tanpa zon hujung)",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "Padang bola sepak enam pemain (dengan zon hujung)",
                 "INDOOR_40x60_8to5": "Dalaman 40x60 - langkah 24 inci",
                 "INDOOR_45x90_8to5": "Dalaman 45x90 - langkah 24 inci",
                 "INDOOR_50x70_8to5": "Dalaman 50x70 - langkah 24 inci",
@@ -1571,7 +1630,7 @@
             "drillNumber": "Nombor drill",
             "errorLoadingCoords": "Ralat memuatkan koordinat",
             "propsLook": "Saiz dan rupa prop: panel Prop",
-            "lockedSelected": "{count, plural, other {# item berkunci dipilih. Ia tidak dialihkan di sini: klik kanan dan pilih Buka kunci untuk mengalihkannya.}}",
+            "lockedSelected": "{count, plural, =1 {# pemain atau prop berkunci dipilih. Ia tidak dialihkan di sini: klik kanan padanya dan pilih Buka kunci untuk mengalihkannya.} other {# pemain dan prop berkunci dipilih. Ia tidak dialihkan di sini: klik kanan salah satu dan pilih Buka kunci untuk mengalihkannya.}}",
             "playing": "Sedang dimainkan. Jeda untuk melihat dan mengedit pemain yang dipilih.",
             "maxStepSize": "Saiz langkah terbesar",
             "minStepSize": "Saiz langkah terkecil",
@@ -1729,6 +1788,7 @@
                 "activity": "Pilih aktiviti dahulu",
                 "field": "Pilih padang dahulu",
                 "fileLocation": "Pilih tempat untuk menyimpan persembahan dahulu",
+                "folder": "Pilih folder lain dahulu",
                 "floorSize": "Betulkan saiz lantai dahulu",
                 "showName": "Namakan persembahan dahulu",
                 "start": "Pilih cara untuk bermula dahulu",
@@ -1746,6 +1806,9 @@
                 "filePathRequired": "Laluan fail diperlukan",
                 "importFailed": "Gagal mengimport fail .dots sebelumnya",
                 "drillImportFailed": "Tidak dapat membaca fail drill itu",
+                "blockedByWindows": "Windows menyekat OpenMarch daripada menyimpan dalam {folder}. Kembali ke Butiran projek dan pilih folder lain. Atau benarkan OpenMarch dalam Keselamatan Windows di bawah Akses folder terkawal, kemudian cuba lagi. Jika masih disekat, mulakan semula OpenMarch.",
+                "folderNotWritable": "Anda tiada kebenaran untuk menyimpan dalam {folder}. Kembali ke Butiran projek dan pilih folder lain.",
+                "targetInUse": "Tidak dapat menggantikan {path}. Program lain mungkin sedang menggunakannya. Tutup program tersebut dan cuba lagi, atau kembali ke Butiran projek dan namakan semula persembahan.",
                 "saveFailed": "Gagal menyimpan persembahan di {path}",
                 "xmlNotImported": "MusicXML mungkin tidak diimport. Anda boleh mengimportnya kemudian dalam editor."
             },
@@ -1754,6 +1817,10 @@
                 "confirm": "Buang",
                 "description": "Anda mempunyai perubahan yang belum disimpan dalam proses persediaan ini. Jika anda keluar sekarang, draf anda akan dipadam dan tiada apa-apa akan disimpan.",
                 "title": "Buang persembahan baharu?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Windows sedang menyekat OpenMarch daripada menyimpan dalam {folder}. Pilih folder lain. Atau benarkan OpenMarch dalam Keselamatan Windows di bawah Akses folder terkawal. Jika masih disekat, mulakan semula OpenMarch.",
+                "folderNotWritable": "Anda tiada kebenaran untuk menyimpan dalam {folder}. Pilih folder lain."
             },
             "fileExistsWarning": "Fail dengan nama ini sudah wujud di lokasi ini. Fail itu akan diganti apabila anda selesai mencipta persembahan.",
             "next": "Seterusnya",
@@ -1893,7 +1960,8 @@
         "deleteWarningNoShortcut": "Anda akan memadam pemain ini: {marchers}. Tindakan ini boleh dibuat asal.",
         "drillOrder": "Nombor drill",
         "drillOrderError": {
-            "exists": "Nombor drill ini sudah wujud"
+            "exists": "Nombor drill ini sudah wujud",
+            "range": "Masukkan nombor bulat dari 1 hingga 9999"
         },
         "drillPrefix": "Awalan drill",
         "editMarcher": "Edit pemain",
@@ -2036,7 +2104,9 @@
         },
         "revision": {
             "audioSyncFailed": "Semakan dimuat naik, tetapi penyegerakan audio gagal: {msg}",
+            "audioNotSynced": "Semakan dimuat naik, tetapi audio tidak disegerakkan kerana OpenMarch tidak dapat dihubungi. Ia akan disegerakkan dengan semakan seterusnya yang anda hantar.",
             "backgroundSyncFailed": "Semakan dimuat naik, tetapi penyegerakan imej latar belakang gagal: {msg}",
+            "backgroundNotSynced": "Semakan dimuat naik, tetapi imej latar belakang tidak disegerakkan kerana OpenMarch tidak dapat dihubungi. Ia akan disegerakkan dengan semakan seterusnya yang anda hantar.",
             "initialTitle": "Semakan awal",
             "leftOutDismiss": "Faham",
             "missingAndSimplifiedOnPhones": "Dimuat naik, tetapi {missing} tidak akan dipaparkan pada telefon dan {simplified} akan kelihatan lebih ringkas, kerana sebahagian persembahan tidak dapat dihantar.",
@@ -2088,15 +2158,14 @@
         "signedOut": {
             "createAccountPrompt": "Belum ada akaun? Cipta sekarang!",
             "errors": {
-                "failed": "Log masuk tidak berjaya. Cuba lagi.",
-                "sessionExpired": "Log masuk anda telah tamat tempoh. Log masuk semula untuk terus memuat naik.",
-                "unavailable": "Log masuk tidak dapat dimuatkan. Semak sambungan internet anda dan cuba lagi."
+                "sessionExpired": "Log masuk anda telah tamat tempoh. Log masuk semula untuk terus memuat naik."
             },
             "setupAccount": "Sediakan akaun anda",
             "signInPrompt": "Sudah ada akaun? Sambungkan ke aplikasi desktop dan mula bawa persembahan anda On The Move!",
             "signInPromptWeb": "Sudah ada akaun? Log masuk untuk mula bawa persembahan anda On The Move!"
         },
         "title": "Eksport ke mudah alih",
+        "offline": "Anda berada di luar talian. Sambung ke internet, kemudian cuba lagi.",
         "unreachable": {
             "description": "OpenMarch tidak dapat menghubungi perkhidmatan dalam taliannya atau mengesahkan log masuk anda. Semak sambungan internet anda dan cuba lagi.",
             "retry": "Cuba lagi",
@@ -2126,6 +2195,7 @@
         "deleteAllMeasures": "Padam semua bar dan halaman yang berkaitan",
         "deleteAudioFile": "Padam fail audio",
         "deleteAudioFileDescription": "Adakah anda pasti mahu memadam fail audio ini? Tindakan ini tidak boleh dibuat asal.",
+        "deleteFailed": "Tidak dapat memadam fail audio",
         "deleteTempoGroupAlert": "Adakah anda pasti?",
         "deleteTempoGroupDescription": "Memadam kumpulan tempo ini juga akan memadam semua halaman yang berkaitan dengannya.",
         "endTempo": "Tempo akhir",
@@ -2162,6 +2232,7 @@
         "saveChanges": "Simpan perubahan",
         "seeDocs": "Lihat dokumentasi",
         "select": "Pilih",
+        "selectFailed": "Tidak dapat bertukar ke fail audio tersebut",
         "selectPattern": "Pilih corak",
         "sharp": "Tajam",
         "smooth": "Lembut",
@@ -2190,7 +2261,12 @@
                 "delete": "Ralat semasa memadam frasa",
                 "update": "Ralat semasa mengemas kini frasa"
             }
-        }
+        },
+        "importFailed.send": "Hantar skor ini kepada kami",
+        "importFailed.title": "{fileName} tidak dapat diimport",
+        "importFailed.body": "Hantar skor tersebut kepada kami dan kami akan membaiki import MusicXML untuk skor seperti anda. Untuk melaporkannya, anda akan keluar daripada persediaan persembahan baharu.",
+        "importFailed.notNow": "Bukan sekarang",
+        "importSomethingWrong": "Ada yang tidak kena?"
     },
     "pages": {
         "undoDeleteUnavailable": "Pemadaman tidak dapat dibuat asal: ada perubahan sejak itu. Gunakan Buat asal dalam bar alat untuk berundur.",
@@ -2245,7 +2321,8 @@
             "delete": "Tidak dapat memadam prop",
             "outline": "Tidak dapat menukar garis luar prop",
             "update": "Tidak dapat menukar prop",
-            "preset": "Tidak dapat menggunakan pratetap"
+            "preset": "Tidak dapat menggunakan pratetap",
+            "changeModel": "Tidak dapat menukar model prop"
         },
         "height": "Ketinggian",
         "lengthUnreadable": "Tidak dapat membaca “{text}” sebagai panjang. Taip seperti 4 ft 6 in, 4.5 ft atau 1.4 m.",
@@ -2286,11 +2363,11 @@
         "width": "Lebar",
         "locked": "Dikunci",
         "lockLabel": "Dikunci",
-        "lockHint": "Satu kedudukan untuk seluruh persembahan",
+        "lockHint": "Klik dan seret pada padang akan melangkauinya",
         "imported": {
             "title": "Diimport",
             "import": "Import…",
-            "empty": "Import model .glb atau .gltf, atau lepaskan satu pada tetingkap, untuk meletakkannya seperti prop lain.",
+            "empty": "Import model .glb, .gltf atau .zip, atau lepaskan satu pada tetingkap, untuk meletakkannya seperti prop lain.",
             "place": "Letakkan {name}",
             "manage": "Urus aset"
         },
@@ -2362,7 +2439,7 @@
             "cantImport": {
                 "noModelFile": {
                     "title": "Tiada model dalam fail",
-                    "detail": "Pilih fail .glb, atau fail .gltf bersama fail yang dirujuknya."
+                    "detail": "Pilih fail .glb, .zip daripada laman model, atau fail .gltf bersama fail yang dirujuknya."
                 },
                 "severalModelFiles": {
                     "title": "Lebih daripada satu model",
@@ -2406,7 +2483,7 @@
                     "detail": "{triangles} segi tiga; paling banyak yang boleh diimport ialah {limit}."
                 },
                 "rigged": {
-                    "title": "Model berig tidak disokong",
+                    "title": "Rig model ini tidak dapat dibaca",
                     "detail": "Import versi pegunnya."
                 },
                 "noGeometry": {
@@ -2454,6 +2531,26 @@
             "give": "Berikan {name} kepada pemain yang dipilih",
             "empty": "Tambah satu bendera bagi setiap reka bentuk sutera yang digunakan dalam persembahan.",
             "hint": "Pilih pemain, kemudian pilih bendera untuk diberikan kepada mereka dari kepala main. Ia juga terdapat dalam menu klik kanan padang: Peralatan › Peralatan color guard."
+        },
+        "model": {
+            "label": "Model",
+            "none": "Blok biasa",
+            "missing": "Model tiada",
+            "change": "Tukar model…"
+        },
+        "changeModel": {
+            "title": "Tukar model",
+            "introOne": "Pilih model untuk {name}. Prop ini akan memaparkannya pada setiap kiraan, setinggi prop sekarang, atau pada saiz sebenar model jika prop tiada ketinggian.",
+            "introMany": "Pilih model untuk {count, plural, other {# prop yang dipilih}}. Setiap satu akan memaparkannya pada setiap kiraan, setinggi prop sekarang, atau pada saiz sebenar model jika ia tiada ketinggian.",
+            "skipped": "{count, plural, other {# prop yang dipilih sudah menggunakan model ini dan kekal seperti sedia ada.}}",
+            "imported": "Model persembahan ini",
+            "empty": "Persembahan ini belum mempunyai model lagi. Import satu untuk menggunakannya di sini.",
+            "current": "Semasa",
+            "pick": "Guna {name}",
+            "pickFirst": "Pilih model dahulu.",
+            "allWear": "{count, plural, =1 {Prop ini sudah menggunakan model ini.} other {Setiap prop yang dipilih sudah menggunakan model ini.}} Pilih yang lain.",
+            "cancel": "Batal",
+            "confirm": "Tukar model"
         }
     },
     "frontEnsemble": {
@@ -2619,11 +2716,16 @@
         "general.updates.ready": "OpenMarch {version} sedia. Ia dipasang apabila anda keluar nanti, atau sekarang melalui butang kemas kini di bar tajuk.",
         "general.updates.readyUpdateNowOnly": "OpenMarch {version} sudah sedia. Pasangnya daripada butang kemas kini di bar tajuk. Komputer anda akan meminta kata laluan anda.",
         "general.updates.failed": "Kemas kini tidak berjaya. Anda menggunakan OpenMarch {version}.",
+        "general.updates.readyWeb": "OpenMarch {version} sedia. Ia dipasang sebaik sahaja semua tetingkap OpenMarch ditutup, atau sekarang melalui butang kemas kini di bar tajuk.",
+        "general.offlineUse": "Penggunaan luar talian",
+        "general.offlineUse.downloading": "Memuat turun: {percent}%",
+        "general.offlineUse.ready": "Sedia.",
+        "general.offlineUse.readyExcept3d": "Sedia, kecuali model 3D.",
         "general.checkForUpdates": "Semak kemas kini",
         "general.automaticDownload": "Muat turun kemas kini secara automatik",
         "general.automaticDownload.description": "Kemas kini dipasang apabila anda keluar dari OpenMarch, atau serta-merta dengan Kemas kini sekarang.",
         "general.automaticDownload.descriptionUpdateNowOnly": "Kemas kini dipasang apabila anda memilih Kemas kini sekarang, yang meminta kata laluan komputer anda.",
-        "general.description": "Mod editor, bahasa dan keutamaan lain untuk seluruh aplikasi.",
+        "general.description": "Bahasa, kemas kini dan tempat tetingkap dibuka.",
         "general.editorMode": "Mod editor",
         "general.editorMode.basic": "Asas",
         "general.editorMode.basic.description": "Halaman, seperti carta drill. Tetapkan setiap halaman; pemain kekal di tempat sehingga anda menggerakkan mereka lagi. Kedudukan di tengah halaman dibenarkan.",
@@ -2655,7 +2757,7 @@
         "noResults": "Tiada tetapan yang sepadan.",
         "privacy": "Privasi",
         "privacy.analytics": "Kongsi analitik penggunaan",
-        "privacy.analytics.description": "Untuk membantu kami menambah baik OpenMarch, kami mengumpul data analitik, log ralat dan rakaman sesi. Ini membantu kami memahami cara anda menggunakan aplikasi dan mengenal pasti pepijat. Baca <a>dasar privasi</a> kami untuk mengetahui lebih lanjut.",
+        "privacy.analytics.whatWeCollect": "Untuk membantu kami menambah baik OpenMarch, kami mengumpul data analitik dan log ralat. Ini membantu kami memahami cara anda menggunakan aplikasi dan mengenal pasti pepijat. Baca <a>dasar privasi</a> kami untuk mengetahui lebih lanjut.",
         "privacy.analytics.disabled": "Anda tidak berkongsi analitik. Jika anda menghadapi masalah atau pepijat, kami tidak akan mengetahuinya. Jika anda menghadapi masalah, sila <a>hantar maklum balas</a> supaya kami dapat menanganinya.",
         "privacy.analytics.enabled.thanks": "Terima kasih kerana membantu kami menambah baik OpenMarch untuk semua orang.",
         "privacy.analytics.enabled.use": "Anda berkongsi analitik penggunaan. Kami hanya menggunakannya untuk menambah baik OpenMarch, tidak sekali-kali untuk melatih model AI yang menjana drill atau kandungan lain.",
@@ -2695,6 +2797,37 @@
         "shortcuts.category.timeline": "Garis masa",
         "shortcuts.category.ui": "Antara muka",
         "shortcuts.description": "Tukar kekunci untuk sebarang tindakan. Perubahan berkuat kuasa serta-merta.",
+        "shortcuts.export": "Eksport…",
+        "shortcuts.exported": "Pintasan dieksport ke “{name}”",
+        "shortcuts.exportFailed": "Tidak dapat mengeksport pintasan",
+        "shortcuts.fileError.permission": "OpenMarch tiada kebenaran untuk menggunakan lokasi itu. Pilih folder lain.",
+        "shortcuts.fileError.missing": "Fail atau folder tidak ditemui. Ia mungkin telah dialihkan atau dipadam.",
+        "shortcuts.fileError.diskFull": "Cakera penuh. Kosongkan sedikit ruang dan cuba lagi.",
+        "shortcuts.fileError.readOnly": "Lokasi itu baca sahaja. Pilih folder lain.",
+        "shortcuts.fileError.folder": "Itu ialah folder, bukan fail.",
+        "shortcuts.fileError.busy": "Fail sedang digunakan oleh aplikasi lain. Tutup aplikasi itu dan cuba lagi.",
+        "shortcuts.fileError.tooManyOpen": "Terlalu banyak fail dibuka pada komputer ini. Tutup beberapa aplikasi dan cuba lagi.",
+        "shortcuts.fileError.nameTooLong": "Nama fail atau lokasi terlalu panjang. Pilih yang lebih pendek.",
+        "shortcuts.fileError.disk": "Cakera melaporkan ralat. Cuba lagi, atau pilih lokasi lain.",
+        "shortcuts.fileError.unknown": "Ada masalah dengan fail itu. Cuba lagi, atau pilih lokasi lain.",
+        "shortcuts.import": "Import…",
+        "shortcuts.importTitle": "{count, plural, other {Import # pintasan?}}",
+        "shortcuts.importTitleReset": "Tetapkan semula semua pintasan?",
+        "shortcuts.importReplaces": "{count, plural, other {Ini menggantikan # pintasan yang telah anda ubah.}}",
+        "shortcuts.importEmpty": "{count, plural, other {Fail ini tiada pintasan yang diubah, jadi # pintasan yang telah anda ubah akan kembali kepada lalainya.}}",
+        "shortcuts.importNothingUsable": "{count, plural, other {Tiada apa-apa dalam fail ini yang mengubah pintasan di sini, jadi mengimportnya akan mengembalikan # pintasan yang telah anda ubah kepada lalainya.}}",
+        "shortcuts.importNoChange": "Mengimport “{name}” tidak akan mengubah mana-mana pintasan, jadi tiada apa-apa yang diubah.",
+        "shortcuts.importUnknown": "{count, plural, other {# arahan dalam fail ini tiada dalam versi OpenMarch ini, jadi kekuncinya akan dilangkau.}}",
+        "shortcuts.importReserved": "{count, plural, other {{os} mengekalkan # kekunci dalam fail ini untuk dirinya sendiri, jadi ia akan dilangkau.}}",
+        "shortcuts.importUnreadable": "{count, plural, other {# kekunci dalam fail ini tidak dapat dibaca oleh OpenMarch dan akan dilangkau.}}",
+        "shortcuts.importConflicts": "{count, plural, =1 {# kekunci dalam fail ini ditetapkan untuk lebih daripada satu arahan; hanya satu daripadanya akan dijalankan.} other {# kekunci dalam fail ini masing-masing ditetapkan untuk lebih daripada satu arahan; hanya satu arahan akan dijalankan bagi setiap kekunci.}}",
+        "shortcuts.importCancel": "Batal",
+        "shortcuts.importConfirm": "Import",
+        "shortcuts.importConfirmReset": "Tetapkan semula",
+        "shortcuts.imported": "{count, plural, =0 {Pintasan ditetapkan semula kepada lalainya} other {# pintasan diimport}}",
+        "shortcuts.importNotShortcuts": "“{name}” bukan fail pintasan OpenMarch. Tiada apa-apa yang diubah.",
+        "shortcuts.importNewer": "“{name}” dieksport daripada versi OpenMarch yang lebih baharu. Kemas kini OpenMarch untuk mengimportnya. Tiada apa-apa yang diubah.",
+        "shortcuts.importReadFailed": "Tidak dapat membaca fail pintasan. Tiada apa-apa yang diubah.",
         "shortcuts.family.nudgeSizes": "Lagi saiz anjakan ({count})",
         "shortcuts.family.selectHolding": "Pilih mengikut peralatan ({count})",
         "shortcuts.family.setEquipment": "Tetapkan peralatan ({count})",
@@ -2964,6 +3097,8 @@
             "scrubTip": "{label}: klik untuk menaip, seret untuk mengubah",
             "snapTip": "Lekap ke setengah langkah terdekat",
             "snapLabel": "{label}: lekap ke setengah langkah terdekat",
+            "typedEmpty": "{label}: taip nombor",
+            "typedRefused": "{label}: tidak boleh menggunakan “{text}”",
             "aboutValue": "{label}: lebih kurang {value}",
             "seed": {
                 "copied": "Disalin",
@@ -3557,6 +3692,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} berada dalam bentuk} other {{shapeNames} berada dalam bentuk}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, dan }}}}{leaderCount, plural, =0 {} one {{leaderNames} mengikut ketua} other {{leaderNames} mengikut ketua}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, dan }}} other {, dan }}}}{orderCount, plural, =0 {} one {{orderNames} berkongsi gerakan melengkung dengan susunan ikut ketua} other {{orderNames} berkongsi gerakan melengkung dengan susunan ikut ketua}}, jadi {count, plural, one {gerakannya} other {gerakan mereka}} di sini dikekalkan.",
+            "shapeLocked": "{count, plural, =1 {{names} dikunci, jadi bentuk tidak diubah. Untuk mengubahnya, buka kunci {names} dahulu.} other {{names} dikunci, jadi bentuk tidak diubah. Untuk mengubahnya, buka kuncinya dahulu.}}",
             "shapePartlyHeld": "Pemain ini tidak semuanya Kekal daripada kerangka kunci yang sama di sini. Kekalkan kesemuanya daripada satu kerangka kunci, atau tiada langsung, untuk meletakkan atau mengubah bentuk.",
             "passThrough": {
                 "catchUp": "Kini mengejar formasi di hujung {caughtUp}",
@@ -4285,6 +4421,15 @@
         "alignmentTabShort": "Jajar",
         "pathsTab": "Laluan"
     },
+    "offline": {
+        "pill": {
+            "downloading": "Memuat turun untuk penggunaan luar talian: {percent}%",
+            "ready": "Sedia luar talian",
+            "readyExcept3d": "Sedia luar talian, kecuali model 3D",
+            "failed": "Tidak tersedia luar talian"
+        },
+        "failedBody": "OpenMarch tidak dapat memuat turun untuk penggunaan luar talian. Ia masih berfungsi dalam talian."
+    },
     "updates": {
         "pill": {
             "available": "Kemas kini tersedia",
@@ -4300,6 +4445,7 @@
             "downloadingBody": "{transferred} daripada {total} MB, {speed} MB/s",
             "downloadingStarting": "Memulakan muat turun…",
             "readyBody": "Kemas kini sekarang menutup persembahan anda, memasang kemas kini, kemudian membuka semula OpenMarch dan persembahan anda. Kerja anda sudah disimpan.",
+            "readyBodyWeb": "Kemas kini sekarang memuat semula OpenMarch dan membuka semula persembahan anda. Kerja anda sudah disimpan.",
             "moveBody": "macOS hanya boleh mengemas kini OpenMarch dalam folder Aplikasi anda. Alihkannya ke sana, dan OpenMarch akan dibuka semula dari Aplikasi.",
             "errorBody": "Kemas kini tidak dapat dimuat turun. Cuba lagi, atau muat turun pemasang dan jalankannya sendiri.",
             "installFailedBody": "OpenMarch {version} tidak dipasang. Muat turun pemasang dan jalankannya sendiri."
@@ -4466,6 +4612,7 @@
             "showNote": "Disimpan bersama persembahan ini. Buat asal dalam editor membatalkan perubahan.",
             "computerNote": "Disimpan pada komputer ini sahaja. Bukan sebahagian daripada persembahan.",
             "shortcuts": "Pintasan papan kekunci",
+            "highlightSelected": "Serlahkan pemain yang dipilih apabila dijeda",
             "followTurns": "Semasa mengikut: berpusing bersama pemain",
             "povShowsBody": "Sudut pandangan: tunjuk lengan dan alat muziknya",
             "customUniforms": "Seragam tersuai (pratonton)",
@@ -4871,6 +5018,8 @@
         "backUpDone": "“{name}” telah disandarkan",
         "backUpReady": "“{name}” sedia untuk disandarkan",
         "backUpSave": "Simpan sandaran",
+        "shortcutsReady": "Fail pintasan anda sudah sedia untuk disimpan",
+        "shortcutsSave": "Simpan fail",
         "backUpFailed": "Tidak dapat menyandarkan “{name}”: {message}",
         "backUpNow": "Sandarkan sekarang",
         "backedUpAgo": "Sandaran terakhir: {ago}",
@@ -4954,7 +5103,7 @@
         "versionsWhen": "{date} ({ago})",
         "welcome.backUpBody": "Fail → Sandarkan (atau <keys></keys>) menyimpan salinan persembahan ke Fail, Google Drive atau e-mel. Jika data peranti ini dikosongkan atau peranti ini hilang, hanya sandaran anda yang tinggal.",
         "welcome.backUpTitle": "Buat sandaran dengan kerap",
-        "welcome.desktopBody": "Eksport PDF dan beberapa alat fail memerlukan aplikasi desktop. Eksport video berfungsi di sini.",
+        "welcome.desktopBody": "Helaian koordinat dan beberapa alat fail memerlukan aplikasi desktop. Carta drill dan eksport video berfungsi di sini.",
         "welcome.desktopTitle": "Beberapa ciri desktop belum ada di sini",
         "welcome.intro": "OpenMarch berjalan terus pada peranti ini. Tiada akaun, dan tiada apa-apa yang dimuat naik.",
         "welcome.labIntro": "Ini ialah binaan ujian bagi ciri yang masih dalam pembangunan, jadi mungkin masih ada kekurangan. Binaan ini dibuka dengan contoh persembahan.",
@@ -5069,6 +5218,12 @@
         "loadingSettings": "Memuatkan tetapan ruang kerja...",
         "measurementOffset": "Ofset nombor bar",
         "noSettingsFound": "Tiada tetapan ruang kerja ditemui",
+        "numberError": {
+            "any": "Masukkan nombor, seperti 1.5",
+            "beforeSaving": "{count, plural, =1 {Betulkan nombor di atas untuk menyimpan} other {Betulkan nombor-nombor di atas untuk menyimpan}}",
+            "whole": "Masukkan nombor bulat",
+            "wholeFrom": "Masukkan nombor bulat, {min} atau lebih tinggi"
+        },
         "pageNumberOffset": "Ofset nombor halaman",
         "resetToDefaults": "Tetapkan semula kepada lalai",
         "saveChanges": "Simpan perubahan",
@@ -5124,6 +5279,8 @@
         "zoom": {
             "group": "Zum",
             "in": "Zum masuk",
+            "atMax": "Padang sudah dizum masuk sepenuhnya",
+            "atMin": "Padang sudah dizum keluar sepenuhnya",
             "out": "Zum keluar",
             "reset": "Zum {zoom}%, set semula zum dan tengahkan",
             "resetAndCenter": "Set semula zum dan tengahkan"
@@ -5358,7 +5515,8 @@
             "drillFile": "Fail drill",
             "allFiles": "Semua fail",
             "audioFile": "Fail audio",
-            "video": "Video"
+            "video": "Video",
+            "shortcutsFile": "Fail pintasan"
         },
         "leftoverJournal": {
             "damagedMessage": "OpenMarch tidak dapat memulihkan persembahan ini, sama ada dengan atau tanpa “{name}”. Tiada apa-apa yang berubah. Laporkan masalah ini dan sertakan persembahan serta “{name}” jika boleh.",
@@ -5391,6 +5549,8 @@
             "message": "Perubahan terkini anda pada “{name}” belum ada dalam failnya.",
             "conflictDetail": "“{name}” telah diubah oleh program atau komputer lain, jadi OpenMarch tidak menulis gantinya.",
             "readOnlyDetail": "“{name}” ialah fail baca sahaja, jadi OpenMarch tidak dapat menulis perubahan anda ke dalamnya.",
+            "blockedByWindowsDetail": "Windows sedang menyekat OpenMarch daripada menyimpan dalam folder “{name}”. Simpan persembahan dalam folder lain. Atau benarkan OpenMarch dalam Keselamatan Windows di bawah Akses folder terkawal, kemudian cuba lagi. Jika masih disekat, mulakan semula OpenMarch.",
+            "folderNotWritableDetail": "Anda tiada kebenaran untuk menyimpan dalam folder “{name}”. Simpan persembahan dalam folder lain.",
             "busyDetail": "“{name}” tidak dapat dikemas kini: program lain mungkin sedang menggunakannya, atau foldernya tidak boleh ditulis.",
             "busySyncDetail": "“{name}” tidak dapat dikemas kini: {service} mungkin sedang menggunakannya.",
             "keptDetail": "Jika anda tetap menutup, OpenMarch menyimpan perubahan anda dan menawarkan untuk memulihkannya apabila anda membuka persembahan ini lagi.",
@@ -5560,6 +5720,7 @@
             "pausedVisible": "Jeda untuk menyembunyikan atau menunjukkan",
             "alreadyOff": "Sudah disembunyikan di kepala main",
             "alreadyOn": "Sudah ditunjukkan di kepala main",
+            "alreadyFacing": "Sudah menghadap ke arah itu",
             "firstCount": "Ia sudah berada pada kiraan pertama persembahan",
             "lastCount": "Ia sudah berada pada kiraan terakhir persembahan"
         },
@@ -5568,6 +5729,7 @@
             "back": "Belakang",
             "side1": "Sisi 1",
             "side2": "Sisi 2",
+            "travel": "Arah pergerakan",
             "turnLeft": "Pusing kiri 45°",
             "turnRight": "Pusing kanan 45°",
             "angle": "Sudut…"
@@ -6009,7 +6171,7 @@
         "attach.diagnostics": "Tindakan dan ralat terkini aplikasi anda turut dihantar, untuk membantu kami mencari masalahnya.",
         "record.start": "Rakam skrin",
         "record.microphone": "Dengan mikrofon",
-        "record.hint": "Hanya merakam tetingkap OpenMarch, sehingga 5 minit. Laporan diketepikan semasa anda merakam: tunjukkan masalahnya kepada kami sambil anda menerangkannya.",
+        "record.hint": "Hanya merakam tetingkap OpenMarch sendiri, mengikut tetingkap di hadapan, sehingga 5 minit. Laporan diketepikan semasa anda merakam: tunjukkan masalahnya kepada kami sambil anda menerangkannya.",
         "record.recording": "Merakam {time}",
         "record.stop": "Henti",
         "record.minimized": "OpenMarch diminimumkan",
@@ -6028,15 +6190,16 @@
         "error.failed": "Laporan anda tidak dapat dihantar. Semak sambungan anda dan cuba lagi.",
         "attach.music.off": "Muzik tidak dihantar.",
         "attach.music.on": "Muzik turut dihantar.",
-        "attach.models": "Sertakan model yang diimport",
-        "attach.models.off": "Model yang diimport tidak dihantar, hanya saiz dan butirannya.",
-        "attach.models.on": "Model yang diimport turut dihantar ({size}).",
+        "attach.assets": "Sertakan model dan imej",
+        "attach.assets.off": "Model yang diimport, karya seni dan imej padang tidak dihantar. Hanya saiz dan butiran model serta karya seni yang dihantar.",
+        "attach.assets.on": "Model yang diimport, karya seni dan imej padang turut dihantar ({size}).",
         "sending.recording": "Memuat naik rakaman…",
         "sending.show_file": "Memuat naik persembahan anda…",
         "sending.diagnostics": "Memuat naik diagnostik…",
         "sending.creating": "Menghantar…",
         "sent.view": "Lihat laporan ini",
         "error.signedOut": "Anda telah dilog keluar. Log masuk semula dan hantar laporan itu.",
+        "error.offline": "Anda berada di luar talian. Sambung ke internet untuk menghantar laporan anda, kemudian cuba lagi.",
         "error.tooMany": "Anda telah menghantar banyak laporan hari ini. Sila cuba lagi esok.",
         "error.showChanged": "Persembahan lain sedang dibuka sekarang. Semak lampiran dan hantar semula.",
         "sent.showTooLarge": "Persembahan anda terlalu besar untuk dilampirkan (melebihi 1 GB), jadi laporan dihantar tanpanya.",
@@ -6090,7 +6253,32 @@
         "public.drillTest.hint": "Supaya import drill terus berfungsi untuk drill seperti anda. Fail drill itu menjadi sebahagian daripada kod sumber terbuka OpenMarch.",
         "sending.drill_file": "Memuat naik drill…",
         "sending.coordinate_sheets": "Memuat naik helaian koordinat…",
-        "sending.drill_charts": "Memuat naik carta drill…"
+        "sending.drill_charts": "Memuat naik carta drill…",
+        "type.music_import": "Skor tidak diimport dengan betul",
+        "type.music_import.hint": "Skor MusicXML (.mxl, .musicxml atau .xml) diimport secara salah atau tidak dapat diimport",
+        "question.scoreNotes": "Ada lagi yang diimport secara salah?",
+        "question.scoreNotes.placeholder": "Contohnya: perubahan tempo pada bar 37 hilang",
+        "score.titleDefault": "{fileName} tidak diimport dengan betul",
+        "score.file.label": "Fail skor",
+        "score.file.change": "Pilih yang lain…",
+        "score.file.loading": "Mencari skor yang anda import…",
+        "score.file.none": "Pilih fail .mxl, .musicxml atau .xml yang anda cuba import.",
+        "score.file.choose": "Pilih fail skor…",
+        "score.file.needed": "Pilih fail skor untuk menghantar laporan ini.",
+        "score.problems.label": "Apakah yang diimport secara salah?",
+        "score.problems.hint": "(tanda mana-mana)",
+        "score.problem.counts_off": "Kiraan atau rentak salah",
+        "score.problem.tempo_wrong": "Tempo salah",
+        "score.problem.meter_wrong": "Tanda masa salah",
+        "score.problem.repeats_wrong": "Ulangan atau lompatan dimainkan secara salah",
+        "score.problem.measures_wrong": "Bar hilang atau berlebihan",
+        "score.problem.marks_wrong": "Tanda latihan salah",
+        "score.problem.would_not_import": "Langsung tidak dapat diimport",
+        "score.pick.type": "Jenis fail itu tidak boleh dihantar di sini.",
+        "score.pick.size": "Fail itu terlalu besar untuk dihantar.",
+        "public.scoreTest": "OpenMarch boleh menambah skor ini pada ujian awamnya",
+        "public.scoreTest.hint": "Supaya import MusicXML terus berfungsi untuk skor seperti anda. Fail skor itu menjadi sebahagian daripada kod sumber terbuka OpenMarch.",
+        "sending.score_file": "Memuat naik skor…"
     },
     "fieldEdits": {
         "issues": {
@@ -6549,6 +6737,8 @@
             "pending": "Perubahan anda disimpan dengan selamat dalam OpenMarch dan ditulis ke “{name}” beberapa saat selepas anda berhenti menyunting, apabila anda beralih ke aplikasi lain, dan apabila anda menutup persembahan.",
             "deferred": "“{name}” belum dapat dikemas kini: program lain mungkin sedang menggunakannya, atau foldernya tidak boleh ditulis. Perubahan anda disimpan dengan selamat dalam OpenMarch, yang terus mencuba dengan sendirinya.",
             "deferredSync": "“{name}” belum dapat dikemas kini: {service} mungkin sedang menggunakannya. Perubahan anda disimpan dengan selamat dalam OpenMarch, yang terus mencuba dengan sendirinya.",
+            "blockedByWindows": "Windows sedang menyekat OpenMarch daripada menyimpan dalam folder persembahan ini, jadi “{name}” tidak mempunyai perubahan terkini anda. Perubahan itu disimpan dengan selamat dalam OpenMarch. Simpan persembahan dalam folder lain. Atau benarkan OpenMarch dalam Keselamatan Windows di bawah Akses folder terkawal, kemudian cuba lagi. Jika masih disekat, mulakan semula OpenMarch.",
+            "folderNotWritable": "Anda tiada kebenaran untuk menyimpan dalam folder persembahan ini, jadi “{name}” tidak mempunyai perubahan terkini anda. Perubahan itu disimpan dengan selamat dalam OpenMarch. Simpan persembahan dalam folder lain.",
             "readOnly": "“{name}” ialah fail baca sahaja, jadi OpenMarch tidak dapat menulis perubahan anda ke dalamnya. Simpan sebagai fail baharu untuk mengekalkannya.",
             "conflict": "“{name}” telah diubah oleh program atau komputer lain. Pilih versi yang hendak dikekalkan."
         },
@@ -6912,7 +7102,7 @@
                 "title": "Jalankan semakan"
             },
             "listMarchers": {
-                "description": "Menyenaraikan setiap pemain dalam persembahan yang dibuka berserta id, nombor drill, nama, seksyen, tahun, nota dan tegnya, serta teg persembahan berserta id-nya (seperti tg_3), nama, ahli dan `looks`: berapa banyak rupa (warna dan bentuk dari sesuatu halaman dan seterusnya) yang dimiliki teg itu, yang turut dipadam apabila teg itu dipadam. Prop tiada dalam `marchers`; senaraikannya dengan alat prop.",
+                "description": "Menyenaraikan setiap pemain dalam persembahan yang dibuka berserta id, nombor drill, nama, seksyen, tahun, nota, teg dan sama ada pemain itu dikunci (tidak dipilih atau dialihkan di padang), serta teg persembahan berserta id-nya (seperti tg_3), nama, ahli dan `looks`: berapa banyak rupa (warna dan bentuk dari sesuatu halaman dan seterusnya) yang dimiliki teg itu, yang turut dipadam apabila teg itu dipadam. Prop tiada dalam `marchers`; senaraikannya dengan alat prop.",
                 "summary": "{count, plural, other {# pemain}}.",
                 "title": "Senaraikan pemain"
             },

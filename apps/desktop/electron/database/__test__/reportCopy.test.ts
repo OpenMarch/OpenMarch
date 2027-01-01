@@ -10,7 +10,10 @@ import * as os from "os";
 import * as path from "path";
 import { writeReportCopy } from "../reportCopy";
 import {
+    ARTWORK,
     AUDIO,
+    FIELD_IMAGE,
+    FIGURE,
     MODEL_PART,
     MODEL_PART_HASH,
     SECRETS,
@@ -186,6 +189,63 @@ describe("writeReportCopy", () => {
             partBytes: { model: 5000, thumbnail: 300 },
             filesIncluded: true,
         });
+    });
+
+    it("leaves silk artwork's image and file name out, keeping its size (#1112)", () => {
+        writeReportCopy(showPath, copyPath, { includeAudio: false });
+        const [artwork] = read<{
+            name: string;
+            data: Uint8Array;
+            width: number;
+            height: number;
+        }>("SELECT name, data, width, height FROM view3d_silk_artwork");
+        expect(artwork!.name).toMatch(/^Artwork \d+$/);
+        expect(artwork!.data.length).toBe(0);
+        expect([artwork!.width, artwork!.height]).toEqual([512, 256]);
+        const bytes = fs.readFileSync(copyPath);
+        expect(bytes.includes(Buffer.from(ARTWORK.slice(0, 64)))).toBe(false);
+    });
+
+    it("leaves the field image, baked figures and other user pictures out unless asked (#1112)", () => {
+        writeReportCopy(showPath, copyPath, { includeAudio: false });
+        expect(
+            read<{ image: Uint8Array | null }>(
+                "SELECT image FROM field_properties",
+            ),
+        ).toEqual([{ image: null }]);
+        expect(
+            read<{ n: number }>(
+                "SELECT count(*) AS n FROM performer_figures",
+            )[0]!.n,
+        ).toBe(0);
+        const bytes = fs.readFileSync(copyPath);
+        for (const picture of [FIELD_IMAGE, FIGURE])
+            expect(bytes.includes(Buffer.from(picture.slice(0, 64)))).toBe(
+                false,
+            );
+    });
+
+    it("keeps the artwork, field image and figures when asked, still without names (#1112)", () => {
+        writeReportCopy(showPath, copyPath, {
+            includeAudio: false,
+            includeAssets: true,
+        });
+        const [artwork] = read<{ name: string; data: Uint8Array }>(
+            "SELECT name, data FROM view3d_silk_artwork",
+        );
+        expect(artwork!.name).toMatch(/^Artwork \d+$/);
+        expect(Uint8Array.from(artwork!.data)).toEqual(ARTWORK);
+        const [field] = read<{ image: Uint8Array }>(
+            "SELECT image FROM field_properties",
+        );
+        expect(Uint8Array.from(field!.image)).toEqual(FIELD_IMAGE);
+        expect(
+            read<{ n: number }>(
+                "SELECT count(*) AS n FROM performer_figures",
+            )[0]!.n,
+        ).toBe(1);
+        const text = fs.readFileSync(copyPath).toString("latin1");
+        for (const secret of SECRETS) expect(text).not.toContain(secret);
     });
 
     it("drops the music unless asked, and keeps only the audio file's name", () => {

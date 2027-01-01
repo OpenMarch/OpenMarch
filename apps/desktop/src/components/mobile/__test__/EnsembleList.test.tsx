@@ -10,10 +10,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import type { Ensemble } from "@/api/generated/model";
+import { EditorApiError } from "@/api/editor-client";
 import EnsembleList from "../EnsembleList";
 
 const ensemblesState = vi.hoisted(() => ({
     ensembles: [] as Ensemble[],
+    error: null as Error | null,
+    createError: null as Error | null,
 }));
 
 vi.mock("@/api/generated/ensembles/ensembles", () => ({
@@ -21,13 +24,19 @@ vi.mock("@/api/generated/ensembles/ensembles", () => ({
     useGetApiEditorV1Ensembles: () => ({
         data: { ensembles: ensemblesState.ensembles },
         isLoading: false,
-        error: null,
+        error: ensemblesState.error,
     }),
 }));
 
 vi.mock("@/api/generated/productions/productions", () => ({
-    usePostApiEditorV1Productions: () => ({
-        mutate: vi.fn(),
+    usePostApiEditorV1Productions: ({
+        mutation,
+    }: {
+        mutation: { onError: (error: Error) => void };
+    }) => ({
+        mutate: () =>
+            ensemblesState.createError &&
+            mutation.onError(ensemblesState.createError),
         isPending: false,
     }),
 }));
@@ -80,6 +89,9 @@ beforeAll(async () => {
 afterEach(() => {
     cleanup();
     ensemblesState.ensembles = [];
+    ensemblesState.error = null;
+    ensemblesState.createError = null;
+    vi.restoreAllMocks();
 });
 
 describe("EnsembleList expiry", () => {
@@ -174,5 +186,54 @@ describe("EnsembleList expiry", () => {
         const notices = screen.getAllByTestId("ensemble-expiry-notice");
         expect(notices).toHaveLength(1);
         expect(notices[0]).toHaveTextContent("Expires in 10 days");
+    });
+});
+
+describe("EnsembleList without a connection", () => {
+    it("says you're offline rather than the network error", () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        ensemblesState.error = new EditorApiError("Network Error");
+
+        renderList();
+
+        expect(
+            screen.getByText(
+                "You're offline. Connect to the internet, then try again.",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Network Error/)).not.toBeInTheDocument();
+    });
+
+    it("says you're offline when a production can't be created", () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        ensemblesState.ensembles = [ensemble({ id: 1 })];
+        ensemblesState.createError = new EditorApiError("Network Error");
+        renderList();
+
+        fireEvent.click(
+            screen.getByRole("button", { name: /Create production/ }),
+        );
+        const name = screen.getByRole("textbox");
+        fireEvent.change(name, { target: { value: "Fall show" } });
+        fireEvent.submit(name.closest("form")!);
+
+        expect(
+            screen.getByText(
+                "You're offline. Connect to the internet, then try again.",
+            ),
+        ).toBeInTheDocument();
+        expect(name).toHaveValue("Fall show");
+    });
+
+    it("says to check the connection when the list gets no answer", () => {
+        ensemblesState.error = new EditorApiError("Network Error");
+
+        renderList();
+
+        expect(
+            screen.getByText(/Check your internet connection/),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Network Error/)).not.toBeInTheDocument();
     });
 });

@@ -2926,7 +2926,7 @@ export const TimelineSelectionRange = memo(function TimelineSelectionRange({
                     })}
                     title={flagTitle(kind, beatIndex)}
                     {...flagHandlers(kind, beatIndex)}
-                    // A line: the selected clip's edge under it takes a press there (#593)
+                    // A line: the selected clip's or page's edge under it takes a press there (#593, #1468)
                     data-timeline-line=""
                     className="focus-visible:ring-accent pointer-events-auto absolute top-0 z-40 w-12 -translate-x-1/2 touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2 enabled:cursor-ew-resize! disabled:cursor-default!"
                     style={{
@@ -3420,7 +3420,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
                 type="button"
                 data-testid="timeline-playhead"
                 data-timeline-scrub="true"
-                // A line: the selected clip's edge under it takes a press there (#593)
+                // A line: the selected clip's or page's edge under it takes a press there (#593, #1468)
                 data-timeline-line=""
                 // A finger's long press opens its menu (tablet 3.4), not the button's hint
                 data-own-long-press={onAddPage || basicPoint ? "" : undefined}

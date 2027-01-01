@@ -19,8 +19,9 @@ import {
     type RipplePlan,
 } from "@/db-functions/timelineTrailRipplePlan";
 import type { XY } from "@/shapes/types";
-import type { PathTarget } from "./pathTarget";
+import type { PathTarget, TrailTarget } from "./pathTarget";
 import {
+    nextDrawing,
     storedPoints,
     usePathPenStore,
     type PathSession,
@@ -45,8 +46,13 @@ export interface FollowKeep {
     readonly line?: {
         readonly starts: ReadonlyMap<number, XY>;
         readonly order: readonly number[];
+        /** As `FollowDrag.lineUp`, where that move starts */
+        readonly lineUp?: LineUp;
     };
 }
+
+/** The line the marchers stand along, when an earlier trail left a corner in it (R-9″) */
+type LineUp = TrailTarget["lineUp"];
 
 /** The Follow tool's drag in progress (a session's `follow`) */
 export interface FollowDrag {
@@ -58,6 +64,8 @@ export interface FollowDrag {
     readonly order: readonly number[];
     /** Where each stands at the start flag */
     readonly starts: ReadonlyMap<number, XY>;
+    /** The line they stand along there, when it has a corner to keep (`keptLineUpAt`) */
+    readonly lineUp?: LineUp;
     /** The end pressed, who leads (DL-1); null while the ends pulse */
     readonly grabbed: number | null;
     readonly spacing: TrailSpacing;
@@ -103,9 +111,16 @@ export const EVEN_FIRST = 2;
 export function lineOf(follow: FollowDrag): {
     starts: ReadonlyMap<number, XY>;
     order: readonly number[];
+    lineUp?: LineUp;
 } {
     const kept = intoEndSpots(follow) ? follow.keep?.line : undefined;
-    return kept ?? { starts: follow.starts, order: follow.order };
+    return (
+        kept ?? {
+            starts: follow.starts,
+            order: follow.order,
+            lineUp: follow.lineUp,
+        }
+    );
 }
 
 /** The line, tail first and the leader last, once an end is grabbed */
@@ -135,7 +150,7 @@ function planFollow(
         const p = f.starts.get(id)!;
         return [p.x, p.y];
     });
-    let plan = planTrailDrag(starts, points, f.spacing, f.step);
+    let plan = planTrailDrag(starts, points, f.spacing, f.step, f.lineUp);
     // Even never goes past its limit (it shrinks as points are removed): held at the limit,
     // and Keep spacing while the limit is under Even's finest step
     let spacing = f.spacing;
@@ -145,7 +160,7 @@ function planFollow(
             limit < EVEN_STEP
                 ? { kind: "keep" }
                 : { kind: "even", steps: limit };
-        plan = planTrailDrag(starts, points, spacing, f.step);
+        plan = planTrailDrag(starts, points, spacing, f.step, f.lineUp);
     }
     return { plan, spacing };
 }
@@ -171,6 +186,7 @@ function followPlanned(s: PathSession): Planned {
  */
 let drawnCache: {
     starts: FollowDrag["starts"];
+    lineUp: FollowDrag["lineUp"];
     order: FollowDrag["order"];
     grabbed: number | null;
     spacing: TrailSpacing;
@@ -197,6 +213,7 @@ function followDrawnPlanned(s: PathSession): Planned {
     if (
         c &&
         c.starts === f.starts &&
+        c.lineUp === f.lineUp &&
         c.order === f.order &&
         c.grabbed === f.grabbed &&
         sameSpacing(c.spacing, f.spacing) &&
@@ -212,6 +229,7 @@ function followDrawnPlanned(s: PathSession): Planned {
     ]);
     drawnCache = {
         starts: f.starts,
+        lineUp: f.lineUp,
         order: f.order,
         grabbed: f.grabbed,
         spacing: f.spacing,
@@ -292,6 +310,14 @@ const lineStarts = (f: FollowDrag): [number, number][] =>
         return [p.x, p.y];
     });
 
+/** AP-T12's plan for the line and the drawn `points` */
+const rippleOf = (
+    f: FollowDrag,
+    points: ReturnType<typeof storedPoints>,
+    enter?: number | null,
+): RipplePlan =>
+    planRipple(lineStarts(f), f.form!, points, enter, lineOf(f).lineUp);
+
 const ripplePlans = new WeakMap<PathSession, RipplePlan | null>();
 
 /**
@@ -304,15 +330,9 @@ export function ripplePlanOf(
 ): RipplePlan | null {
     const f = s.follow;
     if (!f || f.grabbed === null || !ripplesIn(f)) return null;
-    if (enter != null)
-        return planRipple(
-            lineStarts(f),
-            f.form!,
-            storedPoints(s.points),
-            enter,
-        );
+    if (enter != null) return rippleOf(f, storedPoints(s.points), enter);
     if (ripplePlans.has(s)) return ripplePlans.get(s)!;
-    const plan = planRipple(lineStarts(f), f.form!, storedPoints(s.points));
+    const plan = rippleOf(f, storedPoints(s.points));
     ripplePlans.set(s, plan);
     return plan;
 }
@@ -359,11 +379,8 @@ export function rippleDrawnPlanOf(s: PathSession): RipplePlan | null {
     const onLast = last && last.x === p.x && last.y === p.y;
     const plan =
         end !== null || onLast
-            ? planRipple(lineStarts(f), f.form!, storedPoints(s.points), end)
-            : planRipple(lineStarts(f), f.form!, [
-                  ...storedPoints(s.points),
-                  { at: [p.x, p.y] },
-              ]);
+            ? rippleOf(f, storedPoints(s.points), end)
+            : rippleOf(f, [...storedPoints(s.points), { at: [p.x, p.y] }]);
     rippleDrawn.set(s, plan);
     return plan;
 }
@@ -384,7 +401,7 @@ export function followTarget(
     // leader's start until a point is placed (`ripplePlanOf` has it after)
     const dealt =
         ripplesIn(follow) && follow.grabbed !== null
-            ? planRipple(lineStarts(follow), follow.form!, []).spots
+            ? rippleOf(follow, []).spots
             : null;
     const { starts } = lineOf(follow);
     const members = line.map((id, q) => ({
@@ -403,7 +420,12 @@ export function followTarget(
         end: keep?.end ?? follow.window.end,
         from: leader.from,
         to: keep ? members[0]!.to : leader.from,
-        trail: { members, leaderId: leader.marcherId, reverse: false },
+        trail: {
+            members,
+            leaderId: leader.marcherId,
+            reverse: false,
+            lineUp: lineOf(follow).lineUp,
+        },
     };
 }
 
@@ -426,6 +448,7 @@ export function grabEnd(id: number): void {
         const follow = { ...f, grabbed: id, hover: null };
         return {
             ...s,
+            drawing: nextDrawing(),
             follow,
             target: followTarget(s.target, follow, drillsOf(s)),
             points: [],

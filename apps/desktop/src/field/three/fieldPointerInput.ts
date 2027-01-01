@@ -54,6 +54,7 @@ export function attachFieldPointerInput(
 
     /** The pointer the editor's press captured; other captures (navigation's) aren't its to cancel. */
     let captured: number | null = null;
+    let capturedButton = 0;
     const penPan = attachPenPan(element, editor);
     const penHold = watchPenHold(editor, pointer);
     const down = (event: PointerEvent) => {
@@ -71,6 +72,7 @@ export function attachFieldPointerInput(
         if (!editor.pointerDown(drag ? { ...press, area: drag } : press))
             return;
         captured = event.pointerId;
+        capturedButton = event.button;
         element.setPointerCapture(event.pointerId);
         penHold.down(event);
     };
@@ -94,7 +96,11 @@ export function attachFieldPointerInput(
             return;
         }
         if (penPan.end(event)) return;
-        editor.pointerUp(pointer(event));
+        // One release ends the whole press and names the last button lifted, so a
+        // right button touched mid-drag mustn't hide the lift of the button that drags
+        const at = pointer(event);
+        const ends = event.pointerId === captured && event.buttons === 0;
+        editor.pointerUp(ends ? { ...at, button: capturedButton } : at);
     };
     const cancel = (event: PointerEvent) => {
         penHold.cancel(event);
