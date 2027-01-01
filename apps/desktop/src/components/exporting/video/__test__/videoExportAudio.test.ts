@@ -2,148 +2,82 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-    lazyAudioSlices,
-    prepareAudioChannels,
-    sliceAudioChannels,
-} from "../videoExportAudio";
+    CLIP_FADE_SECONDS,
+    recordingClip,
+    type AudioClip,
+} from "@/timeline/audioClips";
+import { lazyAudioSlices } from "../videoExportAudio";
 
 const SAMPLE_RATE = 1000; // 1 sample per millisecond keeps the math readable
 
 /** Audio ramp [1, 2, 3, ...] so positions are easy to assert */
 const ramp = (length: number) => Float32Array.from({ length }, (_, i) => i + 1);
 
-describe("prepareAudioChannels", () => {
-    it("pads short audio with trailing silence to the exact duration", () => {
-        const [result] = prepareAudioChannels([ramp(500)], SAMPLE_RATE, 0, 2);
-
-        expect(result?.length).toBe(2000);
-        expect(result?.[0]).toBe(1);
-        expect(result?.[499]).toBe(500);
-        expect(result?.[500]).toBe(0);
-        expect(result?.[1999]).toBe(0);
+/** One recording's slices, `offsetSeconds` into the show */
+const oneRecording = (
+    channels: Float32Array[],
+    offsetSeconds: number,
+    durationSeconds: number,
+    sliceSeconds?: number,
+) =>
+    lazyAudioSlices({
+        recordings: new Map([[7, channels]]),
+        clips: [recordingClip(7, offsetSeconds)],
+        sampleRate: SAMPLE_RATE,
+        durationSeconds,
+        sliceSeconds,
     });
 
-    it("trims long audio to the exact duration", () => {
-        const [result] = prepareAudioChannels([ramp(5000)], SAMPLE_RATE, 0, 2);
+/** Every slice of `channel`, joined */
+const whole = (
+    slices: ReturnType<typeof lazyAudioSlices>,
+    channel = 0,
+): number[] =>
+    Array.from({ length: slices.count }, (_, i) => [
+        ...slices.slice(i)[channel]!,
+    ]).flat();
 
-        expect(result?.length).toBe(2000);
-        expect(result?.[1999]).toBe(2000);
-    });
+/**
+ * How exports made one recording's sound before clips: copied at its offset into a buffer the
+ * length of the show
+ */
+const wholeCopy = (
+    data: Float32Array,
+    offsetSeconds: number,
+    durationSeconds: number,
+): number[] => {
+    const output = new Float32Array(Math.round(durationSeconds * SAMPLE_RATE));
+    const offset = Math.floor(Math.abs(offsetSeconds) * SAMPLE_RATE);
+    const source = offsetSeconds < 0 ? data.subarray(offset) : data;
+    const at = Math.min(output.length, offsetSeconds > 0 ? offset : 0);
+    output.set(source.subarray(0, output.length - at), at);
+    return [...output];
+};
 
-    it("pads silence at the start for a positive offset", () => {
-        const [result] = prepareAudioChannels(
-            [ramp(1000)],
-            SAMPLE_RATE,
-            0.5,
-            2,
-        );
-
-        expect(result?.length).toBe(2000);
-        // First 500 samples are silence, then the audio starts
-        expect(result?.[499]).toBe(0);
-        expect(result?.[500]).toBe(1);
-        expect(result?.[1499]).toBe(1000);
-        expect(result?.[1500]).toBe(0);
-    });
-
-    it("trims from the start for a negative offset", () => {
-        const [result] = prepareAudioChannels(
-            [ramp(1000)],
-            SAMPLE_RATE,
-            -0.5,
-            2,
-        );
-
-        expect(result?.length).toBe(2000);
-        // Audio starts 500 samples in
-        expect(result?.[0]).toBe(501);
-        expect(result?.[499]).toBe(1000);
-        expect(result?.[500]).toBe(0);
-    });
-
-    it("processes every channel identically", () => {
-        const channels = prepareAudioChannels(
-            [ramp(100), ramp(100)],
-            SAMPLE_RATE,
-            0,
-            1,
-        );
-
-        expect(channels).toHaveLength(2);
-        expect(channels[0]).toEqual(channels[1]);
-    });
-});
-
-describe("sliceAudioChannels", () => {
-    it("splits audio into one-second slices with a partial final slice", () => {
-        const slices = sliceAudioChannels([ramp(2500)], SAMPLE_RATE, 1);
-
-        expect(slices).toHaveLength(3);
-        expect(slices?.[0]?.[0]?.length).toBe(1000);
-        expect(slices?.[1]?.[0]?.length).toBe(1000);
-        expect(slices?.[2]?.[0]?.length).toBe(500);
-        // Slices are consecutive views over the source data
-        expect(slices?.[0]?.[0]?.[999]).toBe(1000);
-        expect(slices?.[1]?.[0]?.[0]).toBe(1001);
-        expect(slices?.[2]?.[0]?.[499]).toBe(2500);
-    });
-
-    it("keeps channels aligned across slices", () => {
-        const slices = sliceAudioChannels(
-            [ramp(1500), ramp(1500)],
-            SAMPLE_RATE,
-            1,
-        );
-
-        for (const slice of slices) {
-            expect(slice).toHaveLength(2);
-            expect(slice?.[0]?.length).toBe(slice?.[1]?.length);
-        }
-    });
-
-    it("returns no slices for empty audio", () => {
-        expect(sliceAudioChannels([], SAMPLE_RATE)).toHaveLength(0);
-        expect(
-            sliceAudioChannels([new Float32Array(0)], SAMPLE_RATE),
-        ).toHaveLength(0);
-    });
-});
-
-describe("lazyAudioSlices", () => {
-    it("makes the same slices as prepareAudioChannels + sliceAudioChannels", () => {
+describe("lazyAudioSlices with one recording", () => {
+    it("has the samples exports had before clips", () => {
         fc.assert(
             fc.property(
                 fc.integer({ min: 0, max: 3000 }),
                 fc.integer({ min: 0, max: 3000 }),
-                fc.integer({ min: -2500, max: 2500 }),
+                fc.integer({ min: -2500, max: 3500 }),
                 fc.integer({ min: 1, max: 900 }),
                 fc.integer({ min: 1, max: 2 }),
-                (length, durationMs, offsetMs, sliceMs, channels) => {
-                    // prepareAudioChannels throws for an offset past the end
-                    fc.pre(offsetMs <= durationMs);
-                    const data = Array.from({ length: channels }, (_, c) =>
-                        ramp(length).map((v) => v + c * 10000),
+                (length, durationMs, offsetMs, sliceMs, channelCount) => {
+                    const channels = Array.from(
+                        { length: channelCount },
+                        (_, c) => ramp(length).map((v) => v + c * 10000),
                     );
-                    const expected = sliceAudioChannels(
-                        prepareAudioChannels(
-                            data,
-                            SAMPLE_RATE,
-                            offsetMs / 1000,
-                            durationMs / 1000,
-                        ),
-                        SAMPLE_RATE,
-                        sliceMs / 1000,
-                    );
-                    const lazy = lazyAudioSlices(
-                        data,
-                        SAMPLE_RATE,
+                    const slices = oneRecording(
+                        channels,
                         offsetMs / 1000,
                         durationMs / 1000,
                         sliceMs / 1000,
                     );
-                    expect(lazy.count).toBe(expected.length);
-                    expected.forEach((slice, i) =>
-                        expect(lazy.slice(i)).toEqual(slice),
+                    channels.forEach((data, c) =>
+                        expect(whole(slices, c)).toEqual(
+                            wholeCopy(data, offsetMs / 1000, durationMs / 1000),
+                        ),
                     );
                 },
             ),
@@ -151,13 +85,84 @@ describe("lazyAudioSlices", () => {
         );
     });
 
+    it("starts later, or partway in, by its offset", () => {
+        const later = whole(oneRecording([ramp(1000)], 0.5, 2));
+        expect(later).toHaveLength(2000);
+        expect([later[499], later[500], later[1499], later[1500]]).toEqual([
+            0, 1, 1000, 0,
+        ]);
+        const partwayIn = whole(oneRecording([ramp(1000)], -0.5, 2));
+        expect([partwayIn[0], partwayIn[499], partwayIn[500]]).toEqual([
+            501, 1000, 0,
+        ]);
+    });
+
+    it("makes one-second slices with a partial last one", () => {
+        const slices = oneRecording([ramp(2500), ramp(2500)], 0, 2.5);
+        expect(
+            Array.from({ length: slices.count }, (_, i) =>
+                slices.slice(i).map((channel) => channel.length),
+            ),
+        ).toEqual([
+            [1000, 1000],
+            [1000, 1000],
+            [500, 500],
+        ]);
+    });
+
     it("is silent when the offset is past the end of the show", () => {
-        const lazy = lazyAudioSlices([ramp(100)], SAMPLE_RATE, 3, 2);
-        expect(lazy.count).toBe(2);
-        expect(lazy.slice(1)).toEqual([new Float32Array(1000)]);
+        const slices = oneRecording([ramp(100)], 3, 2);
+        expect(slices.count).toBe(2);
+        expect(slices.slice(1)).toEqual([new Float32Array(1000)]);
     });
 
     it("has no slices for no channels", () => {
-        expect(lazyAudioSlices([], SAMPLE_RATE, 0, 2).count).toBe(0);
+        expect(oneRecording([], 0, 2).count).toBe(0);
+    });
+});
+
+describe("lazyAudioSlices with several recordings", () => {
+    const flat = (length: number, value: number) =>
+        new Float32Array(length).fill(value);
+    const clip = (
+        source: number,
+        start: number,
+        from: number,
+        to: number,
+    ): AudioClip => ({ source, start, from, to });
+
+    it("puts each at its own time, cut off at its own end, with silence between", () => {
+        const slices = lazyAudioSlices({
+            recordings: new Map([
+                [1, [flat(5000, 1)]],
+                [2, [flat(500, 2)]],
+            ]),
+            // Cut off at 1.2 s, across a slice; then silence until 2.5 s
+            clips: [clip(1, 0, 0, 1.2), clip(2, 2.5, 2.5, Infinity)],
+            sampleRate: SAMPLE_RATE,
+            durationSeconds: 4,
+        });
+        const sound = whole(slices);
+        const fade = CLIP_FADE_SECONDS * SAMPLE_RATE;
+        expect(sound).toHaveLength(4000);
+        expect(sound.slice(0, 1200 - fade).every((v) => v === 1)).toBe(true);
+        expect(sound[1199]).toBeCloseTo(1 / fade, 6);
+        expect(sound.slice(1200, 2500).every((v) => v === 0)).toBe(true);
+        expect(sound.slice(2500, 3000).every((v) => v === 2)).toBe(true);
+        expect(sound.slice(3000).every((v) => v === 0)).toBe(true);
+    });
+
+    it("plays a mono recording on both channels beside a stereo one", () => {
+        const slices = lazyAudioSlices({
+            recordings: new Map([
+                [1, [flat(1000, 1)]],
+                [2, [flat(1000, 2), flat(1000, 3)]],
+            ]),
+            clips: [clip(1, 0, 0, 1), clip(2, 1, 1, Infinity)],
+            sampleRate: SAMPLE_RATE,
+            durationSeconds: 2,
+        });
+        expect([0, 1].map((c) => whole(slices, c)[500])).toEqual([1, 1]);
+        expect([0, 1].map((c) => whole(slices, c)[1500])).toEqual([2, 3]);
     });
 });

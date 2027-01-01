@@ -9,12 +9,15 @@ import {
     StreamTarget,
 } from "mediabunny";
 import { isWebBuild } from "@/utilities/webBuild";
+import { recordingClip } from "@/timeline/audioClips";
 import { lazyAudioSlices, type AudioSlices } from "./videoExportAudio";
 import { chooseEncodingTarget } from "./encodingTarget";
 import type { AacEncoding, AacTrack } from "./aacWorker";
 
 const KEYFRAME_INTERVAL_SECONDS = 2;
 const AUDIO_SLICE_SECONDS = 1;
+/** What the clips call the selected recording, the only one an export has */
+const SELECTED_RECORDING = 0;
 /** The sound is decoded at this rate, whatever the file's */
 const EXPORT_SAMPLE_RATE = 44100;
 
@@ -88,13 +91,13 @@ async function prepareAudio(
     }
 
     return {
-        slices: lazyAudioSlices(
-            channelData,
-            decoded.sampleRate,
-            audioOffsetSeconds,
+        slices: lazyAudioSlices({
+            recordings: new Map([[SELECTED_RECORDING, channelData]]),
+            clips: [recordingClip(SELECTED_RECORDING, audioOffsetSeconds)],
+            sampleRate: decoded.sampleRate,
             durationSeconds,
-            AUDIO_SLICE_SECONDS,
-        ),
+            sliceSeconds: AUDIO_SLICE_SECONDS,
+        }),
         sampleRate: decoded.sampleRate,
         numberOfChannels: decoded.numberOfChannels,
     };
