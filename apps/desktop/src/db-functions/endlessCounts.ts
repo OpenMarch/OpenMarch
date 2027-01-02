@@ -205,6 +205,32 @@ export async function ensureCountsInTransaction({
 }
 
 /**
+ * Before counts are added at `at`, right after the show's last stored count (#1360): stores the
+ * measures drawn there, so the added counts don't change the ones after them. A last measure made
+ * longer would set the meter for the rest of the show (`countContinuation`), but not with whole
+ * measures stored after it. Two are, so the meter also holds when counts added later make the
+ * measure before them longer than the meter.
+ *
+ * Returns whether a measure starts at `at`: the added counts are then a measure of their own.
+ * Otherwise they go into the measure drawn there, as counts added inside the show do. Does nothing
+ * (false) when `at` is inside the stored counts or the show has no measures.
+ */
+export async function storeMeasuresAfterInTransaction({
+    tx,
+    at,
+}: {
+    tx: DbTransaction;
+    at: number;
+}): Promise<boolean> {
+    const { continuation, beatCount } = await readContinuation(tx);
+    if (at < beatCount || !continuation.measured) return false;
+    const { period, phase } = continuation;
+    const toDownbeat = (period - phase) % period;
+    await appendCountsInTransaction({ tx, counts: toDownbeat + 2 * period });
+    return toDownbeat === 0;
+}
+
+/**
  * The stored id for a beat id a write names: a stored one as it is; an endless one (`endlessIdOf`,
  * past the stored counts) has the counts up to it stored first, in the same edit, and becomes that
  * stored beat's id.

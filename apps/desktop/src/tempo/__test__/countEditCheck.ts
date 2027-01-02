@@ -27,6 +27,7 @@
  *   brings back exactly the edited state.
  */
 import { performRedo, performUndo } from "@/db-functions/history";
+import { countContinuation } from "@/timeline/countsPastEnd";
 import { keepInPlaceLengths } from "../tempoMath";
 import type { DbConnection } from "@/test/base";
 import {
@@ -176,6 +177,25 @@ function countMap(edit: CountEdit, before: ShowState): CountMap {
     };
 }
 
+/**
+ * Counts added where the stored ones end store more after them, so the meter holds there: the rest
+ * of the measure drawn at the spot, and two whole ones (4/4 in a show with no measures)
+ */
+function measuresStoredAfter(edit: CountEdit, before: ShowState): number {
+    if (edit.kind !== "insert" || edit.at < before.beats.length) return 0;
+    const starts = before.measures.map(
+        (m) => before.ordinal.get(n(m.start_beat))!,
+    );
+    const { period, phase } = starts.length
+        ? countContinuation({
+              beats: before.beats.map((b) => ({ duration: n(b.duration) })),
+              measureStarts: starts,
+          })
+        : { period: 4, phase: (before.beats.length - 1) % 4 };
+    const into = (phase + edit.at - before.beats.length) % period;
+    return ((period - into) % period) + 2 * period;
+}
+
 /** The meter in effect at each measure (the last one written at or before it), by measure id */
 function meterInEffect(s: ShowState): Map<number, string> {
     const sorted = [...s.measures].sort(
@@ -278,7 +298,12 @@ export async function applyAndCheck(
     const added = edit.kind === "insert" ? edit.count : 0;
     const removed =
         edit.kind === "delete" ? edit.to - Math.max(1, edit.from) : 0;
-    const expectedLength = before.beats.length + stored + added - removed;
+    const expectedLength =
+        before.beats.length +
+        stored +
+        measuresStoredAfter(edit, before) +
+        added -
+        removed;
     if (after.beats.length !== expectedLength)
         problems.push(
             `${where}: ${after.beats.length} beats, expected ${expectedLength}`,

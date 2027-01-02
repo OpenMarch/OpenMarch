@@ -64,6 +64,7 @@ import type {
     TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
 import {
+    addsOwnMeasure,
     keepInPlaceLengths,
     newCountLength,
     retime,
@@ -1184,6 +1185,12 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
     ) => {
         // a whole measure has no stretch of music to fit into: it can only shift what's after
         const span = count > 1 ? null : keepSpan(at === 1 ? 1 : at - 1);
+        const ownMeasure = addsOwnMeasure({
+            measures: data.measures,
+            storedCount: data.storedCount,
+            at,
+            asMeasure,
+        });
         const len = newCountLength(data.durations, data.holds, at);
         const moves = await readMovesSafely();
         const page = pageAt(Math.max(1, at - 1));
@@ -1195,11 +1202,12 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         const whose = (m: MoveSpan) =>
             whoseMove(m, !!page && pageAt(m.start)?.name === page.name);
         // The moves the new counts lengthen: one running over the spot, or a page's own move
-        // ending at a page boundary (the page before takes the count)
+        // ending at a page boundary, the last page's end included (the page before takes the count)
+        const pageEnds =
+            isPageStart(at) ||
+            (!!page && page.beats[0]!.index + page.counts === at);
         const grows = moves.filter(
-            (m) =>
-                m.start < at &&
-                (m.end > at || (m.end === at && isPageStart(at))),
+            (m) => m.start < at && (m.end > at || (m.end === at && pageEnds)),
         );
         const drill = (choice: CountChoice) => {
             if (grows.length === 0) return t("tempoMode.band.ask.add.noMove");
@@ -1274,11 +1282,17 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                       const tempo = `${bpmText((n * 60) / total)} → ${bpmText(((n + count) * 60) / total)}`;
                       return {
                           text: [
-                              t("tempoMode.band.ask.add.keepMeasure", {
-                                  measure: measureOnlyLabel(span.a),
-                                  count: n + count,
-                                  tempo,
-                              }),
+                              ownMeasure
+                                  ? t("tempoMode.band.ask.add.keepOwnMeasure", {
+                                        measure: measureOnlyLabel(span.a),
+                                        count,
+                                        tempo,
+                                    })
+                                  : t("tempoMode.band.ask.add.keepMeasure", {
+                                        measure: measureOnlyLabel(span.a),
+                                        count: n + count,
+                                        tempo,
+                                    }),
                               laterStay,
                               pageText,
                               drill("keep"),

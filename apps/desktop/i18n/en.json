@@ -5823,6 +5823,7 @@
                 "add": {
                     "intro": "For when the music has an extra beat here that the counts miss. The recording doesn't change: only the counts do.",
                     "keepMeasure": "{measure} gets {count, plural, one {# count} other {# counts}} in the same time ({tempo}).",
+                    "keepOwnMeasure": "{measure} and a new measure of {count, plural, one {# count} other {# counts}} after it fit in the time {measure} takes now ({tempo}).",
                     "manyKeep": "{moves, plural, other {The # moves over it keep their counts}}; their marchers hold {count, plural, one {# count} other {# counts}} at each one's end.",
                     "manyShift": "{moves, plural, other {The # moves over it each get}} {count, plural, one {# count} other {# counts}} longer.",
                     "noMove": "No move runs over it, so the marchers hold through it.",

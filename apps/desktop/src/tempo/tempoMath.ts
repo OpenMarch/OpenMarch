@@ -214,6 +214,25 @@ export function newCountLength(
 }
 
 /**
+ * Whether counts added before spec beat `at` are a measure of their own rather than more counts of
+ * the measure before, as `insertCounts` writes them: added as a measure (`asMeasure`), or on a
+ * measure line where the stored counts end or past it (docs/timeline/endless-counts.md EC-18).
+ */
+export const addsOwnMeasure = ({
+    measures,
+    storedCount,
+    at,
+    asMeasure = false,
+}: {
+    measures: readonly { readonly start: number }[];
+    storedCount: number;
+    at: number;
+    asMeasure?: boolean;
+}): boolean =>
+    asMeasure ||
+    (at > 1 && at >= storedCount && measures.some((m) => m.start === at));
+
+/**
  * "Keep everything else in place": the lengths to write over the measure `span` ([a, e) spec
  * beats) after counts are added at `at` (each `len` long) or removed (`from`..`to - 1`), so the
  * measure takes as long as it did and the music after it stays where it was. Holds keep their
