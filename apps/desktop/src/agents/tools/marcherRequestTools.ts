@@ -23,6 +23,7 @@ import {
 } from "@/commands/props";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { getItems } from "@/db-functions/items";
+import { hasPitPresetImpact } from "@/db-functions/pitPreset";
 import { getMarchers } from "@/db-functions/marcher";
 import { compare, dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { getIsPlaying } from "@/stores/IsPlayingStore";
@@ -523,12 +524,8 @@ async function runApplyPitPresetTool(
         removedPerformers,
         movedPerformers,
     };
-    const hasDestructiveImpact =
-        removedItems.length > 0 ||
-        removedPerformers.length > 0 ||
-        movedPerformers.length > 0;
 
-    if (hasDestructiveImpact) {
+    if (hasPitPresetImpact(planned.impact)) {
         return requestPitPresetConfirmation(
             parsed.data,
             expected,
