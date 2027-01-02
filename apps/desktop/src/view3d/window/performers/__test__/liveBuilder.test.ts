@@ -105,6 +105,44 @@ describe("changes built on the motion worker", () => {
         expect(t.asked.map((a) => a.row)).toEqual(["a", "b", "c", "d"]);
     });
 
+    it("builds the rest of a paused show there too, never on the render thread", async () => {
+        const t = setup([
+            ["near", 5],
+            ["later", 60],
+            ["last", 200],
+        ]);
+        expect(t.scheduler.step(0, false)).toBe(false);
+        expect(t.scheduler.stepRest(0)).toBe(false);
+        expect(t.asked.map((a) => a.row)).toEqual(["near", "later", "last"]);
+        await t.back("last");
+        expect(t.scheduler.step(0, false)).toBe(false);
+        expect(t.scheduler.stepRest(0)).toBe(true);
+        expect([...t.inPool]).toEqual([["last", "worker"]]);
+        await t.back("near");
+        expect(t.scheduler.step(0, false)).toBe(true);
+        await t.back("later", false);
+        expect(t.scheduler.stepRest(0)).toBe(true);
+        expect([...t.scheduler.failed]).toEqual(["later"]);
+        expect(t.scheduler.stepRest(0)).toBe(false);
+        expect(t.asked).toHaveLength(3);
+        expect([...t.inPool.values()]).toEqual(["worker", "worker"]);
+    });
+
+    it("asks for none of the rest once the pool is full of the show's changes", async () => {
+        const t = setup(
+            [
+                ["near", 5],
+                ["later", 60],
+            ],
+            1,
+        );
+        t.scheduler.step(0, false);
+        await t.back("near");
+        t.scheduler.step(0, false);
+        expect(t.scheduler.stepRest(0)).toBe(false);
+        expect(t.asked.map((a) => a.row)).toEqual(["near"]);
+    });
+
     it("leaves a change that doesn't hold up to its swap", async () => {
         const t = setup(FIVE.slice(0, 1));
         t.scheduler.step(0, true);

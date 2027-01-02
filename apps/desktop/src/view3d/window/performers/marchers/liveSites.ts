@@ -10,6 +10,9 @@
  *   performers are worth building (one they're already in keeps its swap to
  *   its end), up to {@link AHEAD_PLAYING} counts ahead. Paused, those around
  *   the playhead, more ahead than behind.
+ * - **Then the rest.** Paused with nothing left to build there, the rest of
+ *   the show's changes are built while the pool has room (`stepRest`), so
+ *   playing right after a jump finds them built.
  * - **Full pool.** The change whose next use is furthest away, or that the
  *   playhead has passed, goes to make room; never one nearer than the
  *   change being built, nor one a performer is playing.
@@ -355,31 +358,82 @@ export class LiveScheduler {
      */
     step(planC: number, playing: boolean): boolean {
         if (this.exporting) return false;
-        const { remote, pool } = this.deps;
-        const room = remote ? this.roomWithin(planC, playing) : 0;
+        const room = this.deps.remote ? this.roomWithin(planC, playing) : 0;
         for (const { row, d } of this.wanted(planC, playing)) {
             // built elsewhere only if it may have room (`place` refuses it below)
-            const build = remote && d < room ? remote(row) : null;
+            const got = this.build(row, d, planC, playing, d < room);
             // the next nearest may be back already
-            if (build?.state === "pending") continue;
-            if (build?.state === "failed") {
-                this.failed.add(row);
-                this.noRoom.delete(row);
-                return true;
-            }
-            const got = this.place(
-                row,
-                d,
-                planC,
-                playing,
-                null,
-                build?.state === "ready"
-                    ? () => pool.putRows(row, build.frames, build.rows)
-                    : undefined,
-            );
+            if (got === "pending") continue;
             if (got === "noRoom") {
                 // nothing further to make room from: the rest are further still
                 this.noRoom.set(row, Math.floor(planC));
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * `place`s `row`, built on the other thread if `elsewhere` and there is
+     * one: "pending" while it's still being built there.
+     */
+    private build(
+        row: string,
+        d: number,
+        planC: number,
+        playing: boolean,
+        elsewhere: boolean,
+    ): "in" | "failed" | "noRoom" | "pending" {
+        const { remote, pool } = this.deps;
+        const build = remote && elsewhere ? remote(row) : null;
+        if (build?.state === "pending") return "pending";
+        if (build?.state === "failed") {
+            this.failed.add(row);
+            this.noRoom.delete(row);
+            return "failed";
+        }
+        return this.place(
+            row,
+            d,
+            planC,
+            playing,
+            null,
+            build?.state === "ready"
+                ? () => pool.putRows(row, build.frames, build.rows)
+                : undefined,
+        );
+    }
+
+    /**
+     * Builds the change nearest plan count `planC` still to build anywhere
+     * in the show, for a paused scene with nothing left to `step`: false
+     * when there's none left, no room, or an export builds its own. It only
+     * makes room from rows no change plays any more (an edit took them out).
+     * With `remote`, as `step`: false while none is back.
+     */
+    stepRest(planC: number): boolean {
+        if (this.exporting) return false;
+        const { index, pool } = this.deps;
+        // paused, only a row no change plays is infinitely far
+        if (this.roomWithin(planC, false) !== Infinity) return false;
+        const at = Math.floor(planC);
+        const left = [...index.byRow.keys()]
+            .filter(
+                (row) =>
+                    !pool.has(row) &&
+                    !this.failed.has(row) &&
+                    this.noRoom.get(row) !== at,
+            )
+            .map((row) => ({ row, d: this.distance(row, planC, false) }))
+            .sort((a, b) => a.d - b.d);
+        for (const { row } of left) {
+            // further than any change the show plays: only unused rows make room
+            const d = Number.MAX_VALUE;
+            const got = this.build(row, d, planC, false, true);
+            if (got === "pending") continue;
+            if (got === "noRoom") {
+                this.noRoom.set(row, at);
                 return false;
             }
             return true;
