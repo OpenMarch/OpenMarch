@@ -48,6 +48,8 @@ export const TEMPO_MODE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "launchLoadFileDialogue",
     "launchNewFileDialogue",
     "showShortcuts",
+    // the version in the title bar
+    "showWhatsNew",
     // tempo mode's own Add music and Import buttons run this
     "launchInsertAudioFileDialogue",
 ]);

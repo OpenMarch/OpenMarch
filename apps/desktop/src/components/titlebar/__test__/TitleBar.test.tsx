@@ -6,6 +6,7 @@ import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import TitleBar from "../TitleBar";
 import type { UpdateState } from "@/global/updates";
+import { version } from "../../../../package.json";
 
 // The file buttons need the database; these tests are about the bar's layout
 vi.mock("../FileControls", () => ({ default: () => null }));
@@ -134,6 +135,27 @@ describe("TitleBar", () => {
         renderBar();
         await vi.waitFor(() => expect(updates.getState).toHaveBeenCalled());
         expect(screen.queryByTestId("update-pill")).not.toBeInTheDocument();
+    });
+
+    it("main variant's version is a button for What's new where the app updates itself", async () => {
+        updaterWith(availableState);
+        renderBar();
+        expect(
+            await screen.findByRole("button", {
+                name: `What's new in OpenMarch ${version}`,
+            }),
+        ).toHaveTextContent(version);
+    });
+
+    it("main variant's version is plain text where it doesn't", async () => {
+        const updates = updaterWith({
+            ...availableState,
+            phase: { kind: "unsupported", reason: "development" },
+        });
+        renderBar();
+        await vi.waitFor(() => expect(updates.getState).toHaveBeenCalled());
+        await screen.findByText("Halftime.dots");
+        expect(screen.getByText(version).closest("button")).toBeNull();
     });
 
     it("touch mode gives the middle to the toolbar's slot instead of the show's name", async () => {

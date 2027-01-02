@@ -45,6 +45,7 @@ const PREVIEW_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "fieldZoomReset",
     "openSettings",
     "checkForUpdates",
+    "showWhatsNew",
     "openView3d",
     "showShortcuts",
     "openCommandPalette",

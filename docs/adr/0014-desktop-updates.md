@@ -74,6 +74,11 @@ rollback system, and most of its benefit comes from making updates visible, not 
   text out of it (`releaseNoteSections`). "What's new" still opens the full release page. How to
   write notes that read well there: `docs/releases/beta.md`. The nightly feed has no notes, so
   its popover has no list.
+- The renderer keeps the found update's notes in its local storage (`src/updates/whatsNew.ts`) and
+  shows them once, under the title bar's version, on the first launch after it installs (#782).
+  The version is a button that shows them again, or opens the release page when it has none. The
+  "OpenMarch updated" toast stays for a new version with no saved notes (the web editor, Snap,
+  nightlies, an update installed by hand).
 - A nightly build's files carry its version in their names (except the Linux AppImage, which
   keeps one name so an update replaces it in place instead of renaming the file launchers point
   at), so a download that starts while the

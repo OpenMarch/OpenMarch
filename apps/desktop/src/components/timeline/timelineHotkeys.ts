@@ -4,6 +4,9 @@
  * rules for the shortcut dispatcher (`shortcuts/ShortcutDispatcher.tsx`).
  */
 
+/** On a popover that opened by itself and leaves the keys with the editor (What's new, #782) */
+export const TAKES_NO_KEYS_ATTRIBUTE = "data-takes-no-keys";
+
 /**
  * A popover, menu or dialog is open: its keys (Esc above all) are its own, and nothing else's.
  * Tooltips share Radix's popper wrapper but take no keys, so a hovered tooltip doesn't count.
@@ -11,7 +14,12 @@
 export const overlayOpen = () =>
     Array.from(
         document.querySelectorAll("[data-radix-popper-content-wrapper]"),
-    ).some((wrapper) => wrapper.querySelector('[role="tooltip"]') === null) ||
+    ).some(
+        (wrapper) =>
+            wrapper.querySelector(
+                `[role="tooltip"], [${TAKES_NO_KEYS_ATTRIBUTE}]`,
+            ) === null,
+    ) ||
     document.querySelector(
         '[role="menu"], [role="dialog"][data-state="open"], [role="alertdialog"]',
     ) !== null;
