@@ -57,10 +57,22 @@ const item = (template: Template, menuLabel: string, label: string) =>
 
 const mac = (
     options: Partial<Parameters<typeof applicationMenuTemplate>[0]> = {},
-) => applicationMenuTemplate({ basic: false, isMacOS: true, ...options });
+) =>
+    applicationMenuTemplate({
+        basic: false,
+        editorHasKeys: true,
+        isMacOS: true,
+        ...options,
+    });
 const other = (
     options: Partial<Parameters<typeof applicationMenuTemplate>[0]> = {},
-) => applicationMenuTemplate({ basic: false, isMacOS: false, ...options });
+) =>
+    applicationMenuTemplate({
+        basic: false,
+        editorHasKeys: true,
+        isMacOS: false,
+        ...options,
+    });
 
 describe("the application menu", () => {
     it("closes with Cmd+W / Ctrl+W from File on every system", () => {
@@ -73,6 +85,7 @@ describe("the application menu", () => {
     it("greys out Close whenever it would do nothing, asking each time", () => {
         let enabled = false;
         const close = buildApplicationMenu({
+            editorHasKeys: true,
             closeEnabled: () => enabled,
         }).getMenuItemById(FILE_CLOSE_ID);
         expect(close?.label).toBe("Close");
@@ -84,6 +97,7 @@ describe("the application menu", () => {
     it("greys out Reload while it would delete a new show, asking each time", () => {
         let enabled = false;
         const reload = buildApplicationMenu({
+            editorHasKeys: true,
             reloadEnabled: () => enabled,
         }).getMenuItemById(VIEW_RELOAD_ID);
         expect(reload?.label).toBe("Reload");

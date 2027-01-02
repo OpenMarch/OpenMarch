@@ -3,9 +3,12 @@ import {
     MENU_ACTION_CHANNEL,
     MENU_CHECKED_CHANNEL,
     MENU_HISTORY_CHANNEL,
+    MENU_SHORTCUTS_CHANNEL,
     parseMenuChecked,
     parseMenuHistory,
+    parseMenuShortcuts,
     type MenuHistoryLabels,
+    type MenuShortcuts,
 } from "../../src/global/menuActions";
 import {
     app,
@@ -108,6 +111,7 @@ import {
     isSettingsWindowContents,
     openSettingsWindow,
 } from "./settings-window";
+import { singleDialog } from "./singleDialog";
 import { createSettingsGate } from "./settingsGate";
 import {
     AGENTS_TURN_OFF_CHANNEL,
@@ -1331,6 +1335,8 @@ app.on("window-all-closed", async () => {
     if (startingUp) return;
     win = null;
     if (process.platform !== "darwin") app.quit();
+    // No editor to run Open's and New's keys: the menu registers them
+    else followKeyFocus();
 });
 
 /** Opens a show asked for from outside the app: a double-click on its file */
@@ -1458,6 +1464,14 @@ let applicationMenu: Menu | null = null;
 let menuChecked: Record<string, boolean> = {};
 /** What Undo and Redo would do, as the editor last said (`MENU_HISTORY_CHANNEL`) */
 let menuHistory: MenuHistoryLabels = { undo: null, redo: null };
+/** Each menu item's key as the user has it, as the editor last said (`MENU_SHORTCUTS_CHANNEL`) */
+let menuShortcuts: MenuShortcuts = {};
+/**
+ * The editor window is the focused one, so its shortcut registry runs Open's and New's keys and
+ * the menu only shows them. Any other time (the Settings or 3D View window in front, or no window
+ * at all) the menu registers them, so they fire once wherever they work (ADR 0003, fork #1494).
+ */
+let editorHasKeys = false;
 /**
  * File ▸ Open Recent's shows, read again only when the list changes: the menu is built after every
  * edit (Undo's name), and reading the list checks each file on disk.
@@ -1470,6 +1484,8 @@ function showApplicationMenu() {
         saveNow: showsSaveNow(workingCopies),
         checked: menuChecked,
         history: menuHistory,
+        shortcuts: menuShortcuts,
+        editorHasKeys,
         recentFiles: (menuRecentFiles ??= getRecentFiles()),
         closeEnabled: () =>
             closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
@@ -1480,6 +1496,30 @@ function showApplicationMenu() {
     });
     Menu.setApplicationMenu(applicationMenu);
 }
+
+/** Builds the menu again when the editor window gains or loses the keys (`editorHasKeys`) */
+function followKeyFocus() {
+    const next =
+        !!win && !win.isDestroyed() && BrowserWindow.getFocusedWindow() === win;
+    if (next === editorHasKeys) return;
+    editorHasKeys = next;
+    showApplicationMenu();
+}
+app.on("browser-window-focus", followKeyFocus);
+app.on("browser-window-blur", followKeyFocus);
+
+// The editor sends each menu item's key as the user has it (fork #1494); the menu is built again
+// when one changes. The registry still owns the keys, so items only show them, except Open's and
+// New's, which the menu registers while the editor isn't focused (`editorHasKeys`).
+ipcMain.on(MENU_SHORTCUTS_CHANNEL, (event, payload: unknown) => {
+    if (!win || event.sender !== win.webContents) return;
+    const next = parseMenuShortcuts(payload);
+    if (!next) return;
+    const merged = { ...menuShortcuts, ...next };
+    if (JSON.stringify(merged) === JSON.stringify(menuShortcuts)) return;
+    menuShortcuts = merged;
+    showApplicationMenu();
+});
 
 // File ▸ Open Recent follows the recent shows
 onRecentFilesChange(() => {
@@ -1889,10 +1929,15 @@ export async function requestNewShowFromMenu() {
     return 200;
 }
 
+// A held Open or New key can reach main again while its dialog is up
+const newShowDialog = singleDialog();
+const openShowDialog = singleDialog();
+
 export async function newFile() {
     console.log("newFile");
 
-    if (!win) return -1;
+    const parent = win;
+    if (!parent) return -1;
 
     let filePath: string | undefined;
 
@@ -1907,19 +1952,22 @@ export async function newFile() {
         );
         filePath = process.env.PLAYWRIGHT_NEW_FILE_PATH;
     } else {
-        const dialogResult = await dialog.showSaveDialog(win, {
-            buttonLabel: t("fileDialog.newShow.button"),
-            defaultPath: dialogDefaultPath({
-                nearFile: DatabaseServices.getDbPath(),
+        const dialogResult = await newShowDialog(parent, () =>
+            dialog.showSaveDialog(parent, {
+                buttonLabel: t("fileDialog.newShow.button"),
+                defaultPath: dialogDefaultPath({
+                    nearFile: DatabaseServices.getDbPath(),
+                }),
+                filters: [
+                    {
+                        name: t("fileDialog.filters.openMarchFile"),
+                        extensions: ["dots"],
+                    },
+                ],
             }),
-            filters: [
-                {
-                    name: t("fileDialog.filters.openMarchFile"),
-                    extensions: ["dots"],
-                },
-            ],
-        });
-        if (dialogResult.canceled || !dialogResult.filePath) return;
+        );
+        if (!dialogResult || dialogResult.canceled || !dialogResult.filePath)
+            return;
         filePath = dialogResult.filePath;
         rememberDialogFolder(filePath);
     }
@@ -2032,18 +2080,20 @@ const showFileDialogFilters = (): Electron.FileFilter[] => [
 export async function loadDatabaseFile() {
     console.log("loadDatabaseFile");
 
-    if (!win) return -1;
+    const parent = win;
+    if (!parent) return -1;
 
     // If there is no previous path, open a dialog
-    dialog
-        .showOpenDialog(win, {
+    openShowDialog(parent, () =>
+        dialog.showOpenDialog(parent, {
             defaultPath: dialogDefaultPath({
                 nearFile: DatabaseServices.getDbPath(),
             }),
             filters: showFileDialogFilters(),
-        })
+        }),
+    )
         .then(async (path) => {
-            if (path.canceled) return -1;
+            if (!path || path.canceled) return -1;
             rememberDialogFolder(path.filePaths[0]);
 
             // setActiveDb saves the path once the file opens; a page-era file only asks first.
