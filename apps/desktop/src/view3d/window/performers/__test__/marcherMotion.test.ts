@@ -1335,3 +1335,42 @@ describe("playing a built direction change (fork #1682)", () => {
         expect(ready.m.stats).toEqual({ built: 1, snapped: 0, failed: 0 });
     });
 });
+
+it("keeps backward travel fixed through a facing snap in either seek order", () => {
+    const positions = new Float64Array(18);
+    for (let k = 0; k <= 8; k++) positions[2 * k] = -10 - k * 0.762;
+    const plan = planMarcher({
+        manifest,
+        heightClass: 1,
+        positions,
+        heading: Float64Array.from({ length: 9 }, (_, k) =>
+            k <= 4 ? Math.PI / 2 : 0,
+        ),
+        turnSpan: new Float64Array(9).fill(0.4),
+        bpm: new Float64Array(8).fill(120),
+    });
+    const rows = Object.fromEntries(
+        plan.events
+            .flatMap(eventRows)
+            .filter(Boolean)
+            .map((name, row) => [name, { row, frames: 60, counts: 2 }]),
+    );
+    let play: MarcherClip;
+    const motion = new MarcherMotion([plan], manifest, {
+        bake: { rows },
+        setClip(_slot: number, clip: MarcherClip) {
+            play = clip;
+        },
+    } as unknown as MarcherBodies);
+    const sample = (c: number) => {
+        const xz = Float32Array.of(-10 - c * 0.762, 0);
+        const headings = new Float32Array(1);
+        motion.update(c - STEP_AHEAD, xz, Uint8Array.of(1), headings);
+        expect(typeof play.legYaw).toBe("number");
+        expect(headings[0] + Number(play.legYaw)).toBeCloseTo(Math.PI / 2, 6);
+        return { xz, headings, play };
+    };
+    const counts = [3.9, 4, 4.5, 4.7, 4.8, 4.95, 5.1];
+    const forward = counts.map(sample);
+    expect(counts.reverse().map(sample)).toEqual(forward.reverse());
+});

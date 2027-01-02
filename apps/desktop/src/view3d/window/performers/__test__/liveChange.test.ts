@@ -94,6 +94,12 @@ const made = (live: LiveChanges, r: LiveChangeRequest, mirrored = false) => {
 describe("a live change's body", async () => {
     const { live, entry } = await setup();
 
+    it("reads the landing ankle along each loop's travel", () => {
+        expect(live.landingReach("slideL6to5")).toBeCloseTo(0.3305, 3);
+        expect(live.landingReach("6to5")).toBeCloseTo(0.3305, 3);
+        expect(live.landingReach("back6to5")).toBeCloseTo(0.381, 3);
+    });
+
     it("goes straight from its place at the start to its place at the end", () => {
         const got = made(live, request("8to5", "crabL090_8to5", 1));
         const { root_x: x, root_z: z } = entry(got.name);

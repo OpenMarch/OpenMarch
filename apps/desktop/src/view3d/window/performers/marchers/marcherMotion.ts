@@ -95,6 +95,7 @@ export interface ShowPlans {
         crabs: readonly boolean[] | null;
         directionChange: DirectionChange | readonly DirectionChange[] | null;
         deferTurns: boolean;
+        landingReach?: PlanInput["landingReach"];
     };
 }
 
@@ -303,6 +304,7 @@ export function planShow(
     deferTurns = false,
     /** Optional pre-sampled drill boundaries (`sampleDrill`) to avoid sampling twice. */
     preSampled?: (Float64Array | null)[],
+    landingReach?: PlanInput["landingReach"],
 ): ShowPlans {
     const t0 = performance.now();
     // A drill edit usually moves a few marchers; a live-change replan or cue
@@ -324,6 +326,7 @@ export function planShow(
         !!prev &&
         prev.manifest === manifest &&
         prev.deferTurns === deferTurns &&
+        prev.landingReach === landingReach &&
         prev.cues === cues &&
         prev.dotMode === dotMode &&
         prev.directionChange === directionChange &&
@@ -399,6 +402,7 @@ export function planShow(
             bpm: clock.bpm,
             liveChange,
             deferTurns,
+            landingReach,
         });
         if (plan.needsTurns) needsTurns = true;
         return plan;
@@ -422,6 +426,7 @@ export function planShow(
             crabs,
             directionChange,
             deferTurns,
+            landingReach,
         },
     };
 }
@@ -658,6 +663,13 @@ export class MarcherMotion {
             STEP_AHEAD,
         );
         if (!play) return; // not baked yet (the bake set is catching up)
+        const event = plan.events[index];
+        if (event.followTravel && typeof event.legYaw === "number") {
+            // The loop was picked relative to the landing heading.
+            // Cancel just the remaining turn of the whole instance.
+            play.legYaw =
+                event.legYaw + (event.heading - headingAt(plan, planCount));
+        }
         this.bodies.setClip(slot, play);
     }
 
@@ -728,6 +740,7 @@ export class MarcherMotion {
             } else if (
                 index !== this.cursor[i] ||
                 plan.events[index].kind === "crossfade" ||
+                plan.events[index].followTravel ||
                 plan.events[index].handoff
             ) {
                 this.apply(i, plan, index, planCount);
