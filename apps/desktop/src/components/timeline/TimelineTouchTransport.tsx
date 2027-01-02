@@ -59,6 +59,7 @@ import {
     TimelineSpeedButton,
 } from "./TimelineControls";
 import { TimelineTouchZoom } from "./TimelineTouchZoom";
+import { keepFocus } from "./keepFocus";
 import { playGuideRows, playOnlyGuide } from "./TransportButtons";
 import { touchPlayVariants } from "./touchPlayMenu";
 import { START_INK } from "./startFlagInk";
@@ -106,6 +107,7 @@ export function TimelineTouchTransport({
             aria-label={t("timeline.transport.label")}
             data-testid="timeline-transport"
             data-touch-transport=""
+            onMouseDown={keepFocus}
             // Room at the end for the Inspector's edge tab (`InspectorDock`), whose finger-sized hit
             // area reaches over the timeline's right edge and would otherwise cover the "…"
             className="border-stroke flex h-52 min-w-0 shrink-0 items-center gap-4 border-b pr-40 pl-4"
@@ -227,9 +229,9 @@ function TouchPlayButton({
                     data-testid="timeline-play-menu"
                     // Focus stays off the menu, so a keyboard's Space still plays
                     onOpenAutoFocus={(event) => event.preventDefault()}
-                    // The finger lifting off Play focuses it, which isn't leaving the menu; a press
-                    // outside still closes it
+                    // Nor does focus moving elsewhere close it; a press outside still does
                     onFocusOutside={(event) => event.preventDefault()}
+                    onMouseDown={keepFocus}
                     // Over the field's touch pill, which sits right above the row
                     className={twMerge(MENU_CONTENT_CLASS, "z-[100] min-w-256")}
                 >
@@ -355,6 +357,14 @@ function TouchTransportMore({
                     data-testid="timeline-touch-more-panel"
                     aria-label={t("timeline.transport.more")}
                     onOpenAutoFocus={(event) => event.preventDefault()}
+                    // Closing it leaves the focus where it still is, such as in the page notes. The
+                    // "…" gets it when it was in the panel, or nowhere
+                    onCloseAutoFocus={(event) => {
+                        const focused = document.activeElement;
+                        if (focused && focused !== document.body)
+                            event.preventDefault();
+                    }}
+                    onMouseDown={keepFocus}
                     className={clsx(
                         POPOVER_CLASS,
                         // Scrolls on a short screen (a phone-sized window, a tablet with its

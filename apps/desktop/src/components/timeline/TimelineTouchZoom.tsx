@@ -1,6 +1,7 @@
 import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
 import ActionButton from "@/shortcuts/ActionButton";
+import { keepFocus } from "./keepFocus";
 
 const BUTTON_CLASS =
     "rounded-4 text-text flex size-44 touch-none items-center justify-center select-none enabled:active:bg-fg-2";
@@ -23,6 +24,7 @@ export function TimelineTouchZoom({
     return (
         <div
             data-testid="timeline-touch-zoom"
+            onMouseDown={keepFocus}
             className={clsx(
                 inline
                     ? "flex shrink-0 items-center gap-2"
