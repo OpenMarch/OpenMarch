@@ -8,7 +8,7 @@ import {
     getFieldPropertiesInTransaction,
 } from "../fieldEdits";
 import { getCurrentUndoGroup, performUndo, performRedo } from "../history";
-import { runFieldEdit } from "@/field/edits";
+import { fieldGeometry, runFieldEdit } from "@/field/edits";
 
 describeDbTests("fieldEdits", (it) => {
     const testWithHistory = getTestWithHistory(it, [
@@ -54,6 +54,51 @@ describeDbTests("fieldEdits", (it) => {
                 await expectNumberOfChanges.test(db, 1, databaseState);
 
                 // One undo takes the whole edit back
+                await performUndo(db);
+                const undone = await getFieldPropertiesInTransaction({
+                    tx: db,
+                });
+                expect(JSON.stringify(undone)).toBe(JSON.stringify(before));
+                await performRedo(db);
+            },
+        );
+
+        testWithHistory(
+            "a typed width moves the outer lines in with their names, and one undo restores the field",
+            async ({ db, expectNumberOfChanges }) => {
+                const before = await getFieldPropertiesInTransaction({
+                    tx: db,
+                });
+                const databaseState =
+                    await expectNumberOfChanges.getDatabaseState(db);
+                const outer = (fp: typeof before) =>
+                    [...fp.xCheckpoints]
+                        .sort(
+                            (a, b) =>
+                                a.stepsFromCenterFront - b.stepsFromCenterFront,
+                        )
+                        .filter((_, i, all) => i === 0 || i === all.length - 1);
+                const width = fieldGeometry(before).widthSteps - 10;
+
+                const result = await applyFieldEdit({
+                    db,
+                    edit: { edit: "setFieldSize", args: { width } },
+                });
+                expect(result.diff.ok).toBe(true);
+                const after = await getFieldPropertiesInTransaction({
+                    tx: db,
+                });
+                expect(fieldGeometry(after).widthSteps).toBe(width);
+                expect(outer(after).map((c) => c.stepsFromCenterFront)).toEqual(
+                    [-width / 2, width / 2],
+                );
+                expect(
+                    outer(after).map((c) => [c.id, c.name, c.terseName]),
+                ).toEqual(
+                    outer(before).map((c) => [c.id, c.name, c.terseName]),
+                );
+                await expectNumberOfChanges.test(db, 1, databaseState);
+
                 await performUndo(db);
                 const undone = await getFieldPropertiesInTransaction({
                     tx: db,

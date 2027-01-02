@@ -14,6 +14,7 @@ const ISSUE_KEYS: Record<FieldEditIssueCode, string> = {
     "min-checkpoints": "fieldProperties.checkpoint.minimumRequired",
     "duplicate-id": "fieldEdits.issues.invalid",
     "duplicate-position": "fieldEdits.issues.duplicatePosition",
+    "size-inside-lines": "fieldEdits.issues.sizeInsideLines",
     "y-in-front": "fieldEdits.issues.yInFront",
     "invalid-step-size": "fieldEdits.issues.invalidStepSize",
     "center-locked": "fieldEdits.issues.centerLocked",
