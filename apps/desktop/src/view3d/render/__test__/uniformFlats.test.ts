@@ -32,22 +32,48 @@ function compile(material: THREE.Material) {
     return shader;
 }
 
-describe("withFlats", () => {
-    const params = {
-        layout,
-        body: "neutral-average",
-        lut: new THREE.DataTexture(),
-        atlas: new THREE.Texture(),
-        atlasRect: {
-            w: 68,
-            h: 61,
-            front: [0, -16] as const,
-            back: [34, -16] as const,
-            cape: null,
-            dpi: 16,
-        },
-    };
+const params = {
+    layout,
+    body: "neutral-average",
+    lut: new THREE.DataTexture(),
+    atlas: new THREE.Texture(),
+    atlasRect: {
+        w: 68,
+        h: 61,
+        front: [0, -16] as const,
+        back: [34, -16] as const,
+        cape: null,
+        dpi: 16,
+    },
+};
 
+describe("dark cloth's added light", () => {
+    it.each([
+        ["a plain look", () => createUniformMaterial(THREE)],
+        [
+            "a look in flats",
+            () => withFlats(THREE, createUniformMaterial(THREE), params),
+        ],
+    ])("reaches only cloth, by the scene's light, on %s", (_, material) => {
+        const fs = compile(material()).fragmentShader;
+        // jacket, sleeves, pants, hats and cape: not skin, shoes or gloves
+        const color = fs.slice(fs.indexOf("vec3 uniformColor() {"));
+        const cloth = color.indexOf(
+            "omCloth = (part >= 1 && part <= 3) || part == 7 || (part >= 10 && part <= 12);",
+        );
+        expect(cloth).toBeGreaterThan(color.indexOf("int part ="));
+        expect(cloth).toBeLessThan(color.indexOf("return uSkin;"));
+        // the lights have run, so it can read what they give
+        const main = fs.slice(fs.indexOf("void main()"));
+        const [before, after] = main.split("#include <lights_fragment_end>");
+        expect(before).not.toContain("totalEmissiveRadiance +=");
+        expect(after).toMatch(
+            /if \( omCloth \) \{[^}]*reflectedLight\.directDiffuse[^}]*totalEmissiveRadiance \+= scene \*/,
+        );
+    });
+});
+
+describe("withFlats", () => {
     it("mixes the art over the palette and draws the arm wedge and glove slivers as sleeve", () => {
         const shader = compile(
             withFlats(THREE, createUniformMaterial(THREE), params),
@@ -109,8 +135,8 @@ describe("withFlats", () => {
     it("leaves a look without flats on its own program", () => {
         const plain = createUniformMaterial(THREE);
         const flats = withFlats(THREE, createUniformMaterial(THREE), params);
-        expect(plain.customProgramCacheKey()).toBe("om-uniform-v1");
-        expect(flats.customProgramCacheKey()).toBe("om-uniform-v1|flats");
+        expect(plain.customProgramCacheKey()).toBe("om-uniform-v2");
+        expect(flats.customProgramCacheKey()).toBe("om-uniform-v2|flats");
         const fs = compile(plain).fragmentShader;
         expect(fs).not.toContain("omFlat");
         expect(fs).toContain("int part = int(vPart + 0.5);");

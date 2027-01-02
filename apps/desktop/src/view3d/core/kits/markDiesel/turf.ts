@@ -28,10 +28,10 @@ const NFL_RED = "#c8102e";
 
 /**
  * Mark Diesel's turf: FieldTurf-style synthetic grass, as in the reference
- * photos. Its green is a saturated yellow-green (hue about 70, saturation
- * about 0.7 in photos 1, 4, 6 and 10, against the shared turf's bluer 110),
- * not a lawn's; under this venue's lamps and exposure the base comes out
- * near `#b2c840`, as in the photos. The fibers' specular is dull
+ * photos, whose green is a yellow-green (hue about 70), not a lawn's. The
+ * photos' saturation (about 0.7) is toned down here to about 0.5: under this
+ * venue's lamps the matched color glared and performers were hard to see on
+ * it (owner, 2026-12-15). The fibers' specular is dull
  * (`TURF_SPECULAR`): a plain dielectric's grazing Fresnel washed the far
  * field out pale. The 5-yard rolls
  * are only a little apart in the paint: most of their light and dark comes
@@ -51,9 +51,9 @@ const NFL_RED = "#c8102e";
  * number positions stay the show's.
  */
 export const DIESEL_TURF: TurfColors = {
-    base: "#8b9b2c",
-    stripeDark: "#87972a",
-    stripeLight: "#8f9f2f",
+    base: "#66763a",
+    stripeDark: "#627238",
+    stripeLight: "#6b7b3e",
     surface: "synthetic",
     marks: {
         insetBorder: false,

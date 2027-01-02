@@ -144,8 +144,8 @@ const sunOffset = (x: number, y: number, z: number): Vector3Tuple => [
 /** The moon hangs low behind the far stand, right of the press box view. */
 const MOON_DIRECTION: Vector3Tuple = [0.52, 0.34, -0.78];
 
-/** Turf as the ground sees it from the field: a mid green. */
-const TURF_GROUND = 0x3f6b2e;
+/** Turf as the ground sees it from the field: `TURF.base` (`core/field/turfPlan.ts`). */
+const TURF_GROUND = 0x3a6238;
 
 const daySky: SkyLook = {
     mid: 0x8fbbe8,
