@@ -5,14 +5,12 @@ description: Ship a new public version of the OpenMarch desktop app and web edit
 
 # Release OpenMarch
 
-Ships what's on `main` as a full release: bump, test, notes, **owner's go**, tag, build, publish, check.
+Ships what's on `main` as a full release: inspect and confirm once with the owner, then bump, test, write notes, tag, build, verify the draft, publish, and check.
 
 Two steps can't be taken back:
 
 - **Pushing the tag** sends the Snap to every Linux user on `stable` as soon as it builds, before the GitHub release exists. Everything that could stop the release happens before the tag.
 - **Publishing** offers the update to every install.
-
-Stop once, before the tag, for the owner's go (step 5). Run everything else without asking, unless a step fails or finds something that should hold the release.
 
 `docs/releases/beta.md` explains who gets which updates, how to write notes and what to do when a build breaks. Read it before starting. For a beta (`0.3.0-beta.1`), follow that document instead of this one.
 
@@ -21,29 +19,38 @@ If `~/.claude/openmarch/release-testing/README.md` exists, read it too: it says 
 Set these in each command block; shell variables don't carry over:
 
 ```sh
-R=OpenMarch/OpenMarch; V=0.2.3; PREV=v0.2.2   # new version, last published tag
+R=OpenMarch/OpenMarch; V=<new-version>; PREV=<last-tag>   # e.g. 0.2.4 and v0.2.3
 ```
 
 Keep working files in one folder outside the repo, called `$WORK` below.
 
-## 1. See what would ship
+## 1. See what would ship and confirm with the owner
 
 ```sh
-git fetch origin --tags
+git fetch origin --tags --force
+OK=$(git rev-parse origin/main); echo "OK=$OK"
 gh api repos/$R/releases/latest --jq .tag_name                     # PREV
-git log $PREV..origin/main --oneline
-git diff --stat $PREV..origin/main -- apps/desktop/electron/database/migrations \
-  .github/workflows/desktop-release.yaml actions 'apps/desktop/electron-builder*'
+git log $PREV..$OK --oneline
+git diff --stat $PREV..$OK -- apps/desktop/electron/database/migrations \
+  .github/workflows/desktop-release.yaml actions 'apps/desktop/electron-builder*' \
+  pnpm-lock.yaml apps/desktop/package.json scripts/snap-channels.sh
 gh issue list -R $R --search '"next release" in:title,body' --state open
 gh api repos/$R/releases --jq '.[]|select(.draft)|.tag_name'       # leftover drafts
 ```
 
 - **Version:** use the one given. With none, take the next patch, even when it has new features (0.2.2 did). Go to a new minor only when asked.
-- **Issues marked for the next release** are part of the job. Do them in step 3 or list them in step 5.
+- **Issues marked for the next release** are part of the job. Complete them in step 3 unless the owner explicitly defers one here.
 - **Open bugs in anything new since `PREV`:** search for them. Each is either fixed first or listed under Known problems.
-- **Packaging, migration or workflow changes** need extra testing in step 3. The nightly builds neither the Snap nor the `.deb`, so a change to those is first built by the tag. Say so in step 5.
+- **Packaging, migration or workflow changes** need extra testing in step 3. The nightly builds neither the Snap nor the `.deb`: if packaging changed, try a local non-publishing Linux build before tagging; if that isn't possible, state explicitly in the confirmation that the first real Snap build goes straight to `stable`.
 
-Tell the owner in a line or two which version is starting and what's in it, then carry on.
+**Single approval gate:** stop here once and send a concise confirmation:
+
+- version `$V` and commit `$OK`
+- proposed bold update-dialog lines for the main changes
+- known bugs that would ship, risky changes (migrations, packaging, workflow, file-format), open "next release" issues, and standing test gaps (such as no real Intel Mac)
+- ask whether to release it
+
+Once the owner says yes, run steps 2 through 9 without pausing for another approval unless a gate fails or `$OK..$SHA` introduces a material change (step 5). That approval covers version `$V` and reruns of flaky build jobs only; a product fix or bumping to a new version number requires a new yes (stating whether a broken Snap is already live).
 
 ## 2. Bump the version
 
@@ -51,15 +58,11 @@ Open a pull request that changes only `version` in `apps/desktop/package.json`, 
 
 Work on steps 3 and 4 while the checks run.
 
-The merge commit is the release commit, `$SHA` below. Later commits on `main` aren't in this release.
-
-```sh
-git show $SHA:apps/desktop/package.json | grep '"version"'
-```
+The merge commit is the release commit, `$SHA` below. Later commits on `main` aren't in this release unless step 3 moves `$SHA` forward to match a tested nightly.
 
 ## 3. Test the nightly
 
-The nightly is signed like a release and holds the same code. Find the commit it was built from and check that nothing in the app differs from the release commit (the bump's branch, until it merges) except the version:
+The nightly is signed like a release and holds the same code. Find the commit it was built from and check that nothing in the app differs from `$SHA` (the bump's branch, until it merges) except the version:
 
 ```sh
 N=$(gh release view v0.0.0-nightly -R $R --json name --jq .name); echo "$N"
@@ -68,25 +71,27 @@ gh run list -R $R -w nightly.yaml -L 60 --json number,headSha \
 git diff --stat <nightly sha> $SHA -- apps/desktop packages pnpm-lock.yaml
 ```
 
-If more than the version differs, wait for a newer nightly. Each new nightly deletes the previous build's files, so download the older one first for the update test.
+- If the nightly is behind `$SHA`, wait for a newer nightly.
+- If commits landed on `main` after `$SHA` and the latest nightly is ahead of `$SHA`, move `$SHA` forward to that nightly's commit (it must be on `main`, carry version `$V`, and have every required check green) and run the `$OK..$SHA` check in step 5.
+- Each new nightly deletes the previous build's files, so download the older nightly first for the update test, and download the matching installers as soon as the target nightly publishes.
 
-On a real Windows and a real macOS machine:
+On a real Windows and a real macOS machine, verify every item with observed evidence (screenshots and opened exported files):
 
-1. Install it. The signature is valid and it opens.
+1. Install it. The signature/notarization is valid and it opens.
 2. Open a current show, and a 0.1.7 show (`apps/desktop/electron/database/__test__/v017-files/realistic.dots`). The old one converts and leaves a `.pre-conversion.dots` copy.
 3. Play with music, open the 3D View, export a drill chart PDF, coordinate sheets and a short video. Open the exported files; a "done" message isn't proof.
 4. Edit, quit, reopen: the edit is there.
 5. Update from an older nightly with the app's own **Update now**. It restarts on the new version with the show open.
-6. Try the riskiest new features in this release, and whatever step 1 turned up.
+6. Try the riskiest new features in this release, and complete every "next release" issue not deferred in step 1.
 
-Look at screenshots as you go. A failure that ships to users stops the release: report it and fix it on `main` first. The version number isn't spent until the tag is pushed, so the same number still works.
+Every item must **pass** on both platforms. An unavailable machine, a "not tested" item (outside standing gaps disclosed in step 1), or any failure that ships to users fails the gate and stops the release: report it and fix it on `main` first. The version number isn't spent until the tag is pushed, so the same number still works.
 
 ## 4. Write the notes
 
 Write `$WORK/notes.md`, starting from the last release's (`gh release view $PREV -R $R --json body --jq .body`):
 
 - One sentence on what the release brings, then `## New`, `## Changed`, `## Fixed`, `## Known problems` and `## Updating`. Leave out empty sections.
-- Read the pull requests, not just their titles, and check each claim against the app or the code. Leave out what users can't notice: tests, docs, refactors, and fixes to things that never shipped.
+- Read the pull requests, not just their titles, and check each claim against the app or the code. Have a fresh agent verify each claim in `$WORK/notes.md` against its PR. Leave out what users can't notice: tests, docs, refactors, and fixes to things that never shipped.
 - The app's update dialog shows only the bold start of each bullet under New, Changed and Fixed. Each has to make sense alone, say what's true now rather than what was broken, and stay under about 45 characters.
 - Use the app's own names for things. No pull request numbers.
 - Keep the `## Updating` section for people coming from 0.1.7. Add the last version to its "From" line.
@@ -95,19 +100,21 @@ Write `$WORK/notes.md`, starting from the last release's (`gh release view $PREV
 grep -oE '^- \*\*[^*]+\*\*' $WORK/notes.md | sed 's/^- \*\*//;s/\*\*$//' | awk '{print length($0), $0}' | sort -rn | head
 ```
 
-## 5. Get the owner's go
+Post the full notes as a non-blocking update before tagging so the owner can see what will appear in the update dialog without adding a second approval.
 
-Before the tag, check that the bump is merged, that `$SHA` is on `main` with its checks green, and that the tag is free (`git ls-remote --tags origin "v$V"` prints nothing).
+## 5. Pre-tag gate
 
-Then stop and send one short message:
+Before pushing the tag, verify every condition:
 
-- the version and what's in it, in a sentence
-- test results by platform, and what wasn't tested
-- known bugs that would ship
-- the full notes, or a link to them
-- your recommendation, ship or hold, with the reason
+- The bump pull request is squash-merged, `$SHA` is on `main` with every required check green, and `git show $SHA:apps/desktop/package.json | grep '"version"'` matches `$V`.
+- The tag is free (`git ls-remote --tags origin "v$V"` prints nothing).
+- **Delta since approval:** run `git log $OK..$SHA --oneline` and repeat step 1's risky-diff and open-bug checks on `$OK..$SHA`.
+  - Ordinary fixes: test them, add them to `$WORK/notes.md`, and continue.
+  - **Stop and ask again** if `$OK..$SHA` adds a migration, packaging, release-workflow or file-format change, a major new feature, or a new known bug that would ship.
+- Every step 3 check passed with observed evidence on both Windows and macOS (no missing platform, no "not tested" item beyond disclosed standing gaps, no nightly signature/notarization failure), and every "next release" issue is done or was deferred in step 1.
+- `$WORK/notes.md` is verified by a fresh agent and its bold-lead lengths are checked.
 
-End by asking whether to tag and publish. That go covers steps 6 to 8. Ask again only if something new turns up.
+If every gate passes, continue straight to step 6. If any gate fails, stop and report what failed or changed, platform results (and what wasn't tested), known bugs that would ship, and a ship/hold recommendation.
 
 ## 6. Tag and build
 
@@ -116,9 +123,9 @@ git tag v$V $SHA && git push origin refs/tags/v$V
 gh run list -R $R -w desktop-release.yaml -L 1
 ```
 
-Never push any other tag: GitHub's release feed lists bare tags, and beta installs would try to update from one. Never move or reuse a tag once it's pushed. If the build is broken in a way a rerun can't fix, fix `main` and ship the next number.
+Never push any other tag: GitHub's release feed lists bare tags, and beta installs would try to update from one. Never move or reuse a tag once it's pushed.
 
-The build takes 20 to 30 minutes. Wait in the background. If a job fails, see "When something goes wrong" in `docs/releases/beta.md`.
+The build takes 20 to 30 minutes. Wait in the background. If a job fails on a flaky step or signing/notarization issue, see "When something goes wrong" in `docs/releases/beta.md`. Rerunning flaky jobs is covered by step 1's approval; if the build needs a code fix or the next version number, stop and get a new yes (stating whether the broken Snap is already live on `stable`).
 
 ## 7. Check the draft, then publish
 
@@ -138,7 +145,7 @@ scripts/prerelease-update-feed.sh $WORK/feeds $WORK/out latest
 gh release upload v$V -R $R $WORK/out/*.yml --clobber
 ```
 
-Now there are 23 files. Then test the real update before anyone else gets it: install `$PREV` on Windows, point it at a local copy of the draft's files, and press **Update now**. It should restart on `$V` with the show open.
+Now there are 23 files. Then test the real update before anyone else gets it: install `$PREV` on Windows, point it at a local copy of the draft's files, and press **Update now**. It must restart on `$V` with a valid signature and the show open. **If this draft update test fails, do not publish**—stop and report it.
 
 Publishing resets the `website` branch to `$SHA`. List the website changes published early that this release doesn't have, because they merged after `$SHA`:
 
