@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useTranslate } from "@tolgee/react";
+import { useIsPlaying } from "@/context/IsPlayingContext";
 import { isSnapOn, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useUpdateSelectedMarchersOnSelectedPage } from "@/hooks/queries";
 import { NUDGE_ACTION_IDS, type NudgeArgs } from "../definitions";
@@ -16,6 +17,7 @@ export function useNudgeActionHandlers() {
         selectedMarchers,
     } = useEditorReadiness();
     const hasSelection = selectedMarchers.length > 0;
+    const isPlaying = useIsPlaying()?.isPlaying ?? false;
     const coordinateRounding = useUiSettingsStore(
         (s) => s.uiSettings.coordinateRounding,
     );
@@ -57,12 +59,15 @@ export function useNudgeActionHandlers() {
                 });
         },
         // With nothing selected a nudge key does nothing, as in other editors; the palette says
-        // why beside its greyed-out entries
+        // why beside its greyed-out entries. Nor while the show plays (#1550, owner decision),
+        // as holds, cues, paths and splits: pause first
         {
-            enabled: ready && hasSelection,
-            disabledReason: ready
-                ? t("actions.shape.noMarchersSelected")
-                : undefined,
+            enabled: ready && hasSelection && !isPlaying,
+            disabledReason: !ready
+                ? undefined
+                : isPlaying
+                  ? t("actions.movement.paused")
+                  : t("actions.shape.noMarchersSelected"),
         },
     );
 }

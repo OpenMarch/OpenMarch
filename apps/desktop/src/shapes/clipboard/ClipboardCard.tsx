@@ -1,11 +1,12 @@
 import type React from "react";
-import { useMemo } from "react";
+import { cloneElement, useMemo, type ReactElement } from "react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { getButtonClassName, SegmentedTextSwitch } from "@openmarch/ui";
 import { CaretDownIcon, WarningIcon } from "@phosphor-icons/react";
 import ActionButton from "@/shortcuts/ActionButton";
 import { runAction } from "@/shortcuts/registry";
+import { useActionReason } from "@/shortcuts/useActionReason";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useQuery } from "@tanstack/react-query";
@@ -97,6 +98,15 @@ export function ClipboardCard({
     const { picture, pasteAs, copied, summary, fit, name, drawnCount } = view;
     // While a paste is open, its three ways are one switch with its own picked (owner 2026-11-25)
     const pasteMode = useOpenPasteMode();
+    // Switching waits while the show plays: greyed, and the card's line says to pause
+    const switchReason = useActionReason("pasteAsPositions");
+    const switchOff = copied.type === "shape" && switchReason !== null;
+    // Not `disabled`, which would drop the keyboard focus out of the card as the show starts:
+    // the action refuses the press
+    const greyed = (item: ReactElement) =>
+        cloneElement(item as ReactElement<React.AriaAttributes>, {
+            "aria-disabled": switchOff || undefined,
+        });
     return (
         <section
             data-testid="clipboard-section"
@@ -145,6 +155,9 @@ export function ClipboardCard({
                     <SegmentedTextSwitch
                         ariaLabel={t("shapes.clipboard.pasteAs")}
                         testId="clipboard-paste-as"
+                        itemClassName={
+                            switchOff ? "cursor-not-allowed opacity-60" : ""
+                        }
                         selected={pasteAs}
                         // Through the action, as the palette's Paste as positions does
                         setSelected={(value) => {
@@ -155,11 +168,13 @@ export function ClipboardCard({
                             {
                                 value: "shape",
                                 label: t("shapes.clipboard.asShape"),
+                                wrap: greyed,
                                 testId: "clipboard-paste-as-shape",
                             },
                             {
                                 value: "positions",
                                 label: t("shapes.clipboard.positions"),
+                                wrap: greyed,
                                 testId: "clipboard-paste-as-positions",
                             },
                         ]}
@@ -199,7 +214,15 @@ export function ClipboardCard({
                 how many it takes (Clear is the chip's X). Room for two lines, so the buttons
                 above it don't move as the selection changes (sims, 2026-11-16) */}
             <div className="min-h-32">
-                <FitLine fit={fit} summary={summary} />
+                {/* Always here, so a screen reader says the reason when it comes */}
+                <p
+                    role="status"
+                    className="text-sub text-text-subtitle"
+                    data-testid="clipboard-switch-reason"
+                >
+                    {switchOff && switchReason}
+                </p>
+                {!switchOff && <FitLine fit={fit} summary={summary} />}
             </div>
         </section>
     );

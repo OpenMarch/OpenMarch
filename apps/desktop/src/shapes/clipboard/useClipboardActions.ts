@@ -1,4 +1,5 @@
 import tolgee from "@/global/singletons/Tolgee";
+import { useIsPlaying } from "@/context/IsPlayingContext";
 import {
     useActionHandler,
     useActionHandlerGroup,
@@ -30,6 +31,10 @@ import { pictureSummary } from "./picture";
  *
  * While a paste is open and showing, the three pastes switch it to their mode instead (owner
  * 2026-11-25): Ctrl/Cmd+V starts pasting, and any paste's key or button picks how.
+ *
+ * The pastes are off while the show plays (#1550, owner decision), as holds, cues, paths and
+ * splits are: pause first. A paste opened before playing waits out of sight until it stops (#416)
+ * and comes back as it was; only a new one is refused.
  */
 export function useClipboardActions(): void {
     const { ready, selectedEditable } = useEditorReadiness();
@@ -63,6 +68,7 @@ export function useClipboardActions(): void {
     // The open paste's mode, while it's showing
     const openMode = useOpenPasteMode();
     const pasting = ready && shapeShown && openMode !== null && copied;
+    const isPlaying = useIsPlaying()?.isPlaying ?? false;
     useActionHandlerGroup(
         ["pasteFormation", "pasteFormationInPlace", "pasteMirrored"],
         (id) => {
@@ -76,23 +82,28 @@ export function useClipboardActions(): void {
             });
         },
         {
-            enabled: (selected && copied) || pasting,
+            enabled: !isPlaying && ((selected && copied) || pasting),
             ignoreRepeat: true,
             disabledReason: () =>
                 !ready
                     ? undefined
-                    : (openShape() ??
-                      (!copied
-                          ? tolgee.t(
-                                "shapes.clipboard.reasonNothingCopied",
-                                "Copy marchers first",
-                            )
-                          : noSelection
+                    : isPlaying
+                      ? tolgee.t(
+                            "shapes.clipboard.reasonPlaying",
+                            "Pause to paste",
+                        )
+                      : (openShape() ??
+                        (!copied
                             ? tolgee.t(
-                                  "shapes.clipboard.reasonSelectToPaste",
-                                  "Select the marchers to paste onto",
+                                  "shapes.clipboard.reasonNothingCopied",
+                                  "Copy marchers first",
                               )
-                            : undefined)),
+                            : noSelection
+                              ? tolgee.t(
+                                    "shapes.clipboard.reasonSelectToPaste",
+                                    "Select the marchers to paste onto",
+                                )
+                              : undefined)),
         },
     );
     // Empty the clipboard (the Clipboard card's Clear)
@@ -121,22 +132,28 @@ export function useClipboardActions(): void {
             reopenPaste();
         },
         {
-            enabled: ready && shapeCopied,
+            // Switching reopens an open paste, which waits like any other paste
+            enabled: ready && shapeCopied && !isPlaying,
             ignoreRepeat: true,
             disabledReason: () =>
                 !ready
                     ? undefined
-                    : !picture
+                    : isPlaying
                       ? tolgee.t(
-                            "shapes.clipboard.reasonNothingCopied",
-                            "Copy marchers first",
+                            "shapes.clipboard.reasonPlaying",
+                            "Pause to paste",
                         )
-                      : !shapeCopied
+                      : !picture
                         ? tolgee.t(
-                              "shapes.clipboard.reasonNotAShape",
-                              "Copy a whole shape first",
+                              "shapes.clipboard.reasonNothingCopied",
+                              "Copy marchers first",
                           )
-                        : undefined,
+                        : !shapeCopied
+                          ? tolgee.t(
+                                "shapes.clipboard.reasonNotAShape",
+                                "Copy a whole shape first",
+                            )
+                          : undefined,
             // Names what it does now: the way back once positions are picked
             label: asPositions
                 ? tolgee.t("actions.edit.pasteAsShape")
