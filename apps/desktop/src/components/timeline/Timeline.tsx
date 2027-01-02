@@ -55,6 +55,7 @@ import type {
 import type {
     TimelineActivitySpan,
     TimelineBasicPoint,
+    TimelineAddPageAfterLast,
     TimelineAppendAtPlayhead,
     TimelineBeatRange,
     TimelineNavigation,
@@ -241,6 +242,8 @@ export interface TimelineProps {
     readonly onSetPageSubset?: (pageId: number, subset: boolean) => void;
     /** **+ Add N-Count Page** at the paused playhead past the last page */
     readonly appendAtPlayhead?: TimelineAppendAtPlayhead;
+    /** The **+** after the last page, always there while the timeline can be edited */
+    readonly addPageAfterLast?: TimelineAddPageAfterLast;
     /** The beats Fit fits (rule 7, where playback stops), in spec beats; without it, every beat */
     readonly fitBeat?: number;
     /** `fitBeat` may still grow: the music is being read */
@@ -466,6 +469,7 @@ const READ_ONLY_EDITS = {
     onAddSubsetPage: undefined,
     addPageNames: undefined,
     appendAtPlayhead: undefined,
+    addPageAfterLast: undefined,
     pageFlagMove: undefined,
     onOpenRange: undefined,
     onTimelineRangeCommit: undefined,
@@ -1085,6 +1089,7 @@ export function Timeline(props: TimelineProps) {
         addPageNames: props.addPageNames,
         pageFlagMove,
         appendAtPlayhead: props.appendAtPlayhead,
+        addPageAfterLast: props.addPageAfterLast,
         fitBeatCount:
             props.fitBeat === undefined
                 ? undefined

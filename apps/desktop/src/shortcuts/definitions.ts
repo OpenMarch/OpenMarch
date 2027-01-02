@@ -2257,6 +2257,15 @@ const STATIC_ACTIONS = {
         ignoreRepeat: true,
     },
 
+    // UI-9: the timeline's **+** after the last page; unbound
+    timelineAddPageAfterLast: {
+        labelKey: "actions.timeline.addPageAfterLast",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+
     // UI-27: the move the playhead is inside becomes two that meet there (Expert); unbound
     timelineSplitMoveAtPlayhead: {
         labelKey: "actions.timeline.splitMoveAtPlayhead",

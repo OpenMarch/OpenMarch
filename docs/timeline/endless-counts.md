@@ -205,7 +205,8 @@ two counts, so a pinch redraws the lanes a few times, not every frame. V-301.
 
 _Replaced 2026-10-20 (owner, UI-9):_ the pill and its right-click menu (EC-16) are gone. Past the
 last page, the paused playhead offers **+ Add N-Count Page** instead, a page from the last flag to
-the playhead (see ui.md UI-9). "Pages every N counts to the end" stays in the export warning
+the playhead (see ui.md UI-9). Since 2026-12-29 a small **+** is back after the last page, always
+on screen, adding a page as long as the last one (OpenMarch#1315, ui.md UI-9). "Pages every N counts to the end" stays in the export warning
 (EC-15); the default page length stays in Workspace settings. The rest of this entry is history.
 
 **+ N counts** always reads "+ 16 counts" ("Add a page of 16 counts after the last page").

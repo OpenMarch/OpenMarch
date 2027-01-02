@@ -2485,6 +2485,11 @@
             }
         ]
     },
+    "timelineAddPageAfterLast": {
+        "label": "Add page after the last page",
+        "category": "timeline",
+        "bindings": []
+    },
     "timelineSplitMoveAtPlayhead": {
         "label": "Split the move at the playhead",
         "category": "timeline",

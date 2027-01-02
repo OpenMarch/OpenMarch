@@ -33,6 +33,7 @@ import {
     getWindowCountLabel,
     isPastLastFlag,
     getSelectionRange,
+    beatToX,
     getTimelineRows,
     getTrackRange,
     sameRange,
@@ -79,6 +80,7 @@ import {
     timelineTouchRegion,
     type TimelineNavigationStep,
 } from "./timelineGestures";
+import { TimelineAddPageButton } from "./TimelineAddPageButton";
 import { TimelineAppendAtPlayhead } from "./TimelineAppendAtPlayhead";
 import { TimelineTouchZoom } from "./TimelineTouchZoom";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
@@ -116,10 +118,13 @@ const TIMELINE_DEFAULT_PX_PER_BEAT = 16;
 
 /**
  * Room after the show's last beat, fitted or scrolled to the end, so the playhead on the last
- * beat stays on screen with room to right-click it for **Create page at playhead** (UI-9). Sized for the **+**
- * that used to sit just after the playhead (its 8px gap, its 16px, and 8px to spare).
+ * beat stays on screen with room to right-click it for **Create page at playhead** (UI-9), and so
+ * the **+** after the last page (`TimelineAddPageButton`: its 8px gap, its 20px, and 4px to spare)
+ * fits there when the last page ends the show.
  */
 export const TIMELINE_END_INSET = 32;
+/** The same in the touch layout, where the **+** is finger sized (12px gap, 44px) */
+export const TIMELINE_TOUCH_END_INSET = 56;
 
 /** How far above the fitted zoom a remembered zoom must be for a second Fit to go back to it */
 const FIT_BACK_MARGIN = 1.05;
@@ -919,7 +924,11 @@ const TimelineSurface = memo(function TimelineSurface({
     const initialPageWidth = model.pages.some((page) => page.isInitial)
         ? TIMELINE_INITIAL_PAGE_WIDTH
         : 0;
-    const surfaceWidth = width + initialPageWidth + TIMELINE_END_INSET;
+    const isTouch = useIsTouchMode();
+    const trailingInset = isTouch
+        ? TIMELINE_TOUCH_END_INSET
+        : TIMELINE_END_INSET;
+    const surfaceWidth = width + initialPageWidth + trailingInset;
     const showWaveform =
         model.waveform.loading === true ||
         model.waveform.peaksByBeat.some((peaks) => peaks.length > 0);
@@ -1003,14 +1012,13 @@ const TimelineSurface = memo(function TimelineSurface({
         pending: props.fitPending ?? false,
         hasBeats: model.beatCount > 0,
         leadingInset: initialPageWidth,
-        trailingInset: TIMELINE_END_INSET,
+        trailingInset,
         playheadBeat: positionBeat,
         onPixelsPerBeatChange: props.onPixelsPerBeatChange,
         fitted: props.zoomFitted,
         onFittedChange: props.onZoomFittedChange,
         followAnchor,
     });
-    const isTouch = useIsTouchMode();
     const touchZoom =
         isTouch && props.onPixelsPerBeatChange !== undefined && !showTransport;
     // UI-23: the view follows the playhead
@@ -1054,6 +1062,8 @@ const TimelineSurface = memo(function TimelineSurface({
           : undefined;
     const appendAtPlayhead =
         props.isPlaying || bandFocus ? undefined : props.appendAtPlayhead;
+    // While playing it stays, greyed out (its action says why)
+    const addPageAfterLast = bandFocus ? undefined : props.addPageAfterLast;
     // The owner seeks on a selection (UI-9: to a range's end, or home's beat 0)
     const onSelectionChange = useLatestCallback(props.onSelectionChange);
     // UI-12: clicks and scrubs land on a nearby downbeat or page line; Basic's on any count
@@ -1698,6 +1708,25 @@ const TimelineSurface = memo(function TimelineSurface({
                                     })
                                 }
                                 scrubLine={pointer.scrubLine}
+                            />
+                        )}
+                        {addPageAfterLast && (
+                            <TimelineAddPageButton
+                                title={addPageAfterLast.title}
+                                hint={addPageAfterLast.hint}
+                                lastFlagX={Math.round(
+                                    beatToX(lastFlagBeat, pixelsPerBeat),
+                                )}
+                                width={width + trailingInset}
+                                height={pinnedHeight}
+                                viewportWidth={zoom.viewportWidth}
+                                chipSide={follow.offscreen}
+                                // The pill there adds a page too: one of them at a time
+                                pillX={
+                                    appendAtPlayhead
+                                        ? beatToX(positionBeat, pixelsPerBeat)
+                                        : null
+                                }
                             />
                         )}
                         <TimelineRangePreview

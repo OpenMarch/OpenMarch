@@ -169,6 +169,17 @@ export interface TimelineAppendAtPlayhead {
     };
 }
 
+/**
+ * The **+** after the last page (UI-9): always there on a timeline that can be edited, it runs
+ * `timelineAddPageAfterLast`, which adds a page as long as the last one.
+ */
+export interface TimelineAddPageAfterLast {
+    /** Its accessible name, with the new page's counts */
+    readonly title: string;
+    /** The new page's counts, under the action's name and shortcut in its tooltip */
+    readonly hint: string;
+}
+
 /** What the timeline's scroller shows, so its owner can leave room past the show (endless counts) */
 export interface TimelineViewportExtent {
     /** The scroller's width in pixels; with the zoom, how many counts one screen holds */
@@ -315,6 +326,8 @@ export interface TimelineInteractionProps {
     readonly pageFlagMove?: TimelinePageFlagMove;
     /** **+ Add N-Count Page** at the playhead past the last page; without it, none */
     readonly appendAtPlayhead?: TimelineAppendAtPlayhead;
+    /** The **+** after the last page; without it, none */
+    readonly addPageAfterLast?: TimelineAddPageAfterLast;
     /** The beats Fit fits (rule 7: where playback stops), in view beats; without it, every beat */
     readonly fitBeatCount?: number;
     /** What Fit fits isn't known yet: the music is still being read, and may run past the counts */

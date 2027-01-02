@@ -4,6 +4,7 @@ description: Add a page (a set) at the playhead or at the end of the show, add a
 type: how-to
 covers:
   - apps/desktop/src/components/timeline/AddPageFlagMenu.tsx
+  - apps/desktop/src/components/timeline/TimelineAddPageButton.tsx
   - apps/desktop/src/components/timeline/TimelineAppendAtPlayhead.tsx
   - apps/desktop/src/components/timeline/TimelinePageFlagGrips.tsx
   - apps/desktop/src/components/timeline/TimelineRangeMenu.tsx
@@ -11,6 +12,8 @@ covers:
   - apps/desktop/src/db-functions/pageDelete.ts
   - action:timelineCreatePageAtPlayhead
   - action:timelineCreateSubsetAtPlayhead
+  - action:timelineAddPageAfterLast
+  - i18n:timeline.addPageAfterLast
   - i18n:timeline.appendAtPlayhead
   - i18n:timeline.pageFlag
   - i18n:timeline.rangeMenu
@@ -25,7 +28,7 @@ import Ui from "@/components/docs/Ui.astro";
 import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 
-<InShort>Put the playhead where the new set should be, right-click it and select <Ui k="actions.timeline.createPageAtPlayhead" /> (<Kbd action="timelineCreatePageAtPlayhead" />), or <Ui k="actions.timeline.createSubsetAtPlayhead" /> (<Kbd action="timelineCreateSubsetAtPlayhead" />) to keep the numbers of the pages after it.</InShort>
+<InShort>Select the **+** after the last page to add one at the end of the show. To add one anywhere else, put the playhead where the new set should be, right-click it and select <Ui k="actions.timeline.createPageAtPlayhead" /> (<Kbd action="timelineCreatePageAtPlayhead" />), or <Ui k="actions.timeline.createSubsetAtPlayhead" /> (<Kbd action="timelineCreateSubsetAtPlayhead" />) to keep the numbers of the pages after it.</InShort>
 
 Each page is a box on the timeline that ends at its page's flag, the count where marchers reach its set; [How the timeline works](/guides/timeline/how-the-timeline-works/#pages-and-their-flags) explains pages. Select a page's box, with no marchers selected, to see the page in the inspector: its <Ui k="inspector.page.counts" />, whether it's a <Ui k="inspector.page.subset" />, the measures it covers, and <Ui k="inspector.page.splitPage" />.
 
@@ -51,7 +54,11 @@ The menu shows the number the new page will get. Inside a page, the new flag cut
 
 ## Add a page at the end of the show
 
-Click the timeline past the last page. The counts after the last page are shaded gray, and a button such as <Ui k="timeline.appendAtPlayhead.label" values={{ counts: 5 }} /> appears over them. Select it to add a page from the last page's flag to the playhead. Hold <Kbd keys="Shift" /> to make it a subset instead.
+Select the round **+** after the last page on the timeline. The new page is as long as the last one, and it's selected, ready to write. In a show with no pages yet, it gets the <Ui k="workspaceSettings.defaultNewPageCounts" /> from [Show settings](/guides/field/show-settings/).
+
+When the last page isn't in view, the **+** sits at the right edge of the timeline, under the pages. It's greyed out while the show plays or a move is isolated.
+
+To choose how many counts the page gets, click the timeline past the last page instead. The counts after the last page are shaded gray, and a button such as <Ui k="timeline.appendAtPlayhead.label" values={{ counts: 5 }} /> appears over them. Select it to add a page from the last page's flag to the playhead. Hold <Kbd keys="Shift" /> to make it a subset instead. While this button is on screen, it takes the place of the **+**.
 
 Marchers on a new page are [Not defined](/guides/timeline/defined-held-not-defined/): they stand where the last page left them until you move them.
 
