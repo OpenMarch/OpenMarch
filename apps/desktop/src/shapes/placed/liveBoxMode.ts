@@ -348,6 +348,13 @@ export const clearLiveBoxSelection = (): boolean =>
     activeLive?.clearSelection() ?? false;
 
 /**
+ * Whether the selected placed shape has a handle selected or its scissors out, which Escape lets go
+ * of before the shape: a key pressed now is meant for those, not for the shape's marchers
+ */
+export const liveBoxHasSelection = (): boolean =>
+    activeLive?.hasSelection() ?? false;
+
+/**
  * **Split from here…** on a selected circle (#1337, owner 2026-12-01): the scissors at the gap
  * where the menu was opened, armed, the cut's far end following the pointer until a click picks it
  * (a tap, on a tablet). Whether the selected shape took it.
@@ -668,6 +675,16 @@ export class LiveBoxMode implements FieldMode {
         this.live = clearLiveSelection(this.live);
         this.emit();
         return true;
+    }
+
+    /** Whether {@link clearSelection} has anything to let go of */
+    hasSelection(): boolean {
+        return (
+            !!this.keySplit ||
+            !!this.scissorsArmed ||
+            !!this.scissorsPress ||
+            !!this.live.selected
+        );
     }
 
     claims(pointer: FieldPointer, press: FieldModePress): boolean {

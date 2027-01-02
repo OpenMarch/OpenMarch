@@ -38,6 +38,7 @@ import {
     useMarcherOrderActions,
 } from "@/pathways/useMarcherOrder";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
+import { useDeleteMarchersActionHandler } from "./handlers/useDeleteMarchersActionHandler";
 import { useItemActionHandlers } from "./handlers/useItemActionHandlers";
 import { useFieldEditActionHandlers } from "./handlers/useFieldEditActionHandlers";
 import {
@@ -92,6 +93,7 @@ const EDITOR_HANDLERS = [
     handlersOf(useCueActionHandlers),
     handlersOf(useFieldEditActionHandlers),
     handlersOf(useItemActionHandlers),
+    handlersOf(useDeleteMarchersActionHandler),
     handlersOf(useFieldEditModeEntry),
     handlersOf(useTimelineActionEffects),
     handlersOf(usePathPenActions),

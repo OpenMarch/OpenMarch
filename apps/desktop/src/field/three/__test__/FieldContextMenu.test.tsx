@@ -192,6 +192,19 @@ describe("FieldContextMenu", () => {
         expect(onClose).toHaveBeenCalled();
     });
 
+    it("ends with Delete, named for who it deletes (#727)", () => {
+        const run = handle("deleteSelectedMarchers", {
+            label: "Delete 3 marchers…",
+        });
+        handle("fieldEditMode");
+        open({ selectedCount: 3 });
+        const entries = screen.getAllByRole("menuitem");
+        expect(entries.at(-1)).toBe(item("deleteSelectedMarchers"));
+        expect(entries.at(-1)).toHaveTextContent("Delete 3 marchers…");
+        fireEvent.click(item("deleteSelectedMarchers")!);
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
     it("offers only a mode's actions where it gives them: a path's Edit path and Remove path, with icons and no keys", () => {
         const edit = handle("editPath");
         handle("removePath");
@@ -479,6 +492,8 @@ describe("FieldContextMenu", () => {
                 "setSelectedMarchersToNextPage",
             ],
             ["fieldEditMode"],
+            // Delete, apart from the rest (#727)
+            ["deleteSelectedMarchers"],
         ]);
         expect(item("copyFormation")).toHaveTextContent("Copy");
         expect(item("pasteFormation")).toHaveTextContent("Paste");

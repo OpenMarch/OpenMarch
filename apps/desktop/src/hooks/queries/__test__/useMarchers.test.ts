@@ -1,6 +1,6 @@
 import { vi, expect } from "vitest";
 import { eq } from "drizzle-orm";
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { describeDbTests, schema } from "@/test/base";
 
 /**
@@ -12,6 +12,7 @@ vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
 const { createMarchersMutationOptions, deleteMarchersMutationOptions } =
     await import("../useMarchers");
+const { tagKeys } = await import("../tags/queries");
 
 const NEW = [{ section: "Trumpet", drill_prefix: "T", drill_order: 99 }];
 
@@ -76,5 +77,23 @@ describeDbTests("marcher mutations", (it) => {
         // Each page move lost the victim's slot (compacted, P7.3)
         expect(before.length).toBeGreaterThan(0);
         expect(await slotCounts()).toEqual(before.map((n) => n - 1));
+    });
+
+    it("a delete refreshes who is in each tag", async ({
+        db: _,
+        marchersAndPages,
+    }) => {
+        const qc = new QueryClient();
+        const tagQueries = [
+            tagKeys.allMarcherTags(),
+            tagKeys.marcherIdsByTagIdMap(),
+        ];
+        for (const queryKey of tagQueries) qc.setQueryData(queryKey, []);
+        await new MutationObserver(
+            qc,
+            deleteMarchersMutationOptions(qc),
+        ).mutate(new Set([marchersAndPages.expectedMarchers[0]!.id]));
+        for (const queryKey of tagQueries)
+            expect(qc.getQueryState(queryKey)?.isInvalidated).toBe(true);
     });
 });

@@ -1,6 +1,7 @@
 import AudioPlayer from "./audio/AudioPlayer";
 import TimelineModePanel from "./TimelineModePanel";
 import { useIsPreviewMode } from "@/stores/PreviewModeStore";
+import { TIMELINE_AREA_ATTRIBUTE } from "./timelineHotkeys";
 import { PreviewTimelinePanel } from "./TimelineNavigationPanel";
 
 /**
@@ -14,6 +15,7 @@ export default function TimelineContainer() {
         <div
             className="flex min-h-0 flex-1 gap-8"
             data-testid="timeline-mode-container"
+            {...{ [TIMELINE_AREA_ATTRIBUTE]: "" }}
         >
             {preview ? <PreviewTimelinePanel /> : <TimelineModePanel />}
             <AudioPlayer />

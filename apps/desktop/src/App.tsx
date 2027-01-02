@@ -76,6 +76,7 @@ import {
 import tolgee from "./global/singletons/Tolgee";
 import { clearNewShowDialogSessionFlag } from "./utilities/openNewShowDialog";
 import AlertModal from "./components/AlertModal";
+import DeleteMarchersDialog from "./components/marcher/DeleteMarchersDialog";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import HelpDialog from "./components/help/HelpDialog";
@@ -429,6 +430,7 @@ function App() {
                                             <StateInitializer />
                                             <FileActionHandlers />
                                             <EditorActionHandlers />
+                                            <DeleteMarchersDialog />
                                             <ModelFileDrop />
                                             <ExportCoordinatesModal />
                                             {isWebBuild && hasUpdater && (

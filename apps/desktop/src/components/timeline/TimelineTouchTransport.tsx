@@ -62,6 +62,7 @@ import { TimelineTouchZoom } from "./TimelineTouchZoom";
 import { playGuideRows, playOnlyGuide } from "./TransportButtons";
 import { touchPlayVariants } from "./touchPlayMenu";
 import { START_INK } from "./startFlagInk";
+import { TIMELINE_AREA_ATTRIBUTE } from "./timelineHotkeys";
 
 /** A finger-sized button in the row */
 const ROW_BUTTON_CLASS =
@@ -105,6 +106,7 @@ export function TimelineTouchTransport({
             role="group"
             aria-label={t("timeline.transport.label")}
             data-testid="timeline-transport"
+            {...{ [TIMELINE_AREA_ATTRIBUTE]: "transport" }}
             data-touch-transport=""
             // Room at the end for the Inspector's edge tab (`InspectorDock`), whose finger-sized hit
             // area reaches over the timeline's right edge and would otherwise cover the "…"

@@ -1,4 +1,3 @@
-import Shortcut from "@/components/ui/Shortcut";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ListFormProps } from "../../global/Interfaces";
@@ -13,11 +12,11 @@ import {
 } from "@phosphor-icons/react";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import FormButtons from "../FormButtons";
-import { AlertDialogAction, AlertDialogCancel } from "@openmarch/ui";
 import { T, useTranslate } from "@tolgee/react";
-import { getEffectiveBindings } from "@/shortcuts/keymap";
-import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
-import { formatList } from "@/utilities/formatList";
+import {
+    DeleteMarchersButtons,
+    DeleteMarchersWarning,
+} from "@/components/marcher/DeleteMarchersDialog";
 import {
     useIsMutating,
     useMutation,
@@ -56,10 +55,6 @@ export default function MarcherList({
     const isDeleting =
         useIsMutating({ mutationKey: deleteMarchersMutationKey }) > 0;
     const { t } = useTranslate();
-    // False when the person has unbound Undo: the warning then names no shortcut
-    const shortcutOverrides = useShortcutOverridesStore((s) => s.overrides);
-    const hasUndo =
-        getEffectiveBindings("performUndo", shortcutOverrides).length > 0;
     const [submitActivator, setSubmitActivator] = submitActivatorStateProp || [
         false,
         undefined,
@@ -100,12 +95,10 @@ export default function MarcherList({
         const pending = new Set(pendingMarchers);
         return marchers?.filter((marcher) => !pending.has(marcher));
     }, [marchers, pendingMarchers]);
-    /** Their drill numbers, as a list */
-    const deletedMarchersText = () =>
-        formatList(
-            pendingMarchers.map(
-                (marcher) => marcher.drill_number || t("marchers.list.unknown"),
-            ),
+    /** Their drill numbers */
+    const deletedDrillNumbers = () =>
+        pendingMarchers.map(
+            (marcher) => marcher.drill_number || t("marchers.list.unknown"),
         );
 
     // A marcher that is gone (saved, undone, deleted elsewhere) is no longer pending
@@ -180,48 +173,15 @@ export default function MarcherList({
                                 isDangerButton={true}
                                 alertDialogTitle={t("marchers.deleteTitle")}
                                 alertDialogDescription={
-                                    hasUndo ? (
-                                        <T
-                                            keyName="marchers.deleteWarningWithShortcut"
-                                            params={{
-                                                marchers: deletedMarchersText(),
-                                                keys: () => (
-                                                    <Shortcut action="performUndo" />
-                                                ),
-                                            }}
-                                        />
-                                    ) : (
-                                        <T
-                                            keyName="marchers.deleteWarningNoShortcut"
-                                            params={{
-                                                marchers: deletedMarchersText(),
-                                            }}
-                                        />
-                                    )
+                                    <DeleteMarchersWarning
+                                        drillNumbers={deletedDrillNumbers()}
+                                    />
                                 }
                                 alertDialogActions={
-                                    <>
-                                        <AlertDialogAction>
-                                            <Button
-                                                variant="red"
-                                                size="compact"
-                                                onClick={handleSubmit}
-                                            >
-                                                <T keyName="marchers.deleteButton" />
-                                            </Button>
-                                        </AlertDialogAction>
-                                        <AlertDialogCancel>
-                                            <Button
-                                                variant="secondary"
-                                                size="compact"
-                                                onClick={
-                                                    discardPendingDeletions
-                                                }
-                                            >
-                                                <T keyName="marchers.cancelDeleteButton" />
-                                            </Button>
-                                        </AlertDialogCancel>
-                                    </>
+                                    <DeleteMarchersButtons
+                                        onDelete={handleSubmit}
+                                        onCancel={discardPendingDeletions}
+                                    />
                                 }
                             />
                         ) : (

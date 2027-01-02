@@ -58,9 +58,7 @@ test("deleting a marcher removes it from every page, and undo brings it back", a
     expect(await marchers(show)).toEqual(marchersBefore);
     await page.getByRole("button", { name: "Save Changes" }).click();
     const warning = page.getByRole("alertdialog", { name: "Warning" });
-    await expect(warning).toContainText(
-        "You are about to delete these marchers: T2.",
-    );
+    await expect(warning).toContainText("You are about to delete T2.");
     await warning.getByRole("button", { name: "Delete" }).click();
 
     await expect
