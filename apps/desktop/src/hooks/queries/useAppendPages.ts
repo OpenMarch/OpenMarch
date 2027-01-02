@@ -9,8 +9,10 @@ import { useTranslate } from "@tolgee/react";
 import { toast } from "sonner";
 import { db } from "@/global/database/db";
 import {
+    appendPageList,
     appendPageOfCounts,
     appendPagesToEnd,
+    type PageToAppend,
 } from "@/db-functions/appendPages";
 import type { AddedPageFlag } from "@/db-functions/pageFlags";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
@@ -20,9 +22,10 @@ import { measureKeys } from "./useMeasures";
 import { workspaceSettingsQueryOptions } from "./useWorkspaceSettings";
 
 /**
- * Pages after the last one (endless counts): **+ N counts** after the last page, and pages
- * every N counts to the end of the music. Both can store counts and measures (and add pages), so
- * they invalidate those queries. A refusal shows its message as a toast.
+ * Pages after the last one (endless counts): **+ N counts** after the last page, pages every N
+ * counts to the end of the music, and a list of pages (CSV import). All can store counts and
+ * measures (and add pages), so they invalidate those queries. A refusal shows its message as a
+ * toast.
  */
 
 const invalidateAppendedPages = async (qc: QueryClient) => {
@@ -57,6 +60,21 @@ export const appendPagesToEndMutationOptions = (
             counts: number;
             untilBeat: number;
         }) => appendPagesToEnd({ db, counts, untilBeat }),
+        onSuccess: async (pages) => {
+            await invalidateAppendedPages(qc);
+            onAdded?.(pages);
+        },
+        onError: (e) => toastTimelineError(e),
+    });
+
+/** Adds a list of pages after the last one (CSV import, #251). Resolves to the pages added. */
+export const appendPageListMutationOptions = (
+    qc: QueryClient,
+    onAdded?: (pages: number) => void,
+) =>
+    mutationOptions({
+        mutationFn: (pages: readonly PageToAppend[]) =>
+            appendPageList({ db, pages }),
         onSuccess: async (pages) => {
             await invalidateAppendedPages(qc);
             onAdded?.(pages);

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
-import { appendPageOfCountsInTransaction } from "@/db-functions/appendPages";
+import {
+    appendPageListInTransaction,
+    MAX_COUNTS_PER_PAGE,
+} from "@/db-functions/appendPages";
 import { transactionWithHistory } from "@/db-functions/history";
 import { addPageFlagInTransaction } from "@/db-functions/pageFlags";
 import { measureKeys } from "@/hooks/queries/useMeasures";
@@ -44,7 +47,7 @@ async function refreshPages(): Promise<void> {
 const addParams = z
     .object({
         counts: z
-            .array(z.number().int().min(1).max(256))
+            .array(z.number().int().min(1).max(MAX_COUNTS_PER_PAGE))
             .min(1)
             .max(100)
             .describe(
@@ -81,19 +84,11 @@ export const addPagesCommand: CommandDefinition<AddPagesParams> = {
             added = await transactionWithHistory(
                 ctx.db,
                 "addPages",
-                async (tx) => {
-                    const ids: number[] = [];
-                    for (const count of counts)
-                        ids.push(
-                            (
-                                await appendPageOfCountsInTransaction({
-                                    tx,
-                                    counts: count,
-                                })
-                            ).page.id,
-                        );
-                    return ids;
-                },
+                async (tx) =>
+                    await appendPageListInTransaction({
+                        tx,
+                        pages: counts.map((count) => ({ counts: count })),
+                    }),
             );
         } catch (error) {
             if (ctx.committed()) throw error;

@@ -6,6 +6,7 @@ import { CircleNotchIcon } from "@phosphor-icons/react";
 import AudioFile from "@/global/classes/AudioFile";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import { useAlertModalStore } from "@/stores/AlertModalStore";
+import { useImportPagesDialogStore } from "@/stores/ImportPagesDialogStore";
 import { useHelpDialogStore } from "@/stores/HelpDialogStore";
 import { isWebBuild } from "@/utilities/webBuild";
 import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
@@ -173,6 +174,13 @@ export function useFileActionHandlers() {
                 return;
             }
             return chooseDrillToAdd();
+        });
+    });
+
+    useActionHandler("importPagesFromCsv", () => {
+        void window.electron.databaseIsReady().then((dbReady) => {
+            if (dbReady) useImportPagesDialogStore.getState().setOpen(true);
+            else toast.error(t("fileTab.toasts.noFileOpen"));
         });
     });
 

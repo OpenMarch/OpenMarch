@@ -89,6 +89,9 @@
                     "action": "importDrillIntoShow"
                 },
                 {
+                    "label": "Import Pages from CSV…"
+                },
+                {
                     "label": "Save As Copy"
                 },
                 {
@@ -442,6 +445,9 @@
                 {
                     "label": "Add a Drill from Another App…",
                     "action": "importDrillIntoShow"
+                },
+                {
+                    "label": "Import Pages from CSV…"
                 },
                 {
                     "label": "Save As Copy"

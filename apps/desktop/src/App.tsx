@@ -79,6 +79,7 @@ import AlertModal from "./components/AlertModal";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import HelpDialog from "./components/help/HelpDialog";
+import ImportPagesDialog from "./components/pages/ImportPagesDialog";
 import MusicXmlChecksDialog from "./components/music/MusicXmlChecksDialog";
 import { MusicXmlImportFailedDialog } from "./components/music/MusicXmlImportNotices";
 import WebWelcomeModal from "./components/WebWelcomeModal";
@@ -398,6 +399,7 @@ function App() {
                     <ShortcutsDialog />
                     <HelpDialog />
                     {databaseIsReady && <AddDrillDialog />}
+                    {databaseIsReady && <ImportPagesDialog />}
                     <DrillImportFailedDialog />
                     {databaseIsReady && <DrillImportCheckCard />}
                     <MusicXmlChecksDialog />

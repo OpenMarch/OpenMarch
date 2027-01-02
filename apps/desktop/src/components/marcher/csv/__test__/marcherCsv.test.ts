@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
     exampleMarcherCsv,
-    parseCsv,
     planMarcherCsv,
     sectionPrefixTable,
     splitDrillNumber,
@@ -12,22 +11,6 @@ const ok = (plan: ReturnType<typeof planMarcherCsv>) =>
     plan.rows.map((r) => r.marcher);
 const errors = (plan: ReturnType<typeof planMarcherCsv>) =>
     plan.rows.map((r) => r.error?.code);
-
-describe("parseCsv", () => {
-    it("handles quotes, doubled quotes, embedded newlines, CRLF and a BOM", () => {
-        const rows = parseCsv('﻿a,b\r\n"x, y","say ""hi"""\r\n"l1\nl2",z\n');
-        expect(rows.map((r) => r.cells)).toEqual([
-            ["a", "b"],
-            ["x, y", 'say "hi"'],
-            ["l1\nl2", "z"],
-        ]);
-        expect(rows.map((r) => r.line)).toEqual([1, 2, 3]);
-    });
-
-    it("skips blank lines", () => {
-        expect(parseCsv("a\n\n,\nb")).toHaveLength(2);
-    });
-});
 
 describe("splitDrillNumber", () => {
     it("splits prefix and number", () => {
@@ -245,5 +228,43 @@ describe("examples and reference", () => {
     it("gives every section its own prefix", () => {
         const prefixes = sectionPrefixTable().map((s) => s.prefix);
         expect(new Set(prefixes).size).toBe(prefixes.length);
+    });
+});
+
+describe("planMarcherCsv with a quote out of place", () => {
+    const rowsOf = (text: string) =>
+        planMarcherCsv(text, "section", []).rows.map((r) => [
+            r.line,
+            r.error?.code ?? r.marcher?.name,
+        ]);
+
+    it.each([
+        ["to the end of the file", 'Flute,Ada\nFlute,"Lou\nTrumpet,Jo\n', 3],
+        ["to the next quote", 'Flute,"Lou\nTrumpet,"Jo"\nTuba,Al\n', 2],
+        ["to a quote that starts a row", 'Flute,"Lou\n"Tuba",Al\n', 2],
+    ])(
+        "imports nothing when a cell that isn't closed takes in the rows after it, %s",
+        (_name, rows, line) => {
+            expect(rowsOf(`section,name\n${rows}`)).toEqual([
+                [line, "badQuotesRunOn"],
+            ]);
+        },
+    );
+
+    it("imports nothing when the header takes in rows", () => {
+        expect(rowsOf('section,"name\nFlute,"Ada"\nTuba,Al\n')).toEqual([
+            [1, "badQuotesRunOn"],
+        ]);
+    });
+
+    it("leaves out only the row when its quote takes in no other", () => {
+        expect(rowsOf('section,name\nFlute,"Lou" B\nTuba,Al\n')).toEqual([
+            [2, "badQuotes"],
+            [3, "Al"],
+        ]);
+        expect(rowsOf('section,name\nTuba,Al\nFlute,"Lou\n\n')).toEqual([
+            [2, "Al"],
+            [3, "badQuotes"],
+        ]);
     });
 });
