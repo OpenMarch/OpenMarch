@@ -21,6 +21,7 @@ import {
     linesOn,
     linePadPx,
     overRuler,
+    pullsLine,
     rulerPx,
     sameLine,
     screenToField,
@@ -71,6 +72,12 @@ type Press =
            * only once the drag has left the ruler (sliding a tab along it moves the line)
            */
           armed: boolean;
+          /**
+           * For a press on a ruler tab in the touch layout, the pick before it: the tabs leave no
+           * room between them there, so a drag out into the field adds a line (`pullsLine`) and
+           * gives this pick back
+           */
+          pickBefore: readonly FieldLineRef[] | null;
       }
     | {
           kind: "ruler";
@@ -98,7 +105,7 @@ type Press =
  *
  * - Drag out of a ruler to add a line (with Mirror on, its twin too), a line to move it, and a
  *   line back into its ruler to delete it. Whole steps; half steps with Shift (or the touch pill's
- *   Fine). A readout says where.
+ *   Fine). A readout says where. In the touch layout, dragging out of a tab adds a line too.
  * - Click a line or its ruler tab to pick it, Shift-click to add, drag a box over the field to
  *   pick the lines it crosses. Double-click (or tap a picked line) to type its position in the
  *   panel; right-click picks it.
@@ -230,6 +237,7 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
                     ? [ref, ...sameAxis.filter((r) => !sameLine(r, ref))]
                     : [ref],
             armed: !fromTab,
+            pickBefore: fromTab && isTouch ? selection : null,
         };
     };
 
@@ -280,11 +288,13 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
                   }
                 : null,
         );
-        const p = press.current;
+        let p = press.current;
         if (!p || p.pointerId !== event.pointerId) return;
         setPointerAt(at);
+        // A press on a touch tab goes far enough for its direction to be clear, a mouse's too
         const threshold =
-            event.pointerType === "mouse"
+            event.pointerType === "mouse" &&
+            !(p.kind === "line" && p.pickBefore)
                 ? DRAG_START_PX.mouse
                 : DRAG_START_PX.touch;
         if (
@@ -292,6 +302,21 @@ export function FieldEditOverlay({ fp }: { fp: FieldProperties }) {
             Math.hypot(at.x - p.start.x, at.y - p.start.y) < threshold
         )
             return;
+        if (
+            !p.dragging &&
+            p.kind === "line" &&
+            p.pickBefore &&
+            pullsLine(p.line.axis, p.start, at)
+        ) {
+            fieldEditMode.select(p.pickBefore);
+            p = press.current = {
+                kind: "ruler",
+                pointerId: p.pointerId,
+                axis: p.line.axis,
+                start: p.start,
+                dragging: false,
+            };
+        }
         p.dragging = true;
         if (p.kind === "box") {
             if (p.pointerType === "touch") return;
@@ -722,7 +747,7 @@ export function ghostLines(
 
 /**
  * A ruler: along the top for X lines, down the left for Y lines. Ticks every step (every 4 or 8
- * when they'd crowd), a tab for each line with its short name, picked and dragged like the line.
+ * when they'd crowd), a tab for each line with its short name, to pick it or slide it along.
  * Dragging out of the ruler adds a line; double-clicking it adds one there.
  */
 function Ruler({

@@ -5,6 +5,8 @@ import {
     createMarchers,
     dragFrom,
     drawnMarchers,
+    tap,
+    touchGesture,
     waitForField,
     waitForIdle,
     waitForSettledField,
@@ -474,20 +476,20 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await enterFromSidebar(page);
     const before = await savedXSteps(show);
 
-    // S2 40's tab, two steps toward S2 35 along the top ruler: a move, never a delete
+    // S2 40's tab, four steps toward S2 35 along the top ruler: a move, never a delete
     const forty = await line(page, "x", 16);
     const thirtyFive = await line(page, "x", 24);
     const stepPx = (thirtyFive.tab.x - forty.tab.x) / 8;
     await dragFrom(
         page,
         forty.tab,
-        { x: 2 * stepPx, y: 0 },
+        { x: 4 * stepPx, y: 0 },
         {
             steps: 8,
             beforeRelease: async () => {
                 expect((await editState(page)).drag).toMatchObject({
                     kind: "move",
-                    steps: 18,
+                    steps: 20,
                     overRuler: false,
                 });
                 await expect(
@@ -497,12 +499,12 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
         },
     );
     await waitForIdle(page);
-    await expect.poll(() => savedXSteps(show)).toContain(18);
-    expect(await savedXSteps(show)).toContain(-18);
+    await expect.poll(() => savedXSteps(show)).toContain(20);
+    expect(await savedXSteps(show)).toContain(-20);
     expect(await savedXSteps(show)).toHaveLength(before.length);
 
     // Escape in the middle of a drag: nothing changes, the mode stays on
-    const moved = await line(page, "x", 18);
+    const moved = await line(page, "x", 20);
     await page.mouse.move(moved.screen.x, moved.screen.y);
     await page.mouse.down();
     await page.mouse.move(moved.screen.x + 3 * stepPx, moved.screen.y, {
@@ -513,7 +515,7 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await expect.poll(async () => (await editState(page)).drag).toBeNull();
     await page.mouse.up();
     await waitForIdle(page);
-    expect(await savedXSteps(show)).toContain(18);
+    expect(await savedXSteps(show)).toContain(20);
     expect(await fieldEdit(page)).not.toBeNull();
 
     // Escape while the button is down but before the drag starts: let go of the press, still
@@ -523,7 +525,7 @@ test("slide a line's ruler tab along its ruler: the line moves, and Escape lets 
     await page.keyboard.press("Escape");
     await page.mouse.up();
     expect(await fieldEdit(page)).not.toBeNull();
-    expect((await line(page, "x", 18)).selected).toBe(true);
+    expect((await line(page, "x", 20)).selected).toBe(true);
 });
 
 test("H, R and the arrows act on the picked line and its twin, each one undo step", async ({
@@ -703,21 +705,6 @@ test.describe("touch", () => {
         initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
     });
 
-    /** Touches one point for `holdMs`, as a finger */
-    async function touch(page: Page, at: { x: number; y: number }, holdMs = 0) {
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send("Input.dispatchTouchEvent", {
-            type: "touchStart",
-            touchPoints: [{ x: at.x, y: at.y, id: 0 }],
-        });
-        if (holdMs > 0) await page.waitForTimeout(holdMs);
-        await cdp.send("Input.dispatchTouchEvent", {
-            type: "touchEnd",
-            touchPoints: [],
-        });
-        await cdp.detach();
-    }
-
     test("a finger gets 44 px rulers, and a tap on a picked line goes to its position with the number pad", async ({
         show,
     }) => {
@@ -733,7 +720,7 @@ test.describe("touch", () => {
 
         // A tap picks; Visible in the Line section hides the line and its twin
         const forty = await line(page, "x", 16);
-        await touch(page, forty.screen);
+        await tap(page, forty.screen);
         await expect
             .poll(async () => (await line(page, "x", 16)).selected)
             .toBe(true);
@@ -744,10 +731,55 @@ test.describe("touch", () => {
         expect((await savedX(show, -16))?.visible).toBe(false);
 
         // A tap on the picked line goes to its position, with the number pad
-        await touch(page, forty.screen);
+        await tap(page, forty.screen);
         await expect(page.getByTestId("field-line-position")).toBeFocused();
         await expect(
             page.getByRole("group", { name: "Number pad" }),
         ).toBeVisible();
+    });
+
+    test("a drag from a tab adds a line when it goes out into the field, and moves its line along the ruler", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await enterFromSidebar(page);
+        const before = await savedXSteps(show);
+        const { tab, screen } = await line(page, "x", 16);
+        const stepPx = ((await line(page, "x", 24)).tab.x - tab.x) / 8;
+
+        const picked = async () =>
+            (await editState(page)).lines
+                .filter((l) => l.selected)
+                .map((l) => l.steps);
+        await tap(page, (await line(page, "x", 32)).screen);
+        await expect.poll(picked).toEqual([32]);
+
+        // Out and back into the ruler: nothing is added or deleted, and the pick stays
+        await touchGesture(page, [[tab], [{ x: tab.x, y: tab.y + 60 }], [tab]]);
+        await waitForIdle(page);
+        expect(await savedXSteps(show)).toEqual(before);
+        expect(await picked()).toEqual([32]);
+
+        // The tabs leave no room between them, so S2 40's own tab starts the new line
+        await touchGesture(page, [
+            [tab],
+            [{ x: tab.x, y: tab.y + 30 }],
+            [{ x: tab.x + 4 * stepPx, y: screen.y }],
+        ]);
+        await expect
+            .poll(() => savedXSteps(show))
+            .toEqual([...before, 20, -20].sort((a, b) => a - b));
+        // Only the new line is picked
+        await expect.poll(picked).toEqual([20]);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect.poll(() => savedXSteps(show)).toEqual(before);
+
+        await touchGesture(page, [
+            [tab],
+            [{ x: tab.x + 5 * stepPx, y: tab.y + 2 }],
+            [{ x: tab.x + 4 * stepPx, y: tab.y }],
+        ]);
+        await expect.poll(() => savedXSteps(show)).toContain(20);
+        expect(await savedXSteps(show)).toHaveLength(before.length);
     });
 });
