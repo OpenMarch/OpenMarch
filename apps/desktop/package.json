@@ -34,6 +34,8 @@
         "fix": "prettier --write . --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --ignore-path .gitignore && cross-env NODE_OPTIONS=--max-old-space-size=8192 eslint . --fix && cspell 'src/**' 'electron/**' '*.md'",
         "test": "vitest run --silent",
         "test:focused": "vitest run --silent=true",
+        "test:changed": "tsx scripts/test-changed/run.ts",
+        "test:changed:record": "tsx scripts/test-changed/record.ts",
         "test:history": "VITEST_ENABLE_HISTORY=true vitest run",
         "test:watch": "vitest",
         "test:coverage": "pnpm test -- --coverage",

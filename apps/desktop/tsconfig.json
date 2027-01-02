@@ -28,7 +28,8 @@
         "electron",
         "web",
         "vitest.setup.ts",
-        "scripts/uniform-pack"
+        "scripts/uniform-pack",
+        "scripts/test-changed"
     ],
     "exclude": [
         "**/__test__/**",

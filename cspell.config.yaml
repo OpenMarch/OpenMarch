@@ -432,6 +432,8 @@ words:
   - texel
   - texels
 ignorePaths:
+  # Names of scenarios and files, written by test:changed:record
+  - apps/desktop/scripts/test-changed/scenarioUse.json
   # Color-vision simulation script and its output: hex codes and paper names
   - docs/accessibility/assessment-2026-11/scripts/**
   # Third-party MusicXML test files, their credits and their file names

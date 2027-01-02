@@ -22,6 +22,7 @@
         "site": "turbo run --filter=@openmarch/website",
         "ui": "turbo run --filter=@openmarch/ui",
         "test": "turbo run test",
+        "test:changed": "pnpm --dir apps/desktop run test:changed",
         "lint": "turbo run lint",
         "lint:check": "turbo run lint:check",
         "check:agent-guidance": "node scripts/validate-agent-guidance.mjs",

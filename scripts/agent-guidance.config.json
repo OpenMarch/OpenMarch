@@ -14,7 +14,8 @@
                 "check:agent-guidance",
                 "check:quick",
                 "check:full",
-                "lint:check"
+                "lint:check",
+                "test:changed"
             ]
         },
         {
@@ -22,6 +23,8 @@
             "names": [
                 "build:electron",
                 "migrate",
+                "test:changed",
+                "test:changed:record",
                 "test:focused",
                 "test:history"
             ]
