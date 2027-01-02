@@ -1199,7 +1199,8 @@ can also be added after an existing show's last page (`appendDrillImport.ts`).
   keeps its section, and its count-0 equipment is always cued. A march style
   has no cue either.
 - **Notices.** What the import cannot keep exactly is returned as a notice.
-  Per move: `pause`, `pace`, `curve`, `trail` and `merged`; per page,
+  Per move: `pause`, `pace`, `curve` and `merged` (a walk its route can't
+  reproduce is stored as an exact path and raises none); per page,
   `animation` and `equipment` (changes no cue carries). When adding to an
   existing show: `added` (a performer the show did not have) and `absent` (a
   marcher the drill does not have, who holds). For the whole show:
