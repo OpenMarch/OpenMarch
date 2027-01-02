@@ -57,6 +57,14 @@ import { LINE_ROWS } from "@/shapes/line/lineRows";
 import { keptInterval } from "@/shapes/line/lineTool";
 import { commitBox } from "@/shapes/placed/commitBox";
 import { groupMarchers } from "@/shapes/placed/groupMarchers";
+import { groupRecipe } from "@/shapes/group/groupGeometry";
+import { groupShape } from "@/shapes/group/groupShape";
+import { writePlacement } from "@/shapes/tool/shapePlacement";
+import {
+    planCanvasEdit,
+    timelinePositionsSettled,
+} from "@/timeline/timelineCoordinateWrites";
+import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import {
     invalidatePlacedBoxes,
     placedBoxesRead,
@@ -1789,6 +1797,170 @@ describeDbTests("list_shapes, edit_shape and ungroup_shape", (it) => {
             code: "invalid_params",
             param: "start",
         });
+    });
+
+    it("a listing passed back to edit_shape is unchanged for flat groups and a shape at Home, and closed or box rows are refused by name (#1735)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const field = await registerField(db, 17);
+        const everyone = useTimelineResolverStore
+            .getState()
+            .resolver!.marcherIds();
+
+        // A group of marchers standing at the given spots, as groupMarchers writes it
+        const groupAtSpots = async (
+            ids: number[],
+            spots: Array<{ x: number; y: number }>,
+        ) => {
+            useTimelineSelectionStore.getState().selectRange(9, 17);
+            const plan = planCanvasEdit();
+            if (!plan.ok) throw new Error("no plan");
+            await queueHistoryStep(async () => {
+                await timelinePositionsSettled();
+                const { params, members } = groupRecipe(
+                    ids.map((id, i) => ({ id, ...spots[i]! })),
+                );
+                await writePlacement(
+                    {
+                        recipe: {
+                            kind: groupShape.id,
+                            kindVersion: groupShape.version,
+                            params,
+                            orderMode: "nearest",
+                            reverse: false,
+                        },
+                        members,
+                        setAll: true,
+                    },
+                    new QueryClient(),
+                    "group failed",
+                    plan,
+                );
+            }, undefined);
+            await timelineResolverSettled();
+            useTimelineSelectionStore.getState().reset();
+        };
+        const at = (xs: number, ys: number) => ({
+            x: xs * field.pixelsPerStep,
+            y: ys * field.pixelsPerStep,
+        });
+        // Stacked: every member on one spot. Single rank: one horizontal row
+        await groupAtSpots([1, 2, 3], [at(0, 10), at(0, 10), at(0, 10)]);
+        await groupAtSpots([4, 5, 6], [at(-4, 20), at(0, 20), at(4, 20)]);
+
+        const listShapes = async () =>
+            (
+                (await callAgent("list_shapes", { page: `pg_${page2}` }, false))
+                    .shapes as Array<{
+                    id: string;
+                    kind: string;
+                    members: string[];
+                    params: Record<string, unknown>;
+                }>
+            ).filter((s) => s.kind === "group");
+        const groups = await listShapes();
+        expect(groups).toHaveLength(2);
+        const stacked = groups.find((g) => g.members.includes("m_1"))!;
+        const rank = groups.find((g) => g.members.includes("m_4"))!;
+        expect(stacked.params).toMatchObject({
+            width_steps: 0,
+            depth_steps: 0,
+        });
+        expect(rank.params.depth_steps).toBe(0);
+
+        const before = await getCurrentUndoGroup(db);
+        const spotsBefore = spotsAt(everyone, 17);
+        for (const g of groups) {
+            expect(
+                await callAgent("edit_shape", {
+                    shape: g.id,
+                    when: { page: `pg_${page2}` },
+                    ...g.params,
+                }),
+            ).toMatchObject({
+                ok: true,
+                changed: { marchers: [], shapes: [] },
+            });
+        }
+        expect(await getCurrentUndoGroup(db)).toBe(before);
+        expect(spotsAt(everyone, 17)).toEqual(spotsBefore);
+
+        // Only a changed value below 0.5 is refused
+        expect(
+            await callAgent("edit_shape", {
+                shape: rank.id,
+                when: { page: `pg_${page2}` },
+                depth_steps: 0.25,
+            }),
+        ).toMatchObject({ ok: false, param: "depth_steps" });
+
+        // Beat 1 is Home: list_shapes' `at` names the first page at count 0 (as get_motion's does)
+        const firstPage = pageFlags((await readShowTiming(db)).pages)[0]!.page;
+        for (const beat of [0, 1]) {
+            expect(
+                await callAgent("list_shapes", { beat }, false),
+            ).toMatchObject({
+                ok: true,
+                at: { beat: 0, page_id: `pg_${firstPage.id}`, count: 0 },
+            });
+        }
+
+        // A closed line refuses rows: 1, and a box refuses a rows object by naming rows
+        const closed = await callAgent("place_shape", {
+            performers: ["m_7", "m_8", "m_9", "m_10"],
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "line",
+                start: { x_steps: -30, y_steps: 40 },
+                end: { x_steps: -20, y_steps: 40 },
+            },
+        });
+        const closedId = (closed.changed as { shapes: string[] }).shapes[0]!;
+        expect(
+            await callAgent("edit_shape", {
+                shape: closedId,
+                when: { page: `pg_${page2}` },
+                points: [
+                    { x_steps: -30, y_steps: 40 },
+                    { x_steps: -20, y_steps: 40 },
+                    { x_steps: -20, y_steps: 30 },
+                ],
+                closed: true,
+            }),
+        ).toMatchObject({ ok: true });
+        expect(
+            await callAgent("edit_shape", {
+                shape: closedId,
+                when: { page: `pg_${page2}` },
+                rows: 1,
+            }),
+        ).toMatchObject({ ok: false, param: "rows" });
+        const placedBox = await callAgent("place_shape", {
+            performers: ["m_11", "m_12", "m_13", "m_14"],
+            when: { page: `pg_${page2}` },
+            shape: {
+                kind: "box",
+                center: { x_steps: 30, y_steps: 30 },
+                columns: 2,
+            },
+        });
+        const boxId = (placedBox.changed as { shapes: string[] }).shapes[0]!;
+        expect(
+            await callAgent("edit_shape", {
+                shape: boxId,
+                when: { page: `pg_${page2}` },
+                rows: {
+                    count: 2,
+                    per_row: [2, 2],
+                    apart_steps: 2,
+                    slant_steps: 0,
+                    direction: "slide",
+                },
+            }),
+        ).toMatchObject({ ok: false, param: "rows" });
     });
 
     it("edit_shape reports where ends landed, closes a line dropped on its other end, and keeps a changed sweep over a passed-back listing", async ({
