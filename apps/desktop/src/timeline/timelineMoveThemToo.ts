@@ -388,10 +388,11 @@ export async function moveMarchersAndOfferFollowUp({
                   return own || boxes;
               }
             : afterWrite,
-        onStart: () => {
+        onStart: async (tx) => {
             beforeWrite?.();
             start = readEditStart(target, marcherIds);
             owned = ownMovers(target, marcherIds);
+            await membership?.refuseWithLocked(tx);
         },
     });
     // The resolver's change re-reads them (`PlacedBoxesOverlay`), except where nobody moves (#455)

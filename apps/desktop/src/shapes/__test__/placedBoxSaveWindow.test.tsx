@@ -24,6 +24,7 @@ import {
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import { readShowTiming } from "@/timeline/showTiming";
+import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { moveMarchersAndOfferFollowUp } from "@/timeline/timelineMoveThemToo";
 import {
     startTimelineResolver,
@@ -464,6 +465,108 @@ describeDbTests("a placed shape with a locked marcher in it (#1282)", (it) => {
                 expect(shownAt(PAGE2.end).recipe.members).toHaveLength(3);
                 expect(toasts.error).not.toHaveBeenCalled();
             });
+        }
+    });
+
+    for (const { name, page } of [
+        { name: "its own page", page: PAGE2 },
+        { name: "a page it's carried onto", page: PAGE3 },
+    ])
+        describe(`with its marchers dragged as marchers on ${name}`, () => {
+            /** Moves `ids` `steps` across the field, as dragging them does */
+            const drag = async (
+                db: DbConnection,
+                ids: readonly number[],
+                steps = 4,
+            ) => {
+                await moveMarchersAndOfferFollowUp({
+                    database: db,
+                    target: { kind: "range", ...page },
+                    moves: ids.map((marcherId) => {
+                        const [x, y] = resolver().positionAt(
+                            marcherId,
+                            page.end,
+                        );
+                        return { marcherId, x: x + steps * STEP, y };
+                    }),
+                }).catch((e: unknown) => toastTimelineError(e));
+                await timelineResolverSettled();
+                invalidatePlacedBoxes();
+                await placedBoxesRead();
+            };
+
+            it("isn't moved by everyone who isn't locked, and is still a shape", async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                showBeat(page);
+                const box = shownAt(page.end);
+                const free = ids.filter((id) => id !== ids[1]);
+                const unlock = () =>
+                    setLocked({ db, marcherIds: [ids[1]!], locked: false });
+                await expectRefused(db, [ids[1]!], () => drag(db, free));
+                await unlock();
+                // Along with the locked marcher and one outside the shape, too
+                const other = resolver().marcherIds()[4]!;
+                await expectRefused(db, [ids[1]!], () =>
+                    drag(db, [...ids, other]),
+                );
+                expect(shownAt(page.end)).toEqual(box);
+
+                await unlock();
+                await drag(db, ids);
+                expect(shownAt(page.end).params).toEqual(across(box, 4));
+            });
+
+            it("lets some of those who aren't locked be taken out", async ({
+                db,
+                marchersAndPages: _,
+            }) => {
+                const { ids } = await placeBox(db);
+                showBeat(page);
+                const box = shownAt(page.end);
+                await setLocked({ db, marcherIds: [ids[1]!], locked: true });
+                toasts.error.mockClear();
+                await drag(db, [ids[0]!, ids[2]!]);
+                expect(toasts.error).not.toHaveBeenCalled();
+                for (const [i, steps] of [4, 0, 4, 0].entries())
+                    expect(
+                        stepsMoved(ids[i]!, page.end, spotOf(box, ids[i]!)),
+                    ).toBe(steps);
+            });
+        });
+
+    it("isn't emptied by sending everyone else back to where the page starts", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { ids } = await placeBox(db);
+        showBeat(PAGE3);
+        await edit(shownAt(PAGE3.end), 4);
+        await settled();
+        const free = ids.filter((id) => id !== ids[1]);
+        for (const clearPage of [false, true]) {
+            if (clearPage)
+                await setLocked({
+                    db,
+                    marcherIds: [ids[1]!],
+                    locked: false,
+                });
+            await expectRefused(db, [ids[1]!], () =>
+                moveMarchersAndOfferFollowUp({
+                    database: db,
+                    target: { kind: "range", ...PAGE3 },
+                    clearPage,
+                    moves: free.map((marcherId) => {
+                        const [x, y] = resolver().positionAt(
+                            marcherId,
+                            PAGE3.start,
+                        );
+                        return { marcherId, x, y };
+                    }),
+                }).catch((e: unknown) => toastTimelineError(e)),
+            );
         }
     });
 

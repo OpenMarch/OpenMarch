@@ -216,6 +216,22 @@ export function membershipAfter(
     return { type: "leave", left: off.map((m) => m.marcherId) };
 }
 
+/**
+ * Whether `moved` would move `box` if its `locked` members could move: everyone else in it moves,
+ * all the same way. Moving only some of the others takes them out, as without a lock.
+ */
+export function movesAllButLocked(
+    box: PlacedBox,
+    moved: ReadonlyMap<number, XY>,
+    locked: ReadonlySet<number>,
+): boolean {
+    const free = box.recipe.members.filter((m) => !locked.has(m.marcherId));
+    if (free.length === 0 || free.length === box.recipe.members.length)
+        return false;
+    const others = { ...box, recipe: { ...box.recipe, members: free } };
+    return membershipAfter(others, moved).type === "move";
+}
+
 /** What a shape's recipe saves */
 export interface BoxRecipe<P = unknown> {
     readonly params: StoredParams<P>;

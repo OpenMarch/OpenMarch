@@ -1326,9 +1326,9 @@ export const moveMarchersInTarget = async ({
     keepUnchanged?: boolean;
     /**
      * Called inside the edit before it writes, when every earlier write has reached the resolver,
-     * so it can read the positions the edit starts from (**Move them too**)
+     * so it can read the positions the edit starts from (**Move them too**). A throw rolls it back
      */
-    onStart?: () => void;
+    onStart?: (tx: DbTransaction) => void | Promise<void>;
     /**
      * Called inside the edit after the positions are written, once per move they went to
      * (`TimelineAfterWrite`), so app data about them (a shape recipe, ADR 0006) is part of the
@@ -1340,7 +1340,7 @@ export const moveMarchersInTarget = async ({
     if (allMoves.length === 0) return emptyMoveResult();
     try {
         return await transactionWithHistory(db, "moveMarchers", async (tx) => {
-            onStart?.();
+            await onStart?.(tx);
             // Locked items aren't edited: only an unlock lets them move (props epic step 2)
             const moves = await withoutLockedMovesInTransaction(tx, allMoves);
             if (moves.length === 0) throw new NothingWritten(emptyMoveResult());
