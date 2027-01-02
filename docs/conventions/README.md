@@ -34,3 +34,5 @@ Use these references when their condition applies:
 - Read [tablet parity](tablet-parity.md) before adding a control, gesture or field
   interaction: how a desktop-first feature reaches the same action on a tablet.
 - Read [troubleshooting](troubleshooting.md) when local hooks or formatting misbehave.
+- Read [the accessibility report guide](../accessibility/README.md) before a release,
+  or when asked about accessibility or a VPAT.
