@@ -39,7 +39,7 @@ describe("withAppCsp", () => {
     it("gives the audio worker its own, narrower policy", () => {
         expect(
             withAppCsp(
-                "http://localhost:5173/src/workers/audioOffset.worker.ts?worker_file&type=module",
+                "http://localhost:5173/src/workers/audioEnvelope.worker.ts?worker_file&type=module",
                 undefined,
                 PAGE,
             ),

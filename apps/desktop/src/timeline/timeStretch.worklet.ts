@@ -19,7 +19,7 @@ declare class AudioWorkletProcessor {
 }
 
 class TimeStretchProcessor extends AudioWorkletProcessor {
-    private player = new StretchPlayer();
+    private player = new StretchPlayer(sampleRate);
     private disposed = false;
 
     constructor() {
@@ -28,8 +28,14 @@ class TimeStretchProcessor extends AudioWorkletProcessor {
             const message = event.data;
             const frame = (seconds: number) => Math.round(seconds * sampleRate);
             switch (message.type) {
-                case "music":
-                    this.player.setMusic(message.channels);
+                case "source":
+                    this.player.setSource(message.key, message.channels);
+                    break;
+                case "removeSource":
+                    this.player.removeSource(message.key);
+                    break;
+                case "clips":
+                    this.player.setClips(message.clips);
                     break;
                 case "metronome":
                     this.player.setMetronome(
@@ -60,7 +66,7 @@ class TimeStretchProcessor extends AudioWorkletProcessor {
                     break;
                 case "dispose":
                     this.disposed = true;
-                    this.player = new StretchPlayer();
+                    this.player = new StretchPlayer(sampleRate);
                     break;
             }
         };

@@ -2,17 +2,24 @@
  * The playback engine that runs in the audio worklet (`timeStretch.worklet.ts`): the music and
  * the metronome at any playback speed, with the music's pitch kept, as YouTube does.
  *
- * - The music is time-stretched with WSOLA: windows of the source are overlap-added at a fixed
+ * - The music is recordings placed in show time (`audioClips.ts`), silent between them.
+ * - It is time-stretched with WSOLA: windows of the show's signal are overlap-added at a fixed
  *   output hop, each taken near where the speed says the show is, shifted a little to line up
- *   with the last one. At 1× the windows are contiguous, so the output is the source exactly.
+ *   with the last one. At 1× the windows are contiguous, so the output is the signal exactly.
  * - The metronome isn't stretched, which would smear its clicks: each click plays at its own
  *   speed from its beat's sample in the click track, when the show reaches that beat.
  *
- * Positions are in source samples, times in output frames (the worklet's `currentFrame`); the
- * source is at the output's sample rate, as `decodeAudioData` and the metronome make it. The
- * position at frame `f` is `anchorPosition + (f - anchorFrame) * rate`, the same line the main
- * thread's clock draws (`getLivePlaybackPosition`).
+ * Positions are in show samples, times in output frames (the worklet's `currentFrame`); the
+ * recordings are at the output's sample rate, as `decodeAudioData` and the metronome make them.
+ * The position at frame `f` is `anchorPosition + (f - anchorFrame) * rate`, the same line the
+ * main thread's clock draws (`getLivePlaybackPosition`).
  */
+import {
+    addClips,
+    placeClip,
+    type AudioClip,
+    type PlacedClip,
+} from "./audioClips";
 
 /** Window length in samples, about 46 ms at 44.1 kHz */
 export const STRETCH_WINDOW = 2048;
@@ -32,7 +39,10 @@ const HANN = (() => {
     return w;
 })();
 
-const EMPTY = new Float32Array(0);
+/** The show samples a search compares: the window starts it may try, and the hop from each */
+const SEARCHED = 2 * (TOLERANCE + 7) + HOP;
+/** Reads the show's signal unchanged */
+const UNITY = new Float32Array(SEARCHED).fill(1);
 
 /** A click playing: it reads its own track, so a new click track doesn't cut it */
 interface Click {
@@ -48,7 +58,15 @@ export type StretchEvent =
     | { kind: "stop"; frame: number };
 
 export class StretchPlayer {
-    private music: Float32Array[] = [];
+    /** The decoded recordings by key, one array per channel */
+    private sources = new Map<number, Float32Array[]>();
+    private clips: readonly AudioClip[] = [];
+    /** The clips that can be heard, with their samples */
+    private placed: PlacedClip[] = [];
+    // The show's first channel where a search compares it: at the last window's continuation,
+    // and around where the next one should be
+    private continuation = new Float32Array(HOP);
+    private candidates = new Float32Array(SEARCHED);
     private clickTrack: Float32Array = new Float32Array(0);
     private onsets: Float64Array = new Float64Array(0);
 
@@ -59,8 +77,8 @@ export class StretchPlayer {
     private rate = 1;
 
     // WSOLA: the overlap-add buffer starts at output frame `accFrame`, and its first HOP
-    // samples are final
-    private acc: Float32Array[] = [];
+    // samples are final. One channel for each the recordings have, and at least one
+    private acc: Float32Array[] = [new Float32Array(STRETCH_WINDOW)];
     private accFrame = 0;
     private emitted = HOP;
     private lastStart: number | null = null;
@@ -70,11 +88,28 @@ export class StretchPlayer {
     // The next output frame to render: where a change between quanta takes effect
     private frame = 0;
 
-    /** New music; while playing it carries on from where the show is now */
-    setMusic(channels: Float32Array[]): void {
-        this.music = channels;
-        this.accFrame = this.frame;
-        this.restartSynthesis();
+    /** `sampleRate` is the output's, and so the recordings' */
+    constructor(private readonly sampleRate: number) {}
+
+    /** A recording's samples, one array per channel. Replaces what `key` had */
+    setSource(key: number, channels: Float32Array[]): void {
+        this.sources.set(key, channels);
+        this.place();
+    }
+
+    /** Lets go of a recording; clips of it are silent */
+    removeSource(key: number): void {
+        this.sources.delete(key);
+        this.place();
+    }
+
+    /**
+     * Where the recordings go, times in show seconds. While playing, the show carries on from
+     * where it is, and the next window fades from the old places to the new.
+     */
+    setClips(clips: readonly AudioClip[]): void {
+        this.clips = clips;
+        this.place();
     }
 
     /**
@@ -170,13 +205,26 @@ export class StretchPlayer {
         );
     }
 
+    // Matches the recordings with their clips, and keeps an overlap-add channel for each of the
+    // most channels any recording has. Only when messages arrive, never while rendering
+    private place(): void {
+        this.placed = this.clips.flatMap((clip) => {
+            const channels = this.sources.get(clip.source);
+            const span =
+                channels?.length &&
+                placeClip(clip, channels[0]!.length, this.sampleRate);
+            return span ? { ...span, channels } : [];
+        });
+        let channels = 1;
+        for (const source of this.sources.values())
+            channels = Math.max(channels, source.length);
+        // A new channel starts as a copy of the last, which is what it has been playing
+        const last = this.acc[this.acc.length - 1]!;
+        while (this.acc.length < channels) this.acc.push(last.slice());
+        this.acc.length = channels;
+    }
+
     private restartSynthesis(): void {
-        const channels = Math.max(1, this.music.length);
-        if (this.acc.length !== channels)
-            this.acc = Array.from(
-                { length: channels },
-                () => new Float32Array(STRETCH_WINDOW),
-            );
         for (const a of this.acc) a.fill(0);
         this.emitted = HOP;
         this.lastStart = null;
@@ -213,14 +261,8 @@ export class StretchPlayer {
         );
         const start = this.chooseStart(nominal);
         this.lastStart = start;
-        for (let c = 0; c < this.acc.length; c++) {
-            const src = this.music[c];
-            if (!src) continue;
-            const acc = this.acc[c];
-            const lo = Math.max(0, -start);
-            const hi = Math.min(STRETCH_WINDOW, src.length - start);
-            for (let i = lo; i < hi; i++) acc[i] += HANN[i] * src[start + i];
-        }
+        for (let c = 0; c < this.acc.length; c++)
+            addClips(this.acc[c]!, this.placed, c, start, STRETCH_WINDOW, HANN);
     }
 
     // The window start near `nominal` that best continues the last window
@@ -230,11 +272,16 @@ export class StretchPlayer {
         // At 1× the natural continuation is exact; keep it while it's within reach
         if (this.rate === 1 && Math.abs(natural - nominal) <= TOLERANCE)
             return natural;
+        // The first channel stands for the rest. Read once a search, so the clips aren't
+        // looked up for every sample of every start tried
+        const first = nominal - TOLERANCE - 7;
+        this.read(this.continuation, natural);
+        this.read(this.candidates, first);
         let best = nominal;
         let bestScore = -Infinity;
         // Coarse, then fine around the coarse best
         for (let d = -TOLERANCE; d <= TOLERANCE; d += 8) {
-            const s = this.score(natural, nominal + d, 4);
+            const s = this.score(nominal + d - first, 4);
             if (s > bestScore) {
                 bestScore = s;
                 best = nominal + d;
@@ -242,7 +289,7 @@ export class StretchPlayer {
         }
         const coarse = best;
         for (let d = -7; d <= 7; d++) {
-            const s = this.score(natural, coarse + d, 1);
+            const s = this.score(coarse + d - first, 1);
             if (s > bestScore) {
                 bestScore = s;
                 best = coarse + d;
@@ -251,16 +298,20 @@ export class StretchPlayer {
         return best;
     }
 
-    // How well the window at `start` continues the one at `natural`. A method, not a closure,
-    // so the audio thread doesn't allocate one per window
-    private score(natural: number, start: number, step: number): number {
+    /** Fills `out` with the show's first channel from show sample `at` */
+    private read(out: Float32Array, at: number): void {
+        out.fill(0);
+        addClips(out, this.placed, 0, at, out.length, UNITY);
+    }
+
+    // How well the window at `offset` in `candidates` continues the last one. A method, not a
+    // closure, so the audio thread doesn't allocate one per window
+    private score(offset: number, step: number): number {
         let dot = 0;
         let energy = 1e-9;
-        // The first channel stands for the rest, so a long show isn't copied again
-        const x = this.music[0] ?? EMPTY;
         for (let i = 0; i < HOP; i += step) {
-            const a = x[natural + i] ?? 0;
-            const b = x[start + i] ?? 0;
+            const a = this.continuation[i]!;
+            const b = this.candidates[offset + i]!;
             dot += a * b;
             energy += b * b;
         }

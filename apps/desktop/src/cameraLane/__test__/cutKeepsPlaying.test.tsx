@@ -134,7 +134,9 @@ describeDbTests("cutting while the show plays past its last count", (it) => {
         });
         const plays = () => sent.filter((message) => message.type === "play");
         await waitFor(() =>
-            expect(sent.some((message) => message.type === "music")).toBe(true),
+            expect(sent.some((message) => message.type === "metronome")).toBe(
+                true,
+            ),
         );
         act(() => {
             useIsPlayingStore.getState().setIsPlaying(true);

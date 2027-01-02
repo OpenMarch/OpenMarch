@@ -20,12 +20,12 @@ describe("workerPolicyFor", () => {
             "modelImport.worker",
         ],
         [
-            "app://openmarch/assets/audioOffset.worker-B6r8zE3J.js",
-            "audioOffset.worker",
+            "app://openmarch/assets/audioEnvelope.worker-B6r8zE3J.js",
+            "audioEnvelope.worker",
         ],
         [
-            "http://localhost:5173/src/workers/audioOffset.worker.ts?worker_file&type=module",
-            "audioOffset.worker",
+            "http://localhost:5173/src/workers/audioEnvelope.worker.ts?worker_file&type=module",
+            "audioEnvelope.worker",
         ],
         ["app://openmarch/assets/motion.worker-B6r8zE3J.js", "motion.worker"],
         [
@@ -74,7 +74,7 @@ describe("cspFor", () => {
             cspFor("app://openmarch/assets/modelImport.worker-a.js", PAGE),
         ).toBe(MODEL_IMPORT_WORKER_CSP);
         expect(
-            cspFor("app://openmarch/assets/audioOffset.worker-a.js", PAGE),
+            cspFor("app://openmarch/assets/audioEnvelope.worker-a.js", PAGE),
         ).toBe("default-src 'none'; script-src 'self'");
     });
 

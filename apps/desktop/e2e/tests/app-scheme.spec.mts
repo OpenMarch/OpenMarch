@@ -54,9 +54,9 @@ test("serves the app from app://openmarch, each worker under its own CSP", async
     expect(probe.fetch).toMatch(/^refused/);
     expect(probe.evalFunction).toMatch(/^refused: EvalError/);
 
-    expect((await head(page, asset(/^audioOffset\.worker-.*\.js$/))).csp).toBe(
-        "default-src 'none'; script-src 'self'",
-    );
+    expect(
+        (await head(page, asset(/^audioEnvelope\.worker-.*\.js$/))).csp,
+    ).toBe("default-src 'none'; script-src 'self'");
     const index = await head(page, "/index.html");
     expect(index.csp).toContain("script-src 'self'");
 
