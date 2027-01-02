@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { SettingsRecord } from "../settings";
-import { propFacts, settingsAtStart, settingsChanges } from "../settingsModel";
+import {
+    DRILL_EQUIPMENT,
+    equipmentNameOf,
+    equipmentOf,
+    propFacts,
+    settingsAtStart,
+    settingsChanges,
+} from "../settingsModel";
 import type { DrillPerformerChange } from "../types";
 
 const GRID = { stepsPerUnitX: 1, stepsPerUnitY: 1 };
@@ -466,6 +473,7 @@ describe("settingsChanges", () => {
                 performerId: "2",
                 count: 16,
                 carry: "winds",
+                instrument: "piccolo",
                 source: "2:2001",
             },
         ]);
@@ -489,7 +497,7 @@ describe("settingsChanges", () => {
                 {
                     count: 8,
                     records: [
-                        { markerId: "1", equipment: { category: 0, id: 7002 } },
+                        { markerId: "1", equipment: { category: 0, id: 7000 } },
                     ],
                 },
             ],
@@ -505,6 +513,76 @@ describe("settingsChanges", () => {
             [4, "rifle", "rifle"],
             [8, "sabre", "sabre"],
         ]);
+    });
+
+    it("tells batons, air blades, drum major batons and the small guard props from flags, rifles and sabres", () => {
+        const ids = [5014, 6002, 7002, 5024, 5025, 5027, 5026, 6001, 7001];
+        const changes = settingsChanges(
+            ids.map((id, i) => ({
+                count: i * 4,
+                records: [
+                    i === 0
+                        ? figure("1", { equipment: { category: 5, id } })
+                        : { markerId: "1", equipment: { category: 5, id } },
+                ],
+            })),
+            opts({ performerIds: new Set(["1"]) }),
+        );
+        expect(
+            ofKind(changes, "equipment").map(
+                (c) =>
+                    c.kind === "equipment" && [
+                        c.source,
+                        c.carry,
+                        c.instrument,
+                        equipmentNameOf(c.source),
+                    ],
+            ),
+        ).toEqual([
+            // A baton has a section (the twirlers) but no Equipment cue
+            ["5:5014", undefined, "baton", "baton"],
+            ["5:6002", undefined, undefined, "air blade"],
+            ["5:7002", undefined, "drum major baton", "drum major baton"],
+            ["5:5024", undefined, undefined, "small sphere"],
+            ["5:5025", undefined, undefined, "small prism"],
+            ["5:5027", undefined, undefined, "small box"],
+            ["5:5026", "flag", "flag", "flag"],
+            ["5:6001", "rifle", "rifle", "rifle"],
+            ["5:7001", "sabre", "sabre", "sabre"],
+        ]);
+    });
+
+    it("reads every equipment id from the source application's asset index, and nothing else", () => {
+        const known = (category: number, id: number) =>
+            equipmentOf({ category, id });
+        expect(known(2, 2001)).toMatchObject({ instrument: "piccolo" });
+        expect(known(3, 3002)).toMatchObject({ instrument: "tuba" });
+        expect(known(3, 3004)).toMatchObject({ instrument: "tuba" });
+        expect(equipmentNameOf("3:3002")).toBe("contra");
+        expect(equipmentNameOf("3:3004")).toBe("sousaphone");
+        // No French horn section: a horn all the same
+        expect(known(3, 3006)).toEqual({ carry: "winds", source: "3:3006" });
+        expect(equipmentNameOf("3:3006")).toBe("French horn");
+        expect(known(4, 4007)).toMatchObject({ instrument: "cymbals" });
+        expect(known(4, 4008)).toEqual({ carry: "battery", source: "4:4008" });
+        expect(equipmentNameOf("4:4008")).toBe("marching xylophone");
+        expect(known(4, 4009)).toMatchObject({ instrument: "snare" });
+        expect(known(1, 1)).toEqual({ carry: "none", source: "1:1" });
+        // Ids the index doesn't list, or listed under another category, are unknown
+        for (const [category, id] of [
+            [4, 4010],
+            [5, 5500],
+            [5, 6004],
+            [1, 2],
+            [2, 3000],
+        ] as const) {
+            expect(known(category, id)).toEqual({
+                source: `${category}:${id}`,
+            });
+            expect(equipmentNameOf(`${category}:${id}`)).toBeUndefined();
+        }
+        expect(DRILL_EQUIPMENT).toHaveLength(61);
+        expect(new Set(DRILL_EQUIPMENT.map((e) => e.id)).size).toBe(61);
     });
 
     it("emits a switch between two instruments of one carry, but not between two ids of one instrument", () => {
@@ -606,7 +684,7 @@ describe("settingsChanges", () => {
         ]);
     });
 
-    it("leaves a category-0 equipment delta with an id of 8000 or above unknown, and reads a 5000s one as a flag", () => {
+    it("leaves a category-0 equipment delta with an id of 8000 or above unknown, and reads a flag's id as a flag", () => {
         const changes = settingsChanges(
             [
                 { count: 0, records: [figure("1")] },

@@ -298,6 +298,7 @@ export async function applyDrillAudio(
     show: DrillShow,
 ): Promise<DrillImportNotice[]> {
     const audio = show.audio;
+    if (audio?.tooLarge) return [MUSIC_NOT_STORED];
     if (!audio || audio.data.length === 0) return [];
     let response: Awaited<ReturnType<typeof window.electron.insertAudioBytes>>;
     try {

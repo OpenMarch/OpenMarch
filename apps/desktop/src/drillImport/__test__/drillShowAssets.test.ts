@@ -397,6 +397,21 @@ describe("applyDrillAudio", () => {
         amount: 0,
     };
 
+    it("reports music too large for the reader to unzip", async () => {
+        const notices = await applyDrillAudio(
+            showWith({
+                audio: {
+                    name: "music.wav",
+                    data: new Uint8Array(0),
+                    tooLarge: true,
+                },
+            }),
+        );
+
+        expect(notices).toEqual([musicNotStored]);
+        expect(window.electron.insertAudioBytes).not.toHaveBeenCalled();
+    });
+
     it("reports music the show refused to store (too large, unreadable, no show open)", async () => {
         window.electron.insertAudioBytes = vi.fn().mockResolvedValue({
             success: false,

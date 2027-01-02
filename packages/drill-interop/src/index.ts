@@ -4,6 +4,8 @@ export { frontSidelineUnits, backSidelineUnits } from "./coords";
 export { audioOffsetSecondsFromSync } from "./sync";
 export { drillPathToExactPath, type XY } from "./motion/exactPath";
 export { drillShowToOm, type DrillOmExtras } from "./om/writeOm";
+export { DRILL_EQUIPMENT, equipmentNameOf } from "./settingsModel";
+export type { DrillEquipment } from "./settingsModel";
 export type {
     DrillShow,
     DrillCarry,

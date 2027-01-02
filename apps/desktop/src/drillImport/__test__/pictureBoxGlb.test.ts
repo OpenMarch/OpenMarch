@@ -3,9 +3,8 @@
  * The box a drill prop's picture is drawn on: a valid GLB that the model import takes as it is,
  * at the prop's size, with the picture on the faces the prop shows it on.
  */
-import { describe, expect, it, vi } from "vitest";
-import { validateBytes } from "gltf-validator";
-import type { Primitive } from "@gltf-transform/core";
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
 import { importModel } from "@/showAssets/modelImport/pipeline";
 import { UPRIGHT } from "@/showAssets/modelImport/orientation";
 import {
@@ -13,56 +12,15 @@ import {
     readGlb,
     solidPng,
 } from "@/showAssets/modelImport/__test__/fixtures";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { Mesh, MeshStandardMaterial } from "three";
 import { MIN_PROP_HEIGHT } from "@/view3d/core/props/propBlocks";
 import { pictureBoxGlb } from "../pictureBoxGlb";
-
-const tree = () => solidPng(4, 2, [0, 128, 0, 255]);
-
-/** Each corner of a primitive's triangles as [x, y, z, u, v], and its normal */
-function corners(primitive: Primitive) {
-    const position = primitive.getAttribute("POSITION")!;
-    const normal = primitive.getAttribute("NORMAL")!;
-    const uv = primitive.getAttribute("TEXCOORD_0");
-    const indices = primitive.getIndices()!;
-    return Array.from({ length: indices.getCount() }, (_, i) => {
-        const v = indices.getScalar(i);
-        return {
-            at: position.getElement(v, []) as number[],
-            normal: normal.getElement(v, []) as number[],
-            uv: uv ? (uv.getElement(v, []) as number[]) : null,
-        };
-    });
-}
-
-async function primitivesOf(glb: Uint8Array) {
-    const doc = await readGlb(glb);
-    const meshes = doc.getRoot().listMeshes();
-    expect(meshes).toHaveLength(1);
-    return { doc, primitives: meshes[0]!.listPrimitives() };
-}
-
-/** The materials three.js's loader makes of a GLB (its picture can't load in Node; that's left out) */
-async function threeMaterials(
-    glb: Uint8Array,
-): Promise<MeshStandardMaterial[]> {
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    // The loader reaches the URL API through `self`, as in a page
-    vi.stubGlobal("self", globalThis);
-    try {
-        const gltf = await new GLTFLoader().parseAsync(glb.slice().buffer, "");
-        const out: MeshStandardMaterial[] = [];
-        gltf.scene.traverse((o) => {
-            if ((o as Mesh).isMesh)
-                out.push((o as Mesh).material as MeshStandardMaterial);
-        });
-        return out;
-    } finally {
-        vi.unstubAllGlobals();
-        errors.mockRestore();
-    }
-}
+import {
+    corners,
+    issues,
+    primitivesOf,
+    threeMaterials,
+    tree,
+} from "./glbTestKit";
 
 describe("pictureBoxGlb", () => {
     it("writes a valid GLB with the picture embedded once", async () => {
@@ -74,10 +32,7 @@ describe("pictureBoxGlb", () => {
             floor: false,
             picture: { bytes: png, mimeType: "image/png" },
         });
-        const report = await validateBytes(glb, { maxIssues: 0 });
-        expect(report.issues.messages.filter((m) => m.severity <= 1)).toEqual(
-            [],
-        );
+        expect(await issues(glb)).toEqual([]);
         const { doc } = await primitivesOf(glb);
         const textures = doc.getRoot().listTextures();
         expect(textures).toHaveLength(1);
@@ -421,5 +376,36 @@ describe("pictureBoxGlb", () => {
         expect(cut.model.sidecar.plan.outline).toEqual(
             solid.model.sidecar.plan.outline,
         );
+    });
+
+    it("writes the same bytes it always has", () => {
+        // A box's model is stored by its hash: a changed byte would store a second copy of it
+        const sha = (floor: boolean, cutout: boolean) =>
+            createHash("sha256")
+                .update(
+                    pictureBoxGlb({
+                        width: 2,
+                        depth: 0.5,
+                        height: floor ? 0 : 3,
+                        floor,
+                        picture: {
+                            bytes: Uint8Array.from({ length: 16 }, (_, i) => i),
+                            mimeType: "image/png",
+                            cutout,
+                        },
+                    }),
+                )
+                .digest("hex");
+        expect([
+            sha(false, false),
+            sha(false, true),
+            sha(true, false),
+            sha(true, true),
+        ]).toEqual([
+            "16454cb7eea2baed767c13d72f63016a7487173e69907dd774eaa9e0d2e218ae",
+            "f2b4b90538374aaa8ebdfd94ccbac86f6e62b85b1398170423fd570fe61a9873",
+            "b767f96db28f9de0c657005a7689312494d65afbd34c158f46037a4b8b33ce11",
+            "d9cde2ad6c26c06020be6f3f80572de41a18d65aaca30a87edc76e475f9fbbb5",
+        ]);
     });
 });

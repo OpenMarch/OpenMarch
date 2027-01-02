@@ -8,12 +8,14 @@
  *   lands on beat 1, count 0, and holds from the start. Added to a show, it lands on beat 0
  *   instead, which becomes the lead-in's first count. A change on the show's last count, one past
  *   the stored beats, lands on the last beat instead.
- * - A march style has no cue; the plan says once how many changes it left out.
+ * - A march style has no cue; the plan says once how many changes it left out. Nor does a change
+ *   of the picture a performer wears.
  * - A facing is a 1-count turn: front, back and the sides by name, any other angle as an angle.
  * - A kneel is a momentary kneel for as long as the source plays it. Other animations have no
  *   cue yet; each is a notice.
- * - Equipment is cut on its count. Equipment the source numbers but the reader doesn't know is a
- *   notice, and the performer keeps what they held. A switch to another instrument of the same
+ * - Equipment is cut on its count. Equipment no cue carries is a notice, named by its generic name
+ *   (an air blade, a baton) or, for an id the source's asset index doesn't list, by its number,
+ *   and the performer keeps what they held. A switch to another instrument of the same
  *   kind (a baritone to a trombone) has no cue: an Equipment value names only the kind, and the
  *   3D View draws the instrument of the performer's section.
  * - Into a new show, a performer's state at the first set is left out where it's already
@@ -21,10 +23,11 @@
  *   kept, since the show may leave them otherwise.
  * - Performers who change the same way on the same count share one cue.
  */
-import type {
-    DrillCarry,
-    DrillPerformerChange,
-    DrillShow,
+import {
+    equipmentNameOf,
+    type DrillCarry,
+    type DrillPerformerChange,
+    type DrillShow,
 } from "@openmarch/drill-interop";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
 
@@ -45,7 +48,7 @@ export interface PlannedCue {
 export interface SkippedChange {
     kind: "animation" | "equipment";
     beat: number;
-    /** The animation's name or the equipment's source id */
+    /** The animation's name; the equipment's generic name, else its source id */
     label: string;
     /** How many performers */
     amount: number;
@@ -103,13 +106,18 @@ function cueOf(
             };
         case "equipment":
             if (!change.carry)
-                return { skip: "equipment", label: change.source };
+                return {
+                    skip: "equipment",
+                    label: equipmentNameOf(change.source) ?? change.source,
+                };
             if (change.carry === defaultCarry) return null;
             return {
                 type: "equipment",
                 value: `builtin:equipment.${change.carry}`,
             };
         case "style":
+        case "picture":
+            // No cue carries either; the plan says once how many there are
             return null;
     }
 }

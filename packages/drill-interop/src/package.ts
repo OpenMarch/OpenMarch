@@ -2,7 +2,12 @@ import JSZip from "jszip";
 import { baseName, readPictureLayers, type PictureLayers } from "./appearance";
 import { parseDrillDocument, type DrillDocument } from "./document";
 import { moveTravel, settingsChanges } from "./settingsModel";
-import type { DrillAudio, DrillShow, DrillShowImage } from "./types";
+import type {
+    DrillAudio,
+    DrillPerformerChange,
+    DrillShow,
+    DrillShowImage,
+} from "./types";
 
 /** The inner drill document extension inside the interchange package. */
 const DOCUMENT_EXTENSION = ".3dj";
@@ -10,6 +15,20 @@ const AUDIO_EXTENSIONS = [".ogg", ".wav", ".mp3", ".m4a", ".aac", ".flac"];
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png"];
 /** The package manifest naming each picture's layer. */
 const MANIFEST_NAME = "package.ini";
+
+/**
+ * The most the files read from a package may unzip to, in bytes. A 15-minute show's audio
+ * uncompressed (16-bit stereo, 44.1 kHz) is about 160 MB, and its document and pictures take some
+ * tens more. A document and pictures past it are only in a damaged or crafted package, which is
+ * refused; music that doesn't fit beside them is left out ({@link DrillAudio.tooLarge}).
+ */
+export const MAX_UNZIPPED_PACKAGE_BYTES = 384 * 1024 * 1024;
+
+/** Reads one entry's bytes, within what the package may still unzip to, or throws {@link TooLarge} */
+type ReadEntry = (entry: string) => Promise<Uint8Array>;
+
+/** The entry being read takes the package past what it may unzip to */
+class TooLarge extends Error {}
 
 /**
  * Reads a drill interchange package (a `.3dz` archive) into a normalized
@@ -20,8 +39,12 @@ const MANIFEST_NAME = "package.ini";
  */
 export async function parseDrillPackage(
     buffer: ArrayBuffer | Uint8Array,
+    {
+        maxUnzippedBytes = MAX_UNZIPPED_PACKAGE_BYTES,
+    }: { maxUnzippedBytes?: number } = {},
 ): Promise<DrillShow> {
     const zip = await JSZip.loadAsync(buffer);
+    const read = entryReader(zip, maxUnzippedBytes);
 
     const documentEntry = Object.keys(zip.files).find((name) =>
         name.toLowerCase().endsWith(DOCUMENT_EXTENSION),
@@ -30,10 +53,9 @@ export async function parseDrillPackage(
         throw new Error("Package does not contain a drill document");
     }
 
-    const documentBytes = await zip.files[documentEntry]!.async("uint8array");
+    const documentBytes = await read(documentEntry);
     const document = await parseDrillDocument(documentBytes);
-    const audio = await extractAudio(zip);
-    const layers = await readManifest(zip);
+    const layers = await readManifest(zip, read);
     const pictures = Object.keys(zip.files).filter(
         (name) => !zip.files[name]!.dir && isImage(name),
     );
@@ -43,7 +65,7 @@ export async function parseDrillPackage(
         document.grid.surfaceImageName,
     );
     const surface = surfaceEntry
-        ? { name: baseName(surfaceEntry), data: await read(zip, surfaceEntry) }
+        ? { name: baseName(surfaceEntry), data: await read(surfaceEntry) }
         : undefined;
     const images: DrillShowImage[] = [];
     for (const entry of pictures) {
@@ -51,20 +73,35 @@ export async function parseDrillPackage(
         const name = baseName(entry);
         images.push({
             name,
-            data: await read(zip, entry),
+            data: await read(entry),
             role: layers?.roleOf(name) ?? "unknown",
         });
     }
 
-    // A prop names only a picture the package holds
+    // Last, so music too large takes no room from the drill and its pictures
+    const audio = await extractAudio(zip, read);
+
+    // A prop or a performer names only a picture the package holds
     const imageNames = new Set(images.map((image) => image.name));
     for (const prop of document.props) {
         if (prop.propImage !== undefined && !imageNames.has(prop.propImage)) {
             delete prop.propImage;
         }
     }
-
-    const changes = performerChanges(document);
+    for (const p of [...document.performers, ...document.supplemental]) {
+        if (p.wornImage !== undefined && !imageNames.has(p.wornImage)) {
+            delete p.wornImage;
+        }
+    }
+    const changes = heldPictureChanges(performerChanges(document), {
+        imageNames,
+        worn: new Map(
+            [...document.performers, ...document.supplemental].map((p) => [
+                p.id,
+                p.wornImage,
+            ]),
+        ),
+    });
 
     return {
         title: document.title,
@@ -91,17 +128,25 @@ export async function parseDrillPackage(
 }
 
 /**
- * The facing, equipment, visual and march-style changes the settings record for every marker
- * imported as a marcher: the cast and the supplemental performers. Props, cast props among
- * them, get none.
+ * The facing, equipment, visual, march-style and picture changes the settings record for every
+ * marker imported as a marcher: the cast and the supplemental performers. Props, cast props among
+ * them, get none. Run before the pictures the package doesn't hold are dropped, so a change from
+ * one of those to one it holds is still a change.
  */
 function performerChanges(document: DrillDocument) {
     if (!document.settings) return [];
     const setCounts = document.sets.map((set) => set.startCount);
+    const marchers = [...document.performers, ...document.supplemental];
     return settingsChanges(document.settings, {
-        performerIds: new Set(
-            [...document.performers, ...document.supplemental].map((p) => p.id),
-        ),
+        performerIds: new Set(marchers.map((p) => p.id)),
+        pictures: {
+            slots: document.pictureSlots ?? [],
+            atStart: new Map(
+                marchers.flatMap((p) =>
+                    p.wornImage === undefined ? [] : [[p.id, p.wornImage]],
+                ),
+            ),
+        },
         travelDegrees: moveTravel(
             document.tracks ?? {},
             document.grid,
@@ -111,8 +156,58 @@ function performerChanges(document: DrillDocument) {
     });
 }
 
-const read = (zip: JSZip, entry: string) =>
-    zip.files[entry]!.async("uint8array");
+/** The parts of JSZip its types leave out: an entry's listed size, and reading it in chunks */
+type ZipEntry = JSZip.JSZipObject & {
+    _data?: { uncompressedSize?: number };
+    internalStream(type: "uint8array"): JSZip.JSZipStreamHelper<Uint8Array>;
+};
+
+/**
+ * Reads entries of `zip`, refusing one that takes what has been read past `max` bytes: by the
+ * size the zip lists for it, before it is unzipped, and by what is read, since a listed size can
+ * lie. Entries that are never read, a video say, don't count.
+ */
+function entryReader(zip: JSZip, max: number): ReadEntry {
+    const tooLarge = () =>
+        new TooLarge(
+            `The package unzips to more than ${Math.floor(max / (1024 * 1024))} MB, too large to import`,
+        );
+    let left = max;
+    return (entry) =>
+        new Promise((resolve, reject) => {
+            const file = zip.files[entry] as ZipEntry;
+            if ((file._data?.uncompressedSize ?? 0) > left) {
+                reject(tooLarge());
+                return;
+            }
+            const stream = file.internalStream("uint8array");
+            const chunks: Uint8Array[] = [];
+            let size = 0;
+            stream
+                .on("data", (chunk) => {
+                    if (left < 0) return;
+                    left -= chunk.length;
+                    if (left < 0) {
+                        stream.pause();
+                        reject(tooLarge());
+                        return;
+                    }
+                    chunks.push(chunk);
+                    size += chunk.length;
+                })
+                .on("error", reject)
+                .on("end", () => {
+                    const bytes = new Uint8Array(size);
+                    let at = 0;
+                    for (const chunk of chunks) {
+                        bytes.set(chunk, at);
+                        at += chunk.length;
+                    }
+                    resolve(bytes);
+                })
+                .resume();
+        });
+}
 
 function isImage(name: string): boolean {
     const lower = name.toLowerCase();
@@ -120,24 +215,35 @@ function isImage(name: string): boolean {
 }
 
 /** The package's `package.ini` picture layers, when it has one. */
-async function readManifest(zip: JSZip): Promise<PictureLayers | undefined> {
+async function readManifest(
+    zip: JSZip,
+    read: ReadEntry,
+): Promise<PictureLayers | undefined> {
     const entry = Object.keys(zip.files).find(
         (name) => baseName(name).toLowerCase() === MANIFEST_NAME,
     );
     if (!entry) return undefined;
-    return readPictureLayers(await zip.files[entry]!.async("string"));
+    return readPictureLayers(new TextDecoder().decode(await read(entry)));
 }
 
-async function extractAudio(zip: JSZip): Promise<DrillAudio | undefined> {
+/** The package's first music file; one too large to unzip is named, with no data. */
+async function extractAudio(
+    zip: JSZip,
+    read: ReadEntry,
+): Promise<DrillAudio | undefined> {
     const audioEntry = Object.keys(zip.files).find((name) => {
         const lower = name.toLowerCase();
         return AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext));
     });
     if (!audioEntry) return undefined;
 
-    const data = await zip.files[audioEntry]!.async("uint8array");
     const name = audioEntry.split("/").pop() ?? audioEntry;
-    return { name, data };
+    try {
+        return { name, data: await read(audioEntry) };
+    } catch (error) {
+        if (!(error instanceof TooLarge)) throw error;
+        return { name, data: new Uint8Array(0), tooLarge: true };
+    }
 }
 
 /**
@@ -164,4 +270,28 @@ function findSurface(
         return undefined;
     }
     return (surfaceImageName && named(surfaceImageName)) || pictures[0];
+}
+
+/**
+ * `changes` without the changes to a picture the package doesn't hold (`imageNames`), and then
+ * without those that put on the picture already worn: leaving one out can make the next one say
+ * nothing new. `worn` is each performer's picture at the start.
+ */
+function heldPictureChanges(
+    changes: readonly DrillPerformerChange[],
+    {
+        imageNames,
+        worn,
+    }: {
+        imageNames: ReadonlySet<string>;
+        worn: Map<string, string | undefined>;
+    },
+): DrillPerformerChange[] {
+    return changes.filter((c) => {
+        if (c.kind !== "picture") return true;
+        if (!imageNames.has(c.image) || worn.get(c.performerId) === c.image)
+            return false;
+        worn.set(c.performerId, c.image);
+        return true;
+    });
 }

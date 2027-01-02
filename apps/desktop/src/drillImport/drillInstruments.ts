@@ -14,12 +14,16 @@
  *   guard section, and holds the sabre by the Equipment cue the drill's equipment change becomes
  *   (`planDrillCues.ts`: a sabre isn't the Rifle section's usual equipment, so even the one at
  *   count 0 is cued). The 3D View draws the piece a cue names (`equipmentSpans.ts`).
+ * - A baton is the Twirler section and a drum major's baton the Drum Major section. No Equipment
+ *   cue carries either, so the import names them in its notice (`planDrillCues.ts`), as it does an
+ *   air blade or a small guard prop, which have no section either (`DRILL_EQUIPMENT`).
  */
 import type { DrillInstrument, DrillShow } from "@openmarch/drill-interop";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
 
 /** The OpenMarch section each instrument draws as. */
 const INSTRUMENT_SECTION: Readonly<Record<DrillInstrument, string>> = {
+    piccolo: "Piccolo",
     flute: "Flute",
     clarinet: "Clarinet",
     "bass clarinet": "Bass Clarinet",
@@ -34,10 +38,15 @@ const INSTRUMENT_SECTION: Readonly<Record<DrillInstrument, string>> = {
     snare: "Snare",
     tenors: "Tenors",
     "bass drum": "Bass Drum",
+    cymbals: "Cymbals",
     flag: "Flag",
     rifle: "Rifle",
     // no section carries a sabre: the Rifle section, with an Equipment cue for the sabre
     sabre: "Rifle",
+    // no Equipment cue carries these: the section is drawn holding nothing, and the import
+    // names the piece in its notice
+    baton: "Twirler",
+    "drum major baton": "Drum Major",
 };
 
 /** Each performer's first instrument, by performer id. */
