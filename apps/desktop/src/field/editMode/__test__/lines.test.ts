@@ -7,9 +7,11 @@ import {
     dragSteps,
     fieldSizeSteps,
     dragOverRuler,
+    lineAt,
     lineLabel,
     lineReadout,
     lineScreen,
+    linePadPx,
     linesInBox,
     linesOn,
     overRuler,
@@ -95,6 +97,75 @@ describe("linesInBox", () => {
         const lines = linesInBox(college, view, box);
         expect(lines.every((c) => c.axis === "x")).toBe(true);
         expect(lines).toHaveLength(19);
+    });
+});
+
+// #1393: in the touch layout the lines' 44 px strips cover each other, so the press is matched to
+// the nearest line and not to the strip on top
+describe("lineAt", () => {
+    /** Yard lines 18 px apart, about as close as the touch layout shows them */
+    const near = { zoom: 18 / (8 * college.pixelsPerStep), panX: 60, panY: 60 };
+    const finger = linePadPx(true);
+    const pen = linePadPx(false);
+    const at = (c: Parameters<typeof lineScreen>[2]) =>
+        lineScreen(college, near, c);
+    const hit = (point: { x: number; y: number }, pad: number, v = near) => {
+        const c = lineAt(college, v, point, pad);
+        return c && { axis: c.axis, steps: c.stepsFromCenterFront };
+    };
+    // Halfway from the front sideline to the front hash: no line across there
+    const front = y(college, 0);
+    const hash = linesOn(college, "y")[1]!;
+    const open = (at(front) + at(hash)) / 2;
+
+    it("takes the line pressed exactly on, for every yard line", () => {
+        for (const c of college.xCheckpoints)
+            for (const pad of [finger, pen])
+                expect(hit({ x: at(c), y: open }, pad)).toEqual({
+                    axis: "x",
+                    steps: c.stepsFromCenterFront,
+                });
+    });
+
+    it("gives a finger between two lines the nearer one", () => {
+        const forty = at(x(college, 16));
+        expect(hit({ x: forty + 7, y: open }, finger)?.steps).toBe(16);
+        expect(hit({ x: forty + 11, y: open }, finger)?.steps).toBe(24);
+    });
+
+    it("gives a mouse or pen between two lines none, so it can draw a box", () => {
+        const forty = at(x(college, 16));
+        expect(hit({ x: forty + 9, y: open }, pen)).toBeNull();
+        expect(hit({ x: forty + 4, y: open }, pen)?.steps).toBe(16);
+    });
+
+    it("gives a finger the full 44 px where the lines are far enough apart", () => {
+        const far = { ...near, zoom: near.zoom * 4 };
+        const forty = lineScreen(college, far, x(college, 16));
+        const between =
+            (lineScreen(college, far, front) + lineScreen(college, far, hash)) /
+            2;
+        for (const off of [-22, 22])
+            expect(hit({ x: forty + off, y: between }, finger, far)).toEqual({
+                axis: "x",
+                steps: 16,
+            });
+        expect(hit({ x: forty + 23, y: between }, finger, far)).toBeNull();
+    });
+
+    it("where two lines cross, takes the nearer of them", () => {
+        const cross = { x: at(x(college, 16)), y: at(hash) };
+        expect(hit({ x: cross.x + 1, y: cross.y - 6 }, finger)?.axis).toBe("x");
+        expect(hit({ x: cross.x + 6, y: cross.y - 1 }, finger)?.axis).toBe("y");
+    });
+
+    it("ends the lines where the field ends", () => {
+        const forty = at(x(college, 16));
+        // Below the front sideline, on S2 40's column: only the sideline reaches there
+        expect(hit({ x: forty, y: at(front) + 6 }, finger)).toEqual({
+            axis: "y",
+            steps: 0,
+        });
     });
 });
 
