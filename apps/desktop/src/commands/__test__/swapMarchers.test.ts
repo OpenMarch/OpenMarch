@@ -1,6 +1,11 @@
 import { afterEach, expect } from "vitest";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { createItems } from "@/db-functions/items";
+import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
+import {
+    readAllShapeRecipes,
+    saveShapeRecipeInTransaction,
+} from "@/db-functions/shapeRecipes";
 import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
 import { useEditorModeStore } from "@/stores/EditorModeStore";
 import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
@@ -354,5 +359,83 @@ describeDbTests("swapMarchers command", (it) => {
             ok: false,
             code: "not_ready",
         });
+    });
+
+    it("a swap inside a placed box trades their spots and the box stays whole, as one undo step (#1699)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const ids = useTimelineResolverStore
+            .getState()
+            .resolver!.marcherIds()
+            .slice(0, 4);
+        const spots = [
+            { x: 100, y: 40 },
+            { x: 120, y: 40 },
+            { x: 100, y: 60 },
+            { x: 120, y: 60 },
+        ];
+        // A 2 × 2 box placed on page 2 (beats 9 to 17), as the Shape tool's Place saves it
+        await moveMarchersInTarget({
+            db,
+            target: { kind: "range", start: 9, end: 17 },
+            moves: ids.map((marcherId, i) => ({ marcherId, ...spots[i]! })),
+            afterWrite: async (tx, timelineId) => {
+                await saveShapeRecipeInTransaction({
+                    tx,
+                    timelineId,
+                    recipe: {
+                        kind: "block",
+                        kindVersion: 1,
+                        params: {
+                            center: { x: 110, y: 50 },
+                            rotation: 0,
+                            files: 2,
+                            across: 20,
+                            deep: 20,
+                            pattern: "grid",
+                            shortRank: "center",
+                            shortRankAt: "back",
+                            spots: 4,
+                        },
+                        orderMode: "nearest",
+                        reverse: false,
+                    },
+                    members: ids.map((marcherId, i) => ({
+                        marcherId,
+                        slot: i,
+                        ...spots[i]!,
+                    })),
+                });
+            },
+        });
+        await timelineResolverSettled();
+        const [placed] = await readAllShapeRecipes(db);
+        useTimelineSelectionStore.getState().selectRange(9, 17);
+        setSelectedMarchers([{ id: ids[0] }, { id: ids[3] }] as never);
+
+        const outcome = await runCommand(
+            swapMarchersCommand,
+            {},
+            { surface: "person", db },
+        );
+        expect(outcome.result.ok).toBe(true);
+        expect(positionAt(ids[0]!, 17)).toEqual([120, 60]);
+        expect(positionAt(ids[3]!, 17)).toEqual([100, 40]);
+        const after = await readAllShapeRecipes(db);
+        expect(after).toHaveLength(1);
+        expect(after[0]!.id).toBe(placed!.id);
+        expect(
+            Object.fromEntries(
+                after[0]!.members.map((m) => [m.slot, m.marcherId]),
+            ),
+        ).toEqual({ 0: ids[3], 1: ids[1], 2: ids[2], 3: ids[0] });
+
+        // One undo takes back the positions and the box's members together
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(positionAt(ids[0]!, 17)).toEqual([100, 40]);
+        expect(await readAllShapeRecipes(db)).toEqual([placed]);
     });
 });

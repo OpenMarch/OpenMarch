@@ -191,18 +191,55 @@ export type MembershipChange =
     /** Every member moved the same way: the box moves with them */
     | { readonly type: "move"; readonly delta: XY }
     /** These members moved off their spots and leave the box */
-    | { readonly type: "leave"; readonly left: readonly number[] };
+    | { readonly type: "leave"; readonly left: readonly number[] }
+    /**
+     * Marchers traded places with members (a swap, #1699): `members` is who stands on the spots
+     * now, and `left` the members who moved off spots nobody took, which stay as holes. A member
+     * whose spot was taken and who took none in the box is simply out of it.
+     */
+    | {
+          readonly type: "trade";
+          readonly members: readonly ShapeRecipeMember[];
+          readonly left: readonly number[];
+      };
 
-/** What moving marchers to `moved` does to `box` */
+/**
+ * What moving marchers to `moved` does to `box`.
+ *
+ * @param trades marchers that take another's place in this edit (a swap, #1699), as taker → the
+ *   marcher whose place it takes. Membership follows the spot: a taker that lands on that marcher's
+ *   spot in the box takes the spot, whether or not it was in the box before.
+ */
 export function membershipAfter(
     box: PlacedBox,
     moved: ReadonlyMap<number, XY>,
+    trades?: ReadonlyMap<number, number>,
 ): MembershipChange {
     const off = box.recipe.members.filter((m) => {
         const to = moved.get(m.marcherId);
         return to !== undefined && !same(to, m);
     });
     if (off.length === 0) return { type: "none" };
+    // Who takes each traded member's spot: the marcher that took its place and stands on it now
+    const takerOf = new Map<number, number>();
+    for (const [taker, from] of trades ?? []) {
+        const spot = off.find((m) => m.marcherId === from);
+        const to = moved.get(taker);
+        if (spot && to && same(to, spot)) takerOf.set(from, taker);
+    }
+    if (takerOf.size > 0) {
+        const offIds = new Set(off.map((m) => m.marcherId));
+        const members = box.recipe.members.flatMap((m) => {
+            const taker = takerOf.get(m.marcherId);
+            if (taker !== undefined) return [{ ...m, marcherId: taker }];
+            return offIds.has(m.marcherId) ? [] : [m];
+        });
+        return {
+            type: "trade",
+            members,
+            left: [...offIds].filter((id) => !takerOf.has(id)),
+        };
+    }
     if (off.length === box.recipe.members.length) {
         const first = off[0]!;
         const to = moved.get(first.marcherId)!;
