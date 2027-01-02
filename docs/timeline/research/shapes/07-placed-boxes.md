@@ -58,8 +58,22 @@ it back.
 ## Selecting it (Figma-like)
 
 - Clicking a member selects the whole box: outline, handles and readout.
-- Double-clicking selects that one marcher. Inside a box, Shift-click toggles single marchers.
-  Esc or a click on the empty field goes back out.
+- Ways to one marcher (#1442, owner decision 2026-12-12: a click keeps selecting the shape, and
+  these ways in are added because people didn't find one):
+  - A second click on a member of the box selected whole selects just that marcher (a press and
+    release without dragging; a press that turns into a drag still moves the whole box).
+  - Double-clicking a member selects just that marcher.
+  - Cmd-click (Ctrl-click on Windows and Linux) on a member selects just that marcher from any
+    state (reach inside, [modifier roles](modifier-roles.md)). On a tablet, the second tap does
+    it; there's no Cmd-click.
+  - While the box is selected whole, one line under its floating editor says so: "To pick one
+    marcher, click it again or ⌘ Click" ("tap it again" on a tablet). Not with one marcher in
+    the box, nor from inside it, where Shift-clicks can select every member again.
+  - The pivot keeps its own click, and so does a Line's point with no marcher on it (a second
+    click selects the point). A second click on a point a marcher stands on picks that marcher
+    (#1700, below).
+- Inside a box, a click picks another marcher and Shift-click toggles single marchers. Esc or a
+  click on the empty field goes back out.
 - Shift-clicking a box from outside adds or removes the whole box.
 - A drag-select picks exactly the marchers it covers. If it covers every member, it acts as the
   box.
